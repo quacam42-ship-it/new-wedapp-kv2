@@ -363,6 +363,71 @@
       70% { box-shadow: 0 0 0 5px rgba(16, 185, 129, 0); }
       100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
     }
+
+/* TỐI ƯU GIAO DIỆN ĐIỆN THOẠI: CHỐNG LỒI CHỮ & GỌN GÀNG */
+    .navbar-user-actions .btn,
+    .navbar-user-actions .badge {
+      white-space: nowrap !important;
+      height: auto !important;
+      min-height: 28px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      line-height: 1.2 !important;
+      padding: 4px 9px !important;
+    }
+
+    @media (max-width: 768px) {
+      .top-navbar {
+        padding: 8px 10px;
+        gap: 6px;
+      }
+      .brand-title {
+        font-size: 0.88rem;
+      }
+      .menu-group {
+        width: 100%;
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        padding-bottom: 2px;
+        gap: 4px;
+      }
+      .menu-group::-webkit-scrollbar { display: none; }
+      .menu-btn {
+        white-space: nowrap;
+        font-size: 0.76rem;
+        padding: 5px 10px;
+      }
+      .navbar-user-actions {
+        width: 100%;
+        flex-wrap: wrap;
+        gap: 6px !important;
+      }
+      .navbar-user-actions .btn {
+        font-size: 0.72rem !important;
+        padding: 4px 8px !important;
+      }
+      #userDisplayBadge {
+        max-width: 165px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        display: inline-block !important;
+        line-height: 1.45 !important;
+        font-size: 0.72rem !important;
+      }
+      /* Thu gọn khoảng cách các thẻ & bảng trên điện thoại */
+      .container-fluid { padding-left: 8px !important; padding-right: 8px !important; }
+      .canvas-hero-banner { padding: 12px 14px; }
+      .sheet-kpi-card { padding: 10px 12px !important; min-height: 82px; }
+      .sheet-kpi-val { font-size: 1.4rem !important; }
+      .canvas-pill-bar { padding: 8px; gap: 8px; }
+      .canvas-pill-bar .input-group,
+      .canvas-pill-bar select { width: 100% !important; }
+      .sync-bar { padding: 8px 10px; font-size: 0.74rem; }
+      .table th, .table td { font-size: 0.74rem; padding: 6px 6px !important; }
+    }
+
   </style>
 </head>
 <body>
@@ -452,7 +517,7 @@
 </button>
     </div>
    <!-- THÔNG TIN TÀI KHOẢN & ĐĂNG XUẤT -->
-    <div class="d-flex align-items-center gap-2">
+    <div class="d-flex align-items-center gap-2 navbar-user-actions">
       <!-- Nút Chuông & Profile cho Rider -->
       <button class="btn btn-xs btn-outline-warning py-0 px-2 fw-bold shadow-sm position-relative" id="btnRiderProfile" style="display:none; font-size:0.75rem; height:26px;" onclick="chuyenTab('profile')">
         <i class="bi bi-person-circle me-1"></i> Hồ Sơ
@@ -494,7 +559,7 @@
   <div class="container-fluid px-2 px-md-3 pb-3" style="max-width: 1480px;">
     <!-- ==================== 1. TUYẾN RIDER ==================== -->
     <div id="section-tuyenRider" class="content-section active">
-      <div class="card shadow-sm border-0 mb-2">
+      <div class="card shadow-sm border-0 mb-2" style="position: sticky; top: 54px; z-index: 1020;">
         <div class="card-body py-2">
           <div class="row g-2 align-items-center">
             <div class="col-12 col-md-5 col-lg-4">
@@ -522,10 +587,10 @@
         </div>
       </div>
 
-      <div class="card shadow-sm border-0">
-        <div class="table-responsive">
+      <div class="card shadow-sm border-0 overflow-hidden">
+        <div class="table-responsive" style="max-height: calc(100vh - 155px); overflow-y: auto;">
           <table class="table table-hover table-bordered align-middle mb-0">
-            <thead>
+            <thead class="sticky-top" style="z-index: 5;">
               <tr class="text-center">
                 <th style="width: 45px;">STT</th>
                 <th style="width: 95px;">Mã RD</th>
@@ -538,7 +603,7 @@
               </tr>
             </thead>
             <tbody id="riderTableBody">
-              <tr><td colspan="7" class="text-center py-4 text-muted"><div class="spinner-border spinner-border-sm text-primary"></div> Đang tải danh sách Rider...</td></tr>
+              <tr><td colspan="8" class="text-center py-4 text-muted"><div class="spinner-border spinner-border-sm text-primary"></div> Đang tải danh sách Rider...</td></tr>
             </tbody>
           </table>
         </div>
@@ -942,9 +1007,9 @@
                     <span class="fw-bold text-dark" style="font-size: 0.9rem;">Tỷ Trọng &amp; Mức Độ Đơn Rớt Theo Quận</span>
                   </div>
                   <div class="d-flex align-items-center gap-1" style="font-size: 0.7rem;">
-                    <span class="lvl-pill lvl-low">Thấp &lt;20%</span>
-                    <span class="lvl-pill lvl-mid">TB 20–39%</span>
-                    <span class="lvl-pill lvl-high">Cao ≥40%</span>
+                    <span class="lvl-pill lvl-low">Thấp</span>
+                    <span class="lvl-pill lvl-mid">Trung bình</span>
+                    <span class="lvl-pill lvl-high">Cao (Nhiều nhất)</span>
                   </div>
                 </div>
                 <div class="d-flex flex-wrap align-items-center justify-content-around gap-3 py-2 flex-grow-1">
@@ -2624,7 +2689,7 @@
       if (!tbody) return;
 
       const filtered = ridersData.filter(rd => {
-        const matchKw = !kw || rd.id.toLowerCase().includes(kw) || rd.name.toLowerCase().includes(kw) || rd.quanPick.toLowerCase().includes(kw) || rd.tuyenPick.toLowerCase().includes(kw);
+        const matchKw = !kw || rd.id.toLowerCase().includes(kw) || rd.name.toLowerCase().includes(kw) || (rd.quanPick || '').toLowerCase().includes(kw) || (rd.tuyenPick || '').toLowerCase().includes(kw) || (rd.phuongDeli || '').toLowerCase().includes(kw);
         const matchCa = !ca || rd.ca.includes(ca);
         const matchQuan = !quan || rd.quanDeli.trim() === quan;
         return matchKw && matchCa && matchQuan;
@@ -2632,20 +2697,49 @@
 
       const lblCount = document.getElementById('riderCountLabel');
       if (lblCount) lblCount.innerText = `Hiển thị: ${filtered.length} / ${ridersData.length} Rider`;
-      if (filtered.length === 0) { tbody.innerHTML = '<tr><td colspan="7" class="text-center py-4 text-muted">Không tìm thấy Rider phù hợp</td></tr>'; return; }
+      if (filtered.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="8" class="text-center py-4 text-muted">Không tìm thấy Rider phù hợp</td></tr>';
+        return;
+      }
+
+      const isValidVal = (v) => {
+        const s = (v || '').toString().trim();
+        return s !== '' && s !== '-' && s !== '—';
+      };
 
       let html = '';
       filtered.forEach((rd, idx) => {
         const caBadge = rd.ca.includes('1') ? 'badge-cot1' : (rd.ca.includes('2') ? 'badge-cot2' : 'bg-secondary');
         const bkBadge = rd.isBackup ? '<span class="badge bg-dark ms-1">BK</span>' : '';
+
+        // Nếu RD không có tuyến Pick -> để ô trắng hoàn toàn
+        const qPick = (rd.quanPick || '').toString().trim();
+        const pPick = (rd.phuongPick || '').toString().trim();
+        const tPick = (rd.tuyenPick || '').toString().trim();
+        let pickHtml = '';
+        if (isValidVal(qPick) || isValidVal(pPick) || isValidVal(tPick)) {
+          const topParts = [];
+          if (isValidVal(qPick)) topParts.push(qPick);
+          if (isValidVal(pPick)) topParts.push(`(P.${pPick})`);
+          const line1 = topParts.join(' ');
+          const line2 = isValidVal(tPick) ? `<small class="text-secondary font-monospace">${tPick}</small>` : '';
+          pickHtml = line1 && line2 ? `${line1}<br>${line2}` : (line1 || line2);
+        }
+
+        const qDeli = (rd.quanDeli || '').toString().trim();
+        const pDeli = (rd.phuongDeli || '').toString().trim();
+        const deliHtml = isValidVal(qDeli)
+          ? `<strong class="text-primary">${qDeli}</strong>${isValidVal(pDeli) ? ` (P.${pDeli})` : ''}`
+          : '';
+
         html += `
           <tr>
             <td class="text-center text-muted small">${idx + 1}</td>
             <td class="text-center fw-bold text-dark font-monospace">${rd.id}</td>
             <td class="fw-bold text-start">${rd.name}${bkBadge}</td>
             <td class="text-center"><span class="badge ${caBadge}">${rd.ca || '—'}</span></td>
-            <td class="text-start">${rd.quanPick} (P.${rd.phuongPick || '-'})<br><small class="text-secondary font-monospace">${rd.tuyenPick || ''}</small></td>
-            <td class="text-start"><strong class="text-primary">${rd.quanDeli}</strong> (P.${rd.phuongDeli || '-'})</td>
+            <td class="text-start">${pickHtml}</td>
+            <td class="text-start">${deliHtml}</td>
             <td class="text-center small">${rd.nhom || '—'}</td>
             <td class="text-danger fw-semibold small text-start">${rd.lichOff || '—'}</td>
           </tr>
@@ -4023,6 +4117,9 @@ let currentUser = null;
       const btnRiderProfile = document.getElementById('btnRiderProfile');
       const btnDuyetOffFTE = document.getElementById('btnDuyetOffFTE');
       const btnRiderXinOff = document.getElementById('btnRiderXinOff');
+      const btnTaoAnhBC = document.getElementById('btnMoModalBaoCaoAnh');
+      const btnCapNhatNgay = document.getElementById('btnManualSyncHangHoa');
+
 if (user.role === 'RIDER') {
           if (btnRiderProfile) btnRiderProfile.style.display = 'inline-block';
           if (btnRiderXinOff) btnRiderXinOff.style.display = 'inline-block';
@@ -4215,6 +4312,10 @@ if (user.role === 'RIDER') {
       const vungPending = document.getElementById('vungGiaoDienPending');
       const vungInbound = document.getElementById('vungGiaoDienInbound');
       const btnImg = document.getElementById('btnMoModalBaoCaoAnh');
+      const btnSync = document.getElementById('btnManualSyncHangHoa');
+      const isRiderRole = currentUser && currentUser.role === 'RIDER';
+
+      if (btnSync) btnSync.style.display = isRiderRole ? 'none' : 'inline-block';
 
       if (kieu === 'INBOUND') {
         if (btnImg) btnImg.style.display = 'none';
@@ -4226,7 +4327,7 @@ if (user.role === 'RIDER') {
         if (vungInbound) vungInbound.style.display = 'block';
         chuyenTab('hangHoa');
       } else {
-        if (btnImg) btnImg.style.display = 'inline-block';
+        if (btnImg) btnImg.style.display = isRiderRole ? 'none' : 'inline-block';
         if (titleEl) {
           titleEl.innerHTML = '<i class="bi bi-exclamation-triangle me-1"></i> PENDING ATTEMPT';
           titleEl.className = 'badge bg-danger fs-6 py-1 px-2 shadow-sm';
@@ -5282,29 +5383,39 @@ if (user.role === 'RIDER') {
       const uniquePending = [...new Map((cachedInboundOrders || []).map(item => [item.shipmentId, item])).values()];
       const tongDon = uniquePending.length;
 
-      // Mã màu biểu đồ & ô chú thích đồng bộ 100% với 5 thẻ KPI Quận ở trên
+      // Mã màu biểu đồ & chú thích giữ đồng bộ theo 5 thẻ KPI Quận
       const rawDistricts = [
-        { name: 'Quận 2',     key: 'quận 2',     color: '#2563eb' }, // Xanh dương (.sheet-kpi-q2)
-        { name: 'Quận 4',     key: 'quận 4',     color: '#f59e0b' }, // Vàng (.sheet-kpi-q4)
-        { name: 'Quận 7',     key: 'quận 7',     color: '#7c3aed' }, // Tím (.sheet-kpi-q7)
-        { name: 'Quận 9',     key: 'quận 9',     color: '#10b981' }, // Xanh lá (.sheet-kpi-q9)
-        { name: 'Bình Thạnh', key: 'bình thạnh', color: '#f97316' }  // Cam (.sheet-kpi-bt)
+        { name: 'Quận 2',     key: 'quận 2',     color: '#2563eb' },
+        { name: 'Quận 4',     key: 'quận 4',     color: '#f59e0b' },
+        { name: 'Quận 7',     key: 'quận 7',     color: '#7c3aed' },
+        { name: 'Quận 9',     key: 'quận 9',     color: '#10b981' },
+        { name: 'Bình Thạnh', key: 'bình thạnh', color: '#f97316' }
       ];
 
-      const districtStats = rawDistricts.map(d => {
+      const countedDistricts = rawDistricts.map(d => {
         const count = uniquePending.filter(o => normQ(o.quan) === d.key).length;
         const pctNum = tongDon > 0 ? (count / tongDon) * 100 : 0;
+        return { ...d, count, pctNum };
+      });
 
+      // So sánh trực tiếp số đơn giữa các quận (không xếp theo % cố định):
+      // - Quận tồn nhiều đơn nhất (count === maxCount) -> Cao
+      // - Các quận có lượng đơn từ 50% mức cao nhất trở lên -> Trung bình
+      // - Còn lại -> Thấp
+      const maxCount = Math.max(0, ...countedDistricts.map(d => d.count));
+
+      const districtStats = countedDistricts.map(d => {
         let lvlLabel = 'Thấp', lvlCls = 'lvl-low';
-        if (pctNum >= 40) {
-          lvlLabel = 'Cao';
-          lvlCls = 'lvl-high';
-        } else if (pctNum >= 20) {
-          lvlLabel = 'Trung bình';
-          lvlCls = 'lvl-mid';
+        if (maxCount > 0 && d.count > 0) {
+          if (d.count === maxCount) {
+            lvlLabel = 'Cao';
+            lvlCls = 'lvl-high';
+          } else if (d.count >= maxCount * 0.5) {
+            lvlLabel = 'Trung bình';
+            lvlCls = 'lvl-mid';
+          }
         }
-
-        return { ...d, count, pctNum, lvlLabel, lvlCls };
+        return { ...d, lvlLabel, lvlCls };
       });
 
       veBieuDoDonutCanvas(districtStats, tongDon);
