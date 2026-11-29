@@ -428,6 +428,12 @@
       .table th, .table td { font-size: 0.74rem; padding: 6px 6px !important; }
     }
 
+/* KHÓA CỨNG ẨN NÚT TẠO ẢNH & CẬP NHẬT NGAY ĐỐI VỚI RIDER */
+    body.role-rider #btnMoModalBaoCaoAnh,
+    body.role-rider #btnManualSyncHangHoa {
+      display: none !important;
+    }
+
   </style>
 </head>
 <body>
@@ -4102,48 +4108,58 @@ let currentUser = null;
 
     function apDungPhanQuyen(user) {
       const badge = document.getElementById('userDisplayBadge'), btnAdmin = document.getElementById('btnAdminManageUsers'), perms = user.permissions || {};
-      if (user.role === 'SUPER_ADMIN') {
+      const roleUpper = (user.role || '').toString().trim().toUpperCase();
+      const isRider = roleUpper === 'RIDER';
+
+      // Gắn class lên body để khóa cứng CSS cho Rider
+      document.body.classList.toggle('role-rider', isRider);
+
+      if (roleUpper === 'SUPER_ADMIN') {
         if (badge) { badge.className = 'badge bg-warning text-dark font-monospace'; badge.innerText = `👑 ADMIN: ${user.name}`; }
         if (btnAdmin) btnAdmin.style.display = 'inline-block';
         datTrangThaiMenuToanBo(true, true); return;
       }
       if (btnAdmin) btnAdmin.style.display = 'none';
       if (badge) {
-        if (user.role === 'FTE') { badge.className = 'badge bg-info-subtle text-info border font-monospace'; badge.innerText = `👔 FTE: ${user.name}`; } 
+        if (roleUpper === 'FTE') { badge.className = 'badge bg-info-subtle text-info border font-monospace'; badge.innerText = `👔 FTE: ${user.name}`; } 
         else { badge.className = 'badge bg-secondary font-monospace'; badge.innerText = `🛵 RIDER: ${user.name} (${user.id})`; }
       }
 
-      // Xử lý ẩn hiện nút Profile và Duyệt OFF
+      // Xử lý ẩn hiện nút Profile, Duyệt OFF, Tạo Ảnh Báo Cáo và Cập nhật ngay
       const btnRiderProfile = document.getElementById('btnRiderProfile');
       const btnDuyetOffFTE = document.getElementById('btnDuyetOffFTE');
       const btnRiderXinOff = document.getElementById('btnRiderXinOff');
       const btnTaoAnhBC = document.getElementById('btnMoModalBaoCaoAnh');
       const btnCapNhatNgay = document.getElementById('btnManualSyncHangHoa');
 
-if (user.role === 'RIDER') {
-          if (btnRiderProfile) btnRiderProfile.style.display = 'inline-block';
-          if (btnRiderXinOff) btnRiderXinOff.style.display = 'inline-block';
-          if (btnDuyetOffFTE) btnDuyetOffFTE.style.display = 'none';
-          
-          // KHÓA CỨNG: Ẩn Inbound và Group Zalo
-          const btnInbound = document.getElementById('btnInboundDropdown');
-          if (btnInbound) btnInbound.style.display = 'none';
-          const btnZalo = document.getElementById('btn-sub-groupZalo');
-          if (btnZalo) btnZalo.style.display = 'none';
+      if (isRider) {
+        if (btnRiderProfile) btnRiderProfile.style.display = 'inline-block';
+        if (btnRiderXinOff) btnRiderXinOff.style.display = 'inline-block';
+        if (btnDuyetOffFTE) btnDuyetOffFTE.style.display = 'none';
+        if (btnTaoAnhBC) btnTaoAnhBC.style.display = 'none';
+        if (btnCapNhatNgay) btnCapNhatNgay.style.display = 'none';
 
-          if (typeof window.checkThongBaoRider === 'function') window.checkThongBaoRider(user.id);
+        // KHÓA CỨNG: Ẩn Inbound và Group Zalo
+        const btnInbound = document.getElementById('btnInboundDropdown');
+        if (btnInbound) btnInbound.style.display = 'none';
+        const btnZalo = document.getElementById('btn-sub-groupZalo');
+        if (btnZalo) btnZalo.style.display = 'none';
+
+        if (typeof window.checkThongBaoRider === 'function') window.checkThongBaoRider(user.id);
       } else {
-          if (btnRiderProfile) btnRiderProfile.style.display = 'none';
-          if (btnRiderXinOff) btnRiderXinOff.style.display = 'none';
-          if (btnDuyetOffFTE) btnDuyetOffFTE.style.display = 'inline-block';
-          
-          // MỞ LẠI CHO FTE
-          const btnInbound = document.getElementById('btnInboundDropdown');
-          if (btnInbound) btnInbound.style.display = 'block';
-          const btnZalo = document.getElementById('btn-sub-groupZalo');
-          if (btnZalo) btnZalo.style.display = 'inline-block';
+        if (btnRiderProfile) btnRiderProfile.style.display = 'none';
+        if (btnRiderXinOff) btnRiderXinOff.style.display = 'none';
+        if (btnDuyetOffFTE) btnDuyetOffFTE.style.display = 'inline-block';
+        if (btnTaoAnhBC) btnTaoAnhBC.style.display = (currentKieuHangHoa === 'INBOUND') ? 'none' : 'inline-block';
+        if (btnCapNhatNgay) btnCapNhatNgay.style.display = 'inline-block';
 
-          if (typeof window.checkDonChuaDuyet === 'function') window.checkDonChuaDuyet();
+        // MỞ LẠI CHO FTE
+        const btnInbound = document.getElementById('btnInboundDropdown');
+        if (btnInbound) btnInbound.style.display = 'block';
+        const btnZalo = document.getElementById('btn-sub-groupZalo');
+        if (btnZalo) btnZalo.style.display = 'inline-block';
+
+        if (typeof window.checkDonChuaDuyet === 'function') window.checkDonChuaDuyet();
       }
 
       const cacMenu = [
