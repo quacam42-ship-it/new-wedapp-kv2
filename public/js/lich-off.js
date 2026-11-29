@@ -352,44 +352,87 @@ async function moBangDuyetOff() {
   const modalEl = document.getElementById('modalDuyetOff');
   if (!modalEl) return;
   bootstrap.Modal.getOrCreateInstance(modalEl).show();
-  
+
   const tbody = document.getElementById('tbodyDanhSachXinOff');
   if (!tbody) return;
-  tbody.innerHTML = '<tr><td colspan="9" class="text-center py-4 text-muted"><div class="spinner-border spinner-border-sm text-warning me-1"></div> Đang tải danh sách...</td></tr>';
-  
+  tbody.innerHTML = '<tr><td colspan="12" class="text-center py-4 text-muted"><div class="spinner-border spinner-border-sm text-warning me-1"></div> Đang tải danh sách...</td></tr>';
+
+  // Đảm bảo dữ liệu Rider đã được nạp để tra cứu COT, Quận Deli, Phường Deli
+  if ((!window.ridersData || window.ridersData.length === 0) && typeof loadRiderData === 'function') {
+    try { await loadRiderData(); } catch (e) {}
+  }
+  const rdListRef = (typeof ridersData !== 'undefined' && ridersData.length > 0)
+    ? ridersData
+    : (window.ridersData || []);
+
   try {
     const res = await fetch(`${API_BASE}/xin-off/list`);
     const data = await res.json();
     if (data.success && data.data.length > 0) {
       let html = '';
       let pendingCount = data.data.length;
-      
+
       data.data.forEach(item => {
-        const anhHtml = item.hinhAnh ? `<button type="button" class="btn btn-xs btn-primary py-0 px-2 fw-bold" onclick="window.xemAnhMinhChung('${item.hinhAnh}')">Xem Ảnh</button>` : '<span class="text-muted small">Không</span>';
+        const rdInfo = rdListRef.find(r => String(r.id).trim() === String(item.riderId).trim());
+        const caStr = (rdInfo && rdInfo.ca) ? rdInfo.ca.trim() : '—';
+        const caBadgeClass = caStr.includes('1') ? 'badge-cot1' : (caStr.includes('2') ? 'badge-cot2' : 'bg-secondary');
+        const caHtml = caStr !== '—'
+          ? `<span class="badge ${caBadgeClass}">${caStr}</span>`
+          : '<span class="text-muted">—</span>';
+
+        const quanDeliStr = (rdInfo && rdInfo.quanDeli) ? rdInfo.quanDeli.trim() : '—';
+        const isBK = quanDeliStr.toUpperCase().includes('BK') || (rdInfo && rdInfo.isBackup);
+        const quanHtml = isBK
+          ? `<span class="badge bg-success-subtle text-success border border-success-subtle fw-bold">${quanDeliStr}</span>`
+          : `<span class="fw-semibold text-primary">${quanDeliStr}</span>`;
+
+        const phuongDeliStr = (rdInfo && rdInfo.phuongDeli && rdInfo.phuongDeli !== '-')
+          ? rdInfo.phuongDeli.trim()
+          : '—';
+
+        const anhHtml = item.hinhAnh
+          ? `<button type="button" class="btn btn-xs btn-primary py-0 px-2 fw-bold" onclick="window.xemAnhMinhChung('${item.hinhAnh}')">Xem Ảnh</button>`
+          : '<span class="text-muted small">Không</span>';
         const hopLeBadge = item.hopLe.includes('Hợp lệ') ? 'bg-success' : (item.hopLe.includes('Gấp') ? 'bg-danger' : 'bg-warning text-dark');
-        
+
         let statusHtml = `
           <div class="btn-group w-100 shadow-sm">
             <button class="btn btn-sm btn-success py-0 px-2 fw-bold" onclick="chotDuyetOff(${item.rowIndex}, 'Đã duyệt')" title="Duyệt đơn"><i class="bi bi-check-lg"></i></button>
             <button class="btn btn-sm btn-danger py-0 px-2 fw-bold" onclick="chotDuyetOff(${item.rowIndex}, 'Từ chối')" title="Từ chối đơn"><i class="bi bi-x-lg"></i></button>
           </div>
         `;
-        
-        html += `<tr><td class="small text-muted">${item.timestamp}</td><td class="fw-bold font-monospace">${item.riderId}</td><td class="text-start fw-bold text-dark">${item.riderName}</td><td class="fw-bold text-danger">${item.ngayNghi}</td><td class="fw-bold text-primary">${item.tongNgay}</td><td class="text-start small">${item.lyDo}</td><td><span class="badge ${hopLeBadge}">${item.hopLe}</span></td><td>${statusHtml}</td><td>${anhHtml}</td></tr>`;
+
+        html += `
+          <tr>
+            <td class="small text-muted">${item.timestamp}</td>
+            <td class="fw-bold font-monospace">${item.riderId}</td>
+            <td class="text-start fw-bold text-dark">${item.riderName}</td>
+            <td>${caHtml}</td>
+            <td class="small">${quanHtml}</td>
+            <td class="text-start small text-secondary fw-semibold">${phuongDeliStr}</td>
+            <td class="fw-bold text-danger">${item.ngayNghi}</td>
+            <td class="fw-bold text-primary">${item.tongNgay}</td>
+            <td class="text-start small">${item.lyDo}</td>
+            <td><span class="badge ${hopLeBadge}">${item.hopLe}</span></td>
+            <td>${statusHtml}</td>
+            <td>${anhHtml}</td>
+          </tr>`;
       });
       tbody.innerHTML = html;
-      
+
       const badge = document.getElementById('badgePendingOff');
       if (badge) {
         badge.innerText = pendingCount;
         badge.style.display = pendingCount > 0 ? 'inline-block' : 'none';
       }
     } else {
-      tbody.innerHTML = '<tr><td colspan="9" class="text-center py-4 text-muted">Tuyệt vời! Không còn đơn nào chờ duyệt.</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="12" class="text-center py-4 text-muted">Tuyệt vời! Không còn đơn nào chờ duyệt.</td></tr>';
       const badge = document.getElementById('badgePendingOff');
       if (badge) badge.style.display = 'none';
     }
-  } catch (e) { tbody.innerHTML = '<tr><td colspan="9" class="text-danger py-4">Lỗi kết nối máy chủ!</td></tr>'; }
+  } catch (e) {
+    tbody.innerHTML = '<tr><td colspan="12" class="text-danger py-4">Lỗi kết nối máy chủ!</td></tr>';
+  }
 }
 
 async function chotDuyetOff(rowIndex, trangThaiMoi) {
