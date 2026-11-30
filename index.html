@@ -3334,6 +3334,79 @@ let currentModalAllOrders = [];
         .filter(s => s && s.startsWith('Z'));
     }
 
+    // Kiểm tra Rider có lịch đi làm trong ngày hôm nay không (loại bỏ RD đang OFF / AL / Nghỉ)
+    function isRiderDiLamHomNay(rd) {
+      if (!rd) return false;
+
+      // Lấy ngày hiện tại theo giờ Việt Nam
+      const now = new Date();
+      let dNum = now.getDate(), mNum = now.getMonth() + 1, yNum = now.getFullYear();
+      try {
+        const parts = new Intl.DateTimeFormat('en-GB', {
+          timeZone: 'Asia/Ho_Chi_Minh',
+          day: '2-digit', month: '2-digit', year: 'numeric'
+        }).formatToParts(now);
+        dNum = parseInt(parts.find(p => p.type === 'day')?.value || dNum, 10);
+        mNum = parseInt(parts.find(p => p.type === 'month')?.value || mNum, 10);
+        yNum = parseInt(parts.find(p => p.type === 'year')?.value || yNum, 10);
+      } catch (e) {}
+
+      const laNgayHomNay = (keyStr) => {
+        const s = (keyStr || '').toString().trim();
+        let m = s.match(/^(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})$/);
+        if (m) return parseInt(m[3], 10) === dNum && parseInt(m[2], 10) === mNum && parseInt(m[1], 10) === yNum;
+        m = s.match(/(?:^|\D)(\d{1,2})[\/\-](\d{1,2})(?:[\/\-](\d{2,4}))?(?:\D|$)/);
+        if (m) {
+          const kd = parseInt(m[1], 10);
+          const km = parseInt(m[2], 10);
+          const ky = m[3] ? (m[3].length === 2 ? 2000 + parseInt(m[3], 10) : parseInt(m[3], 10)) : yNum;
+          return kd === dNum && km === mNum && ky === yNum;
+        }
+        return false;
+      };
+
+      const sched = rd.dailySchedule || {};
+      let todayVal = '';
+
+      // 1. Ưu tiên khớp cột ngày hôm nay từ dateHeadersGlobal
+      if (typeof dateHeadersGlobal !== 'undefined' && Array.isArray(dateHeadersGlobal)) {
+        const todayHeader = dateHeadersGlobal.find(dh => dh && laNgayHomNay(dh.date));
+        if (todayHeader && sched[todayHeader.date] !== undefined) {
+          todayVal = sched[todayHeader.date];
+        }
+      }
+
+      // 2. Quét key ngày hôm nay trong dailySchedule
+      if (!todayVal) {
+        for (const k of Object.keys(sched)) {
+          if (laNgayHomNay(k)) {
+            todayVal = sched[k];
+            break;
+          }
+        }
+      }
+
+      const valLower = (todayVal || '').toString().trim().toLowerCase();
+      if (valLower) {
+        // Loại bỏ các trạng thái nghỉ (OFF, OFF đột xuất, OFF DELI, AL, Nghỉ); giữ lại nếu chỉ OFF PICK
+        if ((valLower.includes('off') && !valLower.includes('off pick')) || /\bal\b/.test(valLower) || valLower.includes('nghỉ') || valLower.includes('nghi')) {
+          return false;
+        }
+        return true;
+      }
+
+      // 3. Dự phòng kiểm tra thêm cột Lịch OFF Tuần nếu dailySchedule chưa có ô ngày hôm nay
+      const lichOffStr = (rd.lichOff || '').toString().trim().toLowerCase();
+      if (lichOffStr && lichOffStr !== 'full' && lichOffStr !== '—' && lichOffStr !== '-') {
+        const regexToday = new RegExp(`(?:^|\\D)0?${dNum}[\\/\\-]0?${mNum}(?:[\\/\\-]${yNum})?(?:\\D|$)`);
+        if (regexToday.test(lichOffStr)) {
+          return false;
+        }
+      }
+
+      return true;
+    }
+
     function timRiderPhuTrachTheoPhuongVaZone(quan, phuong, zoneId = '', preferExactZone = false, caMode = currentModalRiderFilterMode) {
       if (!ridersData || ridersData.length === 0) return [];
       const targetQ = normQ(quan);
@@ -3343,6 +3416,9 @@ let currentModalAllOrders = [];
       const matched = [];
       ridersData.forEach(rd => {
         if (rd.isBackup || (rd.quanDeli || '').toUpperCase().includes('BK')) return;
+        // Chỉ hiển thị RD có lịch đi làm trong ngày hôm nay
+        if (!isRiderDiLamHomNay(rd)) return;
+
         const rdQ = normQ(rd.quanDeli);
         if (targetQ && rdQ !== targetQ) return;
         if (caMode && caMode !== 'ALL' && !khopCaDangChon(rd.ca, caMode)) return;
@@ -3607,7 +3683,7 @@ let currentModalAllOrders = [];
 
       const autoCaNow = layCaMacDinhTheoGioVN();
       const lblAuto = document.getElementById('lblAutoCaNoteStep2');
-      if (lblAuto) lblAuto.innerText = `${autoCaNow === 'COT1' ? 'Auto COT 1 (< 13h30)' : 'Auto COT 2 (≥ 13h30)'} • Nhấn dòng RD để lọc đơn`;
+      if (lblAuto) lblAuto.innerText = `${autoCaNow === 'COT1' ? 'Auto COT 1 (< 13h30)' : 'Auto COT 2 (≥ 13h30)'} • Chỉ hiện RD đi làm hôm nay`;
 
       document.querySelectorAll('#grpCaFilterStep2 button').forEach(btn => {
         const ca = btn.getAttribute('data-ca');
@@ -3618,7 +3694,7 @@ let currentModalAllOrders = [];
       });
 
       if (filtered.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="5" class="text-center py-4 text-muted">Không có Rider cố định trong ca này</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="5" class="text-center py-4 text-muted">Không có Rider đi làm trong ca này</td></tr>';
         return;
       }
 
