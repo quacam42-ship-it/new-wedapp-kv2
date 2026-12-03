@@ -2009,9 +2009,9 @@ function tinhChiTietTreGio(gioDiemDanhStr, gioMocTreStr) {
   };
 }
 
-let daDamBaoCotLDiemDanh = false;
-async function damBaoSheetLuuDiemDanhCoCotL() {
-  if (daDamBaoCotLDiemDanh) return;
+let daDamBaoCotDiemDanh = false;
+async function damBaoSheetLuuDiemDanhDuCot() {
+  if (daDamBaoCotDiemDanh) return;
   try {
     const meta = await sheets.spreadsheets.get({
       spreadsheetId: SPREADSHEET_TONG_QUAN_ID,
@@ -2019,8 +2019,8 @@ async function damBaoSheetLuuDiemDanhCoCotL() {
     });
     const sheetDD = (meta.data.sheets || []).find(s => s.properties.title === 'LƯU ĐIỂM DANH');
     if (sheetDD) {
-      const colCount = sheetDD.properties.gridProperties?.columnCount || 11;
-      if (colCount < 12) {
+      const colCount = sheetDD.properties.gridProperties?.columnCount || 12;
+      if (colCount < 19) {
         await sheets.spreadsheets.batchUpdate({
           spreadsheetId: SPREADSHEET_TONG_QUAN_ID,
           requestBody: {
@@ -2028,15 +2028,140 @@ async function damBaoSheetLuuDiemDanhCoCotL() {
               appendDimension: {
                 sheetId: sheetDD.properties.sheetId,
                 dimension: 'COLUMNS',
-                length: 12 - colCount
+                length: 19 - colCount
               }
             }]
           }
         });
       }
-      daDamBaoCotLDiemDanh = true;
+      await sheets.spreadsheets.values.batchUpdate({
+        spreadsheetId: SPREADSHEET_TONG_QUAN_ID,
+        requestBody: {
+          valueInputOption: 'USER_ENTERED',
+          data: [
+            { range: "'LƯU ĐIỂM DANH'!M1:N1", values: [['Phân Loại Pick', 'Khung Giờ Quy Định']] },
+            { range: "'LƯU ĐIỂM DANH'!P1:S1", values: [['Ngày Pick Thế', 'Mã ID Pick Thế', 'Họ Tên RD Pick Thế', 'Ca / Tuyến Pick Thế']] }
+          ]
+        }
+      });
+      daDamBaoCotDiemDanh = true;
     }
-  } catch (e) {}
+  } catch (e) {
+    console.warn('Không thể mở rộng cột cho LƯU ĐIỂM DANH:', e.message);
+  }
+}
+
+function chuanHoaNgayDDMMYYYY(str) {
+  const s = (str || '').toString().trim();
+  let m = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})$/);
+  if (m) {
+    const dd = m[1].padStart(2, '0');
+    const mm = m[2].padStart(2, '0');
+    const yyyy = m[3].length === 2 ? '20' + m[3] : m[3];
+    return `${dd}/${mm}/${yyyy}`;
+  }
+  m = s.match(/^(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})$/);
+  if (m) return `${m[3].padStart(2, '0')}/${m[2].padStart(2, '0')}/${m[1]}`;
+  return s;
+}
+
+// Đồng bộ danh sách RD đi Pick thế từ 'DATA BK PICK OPS 1-2' vào 'LƯU ĐIỂM DANH'!P:S & trả về danh sách Pick thế ngày hôm nay
+let cachePickTheHomNay = { ngay: '', ts: 0, map: {} };
+async function layVaLuuPickTheHomNay(ngayHomNayStr, forceSync = false) {
+  const homNayChuan = chuanHoaNgayDDMMYYYY(ngayHomNayStr);
+  if (!forceSync && cachePickTheHomNay.ngay === homNayChuan && (Date.now() - cachePickTheHomNay.ts) < 60 * 1000) {
+    return cachePickTheHomNay.map;
+  }
+
+  const pickTheMap = {};
+  try {
+    await damBaoSheetLuuDiemDanhDuCot();
+
+    const [resSavedPS, resBkPick] = await Promise.allSettled([
+      sheets.spreadsheets.values.get({
+        spreadsheetId: SPREADSHEET_TONG_QUAN_ID,
+        range: "'LƯU ĐIỂM DANH'!P1:S5000"
+      }),
+      sheets.spreadsheets.values.get({
+        spreadsheetId: SPREADSHEET_TONG_QUAN_ID,
+        range: "'DATA BK PICK OPS 1-2'!A1:O250"
+      })
+    ]);
+
+    const savedPSRows = (resSavedPS.status === 'fulfilled' && resSavedPS.value?.data?.values) ? resSavedPS.value.data.values : [];
+    const bkPickRows = (resBkPick.status === 'fulfilled' && resBkPick.value?.data?.values) ? resBkPick.value.data.values : [];
+
+    // 1. Đọc dữ liệu Pick thế đã được chốt sẵn ở P:S cho ngày hôm nay
+    const existingKeys = new Set();
+    let lastRowPS = 1;
+    for (let i = 1; i < savedPSRows.length; i++) {
+      const r = savedPSRows[i] || [];
+      const dCell = chuanHoaNgayDDMMYYYY(r[0]);
+      const idCell = (r[1] || '').toString().trim();
+      const nameCell = (r[2] || '').toString().trim();
+      const infoCell = (r[3] || '').toString().trim();
+      if (dCell || idCell) lastRowPS = i + 1;
+      if (dCell && idCell) {
+        existingKeys.add(`${dCell}|${idCell}`);
+        if (dCell === homNayChuan) {
+          pickTheMap[idCell] = { name: nameCell, info: infoCell || 'Pick thế' };
+        }
+      }
+    }
+
+    // 2. Đọc DATA BK PICK OPS 1-2 (ô O2 = Ngày tham chiếu, cột G & L = ID Rider Backup)
+    if (bkPickRows.length > 1) {
+      const ngayThamChieuO2 = chuanHoaNgayDDMMYYYY((bkPickRows[1] && bkPickRows[1][14]) ? bkPickRows[1][14] : homNayChuan);
+      const rowsMoiCanLuu = [];
+
+      if (!ngayThamChieuO2 || ngayThamChieuO2 === homNayChuan) {
+        const tempBkMap = {};
+        for (let i = 1; i < bkPickRows.length; i++) {
+          const row = bkPickRows[i] || [];
+          const zoneCot = (row[0] || '').toString().trim();
+          const tuyenPick = (row[5] || '').toString().trim();
+          const idG = (row[6] || '').toString().trim();
+          const nameH = (row[7] || '').toString().trim();
+          const idL = (row[11] || '').toString().trim();
+          const nameM = (row[12] || '').toString().trim();
+          const moTa = [zoneCot, tuyenPick].filter(Boolean).join(' | ') || 'Pick thế';
+
+          if (/^\d{4,8}$/.test(idG) && !tempBkMap[idG]) {
+            tempBkMap[idG] = { name: nameH, info: moTa };
+          }
+          if (/^\d{4,8}$/.test(idL)) {
+            if (!tempBkMap[idL]) tempBkMap[idL] = { name: nameM, info: moTa };
+            else if (!tempBkMap[idL].name && nameM) tempBkMap[idL].name = nameM;
+          }
+        }
+
+        Object.keys(tempBkMap).forEach(id => {
+          pickTheMap[id] = tempBkMap[id];
+          const key = `${homNayChuan}|${id}`;
+          if (!existingKeys.has(key)) {
+            rowsMoiCanLuu.push([homNayChuan, id, tempBkMap[id].name || '', tempBkMap[id].info || 'Pick thế']);
+            existingKeys.add(key);
+          }
+        });
+
+        // Tự động lưu các RD Pick thế mới phát hiện vào cột P:S của LƯU ĐIỂM DANH
+        if (rowsMoiCanLuu.length > 0) {
+          const startRow = lastRowPS + 1;
+          await sheets.spreadsheets.values.update({
+            spreadsheetId: SPREADSHEET_TONG_QUAN_ID,
+            range: `'LƯU ĐIỂM DANH'!P${startRow}:S${startRow + rowsMoiCanLuu.length - 1}`,
+            valueInputOption: 'USER_ENTERED',
+            requestBody: { values: rowsMoiCanLuu }
+          });
+        }
+      }
+    }
+
+    cachePickTheHomNay = { ngay: homNayChuan, ts: Date.now(), map: pickTheMap };
+  } catch (e) {
+    console.warn('Lỗi đồng bộ Pick thế:', e.message);
+  }
+  return pickTheMap;
 }
 
 let isRecheckingDD = false;
@@ -2044,10 +2169,10 @@ async function recheckKhoangCachDiemDanhSheet() {
   if (isRecheckingDD) return;
   isRecheckingDD = true;
   try {
-    await damBaoSheetLuuDiemDanhCoCotL();
+    await damBaoSheetLuuDiemDanhDuCot();
     const res = await sheets.spreadsheets.values.get({
       spreadsheetId: SPREADSHEET_TONG_QUAN_ID,
-      range: "'LƯU ĐIỂM DANH'",
+      range: "'LƯU ĐIỂM DANH'!A:L",
     });
     const rows = res.data.values || [];
     if (rows.length === 0) return;
@@ -2055,10 +2180,7 @@ async function recheckKhoangCachDiemDanhSheet() {
     const updates = [];
     const headerRow = rows[0] || [];
     if (!headerRow[11] || !headerRow[11].toString().trim()) {
-      updates.push({
-        range: "'LƯU ĐIỂM DANH'!L1",
-        values: [['Recheck Khoảng Cách (m)']]
-      });
+      updates.push({ range: "'LƯU ĐIỂM DANH'!L1", values: [['Recheck Khoảng Cách (m)']] });
     }
 
     for (let i = 1; i < rows.length; i++) {
@@ -2097,7 +2219,7 @@ async function recheckKhoangCachDiemDanhSheet() {
 
 setTimeout(() => { recheckKhoangCachDiemDanhSheet(); }, 5000);
 
-// 6. API: Điểm danh Rider
+// 6. API: Điểm danh Rider (Tự nhận diện Pick cố định + Pick thế trước giờ điểm danh, lưu cột M:N)
 app.post('/api/diem-danh', async (req, res) => {
   try {
     const { riderId, riderName, caDiemDanh, caThucTe, anhBase64, ghiChu, coLichLam, viDo, kinhDo } = req.body;
@@ -2137,14 +2259,22 @@ app.post('/api/diem-danh', async (req, res) => {
 
     const caChuan = (caThucTe || caDiemDanh || 'COT 1').toUpperCase().includes('2') ? 'COT 2' : 'COT 1';
     const caTag = caChuan === 'COT 2' ? 'COT2' : 'COT1';
+    const cleanRiderId = String(riderId).trim();
 
-    let hasPick = false;
+    // 1. Kiểm tra Pick cố định từ TỔNG QUAN RD
+    let hasFixedPick = false;
     if (cachedRiderDataResponse && Array.isArray(cachedRiderDataResponse.riders)) {
-      const foundRd = cachedRiderDataResponse.riders.find(r => String(r.id).trim() === String(riderId).trim());
+      const foundRd = cachedRiderDataResponse.riders.find(r => String(r.id).trim() === cleanRiderId);
       if (foundRd && foundRd.tuyenPick && foundRd.tuyenPick.toString().trim() !== '' && foundRd.tuyenPick.toString().trim() !== '-') {
-        hasPick = true;
+        hasFixedPick = true;
       }
     }
+
+    // 2. Kiểm tra Pick thế hôm nay từ LƯU ĐIỂM DANH!P:S & DATA BK PICK OPS 1-2
+    const pickTheMapToday = await layVaLuuPickTheHomNay(ngayDiemDanh, false);
+    const pickTheInfo = pickTheMapToday[cleanRiderId] || null;
+    const hasPick = hasFixedPick || Boolean(pickTheInfo);
+    const phanLoaiPickLuu = pickTheInfo ? 'Pick thế' : (hasFixedPick ? 'Pick cố định' : 'Không Pick');
 
     const cfgGio = xacDinhKhungGioQuyDinhRider(caChuan, hasPick);
     const treInfo = tinhChiTietTreGio(gioDiemDanh, cfgGio.gioMocTre);
@@ -2180,19 +2310,23 @@ app.post('/api/diem-danh', async (req, res) => {
     }
 
     const ghiChuFinal = anhBase64 ? 'Đã chụp ảnh xác thực tại trạm' : (ghiChu || 'Quét QR');
-    await damBaoSheetLuuDiemDanhCoCotL();
-    const newRow = [timestamp, ngayDiemDanh, gioDiemDanh, riderId, riderName, caChuan, trangThaiDiemDanh, ghiChuFinal, viDo || '', kinhDo || '', viTri, khoangCachStr];
+    await damBaoSheetLuuDiemDanhDuCot();
+    const newRow = [
+      timestamp, ngayDiemDanh, gioDiemDanh, riderId, riderName, caChuan,
+      trangThaiDiemDanh, ghiChuFinal, viDo || '', kinhDo || '', viTri, khoangCachStr,
+      phanLoaiPickLuu, cfgGio.khungGio
+    ];
 
     await sheets.spreadsheets.values.append({
       spreadsheetId: SPREADSHEET_TONG_QUAN_ID,
-      range: "'LƯU ĐIỂM DANH'!A:L",
+      range: "'LƯU ĐIỂM DANH'!A:N",
       valueInputOption: 'USER_ENTERED',
       requestBody: { values: [newRow] },
     });
 
     return res.status(200).json({
       success: true,
-      message: `Đã điểm danh thành công lúc ${gioDiemDanh}! (Cách trạm: ${khoangCachStr})`,
+      message: `Đã điểm danh thành công lúc ${gioDiemDanh}! (${phanLoaiPickLuu} • Khung: ${cfgGio.khungGio} • Cách trạm: ${khoangCachStr})`,
       trangThai: trangThaiDiemDanh,
       khoangCach: khoangCachStr
     });
@@ -2202,24 +2336,10 @@ app.post('/api/diem-danh', async (req, res) => {
   }
 });
 
-// 7. API: Lịch sử điểm danh hôm nay (Tính logic Trễ giống 100% công thức Sheet BÁO CÁO ĐIỂM DANH)
+// 7. API: Lịch sử điểm danh hôm nay (Tính chuẩn khung giờ cho cả Pick cố định & Pick thế từ DATA BK PICK OPS 1-2 / LƯU ĐIỂM DANH!P:S)
 app.get('/api/lich-su-diem-danh', async (req, res) => {
   try {
     recheckKhoangCachDiemDanhSheet();
-
-    const [resLuu, resRd] = await Promise.allSettled([
-      sheets.spreadsheets.values.get({
-        spreadsheetId: SPREADSHEET_TONG_QUAN_ID,
-        range: "'LƯU ĐIỂM DANH'"
-      }),
-      sheets.spreadsheets.values.get({
-        spreadsheetId: SPREADSHEET_TONG_QUAN_ID,
-        range: "'TỔNG QUAN RD'!M1:W1000"
-      })
-    ]);
-
-    const allRowsLuu = (resLuu.status === 'fulfilled' && resLuu.value?.data?.values) ? resLuu.value.data.values : [];
-    const rdRosterRows = (resRd.status === 'fulfilled' && resRd.value?.data?.values) ? resRd.value.data.values : [];
 
     const now = new Date();
     const formatter = new Intl.DateTimeFormat('en-US', {
@@ -2233,7 +2353,22 @@ app.get('/api/lich-su-diem-danh', async (req, res) => {
     const homNayKhongSo0 = `${parseInt(p.day, 10)}/${parseInt(p.month, 10)}/${p.year}`;
     const homNayIso = `${p.year}-${p.month}-${p.day}`;
 
-    // Tra cứu thông tin Tuyến Pick, Ca chuẩn và Quận Deli của từng Rider từ TỔNG QUAN RD
+    const [resLuu, resRd, pickTheMapToday] = await Promise.all([
+      sheets.spreadsheets.values.get({
+        spreadsheetId: SPREADSHEET_TONG_QUAN_ID,
+        range: "'LƯU ĐIỂM DANH'!A:N"
+      }).catch(() => ({ data: { values: [] } })),
+      sheets.spreadsheets.values.get({
+        spreadsheetId: SPREADSHEET_TONG_QUAN_ID,
+        range: "'TỔNG QUAN RD'!M1:W1000"
+      }).catch(() => ({ data: { values: [] } })),
+      layVaLuuPickTheHomNay(homNayChuan, false)
+    ]);
+
+    const allRowsLuu = resLuu?.data?.values || [];
+    const rdRosterRows = resRd?.data?.values || [];
+
+    // Tra cứu thông tin Tuyến Pick cố định từ TỔNG QUAN RD
     const riderInfoMap = {};
     if (rdRosterRows.length > 2) {
       for (let r = 2; r < rdRosterRows.length; r++) {
@@ -2274,15 +2409,17 @@ app.get('/api/lich-su-diem-danh', async (req, res) => {
         const gioRow = (r[2] || '').toString().trim();
         const rawViDo = (r[8] || '').toString().trim();
         const rawKinhDo = (r[9] || '').toString().trim();
+        const cotMPick = (r[12] || '').toString().trim().toLowerCase();
 
         const m = tinhKhoangCachMetTuToaDo(rawViDo, rawKinhDo);
         const kc = m !== null ? `${m}m` : ((r[11] || '').toString().trim() || '—');
         const viTriChuan = m !== null ? (m <= MAX_KHO_DISTANCE_MET ? 'Trong kho' : 'Ngoài kho') : (r[10] || 'Trong kho');
 
-        // Áp dụng đúng công thức Khung giờ quy định trên BÁO CÁO ĐIỂM DANH:
-        // - COT 1 + Có Pick: 11h45 - 12h15 | COT 1 + Không Pick: 11h45 - 12h00
-        // - COT 2 + Có Pick: 15h30 - 16h15 | COT 2 + Không Pick: 15h30 - 15h45
-        const cfgGio = xacDinhKhungGioQuyDinhRider(caRow, Boolean(rdRef.hasPick));
+        // Xác định Có Pick từ 3 nguồn: Pick thế (P:S / DATA BK PICK OPS 1-2) HOẶC Cột M đã lưu HOẶC Pick cố định (TỔNG QUAN RD)
+        const isPickThe = Boolean(pickTheMapToday && pickTheMapToday[rId]) || cotMPick.includes('pick thế');
+        const hasPickFinal = Boolean(rdRef.hasPick) || isPickThe || cotMPick.includes('pick cố định');
+
+        const cfgGio = xacDinhKhungGioQuyDinhRider(caRow, hasPickFinal);
         const calcTre = tinhChiTietTreGio(gioRow, cfgGio.gioMocTre);
 
         return {
@@ -2294,8 +2431,8 @@ app.get('/api/lich-su-diem-danh', async (req, res) => {
           name: rName,
           ca: cfgGio.caChuan,
           quanDeli: rdRef.quanDeli || '',
-          tuyenPick: rdRef.tuyenPick || '',
-          phanLoaiPick: cfgGio.phanLoai,
+          tuyenPick: rdRef.tuyenPick || (pickTheMapToday[rId]?.info || ''),
+          phanLoaiPick: isPickThe ? 'Pick thế' : (rdRef.hasPick ? 'Có Pick' : 'Không Pick'),
           khungGioQuyDinh: cfgGio.khungGio,
           ketQua: calcTre.isLate ? 'Trễ' : 'Đúng giờ',
           trangThai: calcTre.isLate ? 'Trễ' : 'Đúng giờ',
