@@ -3084,6 +3084,173 @@ app.get('/api/tuyen-pick-bk', async (req, res) => {
   }
 });
 
+// ================= API BẢNG ĐIỀU KHIỂN HIỆU SUẤT RIDER (FILE PERFORMANCE KV2) =================
+const SPREADSHEET_PERF_HISTORY_ID = process.env.SPREADSHEET_PERF_HISTORY_ID || '1FFrfqPzepRreRIVlZ_-iGC2aRsJV6MQOhvzrNngOJfg';
+let cachePerfHistory = { ts: 0, data: null };
+
+function parsePerfDateKey(str) {
+  const s = (str || '').toString().trim();
+  const m = s.match(/(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})/);
+  if (!m) return null;
+  const d = parseInt(m[1], 10);
+  const mo = parseInt(m[2], 10);
+  const y = m[3].length === 2 ? 2000 + parseInt(m[3], 10) : parseInt(m[3], 10);
+  if (isNaN(d) || isNaN(mo) || isNaN(y)) return null;
+  const pad = (n) => String(n).padStart(2, '0');
+  const dateObj = new Date(y, mo - 1, d);
+  const dow = dateObj.getDay();
+  const diffMon = d - dow + (dow === 0 ? -6 : 1);
+  const mon = new Date(y, mo - 1, diffMon);
+  const sun = new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() + 6);
+  return {
+    dateStr: `${pad(d)}/${pad(mo)}/${y}`,
+    iso: `${y}-${pad(mo)}-${pad(d)}`,
+    monthKey: `${pad(mo)}/${y}`,
+    monthSort: `${y}-${pad(mo)}`,
+    weekKey: `${mon.getFullYear()}-${pad(mon.getMonth() + 1)}-${pad(mon.getDate())}`,
+    weekLabel: `${pad(mon.getDate())}/${pad(mon.getMonth() + 1)} - ${pad(sun.getDate())}/${pad(sun.getMonth() + 1)}/${sun.getFullYear()}`
+  };
+}
+
+// 1. Lấy toàn bộ danh sách Rider (tab PERFORMANCE) + lịch sử ASSIGN / OH / SCR theo ngày (tab FILTER DATA)
+app.get('/api/performance-history', async (req, res) => {
+  try {
+    const force = req.query.force === '1';
+    if (!force && cachePerfHistory.data && (Date.now() - cachePerfHistory.ts) < 60 * 1000) {
+      return res.json(cachePerfHistory.data);
+    }
+
+    const [resPerfTab, resFilterTab] = await Promise.all([
+      sheets.spreadsheets.values.get({
+        spreadsheetId: SPREADSHEET_PERF_HISTORY_ID,
+        range: "'PERFORMANCE'!A1:E1000"
+      }),
+      sheets.spreadsheets.values.get({
+        spreadsheetId: SPREADSHEET_PERF_HISTORY_ID,
+        range: "'FILTER DATA'!A1:ZZ3000"
+      })
+    ]);
+
+    const perfRows = resPerfTab.data.values || [];
+    const filterRows = resFilterTab.data.values || [];
+
+    // Đọc danh sách Rider KV2 từ tab PERFORMANCE (Row 3 trở đi: A=COT, B=ID, C=HỌ TÊN, D=QUẬN DELI, E=PHƯỜNG DELI)
+    const roster = [];
+    const rosterIdSet = new Set();
+    for (let i = 2; i < perfRows.length; i++) {
+      const r = perfRows[i] || [];
+      const id = (r[1] || '').toString().trim();
+      const name = (r[2] || '').toString().trim();
+      if (!id && !name) continue;
+      if (rosterIdSet.has(id)) continue;
+      rosterIdSet.add(id);
+      roster.push({
+        cot: (r[0] || '').toString().trim() || 'COT 1',
+        id,
+        name,
+        quan: (r[3] || '').toString().trim() || 'Chưa phân quận',
+        phuong: (r[4] || '').toString().trim() || '—',
+        daily: {}
+      });
+    }
+
+    // Dò các cụm 3 cột ngày (ASSIGN / OH / SCR) từ Row 1 & Row 2 của tab FILTER DATA (bắt đầu từ cột H = index 7)
+    const rowDateHeaders = filterRows[0] || [];
+    const rowSubHeaders = filterRows[1] || [];
+    const dateColumns = []; // [{ dateInfo, colAssign, colOh, colScr }]
+    const seenDates = new Set();
+
+    for (let c = 7; c < Math.max(rowDateHeaders.length, rowSubHeaders.length); c++) {
+      const sub = (rowSubHeaders[c] || '').toString().trim().toUpperCase();
+      if (sub === 'ASSIGN') {
+        const parsed = parsePerfDateKey(rowDateHeaders[c]);
+        if (parsed && !seenDates.has(parsed.dateStr)) {
+          seenDates.add(parsed.dateStr);
+          dateColumns.push({
+            ...parsed,
+            colAssign: c,
+            colOh: c + 1,
+            colScr: c + 2
+          });
+        }
+      }
+    }
+
+    // Map dữ liệu theo ID từ tab FILTER DATA (F=ID index 5, G=TÊN index 6)
+    const dailyByRiderId = {};
+    for (let r = 2; r < filterRows.length; r++) {
+      const row = filterRows[r] || [];
+      const id = (row[5] || '').toString().trim();
+      if (!id) continue;
+
+      const mapDaily = {};
+      dateColumns.forEach(dc => {
+        const assign = parseInt(String(row[dc.colAssign] || '0').replace(/[^\d-]/g, ''), 10) || 0;
+        const oh = parseInt(String(row[dc.colOh] || '0').replace(/[^\d-]/g, ''), 10) || 0;
+        if (assign > 0 || oh > 0) {
+          mapDaily[dc.dateStr] = { a: assign, o: oh };
+        }
+      });
+      dailyByRiderId[id] = mapDaily;
+    }
+
+    // Gắn dữ liệu ngày vào từng Rider trong danh sách KV2
+    roster.forEach(rd => {
+      rd.daily = dailyByRiderId[rd.id] || {};
+    });
+
+    // Sắp xếp danh sách ngày / tuần / tháng mới nhất lên đầu
+    const datesMeta = dateColumns
+      .map(d => ({
+        dateStr: d.dateStr,
+        iso: d.iso,
+        monthKey: d.monthKey,
+        monthSort: d.monthSort,
+        weekKey: d.weekKey,
+        weekLabel: d.weekLabel
+      }))
+      .sort((a, b) => b.iso.localeCompare(a.iso));
+
+    const payload = {
+      success: true,
+      lastUpdate: new Date().toLocaleTimeString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour12: false }),
+      dates: datesMeta,
+      riders: roster
+    };
+
+    cachePerfHistory = { ts: Date.now(), data: payload };
+    return res.json(payload);
+  } catch (err) {
+    console.error('Lỗi tải Performance History:', err.message);
+    return res.status(500).json({ success: false, message: 'Lỗi đọc file PERFORMANCE KV2: ' + err.message });
+  }
+});
+
+// 2. Thêm Rider mới vào tab PERFORMANCE (cho nút "+ Thêm Rider vào COT")
+app.post('/api/performance-history/add-rider', async (req, res) => {
+  try {
+    const { cot, id, name, quan, phuong } = req.body;
+    if (!id || !name || !cot) {
+      return res.status(400).json({ success: false, message: 'Vui lòng nhập đầy đủ COT, Mã ID và Họ Tên Rider!' });
+    }
+
+    await sheets.spreadsheets.values.append({
+      spreadsheetId: SPREADSHEET_PERF_HISTORY_ID,
+      range: "'PERFORMANCE'!A:E",
+      valueInputOption: 'USER_ENTERED',
+      requestBody: {
+        values: [[cot.trim(), String(id).trim(), name.trim(), (quan || '').trim(), (phuong || '').trim()]]
+      }
+    });
+
+    cachePerfHistory = { ts: 0, data: null };
+    return res.json({ success: true, message: `Đã thêm Rider ${name} (${id}) vào ${cot}!` });
+  } catch (err) {
+    console.error('Lỗi thêm Rider vào PERFORMANCE:', err.message);
+    return res.status(500).json({ success: false, message: 'Lỗi ghi lên Sheet: ' + err.message });
+  }
+});
+
 // Khởi chạy server
 const PORT = process.env.PORT || 5000;
 app.listen(PORT, '0.0.0.0', () => {
