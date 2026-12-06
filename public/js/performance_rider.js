@@ -13,6 +13,68 @@ let currentPerfShipmentIds = [];
 let currentPerfMainMode = 'TODAY'; // 'TODAY' | 'HISTORY'
 let globalPerfHistoryData = null;
 let currentHistSubTab = 'OVERVIEW'; // 'OVERVIEW' | 'UNDER90' | 'ALL'
+let histTableSort = { col: null, dir: 'desc' };       // Sắp xếp bảng Dưới 90% & Tất cả
+let histModalSort = { col: 'date', dir: 'desc' };     // Sắp xếp bảng chi tiết từng ngày của RD
+let currentHistModalRiderId = '';
+
+// Chuyển chuỗi dd/mm/yyyy thành Thứ tiếng Việt (Thứ 2 -> Chủ Nhật)
+function layThuTuNgayHist(dateStr) {
+  const s = (dateStr || '').toString().trim();
+  let d, m, y;
+  let match = s.match(/^(\d{1,2})[\/\-](\d{1,2})(?:[\/\-](\d{2,4}))?$/);
+  if (match) {
+    d = parseInt(match[1], 10);
+    m = parseInt(match[2], 10);
+    y = match[3] ? (match[3].length === 2 ? 2000 + parseInt(match[3], 10) : parseInt(match[3], 10)) : new Date().getFullYear();
+  } else {
+    match = s.match(/^(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})$/);
+    if (!match) return '';
+    y = parseInt(match[1], 10);
+    m = parseInt(match[2], 10);
+    d = parseInt(match[3], 10);
+  }
+  const dt = new Date(y, m - 1, d);
+  if (isNaN(dt.getTime())) return '';
+  const mapThu = ['Chủ Nhật', 'Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7'];
+  return mapThu[dt.getDay()];
+}
+
+function parseNgayHistToTimestamp(dateStr) {
+  const s = (dateStr || '').toString().trim();
+  const m = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})$/);
+  if (m) {
+    const y = m[3].length === 2 ? 2000 + parseInt(m[3], 10) : parseInt(m[3], 10);
+    return new Date(y, parseInt(m[2], 10) - 1, parseInt(m[1], 10)).getTime();
+  }
+  return 0;
+}
+
+function taoIconSortHist(sortState, colKey) {
+  if (sortState.col !== colKey) {
+    return '<i class="bi bi-arrow-down-up ms-1 opacity-50" style="font-size:0.68rem;"></i>';
+  }
+  return sortState.dir === 'desc'
+    ? '<i class="bi bi-sort-down text-warning ms-1" style="font-size:0.8rem;" title="Đang xếp: Nhiều → Ít"></i>'
+    : '<i class="bi bi-sort-up text-info ms-1" style="font-size:0.8rem;" title="Đang xếp: Ít → Nhiều"></i>';
+}
+
+window.toggleSortHistTable = function(colKey) {
+  if (histTableSort.col === colKey) {
+    histTableSort.dir = histTableSort.dir === 'desc' ? 'asc' : 'desc';
+  } else {
+    histTableSort = { col: colKey, dir: 'desc' }; // Nhấn lần đầu: Nhiều → Ít
+  }
+  window.renderPerfHistoryDashboard();
+};
+
+window.toggleSortHistModal = function(colKey) {
+  if (histModalSort.col === colKey) {
+    histModalSort.dir = histModalSort.dir === 'desc' ? 'asc' : 'desc';
+  } else {
+    histModalSort = { col: colKey, dir: 'desc' }; // Nhấn lần đầu: Nhiều → Ít
+  }
+  renderBangChiTietNgayRiderModal();
+};
 
 // 1. KHỞI TẠO GIAO DIỆN CHUNG CHO TAB PERFORMANCE (2 CHẾ ĐỘ: LIVE TODAY & LỊCH SỬ HIỆU SUẤT)
 function khoiTaoGiaoDienPerformanceDOM() {
@@ -719,6 +781,7 @@ window.resetHistTimeFilter = function() {
 
 window.switchHistSubTab = function(subTab) {
   currentHistSubTab = subTab;
+  histTableSort = { col: null, dir: 'desc' };
   ['OVERVIEW', 'UNDER90', 'ALL'].forEach(k => {
     const idMap = { OVERVIEW: 'btnHistTabOverview', UNDER90: 'btnHistTabUnder90', ALL: 'btnHistTabAll' };
     const el = document.getElementById(idMap[k]);
@@ -1001,21 +1064,38 @@ window.renderPerfHistoryDashboard = function() {
       <div class="row g-3">${topDistrictCardsHtml}</div>
     `;
   } else {
-    // SUB-TAB DƯỚI 90% HOẶC TẤT CẢ
-    const listToRender = currentHistSubTab === 'UNDER90'
-      ? under90List
-      : [...aggregated].sort((a, b) => {
-          if ((b.totalAssign > 0) !== (a.totalAssign > 0)) return b.totalAssign > 0 ? 1 : -1;
-          return (b.scr || 0) - (a.scr || 0);
-        });
+    // SUB-TAB DƯỚI 90% HOẶC TẤT CẢ (CÓ BỘ LỌC SẮP XẾP NHIỀU / ÍT KHI NHẤN TIÊU ĐỀ CỘT)
+    let listToRender = currentHistSubTab === 'UNDER90' ? [...under90List] : [...aggregated];
+
+    if (histTableSort.col) {
+      const mul = histTableSort.dir === 'desc' ? -1 : 1;
+      listToRender.sort((a, b) => {
+        const valA = a[histTableSort.col] ?? -1;
+        const valB = b[histTableSort.col] ?? -1;
+        if (valA !== valB) return (valA - valB) * mul;
+        return b.totalAssign - a.totalAssign;
+      });
+    } else if (currentHistSubTab === 'ALL') {
+      listToRender.sort((a, b) => {
+        if ((b.totalAssign > 0) !== (a.totalAssign > 0)) return b.totalAssign > 0 ? 1 : -1;
+        return (b.scr || 0) - (a.scr || 0);
+      });
+    }
 
     const titleTable = currentHistSubTab === 'UNDER90'
       ? `Danh sách Rider có tỉ lệ giao hàng dưới 90% — ${periodLabel}`
       : `Bảng hiệu suất toàn bộ Rider (${listToRender.length} RD) — ${periodLabel}`;
 
+    const sortColNames = { activeDays: 'Số Ngày', totalAssign: 'Assign', totalOh: 'On-Hold', scr: 'SCR (%)' };
+    const sortHintHtml = histTableSort.col
+      ? `<span class="badge bg-warning-subtle text-dark border border-warning-subtle me-2" style="font-size:0.72rem;">
+           Đang xếp: <b>${sortColNames[histTableSort.col]}</b> (${histTableSort.dir === 'desc' ? 'Nhiều → Ít' : 'Ít → Nhiều'})
+         </span>`
+      : `<span class="text-muted small d-none d-md-inline me-2" style="font-size:0.72rem;">💡 Nhấn vào cột <b>Assign / On-Hold / SCR</b> để lọc nhiều – ít</span>`;
+
     let rowsHtml = '';
     if (listToRender.length === 0) {
-      rowsHtml = `<tr><td colspan="10" class="text-center py-4 text-muted">Không có Rider nào trong danh sách này.</td></tr>`;
+      rowsHtml = `<tr><td colspan="11" class="text-center py-4 text-muted">Không có Rider nào trong danh sách này.</td></tr>`;
     } else {
       listToRender.forEach((r, idx) => {
         const caBadge = r.cot.includes('2') ? 'badge-cot2' : 'badge-cot1';
@@ -1047,9 +1127,12 @@ window.renderPerfHistoryDashboard = function() {
 
     wrap.innerHTML = `
       <div class="card overflow-hidden">
-        <div class="card-header bg-white py-2 px-3 d-flex justify-content-between align-items-center">
+        <div class="card-header bg-white py-2 px-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
           <span class="fw-bold text-dark" style="font-size:0.88rem;">${titleTable}</span>
-          <span class="badge bg-primary-subtle text-primary fw-bold">${listToRender.length} Rider</span>
+          <div class="d-flex align-items-center">
+            ${sortHintHtml}
+            <span class="badge bg-primary-subtle text-primary fw-bold">${listToRender.length} Rider</span>
+          </div>
         </div>
         <div class="table-responsive" style="max-height: 620px;">
           <table class="table table-hover table-sm align-middle mb-0" style="font-size:0.8rem;">
@@ -1061,10 +1144,10 @@ window.renderPerfHistoryDashboard = function() {
                 <th class="text-center" style="width:75px;">COT</th>
                 <th class="text-start" style="width:110px;">Quận</th>
                 <th class="text-start">Phường</th>
-                <th class="text-center" style="width:70px;">Số Ngày</th>
-                <th class="text-end" style="width:85px;">Assign</th>
-                <th class="text-end" style="width:75px;">On-Hold</th>
-                <th class="text-end" style="width:95px;">SCR (%)</th>
+                <th class="text-center" style="width:85px; cursor:pointer; user-select:none;" onclick="window.toggleSortHistTable('activeDays')" title="Nhấn để xếp nhiều / ít">Số Ngày${taoIconSortHist(histTableSort, 'activeDays')}</th>
+                <th class="text-end" style="width:95px; cursor:pointer; user-select:none;" onclick="window.toggleSortHistTable('totalAssign')" title="Nhấn để xếp đơn nhiều / ít">Assign${taoIconSortHist(histTableSort, 'totalAssign')}</th>
+                <th class="text-end" style="width:95px; cursor:pointer; user-select:none;" onclick="window.toggleSortHistTable('totalOh')" title="Nhấn để xếp On-Hold nhiều / ít">On-Hold${taoIconSortHist(histTableSort, 'totalOh')}</th>
+                <th class="text-end" style="width:105px; cursor:pointer; user-select:none;" onclick="window.toggleSortHistTable('scr')" title="Nhấn để xếp SCR cao / thấp">SCR (%)${taoIconSortHist(histTableSort, 'scr')}</th>
                 <th class="text-center" style="width:95px;">Đánh Giá</th>
               </tr>
             </thead>
@@ -1073,37 +1156,71 @@ window.renderPerfHistoryDashboard = function() {
         </div>
       </div>`;
   }
-};
 
 window.xemChiTietNgayRiderHist = function(riderId) {
+  currentHistModalRiderId = riderId;
+  histModalSort = { col: 'date', dir: 'desc' };
+  renderBangChiTietNgayRiderModal();
+  bootstrap.Modal.getOrCreateInstance(document.getElementById('modalHistRiderDaily')).show();
+};
+
+function renderBangChiTietNgayRiderModal() {
   const list = window._lastHistAggregated || [];
-  const rd = list.find(r => String(r.id) === String(riderId));
+  const rd = list.find(r => String(r.id) === String(currentHistModalRiderId));
   if (!rd) return;
 
   document.getElementById('titleHistRiderDaily').innerText = `${rd.name} (${rd.id}) — ${rd.cot}`;
   document.getElementById('subHistRiderDaily').innerText = `${rd.quan} • P.${rd.phuong} | Kỳ: ${window._lastHistPeriodLabel || ''} | Tổng Assign: ${rd.totalAssign} • OH: ${rd.totalOh} • SCR: ${rd.scr !== null ? rd.scr.toFixed(2) + '%' : '—'}`;
 
+  const thead = document.querySelector('#modalHistRiderDaily thead');
+  if (thead) {
+    thead.innerHTML = `
+      <tr>
+        <th style="cursor:pointer; user-select:none;" onclick="window.toggleSortHistModal('date')" title="Nhấn để xếp ngày mới / cũ">Ngày${taoIconSortHist(histModalSort, 'date')}</th>
+        <th class="text-end" style="cursor:pointer; user-select:none;" onclick="window.toggleSortHistModal('assign')" title="Nhấn để xếp đơn nhiều / ít">Assign${taoIconSortHist(histModalSort, 'assign')}</th>
+        <th class="text-end" style="cursor:pointer; user-select:none;" onclick="window.toggleSortHistModal('delivered')" title="Nhấn để xếp đã giao nhiều / ít">Đã Giao${taoIconSortHist(histModalSort, 'delivered')}</th>
+        <th class="text-end" style="cursor:pointer; user-select:none;" onclick="window.toggleSortHistModal('oh')" title="Nhấn để xếp On-Hold nhiều / ít">On-Hold${taoIconSortHist(histModalSort, 'oh')}</th>
+        <th class="text-end pe-3" style="cursor:pointer; user-select:none;" onclick="window.toggleSortHistModal('scr')" title="Nhấn để xếp SCR cao / thấp">SCR (%)${taoIconSortHist(histModalSort, 'scr')}</th>
+        <th>Đánh Giá</th>
+      </tr>`;
+  }
+
   const tbody = document.getElementById('tbodyHistRiderDaily');
   if (!rd.breakdown || rd.breakdown.length === 0) {
     tbody.innerHTML = '<tr><td colspan="6" class="py-4 text-muted">Không có ngày chạy đơn nào trong kỳ đang chọn.</td></tr>';
-  } else {
-    tbody.innerHTML = rd.breakdown.map(b => {
-      const scrCls = b.scr >= 95 ? 'scr-pill-good' : (b.scr >= 90 ? 'scr-pill-warn' : 'scr-pill-bad');
-      const statusHtml = b.scr < 90 ? '<span class="lvl-pill lvl-high">Dưới 90%</span>' : '<span class="lvl-pill lvl-low">Đạt</span>';
-      return `
-        <tr>
-          <td class="font-monospace fw-bold text-dark">${b.dateStr}</td>
-          <td class="text-end font-monospace fw-bold">${b.assign}</td>
-          <td class="text-end font-monospace text-success fw-semibold">${b.delivered}</td>
-          <td class="text-end font-monospace text-danger fw-semibold">${b.oh}</td>
-          <td class="text-end pe-3"><span class="${scrCls} font-monospace">${b.scr.toFixed(2)}%</span></td>
-          <td>${statusHtml}</td>
-        </tr>`;
-    }).join('');
+    return;
   }
 
-  bootstrap.Modal.getOrCreateInstance(document.getElementById('modalHistRiderDaily')).show();
-};
+  const mul = histModalSort.dir === 'desc' ? -1 : 1;
+  const sortedRows = [...rd.breakdown].sort((a, b) => {
+    if (histModalSort.col === 'date') {
+      return (parseNgayHistToTimestamp(a.dateStr) - parseNgayHistToTimestamp(b.dateStr)) * mul;
+    }
+    return ((a[histModalSort.col] || 0) - (b[histModalSort.col] || 0)) * mul;
+  });
+
+  tbody.innerHTML = sortedRows.map(b => {
+    const thuStr = layThuTuNgayHist(b.dateStr);
+    const thuBadgeCls = thuStr === 'Chủ Nhật'
+      ? 'bg-warning-subtle text-dark border border-warning-subtle'
+      : 'bg-light text-secondary border';
+    const scrCls = b.scr >= 95 ? 'scr-pill-good' : (b.scr >= 90 ? 'scr-pill-warn' : 'scr-pill-bad');
+    const statusHtml = b.scr < 90 ? '<span class="lvl-pill lvl-high">Dưới 90%</span>' : '<span class="lvl-pill lvl-low">Đạt</span>';
+
+    return `
+      <tr>
+        <td class="text-nowrap">
+          <span class="font-monospace fw-bold text-dark">${b.dateStr}</span>
+          ${thuStr ? `<span class="badge ${thuBadgeCls} fw-semibold ms-1" style="font-size:0.7rem;">${thuStr}</span>` : ''}
+        </td>
+        <td class="text-end font-monospace fw-bold">${b.assign}</td>
+        <td class="text-end font-monospace text-success fw-semibold">${b.delivered}</td>
+        <td class="text-end font-monospace text-danger fw-semibold">${b.oh}</td>
+        <td class="text-end pe-3"><span class="${scrCls} font-monospace">${b.scr.toFixed(2)}%</span></td>
+        <td>${statusHtml}</td>
+      </tr>`;
+  }).join('');
+}
 
 window.moModalThemRiderPerf = function() {
   if (document.getElementById('addPerfId')) document.getElementById('addPerfId').value = '';
