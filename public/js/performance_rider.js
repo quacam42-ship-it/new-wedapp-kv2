@@ -1156,6 +1156,7 @@ window.renderPerfHistoryDashboard = function() {
         </div>
       </div>`;
   }
+};
 
 window.xemChiTietNgayRiderHist = function(riderId) {
   currentHistModalRiderId = riderId;
