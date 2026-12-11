@@ -3251,6 +3251,281 @@ app.post('/api/performance-history/add-rider', async (req, res) => {
   }
 });
 
+// ================= API MODULE ĐỔI DES (HCA HCB LH + DATA SA SDD + DATA SA HCM) =================
+const SPREADSHEET_DOI_DES_ID = process.env.SPREADSHEET_DOI_DES_ID || '1fmRy9xPQhDFSVQyXCCuP9UsvbroaRMhuVLt4NGIR6Ts';
+let cacheDoiDesData = { ts: 0, data: null };
+
+function normTextDoiDes(str) {
+  return (str || '')
+    .toString()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/\b0+(\d+)\b/g, '$1') // Bỏ số 0 ở đầu số phường/quận (VD: Phường 05 -> Phường 5)
+    .replace(/[^a-z0-9]/g, '');
+}
+
+function trichMaHubTuCotF(zoneHubStr) {
+  const s = (zoneHubStr || '').toString().trim().toUpperCase();
+  // VD: Z1.01.AĐ.03-A51-172 -> 51-172 | Z1.02.BH.02-A50-18 -> 50-18
+  const m = s.match(/-[A-Z](\d{2}-\d{2,3})$/) || s.match(/(\d{2}-\d{2,3})$/);
+  return m ? m[1] : '';
+}
+
+function laNhomThuDuc(normDistrict) {
+  return ['quan2', 'quan9', 'quanthuduc', 'tpthuduc', 'thanhphothuduc'].includes(normDistrict);
+}
+
+// 1. API tải toàn bộ dữ liệu tra cứu Đổi Des (HCA HCB LH + DATA SA SDD + DATA SA HCM)
+app.get('/api/doi-des/data', async (req, res) => {
+  try {
+    const force = req.query.force === '1';
+    if (!force && cacheDoiDesData.data && (Date.now() - cacheDoiDesData.ts) < 60 * 1000) {
+      return res.json(cacheDoiDesData.data);
+    }
+
+    const [resHca, resSdd, resHcm, resAutoFallback] = await Promise.allSettled([
+      sheets.spreadsheets.values.get({
+        spreadsheetId: SPREADSHEET_DOI_DES_ID,
+        range: "'HCA HCB LH'!A1:R25000"
+      }),
+      sheets.spreadsheets.values.get({
+        spreadsheetId: SPREADSHEET_DOI_DES_ID,
+        range: "'DATA SA SDD'!A1:J10000"
+      }),
+      sheets.spreadsheets.values.get({
+        spreadsheetId: SPREADSHEET_DOI_DES_ID,
+        range: "'DATA SA HCM'!A1:K3000"
+      }),
+      sheets.spreadsheets.values.get({
+        spreadsheetId: SPREADSHEET_DOI_DES_ID,
+        range: "'DATA AUTO'!A1:M15000"
+      })
+    ]);
+
+    const hcaRows = (resHca.status === 'fulfilled' && resHca.value?.data?.values) ? resHca.value.data.values : [];
+    const sddRows = (resSdd.status === 'fulfilled' && resSdd.value?.data?.values) ? resSdd.value.data.values : [];
+    const hcmRows = (resHcm.status === 'fulfilled' && resHcm.value?.data?.values) ? resHcm.value.data.values : [];
+    const autoRows = (resAutoFallback.status === 'fulfilled' && resAutoFallback.value?.data?.values) ? resAutoFallback.value.data.values : [];
+
+    // 1. Lập chỉ mục DATA SA HCM
+    // A(0): hub_zone_id | C(2): station_id | D(3): station_name | F(5): ward_list_old | G(6): district_old | H(7): Old District & Ward | I(8): Deli Sortcode | J(9): Deli Hub
+    const hcmList = [];
+    for (let i = 1; i < hcmRows.length; i++) {
+      const r = hcmRows[i] || [];
+      const sortCode = (r[8] || r[0] || '').toString().trim();
+      const hubName = (r[9] || r[3] || '').toString().trim();
+      const stationId = (r[2] || '').toString().trim();
+      const wardOld = (r[5] || '').toString().trim();
+      const distOld = (r[6] || '').toString().trim();
+      const oldDistWard = (r[7] || (distOld && wardOld ? `${distOld}-${wardOld}` : '')).toString().trim();
+      if (!sortCode && !hubName) continue;
+
+      hcmList.push({
+        stationId,
+        hubName,
+        sortCode,
+        sortCodeUpper: sortCode.toUpperCase(),
+        distOld,
+        wardOld,
+        normDist: normTextDoiDes(distOld),
+        normWard: normTextDoiDes(wardOld),
+        normDistWard: normTextDoiDes(oldDistWard)
+      });
+    }
+
+    // 2. Map Zone ID (DATA SA SDD) -> Mã Hub + Hub Name + Sort Code (DATA SA HCM)
+    // A(0): Zone ID v2 | B(1): Phường mới | C(2): Quận cũ | D(3): Phường cũ | E(4): Quận & phường cũ | F(5): Zone ID+Hub_Code_NDD
+    const zoneLookupMap = {};
+    for (let i = 1; i < sddRows.length; i++) {
+      const r = sddRows[i] || [];
+      const zoneId = (r[0] || '').toString().trim().toUpperCase();
+      if (!zoneId) continue;
+
+      const phuongMoi = (r[1] || '').toString().trim();
+      const quanCu = (r[2] || '').toString().trim();
+      const phuongCu = (r[3] || '').toString().trim();
+      const quanPhuongCu = (r[4] || (quanCu && phuongCu ? `${quanCu}-${phuongCu}` : '')).toString().trim();
+      const hubCodeNdd = trichMaHubTuCotF(r[5] || '');
+
+      const normDW = normTextDoiDes(quanPhuongCu);
+      const normDist = normTextDoiDes(quanCu);
+      const normWard = normTextDoiDes(phuongCu);
+
+      let matchedHcm = null;
+
+      // Ưu tiên 1: Khớp Quận-Phường cũ + khớp mã Hub NDD (VD: -51-172-)
+      if (hubCodeNdd && normDW) {
+        matchedHcm = hcmList.find(h => h.normDistWard === normDW && h.sortCodeUpper.includes(`-${hubCodeNdd}-`));
+      }
+      // Ưu tiên 2: Khớp chính xác Quận-Phường cũ
+      if (!matchedHcm && normDW) {
+        matchedHcm = hcmList.find(h => h.normDistWard === normDW);
+      }
+      // Ưu tiên 3: Khớp Phường cũ + mã Hub NDD (xử lý trường hợp Q2/Q9/Thủ Đức vs Thành Phố Thủ Đức)
+      if (!matchedHcm && hubCodeNdd && normWard) {
+        matchedHcm = hcmList.find(h => h.normWard === normWard && h.sortCodeUpper.includes(`-${hubCodeNdd}-`));
+      }
+      // Ưu tiên 4: Khớp Phường cũ trong nhóm Thủ Đức / Q2 / Q9
+      if (!matchedHcm && normWard && laNhomThuDuc(normDist)) {
+        matchedHcm = hcmList.find(h => h.normWard === normWard && laNhomThuDuc(h.normDist));
+      }
+      // Ưu tiên 5: Khớp theo mã Hub NDD
+      if (!matchedHcm && hubCodeNdd) {
+        matchedHcm = hcmList.find(h => h.sortCodeUpper.includes(`-${hubCodeNdd}-`));
+      }
+
+      zoneLookupMap[zoneId] = {
+        zoneId,
+        phuongMoi,
+        quanCu,
+        phuongCu,
+        quanPhuongCu,
+        hubCodeNdd,
+        stationId: matchedHcm ? matchedHcm.stationId : '',
+        hubName: matchedHcm ? matchedHcm.hubName : '',
+        sortCode: matchedHcm ? matchedHcm.sortCode : ''
+      };
+    }
+
+    // 3. Map Mã vận đơn -> Zone ID & trạng thái từ HCA HCB LH (ưu tiên) + DATA AUTO (dự phòng)
+    const orderLookupMap = {};
+    const statusCount = {};
+    let lastUpdateHca = (hcaRows[0] && hcaRows[0][17]) ? String(hcaRows[0][17]).trim() : '';
+
+    // Nạp dự phòng DATA AUTO trước để HCA HCB LH ghi đè ưu tiên lên trên
+    for (let i = 1; i < autoRows.length; i++) {
+      const r = autoRows[i] || [];
+      const tid = (r[0] || '').toString().trim().toUpperCase();
+      if (!tid) continue;
+      orderLookupMap[tid] = {
+        trackingNumber: tid,
+        zoneId: (r[1] || '').toString().trim().toUpperCase(),
+        status: (r[10] || '').toString().trim(),
+        currentSortCode: '',
+        nextStation: '',
+        source: 'DATA AUTO'
+      };
+    }
+
+    // Nạp nguồn chính HCA HCB LH
+    let hcaOrderCount = 0;
+    for (let i = 1; i < hcaRows.length; i++) {
+      const r = hcaRows[i] || [];
+      const tid = (r[0] || '').toString().trim().toUpperCase();
+      if (!tid) continue;
+      hcaOrderCount++;
+      const st = (r[10] || '').toString().trim();
+      if (st) statusCount[st] = (statusCount[st] || 0) + 1;
+
+      orderLookupMap[tid] = {
+        trackingNumber: tid,
+        zoneId: (r[1] || '').toString().trim().toUpperCase(),
+        status: st,
+        currentSortCode: (r[12] || '').toString().trim(),
+        nextStation: (r[13] || '').toString().trim(),
+        source: 'HCA HCB LH'
+      };
+    }
+
+    const payload = {
+      success: true,
+      lastUpdateHca: lastUpdateHca || 'Chưa cập nhật',
+      hcaOrderCount,
+      sddZoneCount: Object.keys(zoneLookupMap).length,
+      hcmHubCount: hcmList.length,
+      statusCount,
+      orders: orderLookupMap,
+      zones: zoneLookupMap
+    };
+
+    cacheDoiDesData = { ts: Date.now(), data: payload };
+    return res.json(payload);
+  } catch (err) {
+    console.error('Lỗi tải dữ liệu Đổi Des:', err.message);
+    return res.status(500).json({ success: false, message: 'Lỗi đọc dữ liệu Đổi Des: ' + err.message });
+  }
+});
+
+// 2. API Up dữ liệu từ file SPX (đã lọc 3 trạng thái) thẳng lên tab "HCA HCB LH"
+app.post('/api/doi-des/upload-hca', async (req, res) => {
+  try {
+    const { rows, mode } = req.body; // rows: mảng 2 chiều 17 cột A:Q; mode: 'REPLACE' | 'APPEND'
+    if (!Array.isArray(rows) || rows.length === 0) {
+      return res.status(400).json({ success: false, message: 'File không có dòng dữ liệu hợp lệ nào để tải lên!' });
+    }
+
+    const now = new Date();
+    const parts = new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Asia/Ho_Chi_Minh',
+      year: 'numeric', month: '2-digit', day: '2-digit',
+      hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false
+    }).formatToParts(now);
+    const p = {};
+    parts.forEach(({ type, value }) => { p[type] = value; });
+    const nowStr = `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}:${p.second}`;
+
+    // Chuẩn hóa đủ 17 cột (A:Q) cho mỗi dòng
+    const cleanRows = rows.map(r => {
+      const arr = Array.isArray(r) ? r.slice(0, 17) : [];
+      while (arr.length < 16) arr.push('');
+      if (!arr[16]) arr[16] = nowStr; // Cột Q: Last Update
+      return arr;
+    });
+
+    if (mode !== 'APPEND') {
+      // Xóa dữ liệu cũ từ A2:Q để ghi đè bảng mới sạch sẽ
+      await sheets.spreadsheets.values.clear({
+        spreadsheetId: SPREADSHEET_DOI_DES_ID,
+        range: "'HCA HCB LH'!A2:Q50000"
+      });
+
+      // Ghi theo từng cụm 2.000 dòng để tránh vượt giới hạn payload của Google Sheets API
+      const CHUNK_SIZE = 2000;
+      for (let i = 0; i < cleanRows.length; i += CHUNK_SIZE) {
+        const chunk = cleanRows.slice(i, i + CHUNK_SIZE);
+        const startRow = 2 + i;
+        await sheets.spreadsheets.values.update({
+          spreadsheetId: SPREADSHEET_DOI_DES_ID,
+          range: `'HCA HCB LH'!A${startRow}:Q${startRow + chunk.length - 1}`,
+          valueInputOption: 'USER_ENTERED',
+          requestBody: { values: chunk }
+        });
+      }
+    } else {
+      await sheets.spreadsheets.values.append({
+        spreadsheetId: SPREADSHEET_DOI_DES_ID,
+        range: "'HCA HCB LH'!A:Q",
+        valueInputOption: 'USER_ENTERED',
+        requestBody: { values: cleanRows }
+      });
+    }
+
+    // Cập nhật dấu thời gian ở ô R1
+    await sheets.spreadsheets.values.update({
+      spreadsheetId: SPREADSHEET_DOI_DES_ID,
+      range: "'HCA HCB LH'!R1",
+      valueInputOption: 'USER_ENTERED',
+      requestBody: { values: [[`Cập nhật lúc: ${nowStr}`]] }
+    });
+
+    // Xóa cache để lần scan kế tiếp dùng ngay dữ liệu mới nhất
+    cacheDoiDesData = { ts: 0, data: null };
+
+    return res.json({
+      success: true,
+      count: cleanRows.length,
+      updatedAt: nowStr,
+      message: `Đã đẩy thành công ${cleanRows.length.toLocaleString('vi-VN')} đơn lên sheet HCA HCB LH!`
+    });
+  } catch (err) {
+    console.error('Lỗi upload HCA HCB LH:', err.message);
+    return res.status(500).json({ success: false, message: 'Lỗi ghi lên sheet HCA HCB LH: ' + err.message });
+  }
+});
+
+
 // Khởi chạy server
 const PORT = process.env.PORT || 5000;
 app.listen(PORT, '0.0.0.0', () => {
