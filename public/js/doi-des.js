@@ -3,6 +3,7 @@ if (typeof API_BASE === 'undefined') {
   window.API_BASE = '/api';
 }
 
+const REQUIRED_SPX_EXT_VER = '1.3.0';
 const DOI_DES_TARGET_STATUSES = [
   'FMHub_Pickup_Done',
   'LMHub_Received',
@@ -73,85 +74,22 @@ function khoiTaoGiaoDienDoiDesDOM() {
                 3 trạng thái:
                 <span class="badge bg-primary-subtle text-primary border border-primary-subtle font-monospace">FMHub_Pickup_Done</span>
                 <span class="badge bg-primary-subtle text-primary border border-primary-subtle font-monospace">LMHub_Received</span>
-                <span class="badge bg-primary-subtle text-primary border border-primary-subtle font-monospace">FMHub_Pickup_Handover</span>
+                <span class="badge bg-primary-subtle text-primary border border-primary-subtle font-monospace">FMHub_Pickup_Handedover</span>
               </div>
             </div>
           </div>
-          <div class="d-flex align-items-center gap-2">
+          <div class="d-flex align-items-center flex-wrap gap-2">
             <button type="button" class="btn btn-sm btn-primary fw-bold px-3 shadow-sm" id="btnAutoDownDataSpx" onclick="window.batDauTuDongDownDataSpx()">
               <i class="bi bi-lightning-charge-fill text-warning me-1"></i>Down Data SPX (Tự động)
+            </button>
+            <button type="button" class="btn btn-xs btn-outline-primary py-1 px-2 fw-semibold" style="font-size:0.74rem;" id="btnHuongDanCaiExt" onclick="window.moModalHuongDanExtensionSpx()">
+              <i class="bi bi-puzzle-fill me-1"></i><span id="lblTrangThaiExtBtn">Cài Extension tự động</span>
             </button>
             <button type="button" class="btn btn-xs btn-outline-secondary py-1 px-2 fw-semibold" style="font-size:0.74rem;" onclick="window.toggleKhungUploadDoiDes()" id="btnToggleUploadDoiDes">
               <i class="bi bi-chevron-down"></i> Up file thủ công
             </button>
           </div>
         </div>
-
-      <!-- MODAL HƯỚNG DẪN TẢI & CÀI ĐẶT CHROME EXTENSION (CHO MÁY CHƯA CÀI HOẶC CẬP NHẬT) -->
-      <div class="modal fade" id="modalHuongDanExtensionSpx" tabindex="-1" aria-hidden="true">
-        <div class="modal-dialog modal-dialog-centered modal-lg">
-          <div class="modal-content border-0 shadow-lg" style="border-radius: 16px;">
-            <div class="modal-header bg-white border-bottom py-3 px-4">
-              <div class="d-flex align-items-center gap-2">
-                <span class="canvas-icon-box" style="background:#eff6ff; color:#1d4ed8; border:1px solid #bfdbfe;">
-                  <i class="bi bi-puzzle-fill"></i>
-                </span>
-                <div>
-                  <h6 class="modal-title fw-bold text-dark mb-0">Cài đặt tiện ích KV2 SPX Auto Bridge (v1.2.0)</h6>
-                  <div class="text-muted" style="font-size:0.74rem;">Chỉ cần cài 1 lần trên Chrome để tự động tải file SPX và đẩy thẳng lên HCA HCB LH</div>
-                </div>
-              </div>
-              <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-            </div>
-            <div class="modal-body p-4 bg-light">
-              <div class="d-flex flex-column gap-3" style="font-size:0.84rem;">
-                <div class="bg-white border rounded-3 p-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
-                  <div>
-                    <div class="fw-bold text-dark"><span class="badge bg-primary me-2">Bước 1</span>Tải gói Extension (.zip) về máy</div>
-                    <div class="text-muted small mt-1">File nén đã có đầy đủ 4 file cấu hình bản mới nhất (v1.2.0).</div>
-                  </div>
-                  <a href="/api/doi-des/download-extension" class="btn btn-sm btn-primary fw-bold px-3 shadow-sm">
-                    <i class="bi bi-download me-1"></i>Tải KV2_SPX_Auto_Bridge.zip
-                  </a>
-                </div>
-
-                <div class="bg-white border rounded-3 p-3">
-                  <div class="fw-bold text-dark"><span class="badge bg-primary me-2">Bước 2</span>Giải nén file vừa tải</div>
-                  <div class="text-muted small mt-1">
-                    Vào thư mục <b>Downloads</b>, nhấp chuột phải vào file <code>KV2_SPX_Auto_Bridge_v1.2.zip</code> chọn <b>Extract All... (Giải nén tất cả)</b> để ra thư mục <code>KV2_SPX_Auto_Bridge</code>.
-                  </div>
-                </div>
-
-                <div class="bg-white border rounded-3 p-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
-                  <div>
-                    <div class="fw-bold text-dark"><span class="badge bg-primary me-2">Bước 3</span>Mở trang quản lý tiện ích Chrome</div>
-                    <div class="text-muted small mt-1">
-                      Mở tab Chrome mới, dán <code>chrome://extensions</code> lên thanh địa chỉ rồi bật công tắc <b>Developer mode (Chế độ cho nhà phát triển)</b> ở góc trên bên phải.
-                    </div>
-                  </div>
-                  <button type="button" class="btn btn-sm btn-outline-dark fw-semibold" onclick="navigator.clipboard.writeText('chrome://extensions'); alert('Đã copy: chrome://extensions — hãy dán lên thanh địa chỉ Chrome!');">
-                    <i class="bi bi-clipboard me-1"></i>Copy chrome://extensions
-                  </button>
-                </div>
-
-                <div class="bg-white border rounded-3 p-3">
-                  <div class="fw-bold text-dark"><span class="badge bg-success me-2">Bước 4</span>Nạp thư mục &amp; tải lại Web App</div>
-                  <div class="text-muted small mt-1">
-                    Bấm nút <b>Load unpacked (Tải tiện ích đã giải nén)</b> → chọn thư mục <code>KV2_SPX_Auto_Bridge</code> (chứa file <code>manifest.json</code>). Nếu máy đã cài bản cũ, xóa bản cũ trước rồi nạp bản mới, sau đó quay lại đây bấm <b>F5</b>.
-                  </div>
-                </div>
-              </div>
-            </div>
-            <div class="modal-footer bg-white border-top py-2 px-4">
-              <button type="button" class="btn btn-sm btn-secondary fw-semibold px-3" data-bs-dismiss="modal">Đóng</button>
-              <button type="button" class="btn btn-sm btn-success fw-bold px-3" onclick="window.location.reload()">
-                <i class="bi bi-arrow-clockwise me-1"></i>Tôi đã cài xong — Tải lại trang
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-
 
         <!-- THANH TIẾN TRÌNH TỰ ĐỘNG DOWN DATA & ĐẨY LÊN SHEET -->
         <div id="doiDesAutoProgressBox" class="px-3 py-2 bg-white border-bottom" style="display: none;">
@@ -166,13 +104,13 @@ function khoiTaoGiaoDienDoiDesDOM() {
           </div>
         </div>
 
-        <!-- KHUNG UP FILE THỦ CÔNG (THU GỌN MẶC ĐỊNH, DÙNG KHI KHÔNG CÀI EXTENSION) -->
+        <!-- KHUNG UP FILE THỦ CÔNG -->
         <div id="bodyUploadSpxDoiDes" class="card-body p-3 bg-light" style="display: none;">
           <div class="row g-3 align-items-stretch">
             <div class="col-12 col-lg-5">
               <div class="bg-white border rounded-3 p-3 h-100 d-flex flex-column justify-content-between">
                 <div class="small text-muted mb-2" style="font-size:0.75rem;">
-                  Mở thủ công <b>SPX Order Tracking</b>, lọc 3 trạng thái và tải file Excel về máy rồi chọn file ở khung bên cạnh.
+                  Mở thủ công <b>SPX Order Tracking</b>, lọc 3 trạng thái và tải file Excel/CSV về máy rồi chọn file ở khung bên cạnh.
                 </div>
                 <div class="d-flex flex-wrap gap-2">
                   <a href="https://spx.shopee.vn/#/orderTracking" target="_blank" rel="noopener" class="btn btn-sm btn-outline-primary fw-semibold flex-fill">
@@ -214,7 +152,6 @@ function khoiTaoGiaoDienDoiDesDOM() {
 
       <!-- KHỐI 2: SCAN / NHẬP MÃ ĐƠN & BẢNG KẾT QUẢ 3 CỘT CHUẨN -->
       <div class="row g-3">
-        <!-- CỘT TRÁI: Ô SCAN & DÁN MÃ ĐƠN -->
         <div class="col-12 col-lg-4">
           <div class="card h-100">
             <div class="card-header bg-white py-2 px-3 d-flex justify-content-between align-items-center">
@@ -247,7 +184,6 @@ function khoiTaoGiaoDienDoiDesDOM() {
                 </div>
               </div>
 
-              <!-- TÓM TẮT PHIÊN SCAN -->
               <div class="p-2 rounded bg-light border d-flex justify-content-around text-center" style="font-size:0.75rem;">
                 <div>
                   <div class="text-muted">Đã nhập</div>
@@ -266,7 +202,6 @@ function khoiTaoGiaoDienDoiDesDOM() {
           </div>
         </div>
 
-        <!-- CỘT PHẢI: BẢNG KẾT QUẢ CHỈ HIỆN ĐÚNG 3 CỘT CHUẨN -->
         <div class="col-12 col-lg-8">
           <div class="card h-100 overflow-hidden d-flex flex-column">
             <div class="card-header bg-white py-2 px-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
@@ -274,7 +209,7 @@ function khoiTaoGiaoDienDoiDesDOM() {
                 <i class="bi bi-table text-success me-1"></i>Bảng Kết Quả Đổi Des
               </span>
               <div class="d-flex flex-wrap gap-1">
-                <button type="button" class="btn btn-xs btn-warning text-dark fw-bold py-1 px-3 shadow-sm" style="font-size:0.75rem;" onclick="window.copyKetQuaDoiDes('FULL')" title="Copy kèm tiêu đề 3 cột, tự động bỏ qua dòng bị lỗi">
+                <button type="button" class="btn btn-xs btn-warning text-dark fw-bold py-1 px-3 shadow-sm" style="font-size:0.75rem;" onclick="window.copyKetQuaDoiDes()" title="Copy kèm tiêu đề 3 cột, tự động bỏ qua dòng bị lỗi">
                   <i class="bi bi-clipboard-check-fill me-1"></i>Copy 3 cột (Kèm Header)
                 </button>
                 <button type="button" class="btn btn-xs btn-success fw-semibold py-1 px-2" style="font-size:0.74rem;" onclick="window.xuatExcelKetQuaDoiDes()">
@@ -309,10 +244,77 @@ function khoiTaoGiaoDienDoiDesDOM() {
         </div>
       </div>
     </div>
+
+    <!-- MODAL HƯỚNG DẪN TẢI & CÀI ĐẶT CHROME EXTENSION (ĐẶT NGOÀI .card ĐỂ KHÔNG BỊ CẮT) -->
+    <div class="modal fade" id="modalHuongDanExtensionSpx" tabindex="-1" aria-hidden="true">
+      <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content border-0 shadow-lg" style="border-radius: 16px;">
+          <div class="modal-header bg-white border-bottom py-3 px-4">
+            <div class="d-flex align-items-center gap-2">
+              <span class="canvas-icon-box" style="background:#eff6ff; color:#1d4ed8; border:1px solid #bfdbfe;">
+                <i class="bi bi-puzzle-fill"></i>
+              </span>
+              <div>
+                <h6 class="modal-title fw-bold text-dark mb-0">Cài đặt tiện ích KV2 SPX Auto Bridge (v${REQUIRED_SPX_EXT_VER})</h6>
+                <div class="text-muted" style="font-size:0.74rem;">Chỉ cần cài 1 lần trên Chrome để tự động tải file SPX và đẩy thẳng lên HCA HCB LH</div>
+              </div>
+            </div>
+            <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+          </div>
+          <div class="modal-body p-4 bg-light">
+            <div class="d-flex flex-column gap-3" style="font-size:0.84rem;">
+              <div class="bg-white border rounded-3 p-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <div>
+                  <div class="fw-bold text-dark"><span class="badge bg-primary me-2">Bước 1</span>Tải gói Extension (.zip) về máy</div>
+                  <div class="text-muted small mt-1">Gói nén đã tích hợp đầy đủ 4 file bản mới nhất (v${REQUIRED_SPX_EXT_VER}).</div>
+                </div>
+                <a href="/api/doi-des/download-extension" class="btn btn-sm btn-primary fw-bold px-3 shadow-sm">
+                  <i class="bi bi-download me-1"></i>Tải KV2_SPX_Auto_Bridge_v1.3.zip
+                </a>
+              </div>
+
+              <div class="bg-white border rounded-3 p-3">
+                <div class="fw-bold text-dark"><span class="badge bg-primary me-2">Bước 2</span>Giải nén file vừa tải</div>
+                <div class="text-muted small mt-1">
+                  Vào thư mục <b>Downloads</b>, nhấp chuột phải vào file <code>KV2_SPX_Auto_Bridge_v1.3.zip</code> chọn <b>Extract All... (Giải nén tất cả)</b> để ra thư mục <code>KV2_SPX_Auto_Bridge</code>.
+                </div>
+              </div>
+
+              <div class="bg-white border rounded-3 p-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <div>
+                  <div class="fw-bold text-dark"><span class="badge bg-primary me-2">Bước 3</span>Mở trang quản lý tiện ích Chrome</div>
+                  <div class="text-muted small mt-1">
+                    Mở tab Chrome mới, dán <code>chrome://extensions</code> lên thanh địa chỉ và bật công tắc <b>Developer mode (Chế độ cho nhà phát triển)</b> ở góc trên bên phải.
+                  </div>
+                </div>
+                <button type="button" class="btn btn-sm btn-outline-dark fw-semibold" onclick="navigator.clipboard.writeText('chrome://extensions'); alert('Đã copy: chrome://extensions — hãy dán lên thanh địa chỉ Chrome!');">
+                  <i class="bi bi-clipboard me-1"></i>Copy chrome://extensions
+                </button>
+              </div>
+
+              <div class="bg-white border rounded-3 p-3">
+                <div class="fw-bold text-dark"><span class="badge bg-success me-2">Bước 4</span>Nạp thư mục &amp; tải lại Web App</div>
+                <div class="text-muted small mt-1">
+                  Nếu máy đang có bản cũ, bấm <b>Remove (Xóa)</b> bản cũ trước. Sau đó bấm <b>Load unpacked (Tải tiện ích đã giải nén)</b> → chọn thư mục <code>KV2_SPX_Auto_Bridge</code> (chứa file <code>manifest.json</code>), rồi quay lại đây bấm <b>F5</b>.
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="modal-footer bg-white border-top py-2 px-4">
+            <button type="button" class="btn btn-sm btn-secondary fw-semibold px-3" data-bs-dismiss="modal">Đóng</button>
+            <button type="button" class="btn btn-sm btn-success fw-bold px-3" onclick="window.location.reload()">
+              <i class="bi bi-arrow-clockwise me-1"></i>Tôi đã cài xong — Tải lại trang
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
   `;
+
+  capNhatTrangThaiNutExtensionDoiDes();
 }
 
-// 2. THANH TIẾN TRÌNH TỰ ĐỘNG DOWN DATA SPX
+// 2. THANH TIẾN TRÌNH & TRẠNG THÁI EXTENSION
 function capNhatTienTrinhDoiDes(pct, text, barColor = 'bg-primary', done = false) {
   const box = document.getElementById('doiDesAutoProgressBox');
   const txt = document.getElementById('doiDesProgressText');
@@ -344,12 +346,13 @@ function capNhatTrangThaiNutExtensionDoiDes() {
   const lbl = document.getElementById('lblTrangThaiExtBtn');
   const btn = document.getElementById('btnHuongDanCaiExt');
   if (!lbl || !btn) return;
+  const hasExt = document.documentElement.dataset.kv2SpxExt === '1';
   const ver = document.documentElement.dataset.kv2SpxExtVer || '';
-  if (document.documentElement.dataset.kv2SpxExt === '1' && ver === '1.2.0') {
-    lbl.innerText = 'Extension v1.2 (Sẵn sàng)';
+  if (hasExt && ver === REQUIRED_SPX_EXT_VER) {
+    lbl.innerText = `Extension v${REQUIRED_SPX_EXT_VER} (Sẵn sàng)`;
     btn.className = 'btn btn-xs btn-outline-success py-1 px-2 fw-semibold';
-  } else if (document.documentElement.dataset.kv2SpxExt === '1') {
-    lbl.innerText = 'Cập nhật Extension v1.2';
+  } else if (hasExt) {
+    lbl.innerText = `Cập nhật Extension v${REQUIRED_SPX_EXT_VER}`;
     btn.className = 'btn btn-xs btn-warning text-dark py-1 px-2 fw-bold';
   } else {
     lbl.innerText = 'Cài Extension tự động';
@@ -360,7 +363,7 @@ function capNhatTrangThaiNutExtensionDoiDes() {
 window.batDauTuDongDownDataSpx = function() {
   const hasExt = document.documentElement.dataset.kv2SpxExt === '1';
   const ver = document.documentElement.dataset.kv2SpxExtVer || '';
-  if (!hasExt || ver !== '1.2.0') {
+  if (!hasExt || ver !== REQUIRED_SPX_EXT_VER) {
     window.moModalHuongDanExtensionSpx();
     return;
   }
@@ -376,8 +379,7 @@ window.batDauTuDongDownDataSpx = function() {
   }, '*');
 };
 
-
-// Lắng nghe tiến trình và file trả về từ Chrome Extension
+// Nhận tiến trình và file trả về từ Chrome Extension
 window.addEventListener('message', async (ev) => {
   if (!ev.data || ev.data.source !== 'KV2_SPX_EXT') return;
   const msg = ev.data;
@@ -388,21 +390,24 @@ window.addEventListener('message', async (ev) => {
   } else if (msg.type === 'KV2_SPX_ERROR') {
     capNhatTienTrinhDoiDes(100, `❌ ${msg.message || 'Lỗi tự động xuất dữ liệu SPX'}`, 'bg-danger', true);
     if (btn) btn.disabled = false;
-    } else if (msg.type === 'KV2_SPX_FILE_DATA') {
+  } else if (msg.type === 'KV2_SPX_FILE_DATA') {
     try {
-      capNhatTienTrinhDoiDes(80, `Đang đọc & lọc 3 trạng thái từ file ${msg.fileName || 'SPX'}...`, 'bg-info', false);
+      capNhatTienTrinhDoiDes(82, `Đang đọc & lọc 3 trạng thái từ file ${msg.fileName || 'SPX'}...`, 'bg-info', false);
       if (typeof XLSX === 'undefined') throw new Error('Thiếu thư viện đọc Excel SheetJS!');
 
       const binStr = atob(msg.base64);
       const bytes = new Uint8Array(binStr.length);
       for (let i = 0; i < binStr.length; i++) bytes[i] = binStr.charCodeAt(i);
 
+      // Nhận diện chuẩn file Excel (.xlsx có 2 byte đầu là 'PK') hay CSV UTF-8
+      const isZipXlsx = bytes.length >= 2 && bytes[0] === 0x50 && bytes[1] === 0x4b;
+      const isOldXls = bytes.length >= 2 && bytes[0] === 0xd0 && bytes[1] === 0xcf;
       let wb;
-      if ((msg.fileName || '').toLowerCase().endsWith('.csv')) {
-        const csvText = new TextDecoder('utf-8').decode(bytes);
-        wb = XLSX.read(csvText, { type: 'string' });
-      } else {
+      if (isZipXlsx || isOldXls) {
         wb = XLSX.read(bytes, { type: 'array' });
+      } else {
+        const csvText = new TextDecoder('utf-8').decode(bytes).replace(/^\uFEFF/, '');
+        wb = XLSX.read(csvText, { type: 'string' });
       }
 
       const firstSheet = wb.Sheets[wb.SheetNames[0]];
@@ -426,12 +431,13 @@ window.addEventListener('message', async (ev) => {
       if (btn) btn.disabled = false;
     }
   }
-
 });
 
 // 3. TẢI DỮ LIỆU TRA CỨU TỪ BACKEND
 window.loadDoiDesData = async function(force = false) {
   khoiTaoGiaoDienDoiDesDOM();
+  capNhatTrangThaiNutExtensionDoiDes();
+
   const btn = document.getElementById('btnReloadDoiDes');
   const lbl = document.getElementById('lblDoiDesLastUpdate');
 
@@ -514,7 +520,16 @@ window.xuLyChonFileSpxDoiDes = async function(ev) {
 
   try {
     const buf = await file.arrayBuffer();
-    const wb = XLSX.read(buf, { type: 'array' });
+    const bytes = new Uint8Array(buf);
+    const isZipXlsx = bytes.length >= 2 && bytes[0] === 0x50 && bytes[1] === 0x4b;
+    const isOldXls = bytes.length >= 2 && bytes[0] === 0xd0 && bytes[1] === 0xcf;
+    let wb;
+    if (isZipXlsx || isOldXls) {
+      wb = XLSX.read(bytes, { type: 'array' });
+    } else {
+      const csvText = new TextDecoder('utf-8').decode(bytes).replace(/^\uFEFF/, '');
+      wb = XLSX.read(csvText, { type: 'string' });
+    }
     const firstSheet = wb.Sheets[wb.SheetNames[0]];
     const rawRows = XLSX.utils.sheet_to_json(firstSheet, { header: 1, defval: '' });
 
@@ -545,7 +560,10 @@ window.reprocessLastUploadedFileDoiDes = function() {
   const orderCol = idxOrder !== -1 ? idxOrder : 0;      // Cột A
   const statusCol = idxStatus !== -1 ? idxStatus : 16;  // Cột Q
 
-  const targetLower = DOI_DES_TARGET_STATUSES.map(s => s.toLowerCase());
+  const targetLower = [
+    ...DOI_DES_TARGET_STATUSES.map(s => s.toLowerCase()),
+    'fmhub_pickup_handover'
+  ];
   const statusCounter = {};
   const keptRows = [];
   const totalRaw = _lastRawSpxSheetRows.length - 1;
@@ -727,7 +745,6 @@ window.xuLyDanHangLoatDoiDes = async function() {
   renderBangKetQuaDoiDes();
 };
 
-// Nút Clear bảng nhanh để nhập đợt mã đơn mới
 window.clearBangDoiDes = function() {
   scannedDoiDesResults = [];
   const inpSingle = document.getElementById('inputScanSingleDoiDes');
@@ -824,4 +841,5 @@ window.xuatExcelKetQuaDoiDes = function() {
 
 document.addEventListener('DOMContentLoaded', () => {
   khoiTaoGiaoDienDoiDesDOM();
+  setTimeout(capNhatTrangThaiNutExtensionDoiDes, 500);
 });
