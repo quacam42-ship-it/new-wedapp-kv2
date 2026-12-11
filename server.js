@@ -3342,8 +3342,9 @@ app.get('/api/doi-des/data', async (req, res) => {
     const hcmList = [];
     for (let i = 1; i < hcmRows.length; i++) {
       const r = hcmRows[i] || [];
-      const sortCode = (r[8] || r[0] || '').toString().trim();
-      const hubName = (r[9] || r[3] || '').toString().trim();
+            const sortCode = (r[8] || r[0] || '').toString().trim();
+      const hubName = (r[3] || '').toString().trim(); // Cột D (station_name) trên DATA SA HCM
+
       const stationId = (r[2] || '').toString().trim();
       const wardOld = (r[5] || '').toString().trim();
       const distOld = (r[6] || '').toString().trim();
