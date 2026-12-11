@@ -1358,9 +1358,7 @@
             <div class="text-secondary small fw-bold" id="txtHienThiGioCOT1" style="font-size: 0.85rem;">
               Khung giờ: 11h40 - 12h15
             </div>
-                <!-- ==================== ĐỔI DES ==================== -->
-    <div id="section-doiDes" class="content-section"></div>
-
+                
             <div class="my-2 p-2 border rounded bg-light" style="min-height: 175px; display:flex; align-items:center; justify-content:center;">
               <div id="boxQrCOT1">
                 <img id="qrImageCOT1" src="" alt="Mã QR COT 1" style="width: 155px; height: 155px; object-fit: contain;">
@@ -1553,6 +1551,10 @@
       </div>
     </div>
   </div>
+
+<!-- ==================== ĐỔI DES ==================== -->
+  <div id="section-doiDes" class="content-section"></div>
+</div>
 
 <!-- ==================== 7. HỒ SƠ RIDER (PROFILE) ==================== -->
     <div id="section-profile" class="content-section">
@@ -2622,12 +2624,11 @@
           else await loadHangHoaData();
         } else if (tabId === 'diemDanh') {
           khoiTaoTabDiemDanh();
-        } else if (tabId === 'thongTinRider') {
+                } else if (tabId === 'thongTinRider') {
           if (typeof loadThongTinChungData === 'function') await loadThongTinChungData();
+        } else if (tabId === 'doiDes') {
+          if (typeof window.loadDoiDesData === 'function') await window.loadDoiDesData();
         }
-} else if (tabId === 'doiDes') {
-  if (typeof window.loadDoiDesData === 'function') await window.loadDoiDesData();
-}
 
       } finally {
         setTimeout(() => hoanTatThanhTaiMuc(tenMuc), 180);
@@ -4256,9 +4257,8 @@ if (btnDoiDes) btnDoiDes.style.display = isRider ? 'none' : 'inline-flex';
 
       const cacMenu = [
         { key: 'tuyenRider', btnId: 'btn-tuyenRider', secId: 'section-tuyenRider' }, { key: 'lichOff', btnId: 'btn-lichOff', secId: 'section-lichOff', editBtns: ['btnSubmitGAS'] },
-        { key: 'performance', btnId: 'btn-performance', secId: 'section-performance' }, { key: 'hangHoa', btnId: '
+                { key: 'performance', btnId: 'btn-performance', secId: 'section-performance' }, { key: 'hangHoa', btnId: 'btn-hangHoa', secId: 'section-hangHoa' },
 
-', secId: 'section-hangHoa' },
         { key: 'diemDanh', btnId: 'btn-diemDanh', secId: 'section-diemDanh', editBtns: ['btnToggleCOT1', 'btnToggleCOT2'] }, { key: 'thongTinRider', btnId: 'btn-thongTinRider', secId: 'section-thongTinRider' }
       ];
 
