@@ -6,7 +6,7 @@ if (typeof API_BASE === 'undefined') {
 const DOI_DES_TARGET_STATUSES = [
   'FMHub_Pickup_Done',
   'LMHub_Received',
-  'FMHub_Pickup_Handover'
+  'FMHub_Pickup_Handedover'
 ];
 
 let globalDoiDesData = null;
@@ -306,17 +306,23 @@ window.addEventListener('message', async (ev) => {
   } else if (msg.type === 'KV2_SPX_ERROR') {
     capNhatTienTrinhDoiDes(100, `❌ ${msg.message || 'Lỗi tự động xuất dữ liệu SPX'}`, 'bg-danger', true);
     if (btn) btn.disabled = false;
-  } else if (msg.type === 'KV2_SPX_FILE_DATA') {
+    } else if (msg.type === 'KV2_SPX_FILE_DATA') {
     try {
       capNhatTienTrinhDoiDes(80, `Đang đọc & lọc 3 trạng thái từ file ${msg.fileName || 'SPX'}...`, 'bg-info', false);
       if (typeof XLSX === 'undefined') throw new Error('Thiếu thư viện đọc Excel SheetJS!');
 
-      // Chuyển Base64 từ Extension sang ArrayBuffer để đọc bằng SheetJS
       const binStr = atob(msg.base64);
       const bytes = new Uint8Array(binStr.length);
       for (let i = 0; i < binStr.length; i++) bytes[i] = binStr.charCodeAt(i);
 
-      const wb = XLSX.read(bytes, { type: 'array' });
+      let wb;
+      if ((msg.fileName || '').toLowerCase().endsWith('.csv')) {
+        const csvText = new TextDecoder('utf-8').decode(bytes);
+        wb = XLSX.read(csvText, { type: 'string' });
+      } else {
+        wb = XLSX.read(bytes, { type: 'array' });
+      }
+
       const firstSheet = wb.Sheets[wb.SheetNames[0]];
       const rawRows = XLSX.utils.sheet_to_json(firstSheet, { header: 1, defval: '' });
       if (!rawRows || rawRows.length < 2) throw new Error('File tải từ SPX không có dữ liệu!');
@@ -338,6 +344,7 @@ window.addEventListener('message', async (ev) => {
       if (btn) btn.disabled = false;
     }
   }
+
 });
 
 // 3. TẢI DỮ LIỆU TRA CỨU TỪ BACKEND
