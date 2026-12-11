@@ -3571,6 +3571,451 @@ app.post('/api/doi-des/upload-hca', async (req, res) => {
   }
 });
 
+// Chống cache file doi-des.js khi cập nhật giao diện
+app.get(['/js/doi-des.js', '/doi-des.js'], (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+  const candidates = [
+    path.join(__dirname, 'public', 'js', 'doi-des.js'),
+    path.join(__dirname, 'js', 'doi-des.js'),
+    path.join(__dirname, 'doi-des.js')
+  ].filter(p => fs.existsSync(p));
+  if (candidates.length === 0) return res.status(404).send('// Không tìm thấy doi-des.js');
+  candidates.sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs);
+  res.sendFile(candidates[0]);
+});
+
+// Bộ đóng gói ZIP thuần Node.js (không cần cài thêm thư viện)
+function crc32Buffer(buf) {
+  let crc = 0xffffffff;
+  for (let i = 0; i < buf.length; i++) {
+    crc ^= buf[i];
+    for (let j = 0; j < 8; j++) {
+      crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0);
+    }
+  }
+  return (crc ^ 0xffffffff) >>> 0;
+}
+
+function buildZipBuffer(files) {
+  const localParts = [];
+  const centralParts = [];
+  let offset = 0;
+
+  files.forEach(({ name, content }) => {
+    const nameBuf = Buffer.from(name, 'utf8');
+    const dataBuf = Buffer.isBuffer(content) ? content : Buffer.from(String(content), 'utf8');
+    const crc = crc32Buffer(dataBuf);
+
+    const lfh = Buffer.alloc(30);
+    lfh.writeUInt32LE(0x04034b50, 0);
+    lfh.writeUInt16LE(20, 4);
+    lfh.writeUInt16LE(0x0800, 6);
+    lfh.writeUInt16LE(0, 8);
+    lfh.writeUInt16LE(0, 10);
+    lfh.writeUInt16LE(0, 12);
+    lfh.writeUInt32LE(crc, 14);
+    lfh.writeUInt32LE(dataBuf.length, 18);
+    lfh.writeUInt32LE(dataBuf.length, 22);
+    lfh.writeUInt16LE(nameBuf.length, 26);
+    lfh.writeUInt16LE(0, 28);
+    localParts.push(lfh, nameBuf, dataBuf);
+
+    const cdh = Buffer.alloc(46);
+    cdh.writeUInt32LE(0x02014b50, 0);
+    cdh.writeUInt16LE(20, 4);
+    cdh.writeUInt16LE(20, 6);
+    cdh.writeUInt16LE(0x0800, 8);
+    cdh.writeUInt16LE(0, 10);
+    cdh.writeUInt16LE(0, 12);
+    cdh.writeUInt16LE(0, 14);
+    cdh.writeUInt32LE(crc, 16);
+    cdh.writeUInt32LE(dataBuf.length, 20);
+    cdh.writeUInt32LE(dataBuf.length, 24);
+    cdh.writeUInt16LE(nameBuf.length, 28);
+    cdh.writeUInt16LE(0, 30);
+    cdh.writeUInt16LE(0, 32);
+    cdh.writeUInt16LE(0, 34);
+    cdh.writeUInt16LE(0, 36);
+    cdh.writeUInt32LE(0, 38);
+    cdh.writeUInt32LE(offset, 42);
+    centralParts.push(cdh, nameBuf);
+
+    offset += lfh.length + nameBuf.length + dataBuf.length;
+  });
+
+  const centralBuf = Buffer.concat(centralParts);
+  const eocd = Buffer.alloc(22);
+  eocd.writeUInt32LE(0x06054b50, 0);
+  eocd.writeUInt16LE(0, 4);
+  eocd.writeUInt16LE(0, 6);
+  eocd.writeUInt16LE(files.length, 8);
+  eocd.writeUInt16LE(files.length, 10);
+  eocd.writeUInt32LE(centralBuf.length, 12);
+  eocd.writeUInt32LE(offset, 16);
+  eocd.writeUInt16LE(0, 20);
+
+  return Buffer.concat([...localParts, centralBuf, eocd]);
+}
+
+// 3. API tải gói Chrome Extension "KV2 SPX Auto Bridge" v1.2.0 dạng .zip
+app.get('/api/doi-des/download-extension', (req, res) => {
+  const manifestJson = JSON.stringify({
+    manifest_version: 3,
+    name: 'KV2 SPX Auto Bridge',
+    version: '1.2.0',
+    description: 'Tự động lọc 3 trạng thái trên SPX Order Tracking và đẩy file lên Sheet HCA HCB LH',
+    permissions: ['tabs', 'windows', 'downloads', 'scripting', 'storage'],
+    host_permissions: ['https://*/*', 'http://localhost:5000/*'],
+    background: { service_worker: 'background.js' },
+    content_scripts: [
+      {
+        matches: ['https://new-wedapp-kv2.onrender.com/*', 'https://*.onrender.com/*', 'http://localhost:5000/*'],
+        js: ['content_webapp.js'],
+        run_at: 'document_idle'
+      },
+      {
+        matches: ['https://spx.shopee.vn/*'],
+        js: ['content_spx.js'],
+        run_at: 'document_idle'
+      }
+    ]
+  }, null, 2);
+
+  const contentWebappJs = [
+    'document.documentElement.dataset.kv2SpxExt = "1";',
+    'document.documentElement.dataset.kv2SpxExtVer = "1.2.0";',
+    'window.addEventListener("message", (ev) => {',
+    '  if (!ev.data || ev.data.source !== "KV2_WEBAPP") return;',
+    '  if (ev.data.type === "KV2_SPX_START") {',
+    '    chrome.runtime.sendMessage({',
+    '      type: "KV2_SPX_START",',
+    '      statuses: ev.data.statuses || ["FMHub_Pickup_Done", "LMHub_Received", "FMHub_Pickup_Handedover"]',
+    '    });',
+    '  }',
+    '});',
+    'chrome.runtime.onMessage.addListener((msg) => {',
+    '  if (!msg || !msg.type) return;',
+    '  window.postMessage({ source: "KV2_SPX_EXT", ...msg }, "*");',
+    '});'
+  ].join('\n');
+
+  const backgroundJs = [
+    'const JOB_KEY = "KV2_ACTIVE_SPX_JOB";',
+    'const handledDownloadIds = new Set();',
+    '',
+    'async function getJob() {',
+    '  const res = await chrome.storage.local.get(JOB_KEY);',
+    '  const job = res[JOB_KEY] || null;',
+    '  if (job && (Date.now() - job.startedAt > 10 * 60 * 1000)) {',
+    '    await chrome.storage.local.remove(JOB_KEY);',
+    '    return null;',
+    '  }',
+    '  return job;',
+    '}',
+    'async function setJob(job) {',
+    '  if (!job) await chrome.storage.local.remove(JOB_KEY);',
+    '  else await chrome.storage.local.set({ [JOB_KEY]: job });',
+    '}',
+    'function sendToWebApp(job, payload) {',
+    '  if (!job || !job.webappTabId) return;',
+    '  chrome.tabs.sendMessage(job.webappTabId, payload).catch(() => {});',
+    '}',
+    'function arrayBufferToBase64(buffer) {',
+    '  const bytes = new Uint8Array(buffer);',
+    '  let binary = "";',
+    '  const chunk = 0x8000;',
+    '  for (let i = 0; i < bytes.length; i += chunk) {',
+    '    binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));',
+    '  }',
+    '  return btoa(binary);',
+    '}',
+    '',
+    'chrome.runtime.onMessage.addListener((msg, sender) => {',
+    '  if (!msg || !msg.type) return;',
+    '  (async () => {',
+    '    if (msg.type === "KV2_SPX_START" && sender.tab) {',
+    '      const oldJob = await getJob();',
+    '      if (oldJob && oldJob.spxWinId) chrome.windows.remove(oldJob.spxWinId).catch(() => {});',
+    '      const newJob = {',
+    '        webappTabId: sender.tab.id,',
+    '        spxWinId: null,',
+    '        spxTabId: null,',
+    '        statuses: msg.statuses || ["FMHub_Pickup_Done", "LMHub_Received", "FMHub_Pickup_Handedover"],',
+    '        startedAt: Date.now(),',
+    '        loggedIn: false,',
+    '        exportTriggered: false',
+    '      };',
+    '      await setJob(newJob);',
+    '      sendToWebApp(newJob, { type: "KV2_SPX_PROGRESS", pct: 15, text: "Đang mở cửa sổ đăng nhập SPX Order Tracking..." });',
+    '      const win = await chrome.windows.create({',
+    '        url: "https://spx.shopee.vn/#/orderTracking",',
+    '        type: "popup", width: 1280, height: 840, focused: true',
+    '      });',
+    '      if (win) {',
+    '        newJob.spxWinId = win.id;',
+    '        newJob.spxTabId = win.tabs && win.tabs[0] ? win.tabs[0].id : null;',
+    '        await setJob(newJob);',
+    '      }',
+    '      return;',
+    '    }',
+    '    const job = await getJob();',
+    '    if (!job || sender.tab?.id !== job.spxTabId) return;',
+    '    if (msg.type === "SPX_WAITING_LOGIN") {',
+    '      sendToWebApp(job, { type: "KV2_SPX_PROGRESS", pct: 20, text: "Vui lòng đăng nhập tài khoản SPX trên cửa sổ vừa mở...", color: "bg-warning text-dark" });',
+    '      return;',
+    '    }',
+    '    if (msg.type === "SPX_LOGGED_IN" && !job.loggedIn) {',
+    '      job.loggedIn = true;',
+    '      await setJob(job);',
+    '      sendToWebApp(job, { type: "KV2_SPX_PROGRESS", pct: 35, text: "Đã đăng nhập SPX! Đang ẩn cửa sổ & tự động lọc 3 trạng thái..." });',
+    '      if (job.spxWinId) chrome.windows.update(job.spxWinId, { state: "minimized" }).catch(() => {});',
+    '      chrome.tabs.sendMessage(job.spxTabId, { type: "RUN_SPX_FILTER_EXPORT", statuses: job.statuses }).catch(() => {});',
+    '      return;',
+    '    }',
+    '    if (msg.type === "SPX_STEP_PROGRESS") {',
+    '      if (msg.exportClicked) { job.exportTriggered = true; await setJob(job); }',
+    '      sendToWebApp(job, { type: "KV2_SPX_PROGRESS", pct: msg.pct, text: msg.text, color: msg.color || "bg-primary" });',
+    '      return;',
+    '    }',
+    '    if (msg.type === "SPX_NEED_MANUAL_DOWNLOAD") {',
+    '      if (job.spxWinId) chrome.windows.update(job.spxWinId, { state: "normal", focused: true }).catch(() => {});',
+    '      sendToWebApp(job, { type: "KV2_SPX_PROGRESS", pct: 70, text: msg.text || "Hãy bấm Download trong Latest Task — hệ thống sẽ tự bắt file đẩy lên Sheet.", color: "bg-info" });',
+    '      return;',
+    '    }',
+    '    if (msg.type === "SPX_STEP_ERROR") {',
+    '      sendToWebApp(job, { type: "KV2_SPX_ERROR", message: msg.message });',
+    '      await setJob(null);',
+    '    }',
+    '  })();',
+    '});',
+    '',
+    'chrome.downloads.onCreated.addListener(async (item) => {',
+    '  const job = await getJob();',
+    '  if (!job) return;',
+    '  sendToWebApp(job, { type: "KV2_SPX_PROGRESS", pct: 74, text: "Đang tải file xuất từ SPX về máy..." });',
+    '});',
+    '',
+    'chrome.downloads.onChanged.addListener(async (delta) => {',
+    '  if (!delta.state || delta.state.current !== "complete") return;',
+    '  if (handledDownloadIds.has(delta.id)) return;',
+    '  const job = await getJob();',
+    '  if (!job) return;',
+    '  const items = await chrome.downloads.search({ id: delta.id });',
+    '  const item = items && items[0];',
+    '  if (!item) return;',
+    '  const fileNameOnly = (item.filename || "").split(/[\\\\/]/).pop() || "";',
+    '  const fileUrl = item.finalUrl || item.url || "";',
+    '  const referrer = item.referrer || "";',
+    '  const isTargetFile = /\\.(csv|xlsx|xls)$/i.test(fileNameOnly) || /export_forward_order|order|shopee|spx/i.test(fileNameOnly) || /spx\\.shopee\\.vn/i.test(referrer) || /shopee|spx|susercontent/i.test(fileUrl);',
+    '  if (!isTargetFile) return;',
+    '  handledDownloadIds.add(delta.id);',
+    '  await setJob(null);',
+    '  try {',
+    '    sendToWebApp(job, { type: "KV2_SPX_PROGRESS", pct: 78, text: "Đã bắt được file " + (fileNameOnly || "SPX") + "! Đang đọc dữ liệu đẩy lên Sheet..." });',
+    '    if (!fileUrl || fileUrl.startsWith("blob:")) throw new Error("Link tải dạng blob cục bộ");',
+    '    let resp = await fetch(fileUrl, { credentials: "include" }).catch(() => null);',
+    '    if (!resp || !resp.ok) resp = await fetch(fileUrl, { credentials: "omit" });',
+    '    if (!resp.ok) throw new Error("HTTP " + resp.status);',
+    '    const buf = await resp.arrayBuffer();',
+    '    const base64 = arrayBufferToBase64(buf);',
+    '    if (job.spxWinId) chrome.windows.remove(job.spxWinId).catch(() => {});',
+    '    sendToWebApp(job, { type: "KV2_SPX_FILE_DATA", fileName: fileNameOnly || "export_forward_order.csv", base64 });',
+    '  } catch (err) {',
+    '    sendToWebApp(job, { type: "KV2_SPX_ERROR", message: "Bắt được file " + fileNameOnly + " nhưng lỗi đọc luồng (" + err.message + "). File đã lưu ở Downloads, hãy dùng Up file thủ công." });',
+    '  }',
+    '});'
+  ].join('\n');
+
+  const contentSpxJs = [
+    'const sleep = (ms) => new Promise(r => setTimeout(r, ms));',
+    'let hasReportedLoggedIn = false;',
+    '',
+    'const loginWatcher = setInterval(() => {',
+    '  if (hasReportedLoggedIn) { clearInterval(loginWatcher); return; }',
+    '  const url = window.location.href;',
+    '  const bodyTxt = document.body?.innerText || "";',
+    '  if (url.includes("orderTracking") && bodyTxt.includes("Order Status") && bodyTxt.includes("Search")) {',
+    '    hasReportedLoggedIn = true;',
+    '    clearInterval(loginWatcher);',
+    '    chrome.runtime.sendMessage({ type: "SPX_LOGGED_IN" });',
+    '  } else {',
+    '    chrome.runtime.sendMessage({ type: "SPX_WAITING_LOGIN" });',
+    '  }',
+    '}, 1200);',
+    '',
+    'function findButtonByText(labelText) {',
+    '  const buttons = Array.from(document.querySelectorAll("button, .ssc-button, .ant-btn"));',
+    '  return buttons.find(b => (b.innerText || "").trim().toLowerCase() === labelText.toLowerCase());',
+    '}',
+    '',
+    'function setNativeInputValue(inputEl, val) {',
+    '  const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")?.set;',
+    '  if (setter) setter.call(inputEl, val);',
+    '  else inputEl.value = val;',
+    '  inputEl.dispatchEvent(new Event("input", { bubbles: true }));',
+    '}',
+    '',
+    'function findOrderStatusSelectContainer() {',
+    '  const labels = Array.from(document.querySelectorAll("label, span, div"));',
+    '  const statusLabel = labels.find(el => el.children.length === 0 && (el.innerText || "").trim() === "Order Status");',
+    '  if (!statusLabel) return null;',
+    '  let parent = statusLabel.parentElement;',
+    '  for (let i = 0; i < 4 && parent; i++) {',
+    '    const selectBox = parent.querySelector(".ssc-select, .ant-select, [role=\\"combobox\\"]");',
+    '    if (selectBox) return selectBox;',
+    '    parent = parent.parentElement;',
+    '  }',
+    '  return null;',
+    '}',
+    '',
+    'async function selectThreeStatusesOnSpx(statuses) {',
+    '  const selectBox = findOrderStatusSelectContainer();',
+    '  if (!selectBox) throw new Error("Không tìm thấy ô bộ lọc Order Status trên trang SPX!");',
+    '  const oldRemoves = Array.from(selectBox.querySelectorAll(".ssc-tag-close, .ant-select-selection-item-remove, [class*=\\"close\\"], [class*=\\"remove\\"]"));',
+    '  for (const rm of oldRemoves) { rm.click(); await sleep(120); }',
+    '  selectBox.click();',
+    '  await sleep(400);',
+    '  for (const st of statuses) {',
+    '    const searchInput = selectBox.querySelector("input") || document.activeElement;',
+    '    if (searchInput && searchInput.tagName === "INPUT") {',
+    '      searchInput.focus();',
+    '      setNativeInputValue(searchInput, "");',
+    '      await sleep(150);',
+    '      setNativeInputValue(searchInput, st);',
+    '      await sleep(450);',
+    '    }',
+    '    const options = Array.from(document.querySelectorAll(".ssc-option, .ant-select-item-option, li[role=\\"option\\"], [class*=\\"select-option\\"], [class*=\\"option-item\\"]"));',
+    '    const targetOpt = options.find(opt => (opt.innerText || "").trim().toLowerCase() === st.toLowerCase());',
+    '    if (targetOpt) {',
+    '      const isSelected = targetOpt.getAttribute("aria-selected") === "true" || targetOpt.className.includes("selected");',
+    '      if (!isSelected) { targetOpt.click(); await sleep(300); }',
+    '    }',
+    '    if (searchInput && searchInput.tagName === "INPUT") {',
+    '      setNativeInputValue(searchInput, "");',
+    '      await sleep(150);',
+    '    }',
+    '  }',
+    '  document.body.click();',
+    '  await sleep(300);',
+    '}',
+    '',
+    '// FIX: Đi ngược từ chữ "Forward Order" đầu tiên lên đúng thẻ dòng cha chứa đủ Succeed + nút Download',
+    'function getTopExportTaskInfo() {',
+    '  const headings = Array.from(document.querySelectorAll("div, span, h3, h4"));',
+    '  const latestHeading = headings.find(el => el.children.length === 0 && (el.innerText || "").trim() === "Latest Task");',
+    '  if (!latestHeading) return null;',
+    '  let popover = latestHeading.parentElement;',
+    '  for (let i = 0; i < 5 && popover; i++) {',
+    '    if ((popover.innerText || "").includes("Forward Order")) break;',
+    '    popover = popover.parentElement;',
+    '  }',
+    '  if (!popover) return null;',
+    '  const forwardEls = Array.from(popover.querySelectorAll("*")).filter(el => el.children.length === 0 && (el.innerText || "").trim() === "Forward Order");',
+    '  if (forwardEls.length === 0) return null;',
+    '  let rowEl = forwardEls[0].parentElement;',
+    '  let matchedRow = null;',
+    '  for (let i = 0; i < 6 && rowEl && rowEl !== popover; i++) {',
+    '    const txt = (rowEl.innerText || "").trim();',
+    '    const countFO = (txt.match(/Forward Order/g) || []).length;',
+    '    if (countFO > 1) break;',
+    '    const hasTime = /\\d{4}-\\d{2}-\\d{2}\\s+\\d{2}:\\d{2}:\\d{2}/.test(txt);',
+    '    const hasStatusOrBtn = /succeed|fail|%/i.test(txt) || Boolean(rowEl.querySelector("button, a"));',
+    '    if (hasTime && hasStatusOrBtn) { matchedRow = rowEl; break; }',
+    '    rowEl = rowEl.parentElement;',
+    '  }',
+    '  if (!matchedRow) return null;',
+    '  const rowText = (matchedRow.innerText || "").trim();',
+    '  const timeMatch = rowText.match(/\\d{4}-\\d{2}-\\d{2}\\s+\\d{2}:\\d{2}:\\d{2}/);',
+    '  const pctMatch = rowText.match(/(\\d{1,3})\\s*%/);',
+    '  const isSucceed = /succeed/i.test(rowText);',
+    '  const isFailed = /fail/i.test(rowText);',
+    '  const btns = Array.from(matchedRow.querySelectorAll("button, a"));',
+    '  const btnDownload = btns.find(b => /downlo/i.test((b.textContent || b.innerText || "").trim())) || btns[0] || null;',
+    '  return { timestamp: timeMatch ? timeMatch[0] : "", pct: pctMatch ? parseInt(pctMatch[1], 10) : null, isSucceed, isFailed, btnDownload };',
+    '}',
+    '',
+    'function parseSpxTimestampMs(tsStr) {',
+    '  if (!tsStr) return 0;',
+    '  const d = new Date(tsStr.replace(" ", "T"));',
+    '  return isNaN(d.getTime()) ? 0 : d.getTime();',
+    '}',
+    '',
+    'async function waitAndClickLatestExportDownload(prevTopTimestamp, exportStartMs) {',
+    '  const maxWaitMs = 180000;',
+    '  const start = Date.now();',
+    '  let sawNewTask = false;',
+    '  while (Date.now() - start < maxWaitMs) {',
+    '    const info = getTopExportTaskInfo();',
+    '    if (info) {',
+    '      const tsMs = parseSpxTimestampMs(info.timestamp);',
+    '      const isRecentTask = tsMs > 0 && tsMs >= (exportStartMs - 90000);',
+    '      if (!info.isSucceed || (prevTopTimestamp && info.timestamp !== prevTopTimestamp) || isRecentTask) {',
+    '        sawNewTask = true;',
+    '      }',
+    '      if (sawNewTask) {',
+    '        if (info.isFailed) throw new Error("Tác vụ Export trên SPX báo Failed!");',
+    '        if (info.isSucceed && info.btnDownload) {',
+    '          chrome.runtime.sendMessage({ type: "SPX_STEP_PROGRESS", pct: 72, text: "SPX đã xuất xong (" + info.timestamp + ")! Đang tự động bấm Download..." });',
+    '          info.btnDownload.click();',
+    '          return true;',
+    '        }',
+    '        const spxPctText = info.pct !== null ? " (" + info.pct + "%)" : "";',
+    '        chrome.runtime.sendMessage({',
+    '          type: "SPX_STEP_PROGRESS",',
+    '          pct: info.pct !== null ? Math.min(70, 60 + Math.round(info.pct * 0.1)) : 65,',
+    '          text: "SPX đang tạo file Forward Order" + spxPctText + "..."',
+    '        });',
+    '      }',
+    '    }',
+    '    await sleep(1800);',
+    '  }',
+    '  return false;',
+    '}',
+    '',
+    'chrome.runtime.onMessage.addListener((msg) => {',
+    '  if (!msg || msg.type !== "RUN_SPX_FILTER_EXPORT") return;',
+    '  (async () => {',
+    '    try {',
+    '      chrome.runtime.sendMessage({ type: "SPX_STEP_PROGRESS", pct: 42, text: "Đang chọn 3 trạng thái (FMHub_Pickup_Done, LMHub_Received, FMHub_Pickup_Handedover)..." });',
+    '      await selectThreeStatusesOnSpx(msg.statuses || ["FMHub_Pickup_Done", "LMHub_Received", "FMHub_Pickup_Handedover"]);',
+    '      chrome.runtime.sendMessage({ type: "SPX_STEP_PROGRESS", pct: 52, text: "Đang bấm Search để lọc đơn hàng trên SPX..." });',
+    '      const btnSearch = findButtonByText("Search");',
+    '      if (!btnSearch) throw new Error("Không tìm thấy nút Search trên SPX!");',
+    '      btnSearch.click();',
+    '      await sleep(2600);',
+    '      const prevTask = getTopExportTaskInfo();',
+    '      const prevTopTimestamp = prevTask ? prevTask.timestamp : "";',
+    '      const exportStartMs = Date.now();',
+    '      chrome.runtime.sendMessage({ type: "SPX_STEP_PROGRESS", pct: 60, text: "Đang bấm Export để SPX tạo file dữ liệu...", exportClicked: true });',
+    '      const btnExport = Array.from(document.querySelectorAll("button, .ssc-button, .ant-btn")).find(b => (b.innerText || "").trim().toLowerCase().startsWith("export"));',
+    '      if (!btnExport) throw new Error("Không tìm thấy nút Export trên SPX!");',
+    '      btnExport.click();',
+    '      await sleep(600);',
+    '      const menuItem = Array.from(document.querySelectorAll(".ssc-dropdown-item, .ant-dropdown-menu-item, li[role=\\"menuitem\\"]")).find(el => (el.innerText || "").toLowerCase().includes("export"));',
+    '      if (menuItem) menuItem.click();',
+    '      await sleep(1800);',
+    '      const clickedAuto = await waitAndClickLatestExportDownload(prevTopTimestamp, exportStartMs);',
+    '      if (!clickedAuto) {',
+    '        chrome.runtime.sendMessage({ type: "SPX_NEED_MANUAL_DOWNLOAD", text: "Chưa tự thấy nút Download — hãy bấm Download trong Latest Task, hệ thống sẽ tự bắt file đẩy lên Sheet." });',
+    '      }',
+    '    } catch (err) {',
+    '      chrome.runtime.sendMessage({ type: "SPX_STEP_ERROR", message: err.message });',
+    '    }',
+    '  })();',
+    '});'
+  ].join('\n');
+
+  const zipBuf = buildZipBuffer([
+    { name: 'KV2_SPX_Auto_Bridge/manifest.json', content: manifestJson },
+    { name: 'KV2_SPX_Auto_Bridge/content_webapp.js', content: contentWebappJs },
+    { name: 'KV2_SPX_Auto_Bridge/background.js', content: backgroundJs },
+    { name: 'KV2_SPX_Auto_Bridge/content_spx.js', content: contentSpxJs }
+  ]);
+
+  res.setHeader('Content-Type', 'application/zip');
+  res.setHeader('Content-Disposition', 'attachment; filename="KV2_SPX_Auto_Bridge_v1.2.zip"');
+  res.send(zipBuf);
+});
 
 
 // Khởi chạy server

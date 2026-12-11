@@ -87,6 +87,72 @@ function khoiTaoGiaoDienDoiDesDOM() {
           </div>
         </div>
 
+      <!-- MODAL HƯỚNG DẪN TẢI & CÀI ĐẶT CHROME EXTENSION (CHO MÁY CHƯA CÀI HOẶC CẬP NHẬT) -->
+      <div class="modal fade" id="modalHuongDanExtensionSpx" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered modal-lg">
+          <div class="modal-content border-0 shadow-lg" style="border-radius: 16px;">
+            <div class="modal-header bg-white border-bottom py-3 px-4">
+              <div class="d-flex align-items-center gap-2">
+                <span class="canvas-icon-box" style="background:#eff6ff; color:#1d4ed8; border:1px solid #bfdbfe;">
+                  <i class="bi bi-puzzle-fill"></i>
+                </span>
+                <div>
+                  <h6 class="modal-title fw-bold text-dark mb-0">Cài đặt tiện ích KV2 SPX Auto Bridge (v1.2.0)</h6>
+                  <div class="text-muted" style="font-size:0.74rem;">Chỉ cần cài 1 lần trên Chrome để tự động tải file SPX và đẩy thẳng lên HCA HCB LH</div>
+                </div>
+              </div>
+              <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body p-4 bg-light">
+              <div class="d-flex flex-column gap-3" style="font-size:0.84rem;">
+                <div class="bg-white border rounded-3 p-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                  <div>
+                    <div class="fw-bold text-dark"><span class="badge bg-primary me-2">Bước 1</span>Tải gói Extension (.zip) về máy</div>
+                    <div class="text-muted small mt-1">File nén đã có đầy đủ 4 file cấu hình bản mới nhất (v1.2.0).</div>
+                  </div>
+                  <a href="/api/doi-des/download-extension" class="btn btn-sm btn-primary fw-bold px-3 shadow-sm">
+                    <i class="bi bi-download me-1"></i>Tải KV2_SPX_Auto_Bridge.zip
+                  </a>
+                </div>
+
+                <div class="bg-white border rounded-3 p-3">
+                  <div class="fw-bold text-dark"><span class="badge bg-primary me-2">Bước 2</span>Giải nén file vừa tải</div>
+                  <div class="text-muted small mt-1">
+                    Vào thư mục <b>Downloads</b>, nhấp chuột phải vào file <code>KV2_SPX_Auto_Bridge_v1.2.zip</code> chọn <b>Extract All... (Giải nén tất cả)</b> để ra thư mục <code>KV2_SPX_Auto_Bridge</code>.
+                  </div>
+                </div>
+
+                <div class="bg-white border rounded-3 p-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                  <div>
+                    <div class="fw-bold text-dark"><span class="badge bg-primary me-2">Bước 3</span>Mở trang quản lý tiện ích Chrome</div>
+                    <div class="text-muted small mt-1">
+                      Mở tab Chrome mới, dán <code>chrome://extensions</code> lên thanh địa chỉ rồi bật công tắc <b>Developer mode (Chế độ cho nhà phát triển)</b> ở góc trên bên phải.
+                    </div>
+                  </div>
+                  <button type="button" class="btn btn-sm btn-outline-dark fw-semibold" onclick="navigator.clipboard.writeText('chrome://extensions'); alert('Đã copy: chrome://extensions — hãy dán lên thanh địa chỉ Chrome!');">
+                    <i class="bi bi-clipboard me-1"></i>Copy chrome://extensions
+                  </button>
+                </div>
+
+                <div class="bg-white border rounded-3 p-3">
+                  <div class="fw-bold text-dark"><span class="badge bg-success me-2">Bước 4</span>Nạp thư mục &amp; tải lại Web App</div>
+                  <div class="text-muted small mt-1">
+                    Bấm nút <b>Load unpacked (Tải tiện ích đã giải nén)</b> → chọn thư mục <code>KV2_SPX_Auto_Bridge</code> (chứa file <code>manifest.json</code>). Nếu máy đã cài bản cũ, xóa bản cũ trước rồi nạp bản mới, sau đó quay lại đây bấm <b>F5</b>.
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="modal-footer bg-white border-top py-2 px-4">
+              <button type="button" class="btn btn-sm btn-secondary fw-semibold px-3" data-bs-dismiss="modal">Đóng</button>
+              <button type="button" class="btn btn-sm btn-success fw-bold px-3" onclick="window.location.reload()">
+                <i class="bi bi-arrow-clockwise me-1"></i>Tôi đã cài xong — Tải lại trang
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+
         <!-- THANH TIẾN TRÌNH TỰ ĐỘNG DOWN DATA & ĐẨY LÊN SHEET -->
         <div id="doiDesAutoProgressBox" class="px-3 py-2 bg-white border-bottom" style="display: none;">
           <div class="d-flex justify-content-between align-items-center mb-1" style="font-size:0.78rem;">
@@ -269,18 +335,33 @@ function capNhatTienTrinhDoiDes(pct, text, barColor = 'bg-primary', done = false
   }
 }
 
+window.moModalHuongDanExtensionSpx = function() {
+  khoiTaoGiaoDienDoiDesDOM();
+  bootstrap.Modal.getOrCreateInstance(document.getElementById('modalHuongDanExtensionSpx')).show();
+};
+
+function capNhatTrangThaiNutExtensionDoiDes() {
+  const lbl = document.getElementById('lblTrangThaiExtBtn');
+  const btn = document.getElementById('btnHuongDanCaiExt');
+  if (!lbl || !btn) return;
+  const ver = document.documentElement.dataset.kv2SpxExtVer || '';
+  if (document.documentElement.dataset.kv2SpxExt === '1' && ver === '1.2.0') {
+    lbl.innerText = 'Extension v1.2 (Sẵn sàng)';
+    btn.className = 'btn btn-xs btn-outline-success py-1 px-2 fw-semibold';
+  } else if (document.documentElement.dataset.kv2SpxExt === '1') {
+    lbl.innerText = 'Cập nhật Extension v1.2';
+    btn.className = 'btn btn-xs btn-warning text-dark py-1 px-2 fw-bold';
+  } else {
+    lbl.innerText = 'Cài Extension tự động';
+    btn.className = 'btn btn-xs btn-outline-primary py-1 px-2 fw-semibold';
+  }
+}
+
 window.batDauTuDongDownDataSpx = function() {
   const hasExt = document.documentElement.dataset.kv2SpxExt === '1';
-  if (!hasExt) {
-    // Mở khung thủ công và báo hướng dẫn cài Extension
-    const bodyManual = document.getElementById('bodyUploadSpxDoiDes');
-    if (bodyManual) bodyManual.style.display = 'block';
-    capNhatTienTrinhDoiDes(
-      100,
-      '⚠️ Chưa cài tiện ích Chrome "KV2 SPX Auto Bridge". Hãy cài tiện ích 1 lần trên Chrome để tự động tải & đẩy file, hoặc dùng khung Up file thủ công bên dưới.',
-      'bg-warning text-dark',
-      true
-    );
+  const ver = document.documentElement.dataset.kv2SpxExtVer || '';
+  if (!hasExt || ver !== '1.2.0') {
+    window.moModalHuongDanExtensionSpx();
     return;
   }
 
@@ -294,6 +375,7 @@ window.batDauTuDongDownDataSpx = function() {
     statuses: DOI_DES_TARGET_STATUSES
   }, '*');
 };
+
 
 // Lắng nghe tiến trình và file trả về từ Chrome Extension
 window.addEventListener('message', async (ev) => {
