@@ -7,7 +7,8 @@ const REQUIRED_SPX_EXT_VER = '1.3.0';
 const DOI_DES_TARGET_STATUSES = [
   'FMHub_Pickup_Done',
   'LMHub_Received',
-  'FMHub_Pickup_Handedover'
+  'FMHub_Pickup_Handedover',
+  'LMHub_LHUnloaded'
 ];
 
 let globalDoiDesData = null;
