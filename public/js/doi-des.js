@@ -362,6 +362,8 @@ window.xuLyChonFileSpxDoiDes = async function(ev) {
   }
 };
 
+let parsedSpxUploadHeaders = [];
+
 window.reprocessLastUploadedFileDoiDes = function() {
   if (!_lastRawSpxSheetRows || _lastRawSpxSheetRows.length < 2) return;
 
@@ -369,91 +371,51 @@ window.reprocessLastUploadedFileDoiDes = function() {
   const btnUp = document.getElementById('btnDayFileLenHca');
   const strict3 = document.getElementById('chkStrictFilter3Status')?.checked ?? true;
 
-  const headers = (_lastRawSpxSheetRows[0] || []).map(h =>
-    String(h || '').trim().toLowerCase().replace(/[\s_-]+/g, ' ')
-  );
+  const rawHeaders = _lastRawSpxSheetRows[0] || [];
+  parsedSpxUploadHeaders = rawHeaders.map(h => String(h ?? '').trim());
+  const headersNorm = parsedSpxUploadHeaders.map(h => h.toLowerCase().replace(/[\s_-]+/g, ' '));
 
-  // Ánh xạ đúng 17 cột A:Q của sheet HCA HCB LH
-  const colIdx = {
-    tracking: timChiSoCotHeader(headers, ['spx tracking number', 'tracking number', 'shipment id', 'order id', 'mã vận đơn', 'spx tn']),
-    zone:     timChiSoCotHeader(headers, ['zone code', 'zone id', 'delivery zone', 'destination zone', 'dest zone']),
-    locType:  timChiSoCotHeader(headers, ['location type']),
-    curSt:    timChiSoCotHeader(headers, ['current station name', 'current station']),
-    drvId:    timChiSoCotHeader(headers, ['driver id', 'rider id']),
-    drvName:  timChiSoCotHeader(headers, ['driver name', 'rider name']),
-    recvTime: timChiSoCotHeader(headers, ['current station received time', 'received time']),
-    ohTime:   timChiSoCotHeader(headers, ['on hold time', 'onhold time']),
-    ohReason: timChiSoCotHeader(headers, ['on hold reason', 'onhold reason']),
-    whsId:    timChiSoCotHeader(headers, ['whs id', 'warehouse id']),
-    status:   timChiSoCotHeader(headers, ['order status', 'status', 'current status']),
-    delivTm:  timChiSoCotHeader(headers, ['delivering time']),
-    sortCode: timChiSoCotHeader(headers, ['sort code', 'sortcode', 'destination sort code']),
-    nextSt:   timChiSoCotHeader(headers, ['next station name', 'next station']),
-    hv:       timChiSoCotHeader(headers, ['high value', 'hv', 'is hv']),
-    weight:   timChiSoCotHeader(headers, ['chargeable weight', 'weight'])
-  };
+  const idxOrder = timChiSoCotHeader(headersNorm, ['order id', 'spx tracking number', 'tracking number', 'slr tracking no']);
+  const idxStatus = timChiSoCotHeader(headersNorm, ['status', 'order status', 'current status']);
 
-  if (colIdx.tracking === -1) {
-    // Dự phòng nếu file đã theo đúng thứ tự cột của HCA HCB LH
-    colIdx.tracking = 0;
-    if (colIdx.zone === -1) colIdx.zone = 1;
-    if (colIdx.status === -1) colIdx.status = 10;
-  }
+  const orderCol = idxOrder !== -1 ? idxOrder : 0;      // Mặc định Cột A
+  const statusCol = idxStatus !== -1 ? idxStatus : 16;  // Mặc định Cột Q
 
   const targetLower = DOI_DES_TARGET_STATUSES.map(s => s.toLowerCase());
   const statusCounter = {};
-  const mappedRows = [];
+  const keptRows = [];
   const totalRaw = _lastRawSpxSheetRows.length - 1;
 
   for (let i = 1; i < _lastRawSpxSheetRows.length; i++) {
     const r = _lastRawSpxSheetRows[i] || [];
-    const trackingVal = String(r[colIdx.tracking] || '').trim();
+    const trackingVal = String(r[orderCol] ?? '').trim();
     if (!trackingVal) continue;
 
-    const statusVal = colIdx.status !== -1 ? String(r[colIdx.status] || '').trim() : '';
-    if (strict3 && colIdx.status !== -1) {
+    const statusVal = String(r[statusCol] ?? '').trim();
+    if (strict3 && statusCol !== -1) {
       if (!targetLower.includes(statusVal.toLowerCase())) continue;
     }
 
     if (statusVal) statusCounter[statusVal] = (statusCounter[statusVal] || 0) + 1;
 
-    const getV = (idx) => (idx !== -1 && r[idx] !== undefined && r[idx] !== null) ? String(r[idx]).trim() : '';
-
-    mappedRows.push([
-      trackingVal,
-      getV(colIdx.zone),
-      getV(colIdx.locType),
-      getV(colIdx.curSt),
-      getV(colIdx.drvId) || '0',
-      getV(colIdx.drvName),
-      getV(colIdx.recvTime),
-      getV(colIdx.ohTime),
-      getV(colIdx.ohReason) || '0',
-      getV(colIdx.whsId),
-      statusVal,
-      getV(colIdx.delivTm),
-      getV(colIdx.sortCode),
-      getV(colIdx.nextSt),
-      getV(colIdx.hv) || 'NO',
-      getV(colIdx.weight),
-      ''
-    ]);
+    // Giữ nguyên toàn bộ cột gốc của file SPX (A -> AH+)
+    keptRows.push(r.map(v => (v === undefined || v === null) ? '' : String(v).trim()));
   }
 
-  parsedSpxUploadRows = mappedRows;
+  parsedSpxUploadRows = keptRows;
 
   const breakdownTxt = Object.keys(statusCounter)
     .map(k => `<span class="badge bg-info-subtle text-dark border ms-1">${k}: <b>${statusCounter[k]}</b></span>`)
     .join('');
 
-  if (mappedRows.length > 0) {
+  if (keptRows.length > 0) {
     if (lbl) {
-      lbl.innerHTML = `<span class="text-success fw-bold"><i class="bi bi-check-circle-fill me-1"></i>Hợp lệ ${mappedRows.length.toLocaleString('vi-VN')} / ${totalRaw.toLocaleString('vi-VN')} dòng</span> ${breakdownTxt}`;
+      lbl.innerHTML = `<span class="text-success fw-bold"><i class="bi bi-check-circle-fill me-1"></i>Hợp lệ ${keptRows.length.toLocaleString('vi-VN')} / ${totalRaw.toLocaleString('vi-VN')} dòng</span> ${breakdownTxt}`;
     }
     if (btnUp) btnUp.disabled = false;
   } else {
     if (lbl) {
-      lbl.innerHTML = `<span class="text-danger fw-bold"><i class="bi bi-exclamation-triangle-fill me-1"></i>0 dòng khớp 3 trạng thái chuẩn trong tổng ${totalRaw} dòng!</span> (Thử kiểm tra lại bộ lọc trên SPX hoặc bỏ tick "Tự lọc đúng 3 trạng thái")`;
+      lbl.innerHTML = `<span class="text-danger fw-bold"><i class="bi bi-exclamation-triangle-fill me-1"></i>0 dòng khớp 3 trạng thái chuẩn trong tổng ${totalRaw} dòng!</span>`;
     }
     if (btnUp) btnUp.disabled = true;
   }
@@ -482,7 +444,11 @@ window.dayFileSpxLenSheetHca = async function() {
     const res = await fetch(`${window.API_BASE}/doi-des/upload-hca`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ rows: parsedSpxUploadRows, mode })
+      body: JSON.stringify({
+        headers: parsedSpxUploadHeaders,
+        rows: parsedSpxUploadRows,
+        mode
+      })
     });
     const data = await res.json();
     if (!res.ok || !data.success) throw new Error(data.message || `HTTP ${res.status}`);
@@ -491,7 +457,6 @@ window.dayFileSpxLenSheetHca = async function() {
       lbl.innerHTML = `<span class="text-success fw-bold"><i class="bi bi-cloud-check-fill me-1"></i>${data.message} (${data.updatedAt})</span>`;
     }
     alert(`✅ ${data.message}`);
-    // Tải lại cache Đổi Des ngay lập tức để scan được các đơn vừa up
     await window.loadDoiDesData(true);
   } catch (err) {
     alert('❌ Lỗi tải lên Sheet: ' + err.message);

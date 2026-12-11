@@ -3254,21 +3254,30 @@ app.post('/api/performance-history/add-rider', async (req, res) => {
 // ================= API MODULE ĐỔI DES (HCA HCB LH + DATA SA SDD + DATA SA HCM) =================
 const SPREADSHEET_DOI_DES_ID = process.env.SPREADSHEET_DOI_DES_ID || '1fmRy9xPQhDFSVQyXCCuP9UsvbroaRMhuVLt4NGIR6Ts';
 let cacheDoiDesData = { ts: 0, data: null };
+let lastUploadHcaTimeStr = '';
+
+const GID_DOI_DES_HCA = 1798872560;
+const GID_DOI_DES_SDD = 34517902;
+const GID_DOI_DES_HCM = 1299002283;
 
 function normTextDoiDes(str) {
   return (str || '')
     .toString()
+    .normalize('NFC')
     .toLowerCase()
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .replace(/đ/g, 'd')
-    .replace(/\b0+(\d+)\b/g, '$1') // Bỏ số 0 ở đầu số phường/quận (VD: Phường 05 -> Phường 5)
+    .replace(/\b0+(\d+)\b/g, '$1')
     .replace(/[^a-z0-9]/g, '');
+}
+
+function normZoneKeyDoiDes(str) {
+  return (str || '').toString().normalize('NFC').trim().toUpperCase();
 }
 
 function trichMaHubTuCotF(zoneHubStr) {
   const s = (zoneHubStr || '').toString().trim().toUpperCase();
-  // VD: Z1.01.AĐ.03-A51-172 -> 51-172 | Z1.02.BH.02-A50-18 -> 50-18
   const m = s.match(/-[A-Z](\d{2}-\d{2,3})$/) || s.match(/(\d{2}-\d{2,3})$/);
   return m ? m[1] : '';
 }
@@ -3277,7 +3286,25 @@ function laNhomThuDuc(normDistrict) {
   return ['quan2', 'quan9', 'quanthuduc', 'tpthuduc', 'thanhphothuduc'].includes(normDistrict);
 }
 
-// 1. API tải toàn bộ dữ liệu tra cứu Đổi Des (HCA HCB LH + DATA SA SDD + DATA SA HCM)
+// Tự động dò đúng tên tab theo GID (tránh lỗi lệch dấu cách trong tên sheet)
+async function layTenTabDoiDesTheoGid() {
+  const meta = await sheets.spreadsheets.get({
+    spreadsheetId: SPREADSHEET_DOI_DES_ID,
+    fields: 'sheets.properties(title,sheetId)'
+  });
+  const list = meta.data.sheets || [];
+  const findTitle = (gid, fallback) => {
+    const found = list.find(s => s.properties.sheetId === gid);
+    return found ? found.properties.title : fallback;
+  };
+  return {
+    titleHca: findTitle(GID_DOI_DES_HCA, 'HCA HCB LH'),
+    titleSdd: findTitle(GID_DOI_DES_SDD, 'DATA SA SDD'),
+    titleHcm: findTitle(GID_DOI_DES_HCM, 'DATA SA HCM')
+  };
+}
+
+// 1. API tải toàn bộ dữ liệu tra cứu Đổi Des (HCA HCB LH: Cột A = Mã đơn, Cột AH = Zone ID)
 app.get('/api/doi-des/data', async (req, res) => {
   try {
     const force = req.query.force === '1';
@@ -3285,18 +3312,20 @@ app.get('/api/doi-des/data', async (req, res) => {
       return res.json(cacheDoiDesData.data);
     }
 
+    const { titleHca, titleSdd, titleHcm } = await layTenTabDoiDesTheoGid();
+
     const [resHca, resSdd, resHcm, resAutoFallback] = await Promise.allSettled([
       sheets.spreadsheets.values.get({
         spreadsheetId: SPREADSHEET_DOI_DES_ID,
-        range: "'HCA HCB LH'!A1:R25000"
+        range: `'${titleHca}'!A1:AZ50000`
       }),
       sheets.spreadsheets.values.get({
         spreadsheetId: SPREADSHEET_DOI_DES_ID,
-        range: "'DATA SA SDD'!A1:J10000"
+        range: `'${titleSdd}'!A1:J10000`
       }),
       sheets.spreadsheets.values.get({
         spreadsheetId: SPREADSHEET_DOI_DES_ID,
-        range: "'DATA SA HCM'!A1:K3000"
+        range: `'${titleHcm}'!A1:K3000`
       }),
       sheets.spreadsheets.values.get({
         spreadsheetId: SPREADSHEET_DOI_DES_ID,
@@ -3310,7 +3339,6 @@ app.get('/api/doi-des/data', async (req, res) => {
     const autoRows = (resAutoFallback.status === 'fulfilled' && resAutoFallback.value?.data?.values) ? resAutoFallback.value.data.values : [];
 
     // 1. Lập chỉ mục DATA SA HCM
-    // A(0): hub_zone_id | C(2): station_id | D(3): station_name | F(5): ward_list_old | G(6): district_old | H(7): Old District & Ward | I(8): Deli Sortcode | J(9): Deli Hub
     const hcmList = [];
     for (let i = 1; i < hcmRows.length; i++) {
       const r = hcmRows[i] || [];
@@ -3336,11 +3364,10 @@ app.get('/api/doi-des/data', async (req, res) => {
     }
 
     // 2. Map Zone ID (DATA SA SDD) -> Mã Hub + Hub Name + Sort Code (DATA SA HCM)
-    // A(0): Zone ID v2 | B(1): Phường mới | C(2): Quận cũ | D(3): Phường cũ | E(4): Quận & phường cũ | F(5): Zone ID+Hub_Code_NDD
     const zoneLookupMap = {};
     for (let i = 1; i < sddRows.length; i++) {
       const r = sddRows[i] || [];
-      const zoneId = (r[0] || '').toString().trim().toUpperCase();
+      const zoneId = normZoneKeyDoiDes(r[0]);
       if (!zoneId) continue;
 
       const phuongMoi = (r[1] || '').toString().trim();
@@ -3354,24 +3381,18 @@ app.get('/api/doi-des/data', async (req, res) => {
       const normWard = normTextDoiDes(phuongCu);
 
       let matchedHcm = null;
-
-      // Ưu tiên 1: Khớp Quận-Phường cũ + khớp mã Hub NDD (VD: -51-172-)
       if (hubCodeNdd && normDW) {
         matchedHcm = hcmList.find(h => h.normDistWard === normDW && h.sortCodeUpper.includes(`-${hubCodeNdd}-`));
       }
-      // Ưu tiên 2: Khớp chính xác Quận-Phường cũ
       if (!matchedHcm && normDW) {
         matchedHcm = hcmList.find(h => h.normDistWard === normDW);
       }
-      // Ưu tiên 3: Khớp Phường cũ + mã Hub NDD (xử lý trường hợp Q2/Q9/Thủ Đức vs Thành Phố Thủ Đức)
       if (!matchedHcm && hubCodeNdd && normWard) {
         matchedHcm = hcmList.find(h => h.normWard === normWard && h.sortCodeUpper.includes(`-${hubCodeNdd}-`));
       }
-      // Ưu tiên 4: Khớp Phường cũ trong nhóm Thủ Đức / Q2 / Q9
       if (!matchedHcm && normWard && laNhomThuDuc(normDist)) {
         matchedHcm = hcmList.find(h => h.normWard === normWard && laNhomThuDuc(h.normDist));
       }
-      // Ưu tiên 5: Khớp theo mã Hub NDD
       if (!matchedHcm && hubCodeNdd) {
         matchedHcm = hcmList.find(h => h.sortCodeUpper.includes(`-${hubCodeNdd}-`));
       }
@@ -3389,10 +3410,9 @@ app.get('/api/doi-des/data', async (req, res) => {
       };
     }
 
-    // 3. Map Mã vận đơn -> Zone ID & trạng thái từ HCA HCB LH (ưu tiên) + DATA AUTO (dự phòng)
+    // 3. Map Mã vận đơn -> Zone ID (ưu tiên HCA HCB LH: Cột A = Mã đơn, Cột AH = index 33 = Zone ID)
     const orderLookupMap = {};
     const statusCount = {};
-    let lastUpdateHca = (hcaRows[0] && hcaRows[0][17]) ? String(hcaRows[0][17]).trim() : '';
 
     // Nạp dự phòng DATA AUTO trước để HCA HCB LH ghi đè ưu tiên lên trên
     for (let i = 1; i < autoRows.length; i++) {
@@ -3401,7 +3421,7 @@ app.get('/api/doi-des/data', async (req, res) => {
       if (!tid) continue;
       orderLookupMap[tid] = {
         trackingNumber: tid,
-        zoneId: (r[1] || '').toString().trim().toUpperCase(),
+        zoneId: normZoneKeyDoiDes(r[1]),
         status: (r[10] || '').toString().trim(),
         currentSortCode: '',
         nextStation: '',
@@ -3409,29 +3429,45 @@ app.get('/api/doi-des/data', async (req, res) => {
       };
     }
 
-    // Nạp nguồn chính HCA HCB LH
+    // Tự động kiểm tra vị trí cột Status & Sort Code từ dòng tiêu đề HCA HCB LH, cố định Mã đơn = A (0), Zone ID = AH (33)
+    const hcaHeaders = (hcaRows[0] || []).map(h => (h || '').toString().trim().toLowerCase());
+    const idxStatusHca = hcaHeaders.findIndex(h => h === 'status' || h === 'order status');
+    const idxSortCodeHca = hcaHeaders.findIndex(h => h.includes('sort code'));
+    const statusColFinal = idxStatusHca !== -1 ? idxStatusHca : 16;   // Mặc định Cột Q (index 16)
+    const sortColFinal = idxSortCodeHca !== -1 ? idxSortCodeHca : 3;  // Mặc định Cột D (index 3)
+
     let hcaOrderCount = 0;
     for (let i = 1; i < hcaRows.length; i++) {
       const r = hcaRows[i] || [];
-      const tid = (r[0] || '').toString().trim().toUpperCase();
-      if (!tid) continue;
+      const tidA = (r[0] || '').toString().trim().toUpperCase(); // Cột A: Mã đơn
+      const tidB = (r[1] || '').toString().trim().toUpperCase(); // Cột B: SLR Tracking No (dự phòng)
+      const mainTid = tidA || tidB;
+      if (!mainTid) continue;
+
       hcaOrderCount++;
-      const st = (r[10] || '').toString().trim();
+      const zoneAH = normZoneKeyDoiDes(r[33]); // Cột AH (index 33): Zone ID
+      const st = (r[statusColFinal] || '').toString().trim();
       if (st) statusCount[st] = (statusCount[st] || 0) + 1;
 
-      orderLookupMap[tid] = {
-        trackingNumber: tid,
-        zoneId: (r[1] || '').toString().trim().toUpperCase(),
+      const orderObj = {
+        trackingNumber: mainTid,
+        zoneId: zoneAH,
         status: st,
-        currentSortCode: (r[12] || '').toString().trim(),
-        nextStation: (r[13] || '').toString().trim(),
+        currentSortCode: (r[sortColFinal] || '').toString().trim(),
+        nextStation: '',
         source: 'HCA HCB LH'
       };
+
+      orderLookupMap[mainTid] = orderObj;
+      // Nếu cột B khác cột A và cũng là mã đơn -> cho phép quét được cả 2 mã
+      if (tidB && tidB !== mainTid) {
+        orderLookupMap[tidB] = orderObj;
+      }
     }
 
     const payload = {
       success: true,
-      lastUpdateHca: lastUpdateHca || 'Chưa cập nhật',
+      lastUpdateHca: lastUploadHcaTimeStr || `Đã nạp ${hcaOrderCount.toLocaleString('vi-VN')} đơn`,
       hcaOrderCount,
       sddZoneCount: Object.keys(zoneLookupMap).length,
       hcmHubCount: hcmList.length,
@@ -3448,13 +3484,15 @@ app.get('/api/doi-des/data', async (req, res) => {
   }
 });
 
-// 2. API Up dữ liệu từ file SPX (đã lọc 3 trạng thái) thẳng lên tab "HCA HCB LH"
+// 2. API Up dữ liệu file SPX (giữ nguyên đầy đủ các cột gốc A -> AH+) lên tab "HCA HCB LH"
 app.post('/api/doi-des/upload-hca', async (req, res) => {
   try {
-    const { rows, mode } = req.body; // rows: mảng 2 chiều 17 cột A:Q; mode: 'REPLACE' | 'APPEND'
+    const { rows, headers, mode } = req.body;
     if (!Array.isArray(rows) || rows.length === 0) {
       return res.status(400).json({ success: false, message: 'File không có dòng dữ liệu hợp lệ nào để tải lên!' });
     }
+
+    const { titleHca } = await layTenTabDoiDesTheoGid();
 
     const now = new Date();
     const parts = new Intl.DateTimeFormat('en-GB', {
@@ -3466,29 +3504,44 @@ app.post('/api/doi-des/upload-hca', async (req, res) => {
     parts.forEach(({ type, value }) => { p[type] = value; });
     const nowStr = `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}:${p.second}`;
 
-    // Chuẩn hóa đủ 17 cột (A:Q) cho mỗi dòng
+    // Xác định tổng số cột thực tế của file SPX (tối thiểu tới cột AH = 34 cột)
+    let maxColCount = 34;
+    if (Array.isArray(headers) && headers.length > maxColCount) maxColCount = headers.length;
+    rows.forEach(r => {
+      if (Array.isArray(r) && r.length > maxColCount) maxColCount = r.length;
+    });
+    const endColLetter = toColLetter(maxColCount - 1);
+
     const cleanRows = rows.map(r => {
-      const arr = Array.isArray(r) ? r.slice(0, 17) : [];
-      while (arr.length < 16) arr.push('');
-      if (!arr[16]) arr[16] = nowStr; // Cột Q: Last Update
+      const arr = Array.isArray(r) ? r.map(v => (v === undefined || v === null) ? '' : String(v).trim()) : [];
+      while (arr.length < maxColCount) arr.push('');
       return arr;
     });
 
     if (mode !== 'APPEND') {
-      // Xóa dữ liệu cũ từ A2:Q để ghi đè bảng mới sạch sẽ
       await sheets.spreadsheets.values.clear({
         spreadsheetId: SPREADSHEET_DOI_DES_ID,
-        range: "'HCA HCB LH'!A2:Q50000"
+        range: `'${titleHca}'!A2:AZ50000`
       });
 
-      // Ghi theo từng cụm 2.000 dòng để tránh vượt giới hạn payload của Google Sheets API
+      // Cập nhật lại dòng tiêu đề nếu file tải lên có header
+      if (Array.isArray(headers) && headers.length > 0) {
+        const cleanHeaders = headers.map(v => (v === undefined || v === null) ? '' : String(v).trim());
+        await sheets.spreadsheets.values.update({
+          spreadsheetId: SPREADSHEET_DOI_DES_ID,
+          range: `'${titleHca}'!A1:${endColLetter}1`,
+          valueInputOption: 'USER_ENTERED',
+          requestBody: { values: [cleanHeaders] }
+        });
+      }
+
       const CHUNK_SIZE = 2000;
       for (let i = 0; i < cleanRows.length; i += CHUNK_SIZE) {
         const chunk = cleanRows.slice(i, i + CHUNK_SIZE);
         const startRow = 2 + i;
         await sheets.spreadsheets.values.update({
           spreadsheetId: SPREADSHEET_DOI_DES_ID,
-          range: `'HCA HCB LH'!A${startRow}:Q${startRow + chunk.length - 1}`,
+          range: `'${titleHca}'!A${startRow}:${endColLetter}${startRow + chunk.length - 1}`,
           valueInputOption: 'USER_ENTERED',
           requestBody: { values: chunk }
         });
@@ -3496,34 +3549,27 @@ app.post('/api/doi-des/upload-hca', async (req, res) => {
     } else {
       await sheets.spreadsheets.values.append({
         spreadsheetId: SPREADSHEET_DOI_DES_ID,
-        range: "'HCA HCB LH'!A:Q",
+        range: `'${titleHca}'!A:${endColLetter}`,
         valueInputOption: 'USER_ENTERED',
         requestBody: { values: cleanRows }
       });
     }
 
-    // Cập nhật dấu thời gian ở ô R1
-    await sheets.spreadsheets.values.update({
-      spreadsheetId: SPREADSHEET_DOI_DES_ID,
-      range: "'HCA HCB LH'!R1",
-      valueInputOption: 'USER_ENTERED',
-      requestBody: { values: [[`Cập nhật lúc: ${nowStr}`]] }
-    });
-
-    // Xóa cache để lần scan kế tiếp dùng ngay dữ liệu mới nhất
+    lastUploadHcaTimeStr = `Cập nhật lúc: ${nowStr}`;
     cacheDoiDesData = { ts: 0, data: null };
 
     return res.json({
       success: true,
       count: cleanRows.length,
       updatedAt: nowStr,
-      message: `Đã đẩy thành công ${cleanRows.length.toLocaleString('vi-VN')} đơn lên sheet HCA HCB LH!`
+      message: `Đã đẩy thành công ${cleanRows.length.toLocaleString('vi-VN')} đơn (đủ cột A → ${endColLetter}) lên sheet ${titleHca}!`
     });
   } catch (err) {
     console.error('Lỗi upload HCA HCB LH:', err.message);
     return res.status(500).json({ success: false, message: 'Lỗi ghi lên sheet HCA HCB LH: ' + err.message });
   }
 });
+
 
 
 // Khởi chạy server
