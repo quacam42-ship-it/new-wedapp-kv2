@@ -3,20 +3,34 @@ if (typeof API_BASE === 'undefined') {
   window.API_BASE = '/api';
 }
 
-const REQUIRED_SPX_EXT_VER = '1.3.0';
+const REQUIRED_SPX_EXT_VER = '1.4.0';
 const DOI_DES_TARGET_STATUSES = [
   'FMHub_Pickup_Done',
   'LMHub_Received',
   'FMHub_Pickup_Handedover',
   'LMHub_LHUnloaded',
-  'FMhub_Pickup_Handedover_to_Station',
+  'FMhub_Pickup_Handedover_to_Station'
 ];
+
+// 3 trạng thái bắt buộc phải dùng máy PDA nhập kho trước khi xử lý Đổi Des
+const DOI_DES_NEED_INBOUND_STATUSES = [
+  'FMHub_Pickup_Done',
+  'FMhub_Pickup_Handedover_to_Station',
+  'LMHub_LHUnloaded'
+];
+const DOI_DES_NEED_INBOUND_LOWER = DOI_DES_NEED_INBOUND_STATUSES.map(s => s.toLowerCase());
 
 let globalDoiDesData = null;
 let parsedSpxUploadHeaders = [];
 let parsedSpxUploadRows = [];
 let scannedDoiDesResults = [];
 let _lastRawSpxSheetRows = [];
+
+function isTrangThaiCanNhapKho(statusStr) {
+  const s = (statusStr || '').toString().trim().toLowerCase();
+  if (!s) return false;
+  return DOI_DES_NEED_INBOUND_LOWER.includes(s);
+}
 
 function phatAmThanhScanDoiDes(isOk = true) {
   try {
@@ -31,7 +45,7 @@ function phatAmThanhScanDoiDes(isOk = true) {
     osc.connect(gain);
     gain.connect(ctx.destination);
     osc.start();
-    osc.stop(ctx.currentTime + (isOk ? 0.09 : 0.22));
+    osc.stop(ctx.currentTime + (isOk ? 0.09 : 0.24));
   } catch (e) {}
 }
 
@@ -49,7 +63,7 @@ function khoiTaoGiaoDienDoiDesDOM() {
             <i class="bi bi-arrow-left-right text-warning me-2"></i>CÔNG CỤ ĐỔI DES — DÒ HUB &amp; SORT CODE
           </div>
           <div style="font-size: 0.78rem; color: #94a3b8; margin-top: 2px;">
-            Tự động đồng bộ SPX (3 trạng thái) lên <b>HCA HCB LH</b> • Scan mã vận đơn ra chuẩn 3 cột <b>SPX Tracking Number | Hub Name | Sort Code</b>
+            Tự động đồng bộ SPX lên <b>HCA HCB LH</b> • Cảnh báo nhập kho PDA &amp; tự mở <b>AWB Print Preview</b>
           </div>
         </div>
         <div class="d-flex align-items-center flex-wrap gap-2">
@@ -72,11 +86,8 @@ function khoiTaoGiaoDienDoiDesDOM() {
             </span>
             <div>
               <div class="fw-bold text-dark" style="font-size:0.88rem;">Đồng Bộ Dữ Liệu SPX → Sheet HCA HCB LH</div>
-              <div class="text-muted" style="font-size:0.72rem;">
-                3 trạng thái:
-                <span class="badge bg-primary-subtle text-primary border border-primary-subtle font-monospace">FMHub_Pickup_Done</span>
-                <span class="badge bg-primary-subtle text-primary border border-primary-subtle font-monospace">LMHub_Received</span>
-                <span class="badge bg-primary-subtle text-primary border border-primary-subtle font-monospace">FMHub_Pickup_Handedover</span>
+              <div class="text-muted d-flex flex-wrap gap-1 mt-1" style="font-size:0.7rem;">
+                ${DOI_DES_TARGET_STATUSES.map(st => `<span class="badge bg-primary-subtle text-primary border border-primary-subtle font-monospace">${st}</span>`).join('')}
               </div>
             </div>
           </div>
@@ -112,14 +123,14 @@ function khoiTaoGiaoDienDoiDesDOM() {
             <div class="col-12 col-lg-5">
               <div class="bg-white border rounded-3 p-3 h-100 d-flex flex-column justify-content-between">
                 <div class="small text-muted mb-2" style="font-size:0.75rem;">
-                  Mở thủ công <b>SPX Order Tracking</b>, lọc 3 trạng thái và tải file Excel/CSV về máy rồi chọn file ở khung bên cạnh.
+                  Mở thủ công <b>SPX Order Tracking</b>, lọc các trạng thái trên và tải file Excel/CSV về máy rồi chọn file ở khung bên cạnh.
                 </div>
                 <div class="d-flex flex-wrap gap-2">
                   <a href="https://spx.shopee.vn/#/orderTracking" target="_blank" rel="noopener" class="btn btn-sm btn-outline-primary fw-semibold flex-fill">
                     <i class="bi bi-box-arrow-up-right me-1"></i>Mở SPX Order Tracking
                   </a>
                   <button type="button" class="btn btn-sm btn-outline-secondary fw-semibold" onclick="window.copyBaTrangThaiSpx()">
-                    <i class="bi bi-clipboard me-1"></i>Copy 3 trạng thái
+                    <i class="bi bi-clipboard me-1"></i>Copy trạng thái
                   </button>
                 </div>
               </div>
@@ -130,7 +141,7 @@ function khoiTaoGiaoDienDoiDesDOM() {
                   <span class="fw-bold text-dark" style="font-size:0.8rem;">Tải file SPX (.xlsx / .csv) lên HCA HCB LH</span>
                   <label class="form-check-label small fw-semibold text-primary d-flex align-items-center gap-1" style="cursor:pointer; font-size:0.74rem;">
                     <input type="checkbox" class="form-check-input mt-0" id="chkStrictFilter3Status" checked onchange="window.reprocessLastUploadedFileDoiDes()">
-                    Tự lọc đúng 3 trạng thái
+                    Tự lọc theo trạng thái chuẩn
                   </label>
                 </div>
                 <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
@@ -149,6 +160,21 @@ function khoiTaoGiaoDienDoiDesDOM() {
               </div>
             </div>
           </div>
+        </div>
+      </div>
+
+      <!-- THANH CẢNH BÁO NHANH KHI CÓ ĐƠN CẦN NHẬP KHO PDA -->
+      <div id="doiDesInboundAlertBar" class="alert alert-warning border-warning shadow-sm mb-3 py-2 px-3 align-items-center justify-content-between flex-wrap gap-2" style="display: none; border-radius: 12px;">
+        <div class="d-flex align-items-center gap-2">
+          <i class="bi bi-exclamation-triangle-fill text-danger fs-5"></i>
+          <span class="small text-dark">
+            Phát hiện <b class="text-danger" id="cntBannerNeedInbound">0</b> đơn ở trạng thái cần nhập kho (<b>FMHub_Pickup_Done / FMhub_Pickup_Handedover_to_Station / LMHub_LHUnloaded</b>). Bạn phải lấy máy <b>PDA</b> nhập kho các đơn này!
+          </span>
+        </div>
+        <div class="d-flex gap-2">
+          <button type="button" class="btn btn-xs btn-danger fw-bold py-1 px-2" style="font-size:0.75rem;" onclick="window.moLaiPopupNhapKhoTatCa()">
+            <i class="bi bi-printer-fill me-1"></i>Mở AWB Print &amp; Hướng dẫn PDA
+          </button>
         </div>
       </div>
 
@@ -227,8 +253,8 @@ function khoiTaoGiaoDienDoiDesDOM() {
               <table class="table table-hover table-sm align-middle mb-0" style="font-size:0.8rem;">
                 <thead class="sticky-top">
                   <tr>
-                    <th class="text-start ps-3" style="width: 30%;">SPX Tracking Number</th>
-                    <th class="text-start" style="width: 40%;">Hub Name</th>
+                    <th class="text-start ps-3" style="width: 32%;">SPX Tracking Number</th>
+                    <th class="text-start" style="width: 38%;">Hub Name</th>
                     <th class="text-start" style="width: 30%;">Sort Code</th>
                   </tr>
                 </thead>
@@ -247,7 +273,80 @@ function khoiTaoGiaoDienDoiDesDOM() {
       </div>
     </div>
 
-    <!-- MODAL HƯỚNG DẪN TẢI & CÀI ĐẶT CHROME EXTENSION (ĐẶT NGOÀI .card ĐỂ KHÔNG BỊ CẮT) -->
+    <!-- MODAL CẢNH BÁO PHẢI NHẬP KHO + HƯỚNG DẪN DÙNG MÁY PDA + TRẠNG THÁI AWB PRINT -->
+    <div class="modal fade" id="modalCanhBaoNhapKhoDoiDes" tabindex="-1" aria-hidden="true">
+      <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
+        <div class="modal-content border-0 shadow-lg" style="border-radius: 16px;">
+          <div class="modal-header bg-danger text-white py-3 px-4">
+            <div class="d-flex align-items-center gap-2">
+              <i class="bi bi-exclamation-octagon-fill fs-4 text-warning"></i>
+              <div>
+                <h6 class="modal-title fw-bold mb-0">BẠN PHẢI NHẬP KHO NHỮNG ĐƠN NÀY!</h6>
+                <div class="small opacity-75" style="font-size:0.75rem;">
+                  Đơn đang ở trạng thái chưa nhập kho trạm (FMHub_Pickup_Done / FMhub_Pickup_Handedover_to_Station / LMHub_LHUnloaded)
+                </div>
+              </div>
+            </div>
+            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+          </div>
+          <div class="modal-body p-3 p-md-4 bg-light">
+            <!-- TRẠNG THÁI TỰ ĐỘNG MỞ AWB PRINT & PREVIEW -->
+            <div class="alert alert-primary py-2 px-3 mb-3 d-flex align-items-center gap-2 shadow-sm" style="font-size:0.82rem; border-radius:10px;" id="boxStatusAutoAwbPrint">
+              <span class="spinner-border spinner-border-sm text-primary"></span>
+              <span id="lblStatusAutoAwbPrint">Đang tự động mở trang SPX AWB Print, tick Select all across all pages và bấm Preview...</span>
+            </div>
+
+            <!-- DANH SÁCH ĐƠN CẦN NHẬP KHO -->
+            <div class="card mb-3 overflow-hidden">
+              <div class="card-header bg-white py-2 px-3 d-flex justify-content-between align-items-center">
+                <span class="fw-bold text-danger" style="font-size:0.84rem;">
+                  <i class="bi bi-box-seam-fill me-1"></i>Danh sách đơn cần nhập kho (<span id="cntModalNeedInbound">0</span> đơn)
+                </span>
+                <button type="button" class="btn btn-xs btn-outline-danger fw-semibold py-0 px-2" style="font-size:0.74rem;" onclick="window.copyMaDonCanNhapKho()">
+                  <i class="bi bi-clipboard me-1"></i>Copy mã đơn
+                </button>
+              </div>
+              <div class="table-responsive" style="max-height: 200px;">
+                <table class="table table-sm table-hover align-middle mb-0" style="font-size:0.8rem;">
+                  <thead class="sticky-top">
+                    <tr>
+                      <th class="text-center" style="width:42px;">#</th>
+                      <th class="text-start">SPX Tracking Number</th>
+                      <th class="text-start">Trạng Thái Hiện Tại</th>
+                    </tr>
+                  </thead>
+                  <tbody id="tbodyModalNeedInbound"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <!-- HƯỚNG DẪN LẤY MÁY PDA NHẬP KHO -->
+            <div class="card border-warning overflow-hidden">
+              <div class="card-header bg-warning-subtle text-dark py-2 px-3 fw-bold" style="font-size:0.84rem;">
+                <i class="bi bi-phone-vibrate-fill text-danger me-1"></i>HƯỚNG DẪN LẤY MÁY PDA NHẬP KHO NHỮNG ĐƠN NÀY
+              </div>
+              <div class="card-body p-3 bg-white" style="font-size:0.82rem;">
+                <ol class="mb-0 ps-3 d-flex flex-column gap-2">
+                  <li><b>Mở màn hình Preview mã vạch:</b> Hệ thống tự động mở trang <b>SPX AWB Print</b>, điền danh sách mã đơn, tick <code>Select all across all pages</code> và bấm <code>Preview</code> để hiện tem/mã vạch ngay trên màn hình máy tính.</li>
+                  <li><b>Mở máy PDA:</b> Cầm máy <b>PDA</b>, đăng nhập ứng dụng <b>SPX / FMS</b> tại trạm <b>52-HCM SDD-01 Hub</b>.</li>
+                  <li><b>Chọn chức năng Nhập Kho:</b> Vào mục <b>Inbound / Receive (Nhập kho)</b> (hoặc <b>Exception Receive</b> đối với đơn bàn giao/unloaded).</li>
+                  <li><b>Quét mã vạch nhập kho:</b> Dùng tia quét máy <b>PDA</b> bắn trực tiếp vào mã vạch (Barcode) của từng đơn đang hiển thị trên cửa sổ <b>Preview AWB</b> (hoặc quét trực tiếp trên gói hàng) cho đến khi máy PDA báo <b>Thành công</b>.</li>
+                  <li><b>Hoàn tất Đổi Des:</b> Sau khi các đơn đã nhập kho thành công (chuyển sang <code>LMHub_Received</code>), quay lại tiến hành Đổi Des bình thường.</li>
+                </ol>
+              </div>
+            </div>
+          </div>
+          <div class="modal-footer bg-white border-top py-2 px-4 d-flex flex-wrap justify-content-between gap-2">
+            <button type="button" class="btn btn-sm btn-outline-primary fw-bold" onclick="window.chayLaiAwbPrintTuModal()">
+              <i class="bi bi-arrow-repeat me-1"></i>Mở lại AWB Print &amp; Preview
+            </button>
+            <button type="button" class="btn btn-sm btn-dark fw-semibold px-4" data-bs-dismiss="modal">Đã hiểu</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL HƯỚNG DẪN TẢI & CÀI ĐẶT CHROME EXTENSION -->
     <div class="modal fade" id="modalHuongDanExtensionSpx" tabindex="-1" aria-hidden="true">
       <div class="modal-dialog modal-dialog-centered modal-lg">
         <div class="modal-content border-0 shadow-lg" style="border-radius: 16px;">
@@ -258,7 +357,7 @@ function khoiTaoGiaoDienDoiDesDOM() {
               </span>
               <div>
                 <h6 class="modal-title fw-bold text-dark mb-0">Cài đặt tiện ích KV2 SPX Auto Bridge (v${REQUIRED_SPX_EXT_VER})</h6>
-                <div class="text-muted" style="font-size:0.74rem;">Chỉ cần cài 1 lần trên Chrome để tự động tải file SPX và đẩy thẳng lên HCA HCB LH</div>
+                <div class="text-muted" style="font-size:0.74rem;">Chỉ cần cài 1 lần trên Chrome để tự động tải file SPX &amp; tự bấm Preview AWB Print</div>
               </div>
             </div>
             <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
@@ -271,14 +370,14 @@ function khoiTaoGiaoDienDoiDesDOM() {
                   <div class="text-muted small mt-1">Gói nén đã tích hợp đầy đủ 4 file bản mới nhất (v${REQUIRED_SPX_EXT_VER}).</div>
                 </div>
                 <a href="/api/doi-des/download-extension" class="btn btn-sm btn-primary fw-bold px-3 shadow-sm">
-                  <i class="bi bi-download me-1"></i>Tải KV2_SPX_Auto_Bridge_v1.3.zip
+                  <i class="bi bi-download me-1"></i>Tải KV2_SPX_Auto_Bridge_v1.4.zip
                 </a>
               </div>
 
               <div class="bg-white border rounded-3 p-3">
                 <div class="fw-bold text-dark"><span class="badge bg-primary me-2">Bước 2</span>Giải nén file vừa tải</div>
                 <div class="text-muted small mt-1">
-                  Vào thư mục <b>Downloads</b>, nhấp chuột phải vào file <code>KV2_SPX_Auto_Bridge_v1.3.zip</code> chọn <b>Extract All... (Giải nén tất cả)</b> để ra thư mục <code>KV2_SPX_Auto_Bridge</code>.
+                  Vào thư mục <b>Downloads</b>, nhấp chuột phải vào file <code>KV2_SPX_Auto_Bridge_v1.4.zip</code> chọn <b>Extract All... (Giải nén tất cả)</b> để ra thư mục <code>KV2_SPX_Auto_Bridge</code>.
                 </div>
               </div>
 
@@ -381,11 +480,113 @@ window.batDauTuDongDownDataSpx = function() {
   }, '*');
 };
 
-// Nhận tiến trình và file trả về từ Chrome Extension
+// === CẢNH BÁO NHẬP KHO + TỰ ĐỘNG MỞ AWB PRINT & BẤM PREVIEW ===
+let currentNeedInboundOrdersForModal = [];
+
+function capNhatTrangThaiAwbTrongModal(text, alertClass = 'alert-primary', showSpinner = true) {
+  const box = document.getElementById('boxStatusAutoAwbPrint');
+  if (!box) return;
+  box.className = `alert ${alertClass} py-2 px-3 mb-3 d-flex align-items-center gap-2 shadow-sm`;
+  box.innerHTML = showSpinner
+    ? `<span class="spinner-border spinner-border-sm"></span><span id="lblStatusAutoAwbPrint">${text}</span>`
+    : `<span id="lblStatusAutoAwbPrint">${text}</span>`;
+}
+
+window.moVaPreviewAwbPrint = function(trackingNumbers) {
+  const cleanList = [...new Set((trackingNumbers || []).map(c => String(c || '').trim().toUpperCase()).filter(Boolean))];
+  if (cleanList.length === 0) return;
+
+  const hasExt = document.documentElement.dataset.kv2SpxExt === '1';
+  const ver = document.documentElement.dataset.kv2SpxExtVer || '';
+
+  if (hasExt && ver === REQUIRED_SPX_EXT_VER) {
+    capNhatTrangThaiAwbTrongModal(
+      `Đang tự động mở SPX AWB Print cho ${cleanList.length} đơn, bấm Confirm → tick Select all across all pages → bấm Preview...`,
+      'alert-primary',
+      true
+    );
+    window.postMessage({
+      source: 'KV2_WEBAPP',
+      type: 'KV2_SPX_AWB_PREVIEW',
+      trackingNumbers: cleanList
+    }, '*');
+  } else {
+    // Dự phòng nếu máy chưa cài/cập nhật Extension v1.4.0: copy sẵn mã & mở thẳng link AWB Print
+    navigator.clipboard.writeText(cleanList.join('\n')).catch(() => {});
+    window.open('https://spx.shopee.vn/#/order/awb-print', '_blank', 'noopener');
+    capNhatTrangThaiAwbTrongModal(
+      `⚠️ Máy chưa cập nhật Extension v${REQUIRED_SPX_EXT_VER}. Hệ thống đã tự mở trang AWB Print và copy sẵn ${cleanList.length} mã — bạn chỉ cần dán (Ctrl+V) → Confirm → Select all across all pages → Preview (hoặc cài Extension v${REQUIRED_SPX_EXT_VER} để tự động 100%).`,
+      'alert-warning',
+      false
+    );
+  }
+};
+
+function hienThiCanhBaoNhapKhoVaMoAwb(orderItems, autoOpenAwb = true) {
+  if (!Array.isArray(orderItems) || orderItems.length === 0) return;
+  currentNeedInboundOrdersForModal = orderItems;
+
+  const cntEl = document.getElementById('cntModalNeedInbound');
+  const tbody = document.getElementById('tbodyModalNeedInbound');
+  if (cntEl) cntEl.innerText = orderItems.length;
+  if (tbody) {
+    tbody.innerHTML = orderItems.map((item, idx) => `
+      <tr>
+        <td class="text-center text-muted small">${idx + 1}</td>
+        <td class="text-start font-monospace fw-bold text-danger">${item.trackingNumber}</td>
+        <td class="text-start"><span class="badge bg-warning-subtle text-dark border border-warning font-monospace">${item.orderStatus}</span></td>
+      </tr>
+    `).join('');
+  }
+
+  const modalEl = document.getElementById('modalCanhBaoNhapKhoDoiDes');
+  if (modalEl) bootstrap.Modal.getOrCreateInstance(modalEl).show();
+
+  if (autoOpenAwb) {
+    window.moVaPreviewAwbPrint(orderItems.map(i => i.trackingNumber));
+  }
+}
+
+window.moLaiPopupNhapKhoTatCa = function() {
+  const allNeed = scannedDoiDesResults.filter(r => r.needsInbound);
+  if (allNeed.length === 0) return;
+  hienThiCanhBaoNhapKhoVaMoAwb(allNeed, true);
+};
+
+window.chayLaiAwbPrintTuModal = function() {
+  const list = currentNeedInboundOrdersForModal.length > 0
+    ? currentNeedInboundOrdersForModal
+    : scannedDoiDesResults.filter(r => r.needsInbound);
+  if (list.length === 0) return;
+  window.moVaPreviewAwbPrint(list.map(i => i.trackingNumber));
+};
+
+window.copyMaDonCanNhapKho = function() {
+  const list = (currentNeedInboundOrdersForModal || []).map(i => i.trackingNumber).filter(Boolean);
+  if (list.length === 0) return;
+  navigator.clipboard.writeText(list.join('\n'))
+    .then(() => alert(`✅ Đã sao chép ${list.length} mã đơn cần nhập kho!`))
+    .catch(() => {});
+};
+
+// Nhận tiến trình & kết quả trả về từ Chrome Extension
 window.addEventListener('message', async (ev) => {
   if (!ev.data || ev.data.source !== 'KV2_SPX_EXT') return;
   const msg = ev.data;
   const btn = document.getElementById('btnAutoDownDataSpx');
+
+  if (msg.type === 'KV2_AWB_STATUS') {
+    capNhatTrangThaiAwbTrongModal(
+      msg.text || 'Đang thao tác trên AWB Print...',
+      msg.done ? 'alert-success' : 'alert-primary',
+      !msg.done
+    );
+    return;
+  }
+  if (msg.type === 'KV2_AWB_ERROR') {
+    capNhatTrangThaiAwbTrongModal(`❌ ${msg.text || 'Không tự động Preview được trên AWB Print.'}`, 'alert-danger', false);
+    return;
+  }
 
   if (msg.type === 'KV2_SPX_PROGRESS') {
     capNhatTienTrinhDoiDes(msg.pct || 20, msg.text || 'Đang xử lý...', msg.color || 'bg-primary', false);
@@ -394,14 +595,13 @@ window.addEventListener('message', async (ev) => {
     if (btn) btn.disabled = false;
   } else if (msg.type === 'KV2_SPX_FILE_DATA') {
     try {
-      capNhatTienTrinhDoiDes(82, `Đang đọc & lọc 3 trạng thái từ file ${msg.fileName || 'SPX'}...`, 'bg-info', false);
+      capNhatTienTrinhDoiDes(82, `Đang đọc & lọc trạng thái từ file ${msg.fileName || 'SPX'}...`, 'bg-info', false);
       if (typeof XLSX === 'undefined') throw new Error('Thiếu thư viện đọc Excel SheetJS!');
 
       const binStr = atob(msg.base64);
       const bytes = new Uint8Array(binStr.length);
       for (let i = 0; i < binStr.length; i++) bytes[i] = binStr.charCodeAt(i);
 
-      // Nhận diện chuẩn file Excel (.xlsx có 2 byte đầu là 'PK') hay CSV UTF-8
       const isZipXlsx = bytes.length >= 2 && bytes[0] === 0x50 && bytes[1] === 0x4b;
       const isOldXls = bytes.length >= 2 && bytes[0] === 0xd0 && bytes[1] === 0xcf;
       let wb;
@@ -420,7 +620,7 @@ window.addEventListener('message', async (ev) => {
       window.reprocessLastUploadedFileDoiDes();
 
       if (!parsedSpxUploadRows || parsedSpxUploadRows.length === 0) {
-        throw new Error('Không tìm thấy dòng nào khớp 3 trạng thái chuẩn trong file vừa tải!');
+        throw new Error('Không tìm thấy dòng nào khớp trạng thái chuẩn trong file vừa tải!');
       }
 
       capNhatTienTrinhDoiDes(90, `Đang đẩy ${parsedSpxUploadRows.length.toLocaleString('vi-VN')} đơn lên Google Sheet HCA HCB LH...`, 'bg-warning text-dark', false);
@@ -489,7 +689,7 @@ window.toggleKhungUploadDoiDes = function() {
 window.copyBaTrangThaiSpx = function() {
   const txt = DOI_DES_TARGET_STATUSES.join(', ');
   navigator.clipboard.writeText(txt)
-    .then(() => alert(`✅ Đã sao chép 3 trạng thái:\n${txt}`))
+    .then(() => alert(`✅ Đã sao chép các trạng thái:\n${txt}`))
     .catch(() => alert(txt));
 };
 
@@ -550,7 +750,7 @@ window.reprocessLastUploadedFileDoiDes = function() {
 
   const lbl = document.getElementById('lblPreviewUploadSpx');
   const btnUp = document.getElementById('btnDayFileLenHca');
-  const strict3 = document.getElementById('chkStrictFilter3Status')?.checked ?? true;
+  const strictFilter = document.getElementById('chkStrictFilter3Status')?.checked ?? true;
 
   const rawHeaders = _lastRawSpxSheetRows[0] || [];
   parsedSpxUploadHeaders = rawHeaders.map(h => String(h ?? '').trim());
@@ -576,7 +776,7 @@ window.reprocessLastUploadedFileDoiDes = function() {
     if (!trackingVal) continue;
 
     const statusVal = String(r[statusCol] ?? '').trim();
-    if (strict3 && statusCol !== -1) {
+    if (strictFilter && statusCol !== -1) {
       if (!targetLower.includes(statusVal.toLowerCase())) continue;
     }
 
@@ -594,7 +794,7 @@ window.reprocessLastUploadedFileDoiDes = function() {
     if (lbl) lbl.innerHTML = `<span class="text-success fw-bold"><i class="bi bi-check-circle-fill me-1"></i>Hợp lệ ${keptRows.length.toLocaleString('vi-VN')} / ${totalRaw.toLocaleString('vi-VN')} dòng</span> ${breakdownTxt}`;
     if (btnUp) btnUp.disabled = false;
   } else {
-    if (lbl) lbl.innerHTML = `<span class="text-danger fw-bold"><i class="bi bi-exclamation-triangle-fill me-1"></i>0 dòng khớp 3 trạng thái chuẩn trong tổng ${totalRaw} dòng!</span>`;
+    if (lbl) lbl.innerHTML = `<span class="text-danger fw-bold"><i class="bi bi-exclamation-triangle-fill me-1"></i>0 dòng khớp trạng thái chuẩn trong tổng ${totalRaw} dòng!</span>`;
     if (btnUp) btnUp.disabled = true;
   }
 };
@@ -647,7 +847,7 @@ window.dayFileSpxLenSheetHca = async function(isAutoMode = false) {
   }
 };
 
-// 5. TRA CỨU MÃ ĐƠN -> ZONE ID -> DATA SA SDD -> HUB NAME (CỘT D) & SORT CODE
+// 5. TRA CỨU MÃ ĐƠN -> ZONE ID -> DATA SA SDD -> HUB NAME (CỘT D) & SORT CODE + CHECK NHẬP KHO
 function traCuuMotMaDonDoiDes(rawCode) {
   const code = (rawCode || '').toString().trim().toUpperCase();
   if (!code) return null;
@@ -661,11 +861,15 @@ function traCuuMotMaDonDoiDes(rawCode) {
       trackingNumber: code,
       hubName: '',
       sortCode: '',
+      orderStatus: '',
+      needsInbound: false,
       state: 'NOT_FOUND_ORDER',
       errorMsg: 'Không thấy mã đơn trong HCA HCB LH'
     };
   }
 
+  const orderStatus = (orderInfo.status || '').toString().trim();
+  const needsInbound = isTrangThaiCanNhapKho(orderStatus);
   const zoneId = (orderInfo.zoneId || '').toUpperCase();
   const zoneInfo = zoneId ? (zonesMap[zoneId] || null) : null;
 
@@ -674,6 +878,8 @@ function traCuuMotMaDonDoiDes(rawCode) {
       trackingNumber: code,
       hubName: '',
       sortCode: '',
+      orderStatus,
+      needsInbound,
       state: 'NOT_FOUND_ZONE',
       errorMsg: zoneId ? `Zone ${zoneId} chưa có trong DATA SA SDD` : 'Đơn chưa có Zone ID'
     };
@@ -684,6 +890,8 @@ function traCuuMotMaDonDoiDes(rawCode) {
     trackingNumber: code,
     hubName: zoneInfo.hubName || '',
     sortCode: zoneInfo.sortCode || '',
+    orderStatus,
+    needsInbound,
     state: isOk ? 'OK' : 'NOT_FOUND_HCM',
     errorMsg: isOk ? '' : `Chưa khớp "${zoneInfo.quanPhuongCu}" trong DATA SA HCM`
   };
@@ -700,19 +908,24 @@ window.xuLyScanDonLeDoiDes = async function() {
   if (!globalDoiDesData) await window.loadDoiDesData(false);
 
   const existIdx = scannedDoiDesResults.findIndex(r => r.trackingNumber === code);
+  let targetItem = null;
+
   if (existIdx !== -1) {
     const [existing] = scannedDoiDesResults.splice(existIdx, 1);
     scannedDoiDesResults.unshift(existing);
-    phatAmThanhScanDoiDes(existing.state === 'OK');
-    renderBangKetQuaDoiDes();
-    return;
+    targetItem = existing;
+  } else {
+    targetItem = traCuuMotMaDonDoiDes(code);
+    if (targetItem) scannedDoiDesResults.unshift(targetItem);
   }
 
-  const result = traCuuMotMaDonDoiDes(code);
-  if (result) {
-    scannedDoiDesResults.unshift(result);
-    phatAmThanhScanDoiDes(result.state === 'OK');
+  if (targetItem) {
+    phatAmThanhScanDoiDes(targetItem.state === 'OK' && !targetItem.needsInbound);
     renderBangKetQuaDoiDes();
+    if (targetItem.needsInbound) {
+      const allNeed = scannedDoiDesResults.filter(r => r.needsInbound);
+      hienThiCanhBaoNhapKhoVaMoAwb(allNeed, true);
+    }
   }
 };
 
@@ -743,12 +956,20 @@ window.xuLyDanHangLoatDoiDes = async function() {
 
   scannedDoiDesResults = [...newlyAdded, ...scannedDoiDesResults];
   txtArea.value = '';
-  phatAmThanhScanDoiDes(true);
+
+  const newlyNeedInbound = newlyAdded.filter(r => r.needsInbound);
+  phatAmThanhScanDoiDes(newlyNeedInbound.length === 0);
   renderBangKetQuaDoiDes();
+
+  if (newlyNeedInbound.length > 0) {
+    const allNeed = scannedDoiDesResults.filter(r => r.needsInbound);
+    hienThiCanhBaoNhapKhoVaMoAwb(allNeed, true);
+  }
 };
 
 window.clearBangDoiDes = function() {
   scannedDoiDesResults = [];
+  currentNeedInboundOrdersForModal = [];
   const inpSingle = document.getElementById('inputScanSingleDoiDes');
   const txtBulk = document.getElementById('txtPasteBulkDoiDes');
   if (inpSingle) inpSingle.value = '';
@@ -762,13 +983,21 @@ function renderBangKetQuaDoiDes() {
   const elTotal = document.getElementById('cntDoiDesTotal');
   const elOk = document.getElementById('cntDoiDesMatched');
   const elMiss = document.getElementById('cntDoiDesMissing');
+  const alertBar = document.getElementById('doiDesInboundAlertBar');
+  const cntBanner = document.getElementById('cntBannerNeedInbound');
 
   const okCount = scannedDoiDesResults.filter(r => r.state === 'OK').length;
   const missCount = scannedDoiDesResults.length - okCount;
+  const needInboundCount = scannedDoiDesResults.filter(r => r.needsInbound).length;
 
   if (elTotal) elTotal.innerText = scannedDoiDesResults.length;
   if (elOk) elOk.innerText = okCount;
   if (elMiss) elMiss.innerText = missCount;
+
+  if (alertBar) {
+    alertBar.style.display = needInboundCount > 0 ? 'flex' : 'none';
+    if (cntBanner) cntBanner.innerText = needInboundCount;
+  }
 
   if (!tbody) return;
   if (scannedDoiDesResults.length === 0) {
@@ -784,9 +1013,17 @@ function renderBangKetQuaDoiDes() {
 
   tbody.innerHTML = scannedDoiDesResults.map(item => {
     const isOk = item.state === 'OK';
+    const rowCls = !isOk ? 'table-danger' : (item.needsInbound ? 'table-warning' : '');
+    const inboundTag = item.needsInbound
+      ? `<div class="mt-1"><span class="badge bg-danger text-white" style="font-size:0.65rem;">⚠️ Phải nhập kho (${item.orderStatus})</span></div>`
+      : '';
+
     return `
-      <tr class="${isOk ? '' : 'table-danger'}">
-        <td class="text-start ps-3 font-monospace fw-bold ${isOk ? 'text-primary' : 'text-danger'}">${item.trackingNumber}</td>
+      <tr class="${rowCls}">
+        <td class="text-start ps-3">
+          <div class="font-monospace fw-bold ${isOk ? 'text-primary' : 'text-danger'}">${item.trackingNumber}</div>
+          ${inboundTag}
+        </td>
         <td class="text-start fw-semibold ${isOk ? 'text-dark' : 'text-danger small'}">
           ${isOk ? item.hubName : item.errorMsg}
         </td>
