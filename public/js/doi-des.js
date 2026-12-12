@@ -9,6 +9,7 @@ const DOI_DES_TARGET_STATUSES = [
   'LMHub_Received',
   'FMHub_Pickup_Handedover',
   'LMHub_LHUnloaded',
+  'FMhub_Pickup_Handedover_to_Station',
 ];
 
 let globalDoiDesData = null;
