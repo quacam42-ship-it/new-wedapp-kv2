@@ -63,7 +63,8 @@ function khoiTaoGiaoDienLichXeDOM() {
             <button type="button" class="btn btn-sm btn-primary fw-bold px-3 shadow-sm" id="btnAutoDownDataLichXe" onclick="window.batDauTuDongDownDataLichXe()">
               <i class="bi bi-lightning-charge-fill text-warning me-1"></i>Đổ Data Lịch Xe (Tự động)
             </button>
-            <button type="button" class="btn btn-xs btn-outline-primary py-1 px-2 fw-semibold" style="font-size:0.74rem;" onclick="if(typeof window.moModalHuongDanExtensionSpx==='function') window.moModalHuongDanExtensionSpx();">
+            <button type="button" class="btn btn-xs btn-outline-primary py-1 px-2 fw-semibold" style="font-size:0.74rem;" onclick="window.moModalCaiExtensionLichXe()">
+
               <i class="bi bi-puzzle-fill me-1"></i>Cài Extension chung
             </button>
             <button type="button" class="btn btn-xs btn-outline-secondary py-1 px-2 fw-semibold" style="font-size:0.74rem;" onclick="window.toggleUploadLichXe()" id="btnToggleUploadLichXe">
@@ -259,12 +260,61 @@ function capNhatTienTrinhLichXe(pct, text, barColor = 'bg-primary', done = false
   }
 }
 
+window.moModalCaiExtensionLichXe = function() {
+  const modalExt = document.getElementById('modalHuongDanExtensionSpx');
+  if (modalExt) {
+    // Chuyển modal ra trực tiếp <body> để không bị ẩn theo #section-doiDes gây đơ màn hình đen
+    if (modalExt.parentElement !== document.body) {
+      document.body.appendChild(modalExt);
+    }
+    if (typeof window.moModalHuongDanExtensionSpx === 'function') {
+      window.moModalHuongDanExtensionSpx();
+    } else {
+      bootstrap.Modal.getOrCreateInstance(modalExt).show();
+    }
+    return;
+  }
+
+  // Dự phòng nếu chưa từng mở tab Đổi Des: tự dựng modal tải Extension v1.5.0 ngay trên <body>
+  let fallbackModal = document.getElementById('modalExtLichXeFallback');
+  if (!fallbackModal) {
+    const wrap = document.createElement('div');
+    wrap.innerHTML = `
+      <div class="modal fade" id="modalExtLichXeFallback" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+          <div class="modal-content border-0 shadow-lg">
+            <div class="modal-header bg-dark text-white py-2 px-3">
+              <h6 class="modal-title fw-bold mb-0"><i class="bi bi-puzzle-fill text-warning me-2"></i>Cập nhật Extension KV2 SPX Auto Bridge (v1.5.0)</h6>
+              <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body p-3 small">
+              <div class="alert alert-warning py-2 mb-3">
+                Cần cài bản Extension <b>v1.5.0</b> để dùng chung cho cả <b>Đổi Des</b> và <b>Đổ Data Lịch Xe</b>.
+              </div>
+              <ol class="ps-3 mb-3 lh-lg">
+                <li>Nhấn nút bên dưới để tải <code>KV2_SPX_Auto_Bridge_v1.5.0.zip</code> rồi giải nén.</li>
+                <li>Vào <code>chrome://extensions</code>, xóa bản cũ và chọn <b>Load unpacked</b> thư mục vừa giải nén.</li>
+                <li>Quay lại web bấm <b>Ctrl + F5</b> rồi bấm lại <b>Đổ Data Lịch Xe (Tự động)</b>.</li>
+              </ol>
+              <a href="${window.API_BASE}/doi-des/download-extension" class="btn btn-primary w-100 fw-bold">
+                <i class="bi bi-download me-1"></i>Tải Extension v1.5.0 (.zip)
+              </a>
+            </div>
+          </div>
+        </div>
+      </div>`;
+    document.body.appendChild(wrap.firstElementChild);
+    fallbackModal = document.getElementById('modalExtLichXeFallback');
+  }
+  bootstrap.Modal.getOrCreateInstance(fallbackModal).show();
+};
+
 window.batDauTuDongDownDataLichXe = function() {
   if (typeof window.kiemTraQuyenSua === 'function' && !window.kiemTraQuyenSua('lichXe')) return;
   const hasExt = document.documentElement.dataset.kv2SpxExt === '1';
   const ver = document.documentElement.dataset.kv2SpxExtVer || '';
-  if (!hasExt || ver !== (typeof REQUIRED_SPX_EXT_VER !== 'undefined' ? REQUIRED_SPX_EXT_VER : '1.5.0')) {
-    if (typeof window.moModalHuongDanExtensionSpx === 'function') window.moModalHuongDanExtensionSpx();
+  if (!hasExt || ver !== '1.5.0') {
+    window.moModalCaiExtensionLichXe();
     return;
   }
 
@@ -279,6 +329,7 @@ window.batDauTuDongDownDataLichXe = function() {
     statuses: LICH_XE_TARGET_STATUSES
   }, '*');
 };
+
 
 // Nhận file trả về từ Extension cho luồng LICH_XE
 window.addEventListener('message', async (ev) => {
