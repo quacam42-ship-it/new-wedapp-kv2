@@ -2582,6 +2582,92 @@ async function layDanhSachDataFte() {
   return parsed;
 }
 
+function normNameMatchFte(str) {
+  return (str || '')
+    .toString()
+    .normalize('NFC')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function timFteTrongDataFte(fteList, usernameOrId, fullName) {
+  const cleanU = (usernameOrId || '').toString().trim().toLowerCase();
+  const cleanN = normNameMatchFte(fullName);
+  let found = (fteList || []).find(f => f.opsIdLower === cleanU);
+  if (!found && cleanN) {
+    found = (fteList || []).find(f => normNameMatchFte(f.fullName) === cleanN);
+  }
+  return found || null;
+}
+
+// API đồng bộ phiên đăng nhập: tự động cập nhật quyền Xem/Sửa & Khu Vực mới nhất khi tải trang
+app.get('/api/auth/sync-session', async (req, res) => {
+  try {
+    const roleReq = (req.query.role || '').toString().trim().toUpperCase();
+    const userKey = (req.query.username || req.query.id || '').toString().trim().toLowerCase();
+    if (!userKey) return res.json({ success: false });
+
+    const resUsers = await sheets.spreadsheets.values.get({
+      spreadsheetId: SPREADSHEET_ACCOUNT_ID,
+      range: "'Sheet1'!A2:G1000"
+    });
+    const users = resUsers.data.values || [];
+
+    // Đọc 2 bộ quyền chung
+    let riderCommonPerms = { tuyenRider: { view: false, edit: false }, lichOff: { view: false, edit: false }, performance: { view: false, edit: false }, hangHoa: { view: true, edit: false }, diemDanh: { view: false, edit: false }, thongTinRider: { view: true, edit: false }, doiDes: { view: false, edit: false } };
+    const rDef = users.find(r => (r[3] || '').trim() === 'RIDER_DEFAULT');
+    if (rDef && rDef[6]) { try { riderCommonPerms = JSON.parse(rDef[6]); } catch (e) {} }
+
+    if (roleReq === 'RIDER') {
+      return res.json({ success: true, role: 'RIDER', permissions: riderCommonPerms });
+    }
+
+    let fteOtherCommonPerms = { tuyenRider: { view: false, edit: false }, lichOff: { view: false, edit: false }, performance: { view: false, edit: false }, hangHoa: { view: false, edit: false }, diemDanh: { view: false, edit: false }, thongTinRider: { view: true, edit: false }, doiDes: { view: true, edit: false } };
+    const fDef = users.find(r => (r[3] || '').trim() === 'FTE_OTHER_DEFAULT');
+    if (fDef && fDef[6]) { try { fteOtherCommonPerms = JSON.parse(fDef[6]); } catch (e) {} }
+
+    const foundUser = users.find(u => (u[0] || '').toString().trim().toLowerCase() === userKey);
+    if (!foundUser) return res.json({ success: false });
+
+    const savedRole = (foundUser[3] || 'FTE').toString().trim();
+    const savedStatus = (foundUser[4] || 'Đã duyệt').toString().trim();
+    const savedName = (foundUser[2] || foundUser[0]).toString().trim();
+
+    if (savedStatus === 'Bị khóa') {
+      return res.json({ success: true, locked: true });
+    }
+
+    let fteCoverage = savedRole === 'FTE' ? 'KV 2' : '';
+    try {
+      const fteList = await layDanhSachDataFte();
+      const matched = timFteTrongDataFte(fteList, foundUser[0], savedName);
+      if (matched && matched.coverage) fteCoverage = matched.coverage;
+    } catch (e) {}
+
+    let perms = null;
+    if (savedRole === 'FTE_OTHER_KV') {
+      perms = fteOtherCommonPerms;
+    } else if (savedRole !== 'SUPER_ADMIN') {
+      try { perms = foundUser[6] ? JSON.parse(foundUser[6]) : null; } catch (e) {}
+    }
+
+    return res.json({
+      success: true,
+      role: savedRole,
+      name: savedName,
+      coverage: fteCoverage,
+      permissions: perms
+    });
+  } catch (e) {
+    return res.json({ success: false });
+  }
+});
+
+
 // 9. API: ĐĂNG NHẬP (TỰ ĐỘNG CẤP TÀI KHOẢN RIDER & FTE THEO MÃ OPS + YÊU CẦU ĐỔI PASS LẦN ĐẦU)
 app.post('/api/auth/login', async (req, res) => {
   try {
@@ -2723,11 +2809,18 @@ app.post('/api/auth/login', async (req, res) => {
         }
       }
 
-      return res.json({
-        success: true,
-        requirePasswordChange: isPassDefaultOps,
-        user: { role: savedRole, username: savedUser, id: savedUser, name: savedName, permissions: userPerms }
-      });
+ let userCoverage = savedRole === 'FTE' ? 'KV 2' : '';
+ try {
+   const fteListCheck = await layDanhSachDataFte();
+   const matchedFte = timFteTrongDataFte(fteListCheck, savedUser, savedName);
+   if (matchedFte && matchedFte.coverage) userCoverage = matchedFte.coverage;
+ } catch (e) {}
+
+ return res.json({
+   success: true,
+   requirePasswordChange: isPassDefaultOps,
+   user: { role: savedRole, username: savedUser, id: savedUser, name: savedName, coverage: userCoverage, permissions: userPerms }
+ });
     }
 
     // 2. Nếu chưa có trong Sheet1 -> Tra cứu trong tab "data FTE" theo Mã OPS ID (Cột C)
@@ -2908,6 +3001,9 @@ app.get('/api/admin/users-permissions', async (req, res) => {
       range: "'Sheet1'!A2:G1000"
     });
     const rows = resUsers.data.values || [];
+    let fteDataList = [];
+    try { fteDataList = await layDanhSachDataFte(); } catch (e) {}
+
 
     // 1. Dòng cấu hình chung cho toàn bộ Rider
     let riderRow = rows.find(r => (r[3] || '').trim() === 'RIDER_DEFAULT');
@@ -2994,6 +3090,9 @@ app.get('/api/admin/users-permissions', async (req, res) => {
         }
       }
 
+            const matchedFte = timFteTrongDataFte(fteDataList, r[0], r[2]);
+      const coverageLabel = matchedFte ? matchedFte.coverage : (roleVal === 'FTE' ? 'KV 2' : '');
+
       users.push({
         rowIndex: idx + 2,
         username: r[0] || '',
@@ -3001,9 +3100,10 @@ app.get('/api/admin/users-permissions', async (req, res) => {
         role: roleVal || 'FTE',
         status: r[4] || 'Chờ duyệt',
         createdAt: r[5] || '',
+        coverage: coverageLabel,
         permissions: perms
       });
-    });
+
 
     res.json(users);
   } catch (error) {

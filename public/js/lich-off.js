@@ -436,6 +436,7 @@ async function moBangDuyetOff() {
 }
 
 async function chotDuyetOff(rowIndex, trangThaiMoi) {
+if (typeof window.kiemTraQuyenSua === 'function' && !window.kiemTraQuyenSua('lichOff')) return;
   const msgConfirm = trangThaiMoi === 'Đã duyệt' 
     ? `Xác nhận [DUYỆT] đơn này?\n(Hệ thống sẽ tự động điền vào TỔNG QUAN RD, Lịch Ops 1-2 và lưu Log)`
     : `Bạn chắc chắn muốn [${trangThaiMoi.toUpperCase()}] đơn này?`;
@@ -1644,6 +1645,7 @@ function capNhatGiaoDienGhepCap() {
 
 // KHI BẤM "XÁC NHẬN TẤT CẢ" -> HIỂN THỊ BẢNG XÁC NHẬN LẠI RÕ RÀNG TRƯỚC KHI LƯU
 function thucHienGhepBackup() {
+if (typeof window.kiemTraQuyenSua === 'function' && !window.kiemTraQuyenSua('lichOff')) return;
   const activeCarts = Object.values(window.cartGhepTuyen).filter(c => c.routes && c.routes.length > 0);
   if (activeCarts.length === 0) {
     alert("Chưa có tuyến nào trong giỏ để xác nhận!");
@@ -1762,6 +1764,7 @@ function thucHienGhepBackup() {
 
 // HÀM THỰC SỰ ĐẨY DỮ LIỆU LÊN SHEET SAU KHI ĐÃ XÁC NHẬN Ở BẢNG POPUP
 window.chotLuuGhepBackupLenSheet = async function() {
+if (typeof window.kiemTraQuyenSua === 'function' && !window.kiemTraQuyenSua('lichOff')) return;
   const btnConfirm = document.getElementById('btnChotLuuBackupSheet');
   if (btnConfirm) {
     btnConfirm.disabled = true;
@@ -2509,6 +2512,7 @@ function layTenNguoiThaoTac() {
 }
 
 function moPopupXacNhanNewOff() {
+if (typeof window.kiemTraQuyenSua === 'function' && !window.kiemTraQuyenSua('lichOff')) return;
   const visibleRows = document.querySelectorAll("#riderTableBodyNewOff tr[id^='row_']");
   visibleRows.forEach(row => luuThongTinOff(row.id.replace("row_", ""), true));
 
@@ -2635,6 +2639,7 @@ function moPopupXacNhanNewOff() {
 }
 
 async function thucHienLuuDongBoNewOff() {
+if (typeof window.kiemTraQuyenSua === 'function' && !window.kiemTraQuyenSua('lichOff')) return;
   if (!cachedPayloadNewOff) return;
 
   const isReplace = document.getElementById('radThayThe')?.checked || false;

@@ -433,6 +433,58 @@
     body.role-rider #btnManualSyncHangHoa {
       display: none !important;
     }
+    /* THANH MENU CUỘN NGANG + NÚT MŨI TÊN QUA LẠI */
+    .menu-scroll-wrapper {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex: 1 1 0;
+      min-width: 0;
+      margin: 0 12px;
+      position: relative;
+    }
+    .menu-scroll-wrapper .menu-group {
+      display: flex;
+      flex-wrap: nowrap !important;
+      overflow-x: auto;
+      scroll-behavior: smooth;
+      scrollbar-width: none;
+      -ms-overflow-style: none;
+      gap: 5px;
+      flex: 1 1 auto;
+      min-width: 0;
+      align-items: center;
+    }
+    .menu-scroll-wrapper .menu-group::-webkit-scrollbar { display: none; }
+    .menu-scroll-wrapper .menu-btn {
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .menu-scroll-arrow {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      background: rgba(255, 255, 255, 0.12);
+      color: #ffffff;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+      padding: 0;
+      transition: background 0.15s ease;
+    }
+    .menu-scroll-arrow:hover {
+      background: rgba(255, 255, 255, 0.28);
+    }
+    @media (max-width: 768px) {
+      .menu-scroll-wrapper {
+        width: 100%;
+        flex: 0 0 100%;
+        margin: 4px 0;
+      }
+    }
 
   </style>
 </head>
@@ -1558,7 +1610,7 @@
         </div>
       </div>
     </div>
-  </div>
+
 
 <!-- ==================== ĐỔI DES ==================== -->
   <div id="section-doiDes" class="content-section"></div>
@@ -2134,48 +2186,42 @@
     </div>
   </div>
 
-  <!-- BẢNG QUẢN LÝ PHÂN QUYỀN FTE -->
+    <!-- BẢNG QUẢN LÝ PHÂN QUYỀN FTE -->
   <div id="modalAdminUsers" style="display:none; position:fixed; top:0; left:0; width:100vw; height:100vh; background:rgba(0,0,0,0.7); z-index:999999; align-items:center; justify-content:center; backdrop-filter:blur(3px);">
-    <div class="card border-0 shadow-lg" style="width: 1100px; max-width: 96%; max-height: 92vh; border-radius: 14px; overflow: hidden; display: flex; flex-direction: column;">
+    <style>
+      #wrapAdminPermTable { max-height: 62vh; overflow: auto; position: relative; }
+      #theadAdminPermissions { position: sticky; top: 0; z-index: 20; }
+      #theadAdminPermissions tr.admin-pinned-rider td {
+        background-color: #fef9c3 !important;
+        color: #0f172a !important;
+        border-bottom: 1px solid #fde047 !important;
+      }
+      #theadAdminPermissions tr.admin-pinned-fte td {
+        background-color: #e0f2fe !important;
+        color: #0f172a !important;
+        border-bottom: 2.5px solid #64748b !important;
+        box-shadow: 0 3px 6px rgba(15, 23, 42, 0.08);
+      }
+    </style>
+    <div class="card border-0 shadow-lg" style="width: 1200px; max-width: 96%; max-height: 92vh; border-radius: 14px; overflow: hidden; display: flex; flex-direction: column;">
       <div class="card-header bg-warning text-dark py-2 px-3 d-flex justify-content-between align-items-center flex-shrink-0">
-        <h6 class="modal-title fw-bold mb-0"><i class="bi bi-shield-lock-fill me-1"></i>👑 BẢNG QUẢN LÝ & CẤP QUYỀN TỪNG MENU (SUPER ADMIN)</h6>
+        <h6 class="modal-title fw-bold mb-0"><i class="bi bi-shield-lock-fill me-1"></i>👑 BẢNG QUẢN LÝ &amp; CẤP QUYỀN TỪNG MENU (SUPER ADMIN)</h6>
         <button type="button" class="btn-close" onclick="dongModalQuanLyFTE()"></button>
       </div>
-      <div class="card-body p-3 bg-light flex-grow-1" style="overflow-y: auto;">
-        <div class="alert alert-info py-2 px-3 small mb-3 border-0 shadow-sm">
-          💡 <b>Quy tắc phân quyền:</b>
-          <ul class="mb-0 ps-3">
-            <li><b>Quyền Xem:</b> Cho phép bấm vào menu để xem nội dung. Nếu bỏ tick, nút menu bị ẩn.</li>
-            <li><b>Quyền Sửa:</b> Cho phép thực hiện thao tác (Lưu lịch OFF, Khóa/Mở cổng QR).</li>
-            <li><b>Rider KV2:</b> Mặc định chỉ có quyền xem các mục được bật, toàn bộ quyền sửa bị vô hiệu hóa 100%.</li>
-          </ul>
+      <div class="card-body p-3 bg-light flex-grow-1 d-flex flex-column overflow-hidden">
+        <div class="alert alert-info py-2 px-3 small mb-2 border-0 shadow-sm flex-shrink-0">
+          💡 <b>Quy tắc phân quyền:</b> <b>Quyền Xem</b> cho phép hiện &amp; mở menu. <b>Quyền Sửa</b> cho phép thực hiện các thao tác ghi/thay đổi dữ liệu (nếu không có quyền Sửa sẽ báo <i>"Bạn không được quyền chỉnh sửa!"</i>). Hai dòng <b>Cấu hình chung</b> được ghim cố định ở trên, chỉ cuộn các tài khoản phụ bên dưới.
         </div>
-        <div class="card border-0 shadow-sm rounded-3 overflow-hidden bg-white">
-          <div class="table-responsive">
+        <div class="card border-0 shadow-sm rounded-3 overflow-hidden bg-white flex-grow-1">
+          <div class="table-responsive" id="wrapAdminPermTable">
             <table class="table table-bordered table-hover align-middle mb-0 text-center" style="font-size: 12px;">
-              <thead class="table-primary text-center align-middle">
-                <tr>
-                  <th rowspan="2" style="width: 140px;">Tài khoản / Họ Tên</th>
-                  <th rowspan="2" style="width: 80px;">Vai Trò</th>
-                  <th rowspan="2" style="width: 90px;">Trạng Thái</th>
-                  <th colspan="2">1. Tuyến Rider</th><th colspan="2">2. Lịch OFF</th><th colspan="2">3. Performance</th><th colspan="2">4. Hàng Hóa</th><th colspan="2">5. Điểm Danh</th><th colspan="2">6. Thông Tin</th>
-                  <th rowspan="2" style="width: 110px;">Thao Tác</th>
-                </tr>
-                <tr>
-                  <th>Xem</th><th>Sửa</th><th>Xem</th><th>Sửa</th><th>Xem</th><th>Sửa</th><th>Xem</th><th>Sửa</th><th>Xem</th><th>Sửa</th><th>Xem</th><th>Sửa</th>
-                </tr>
-              </thead>
-                      <div class="card border-0 shadow-sm rounded-3 overflow-hidden bg-white">
-          <div class="table-responsive">
-            <table class="table table-bordered table-hover align-middle mb-0 text-center" style="font-size: 12px;">
-              <thead class="table-primary text-center align-middle" id="theadAdminPermissions"></thead>
+              <thead id="theadAdminPermissions"></thead>
               <tbody id="tbodyAdminPermissions">
                 <tr><td colspan="10" class="py-4 text-muted">Đang tải ma trận phân quyền...</td></tr>
               </tbody>
             </table>
           </div>
         </div>
-
       </div>
       <div class="card-footer py-2 px-3 bg-white border-top flex-shrink-0 d-flex justify-content-end">
         <button type="button" class="btn btn-secondary btn-sm px-4 fw-bold" onclick="dongModalQuanLyFTE()">Đóng</button>
@@ -2596,7 +2642,44 @@
       }, 380);
     }
 
+    // HÀM KIỂM TRA QUYỀN SỬA CHUNG CHO TOÀN BỘ WEB APP
+    window.kiemTraQuyenSua = function(menuKey) {
+      const u = window.currentUser || currentUser;
+      if (!u) {
+        alert('⛔ Bạn không được quyền chỉnh sửa!');
+        return false;
+      }
+      const roleUpper = (u.role || '').toString().trim().toUpperCase();
+      if (roleUpper === 'SUPER_ADMIN') return true;
+      if (roleUpper === 'RIDER') {
+        alert('⛔ Bạn không được quyền chỉnh sửa!');
+        return false;
+      }
+      const perms = u.permissions || {};
+      if (!perms[menuKey] || perms[menuKey].edit !== true) {
+        alert('⛔ Bạn không được quyền chỉnh sửa!');
+        return false;
+      }
+      return true;
+    };
+
+    window.kiemTraQuyenXem = function(menuKey) {
+      const u = window.currentUser || currentUser;
+      if (!u) return false;
+      const roleUpper = (u.role || '').toString().trim().toUpperCase();
+      if (roleUpper === 'SUPER_ADMIN') return true;
+      if (menuKey === 'profile') return roleUpper === 'RIDER';
+      const perms = u.permissions || {};
+      return Boolean(perms[menuKey] && perms[menuKey].view === true);
+    };
+
+
     async function chuyenTab(tabId) {
+      if (currentUser && currentUser.role !== 'SUPER_ADMIN' && tabId !== 'profile' && !window.kiemTraQuyenXem(tabId)) {
+        alert('⛔ Bạn không có quyền truy cập mục này!');
+        return;
+      }
+
       currentTab = tabId;
       document.querySelectorAll('.menu-btn').forEach(btn => btn.classList.remove('active'));
       const btn = document.getElementById('btn-' + tabId);
@@ -4048,6 +4131,8 @@ let currentModalAllOrders = [];
       });
     }
     async function toggleKhoaCaThuCong(caKey) {
+      if (!window.kiemTraQuyenSua('diemDanh')) return;
+
       if (!cauHinh2CaHienTai) cauHinh2CaHienTai = { COT1: { dangMoThucTe: true, gioMo: '11:40', gioDong: '12:15' }, COT2: { dangMoThucTe: true, gioMo: '15:30', gioDong: '16:15' } };
       const caObj = cauHinh2CaHienTai[caKey] || { dangMoThucTe: true };
       const dangMo = caObj.dangMoThucTe, trangThaiMoi = dangMo ? 'DONG' : 'EP_MO', tenCa = caKey === 'COT2' ? 'COT 2' : 'COT 1';
@@ -4059,6 +4144,8 @@ let currentModalAllOrders = [];
       } catch (e) { loadCauHinhDiemDanh(); }
     }
     async function luuGioSlider(caKey) {
+      if (!window.kiemTraQuyenSua('diemDanh')) return;
+
       const gMoEl = document.getElementById(`rangeMoGio${caKey}`), pMoEl = document.getElementById(`rangeMoPhut${caKey}`), gDongEl = document.getElementById(`rangeDongGio${caKey}`), pDongEl = document.getElementById(`rangeDongPhut${caKey}`);
       if (!gMoEl || !pMoEl || !gDongEl || !pDongEl) return;
       const strMo = `${String(gMoEl.value).padStart(2, '0')}:${String(pMoEl.value).padStart(2, '0')}`, strDong = `${String(gDongEl.value).padStart(2, '0')}:${String(pDongEl.value).padStart(2, '0')}`;
@@ -4193,6 +4280,39 @@ let currentUser = null;
       });
     }
 
+        async function dongBoPhienDangNhapTuServer(user) {
+      if (!user) return;
+      const key = user.username || user.id || '';
+      if (!key) return;
+      try {
+        const res = await fetch(`${API_BASE}/auth/sync-session?role=${encodeURIComponent(user.role || '')}&username=${encodeURIComponent(key)}&_t=${Date.now()}`);
+        const data = await res.json();
+        if (!data || !data.success) return;
+        if (data.locked) {
+          alert('Tài khoản của bạn đã bị khóa bởi Admin!');
+          localStorage.removeItem('KV2_LOGGED_USER');
+          location.reload();
+          return;
+        }
+        currentUser = {
+          ...user,
+          role: data.role || user.role,
+          name: data.name || user.name,
+          coverage: data.coverage !== undefined ? data.coverage : user.coverage,
+          permissions: data.permissions || user.permissions
+        };
+        window.currentUser = currentUser;
+        localStorage.setItem('KV2_LOGGED_USER', JSON.stringify(currentUser));
+        apDungPhanQuyen(currentUser);
+
+        if (currentUser.role !== 'SUPER_ADMIN' && currentUser.role !== 'RIDER' && !window.kiemTraQuyenXem(currentTab)) {
+          const menus = layDanhSachMenuHeThong();
+          const firstOk = menus.find(m => window.kiemTraQuyenXem(m.key))?.key;
+          if (firstOk) chuyenTab(firstOk);
+        }
+      } catch (e) {}
+    }
+
     function kiemTraDangNhap() {
       const savedUser = localStorage.getItem('KV2_LOGGED_USER');
       if (savedUser) {
@@ -4201,11 +4321,11 @@ let currentUser = null;
           window.currentUser = currentUser;
           hienThiModalDangNhap(false);
           apDungPhanQuyen(currentUser);
+          dongBoPhienDangNhapTuServer(currentUser);
 
           if (currentUser.role === 'RIDER') {
             chuyenTab('profile');
           } else {
-            // Tự chọn tab đầu tiên mà tài khoản được phép xem (hữu ích cho FTE khác KV2)
             const menus = layDanhSachMenuHeThong();
             const perms = currentUser.permissions || {};
             const firstAllowed = currentUser.role === 'SUPER_ADMIN'
@@ -4222,6 +4342,7 @@ let currentUser = null;
       }
       setTimeout(capNhatMuiTenMenu, 150);
     }
+
 
     function doiTabAuth(type) {
       const btnRider = document.getElementById('btnTabRider'), btnFTE = document.getElementById('btnTabFTE'), formRider = document.getElementById('formAuthRider'), formFTE = document.getElementById('formAuthFTE');
@@ -4298,8 +4419,11 @@ let currentUser = null;
 
       document.body.classList.toggle('role-rider', isRider);
 
-      if (roleUpper === 'SUPER_ADMIN') {
-        if (badge) { badge.className = 'badge bg-warning text-dark font-monospace'; badge.innerText = `👑 ADMIN: ${user.name}`; }
+            if (roleUpper === 'SUPER_ADMIN') {
+        if (badge) {
+          badge.className = 'badge bg-warning text-dark font-monospace';
+          badge.innerText = `👑 ADMIN: ${user.name}`;
+        }
         if (btnAdmin) btnAdmin.style.display = 'inline-block';
         datTrangThaiMenuToanBo(true, true);
         setTimeout(capNhatMuiTenMenu, 100);
@@ -4308,10 +4432,19 @@ let currentUser = null;
 
       if (btnAdmin) btnAdmin.style.display = 'none';
       if (badge) {
-        if (roleUpper === 'FTE') { badge.className = 'badge bg-info-subtle text-info border font-monospace'; badge.innerText = `👔 FTE: ${user.name}`; }
-        else if (isOtherFte) { badge.className = 'badge bg-primary-subtle text-primary border font-monospace'; badge.innerText = `🌐 FTE (${user.coverage || 'Khác KV2'}): ${user.name}`; }
-        else { badge.className = 'badge bg-secondary font-monospace'; badge.innerText = `🛵 RIDER: ${user.name} (${user.id})`; }
+        const kvTxt = user.coverage ? user.coverage : (roleUpper === 'FTE' ? 'KV 2' : 'Khác KV2');
+        if (roleUpper === 'FTE') {
+          badge.className = 'badge bg-info-subtle text-info border font-monospace';
+          badge.innerText = `👔 FTE (${kvTxt}): ${user.name}`;
+        } else if (isOtherFte) {
+          badge.className = 'badge bg-primary-subtle text-primary border font-monospace';
+          badge.innerText = `🌐 FTE (${kvTxt}): ${user.name}`;
+        } else {
+          badge.className = 'badge bg-secondary font-monospace';
+          badge.innerText = `🛵 RIDER: ${user.name} (${user.id})`;
+        }
       }
+
 
       const btnRiderProfile = document.getElementById('btnRiderProfile');
       const btnDuyetOffFTE = document.getElementById('btnDuyetOffFTE');
@@ -4335,7 +4468,7 @@ let currentUser = null;
       } else {
         if (btnRiderProfile) btnRiderProfile.style.display = 'none';
         if (btnRiderXinOff) btnRiderXinOff.style.display = 'none';
-        if (btnDuyetOffFTE) btnDuyetOffFTE.style.display = (perms.lichOff?.edit) ? 'inline-block' : 'none';
+        if (btnDuyetOffFTE) btnDuyetOffFTE.style.display = 'inline-block';
         if (btnTaoAnhBC) btnTaoAnhBC.style.display = (currentKieuHangHoa === 'INBOUND') ? 'none' : 'inline-block';
         if (btnCapNhatNgay) btnCapNhatNgay.style.display = 'inline-block';
 
@@ -4360,7 +4493,7 @@ let currentUser = null;
         if (m.editBtns && m.editBtns.length > 0) {
           m.editBtns.forEach(bId => {
             const bEl = document.getElementById(bId);
-            if (bEl) bEl.style.display = (!isRider && p.edit) ? '' : 'none';
+            if (bEl) bEl.style.display = !isRider ? '' : 'none';
           });
         }
       });
@@ -4493,7 +4626,7 @@ let currentUser = null;
 
     function dongModalQuanLyFTE() { const pop = document.getElementById('modalAdminUsers'); if (pop) pop.style.display = 'none'; }
 
-    function renderBangPhanQuyenAdmin(users) {
+        function renderBangPhanQuyenAdmin(users) {
       const thead = document.getElementById('theadAdminPermissions');
       const tbody = document.getElementById('tbodyAdminPermissions');
       if (!tbody || !thead) return;
@@ -4501,26 +4634,13 @@ let currentUser = null;
       const menus = layDanhSachMenuHeThong();
       const totalCols = 4 + menus.length * 2;
 
-      // Tự động sinh Header từ tất cả các nút menu đang có trên thanh điều hướng
       const menuGroupHeaders = menus.map((m, i) => `<th colspan="2" class="text-nowrap">${i + 1}. ${m.label}</th>`).join('');
       const subHeaders = menus.map(() => `<th>Xem</th><th>Sửa</th>`).join('');
-      thead.innerHTML = `
-        <tr>
-          <th rowspan="2" style="min-width: 155px;">Tài khoản / Họ Tên</th>
-          <th rowspan="2" style="min-width: 115px;">Vai Trò</th>
-          <th rowspan="2" style="min-width: 100px;">Trạng Thái</th>
-          ${menuGroupHeaders}
-          <th rowspan="2" style="min-width: 95px;">Thao Tác</th>
-        </tr>
-        <tr>${subHeaders}</tr>`;
 
-      if (!users || users.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="${totalCols}" class="py-4 text-muted">Chưa có tài khoản nào trong hệ thống</td></tr>`;
-        return;
-      }
+      const pinnedUsers = (users || []).filter(u => u.role === 'RIDER_DEFAULT' || u.role === 'FTE_OTHER_DEFAULT');
+      const subUsers = (users || []).filter(u => u.role !== 'RIDER_DEFAULT' && u.role !== 'FTE_OTHER_DEFAULT');
 
-      let html = '';
-      users.forEach(u => {
+      const buildRowHtml = (u) => {
         const isSuperAdmin = u.role === 'SUPER_ADMIN';
         const isRiderDefault = u.role === 'RIDER_DEFAULT';
         const isFteOtherDefault = u.role === 'FTE_OTHER_DEFAULT';
@@ -4540,19 +4660,20 @@ let currentUser = null;
         });
 
         let rowClass = '';
-        let userTitleHtml = `<div class="fw-bold text-dark font-monospace">${u.username}</div><div class="small text-muted">${u.fullName}</div>`;
+        const covBadge = u.coverage ? `<span class="badge bg-secondary-subtle text-dark border ms-1" style="font-size:10px;">${u.coverage}</span>` : '';
+        let userTitleHtml = `<div class="fw-bold text-dark font-monospace">${u.username}${covBadge}</div><div class="small text-muted">${u.fullName}</div>`;
         let roleCellHtml = '';
         let statusCellHtml = '';
         let actionBtnCls = 'btn-primary';
 
         if (isRiderDefault) {
-          rowClass = 'table-warning border-warning fw-bold';
+          rowClass = 'admin-pinned-rider fw-bold';
           userTitleHtml = `<div class="fw-bold text-primary">⚡ CẤU HÌNH RIDER CHUNG</div><div class="small text-dark">${u.fullName}</div>`;
           roleCellHtml = '<span class="badge bg-dark">TẤT CẢ RIDER</span>';
           statusCellHtml = '<span class="badge bg-success">Áp dụng chung</span>';
           actionBtnCls = 'btn-danger';
         } else if (isFteOtherDefault) {
-          rowClass = 'table-info border-info fw-bold';
+          rowClass = 'admin-pinned-fte fw-bold';
           userTitleHtml = `<div class="fw-bold text-primary">🌐 CẤU HÌNH FTE KHÁC KV2</div><div class="small text-dark">${u.fullName}</div>`;
           roleCellHtml = '<span class="badge bg-primary">FTE KHÁC KV2</span>';
           statusCellHtml = '<span class="badge bg-success">Áp dụng chung</span>';
@@ -4572,7 +4693,7 @@ let currentUser = null;
             </select>`;
         }
 
-        html += `
+        return `
           <tr class="${rowClass}">
             <td class="text-start">${userTitleHtml}</td>
             <td>${roleCellHtml}</td>
@@ -4584,9 +4705,28 @@ let currentUser = null;
                 : '<span class="badge bg-secondary">Toàn quyền</span>'}
             </td>
           </tr>`;
-      });
-      tbody.innerHTML = html;
+      };
+
+      // Đặt Header + 2 dòng cấu hình chung vào <thead> để ghim cố định khi cuộn
+      thead.innerHTML = `
+        <tr>
+          <th rowspan="2" style="min-width: 170px;">Tài khoản / Họ Tên</th>
+          <th rowspan="2" style="min-width: 118px;">Vai Trò</th>
+          <th rowspan="2" style="min-width: 100px;">Trạng Thái</th>
+          ${menuGroupHeaders}
+          <th rowspan="2" style="min-width: 90px;">Thao Tác</th>
+        </tr>
+        <tr>${subHeaders}</tr>
+        ${pinnedUsers.map(buildRowHtml).join('')}`;
+
+      // Chỉ các tài khoản phụ bên dưới mới nằm trong <tbody> để cuộn lên xuống
+      if (subUsers.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="${totalCols}" class="py-4 text-muted">Chưa có tài khoản phụ nào</td></tr>`;
+      } else {
+        tbody.innerHTML = subUsers.map(buildRowHtml).join('');
+      }
     }
+
 
     async function luuPhanQuyenUser(rowIndex, roleType) {
       const menus = layDanhSachMenuHeThong();

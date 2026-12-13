@@ -1224,6 +1224,7 @@ function renderBangChiTietNgayRiderModal() {
 }
 
 window.moModalThemRiderPerf = function() {
+if (typeof window.kiemTraQuyenSua === 'function' && !window.kiemTraQuyenSua('performance')) return;
   if (document.getElementById('addPerfId')) document.getElementById('addPerfId').value = '';
   if (document.getElementById('addPerfName')) document.getElementById('addPerfName').value = '';
   if (document.getElementById('addPerfPhuong')) document.getElementById('addPerfPhuong').value = '';
@@ -1231,6 +1232,7 @@ window.moModalThemRiderPerf = function() {
 };
 
 window.luuThemRiderPerf = async function() {
+if (typeof window.kiemTraQuyenSua === 'function' && !window.kiemTraQuyenSua('performance')) return;
   const cot = document.getElementById('addPerfCot')?.value || 'COT 1';
   const id = (document.getElementById('addPerfId')?.value || '').trim();
   const name = (document.getElementById('addPerfName')?.value || '').trim();

@@ -370,7 +370,7 @@ function khoiTaoGiaoDienDoiDesDOM() {
                   <div class="text-muted small mt-1">Gói nén đã tích hợp đầy đủ 4 file bản mới nhất (v${REQUIRED_SPX_EXT_VER}).</div>
                 </div>
                 <a href="/api/doi-des/download-extension" class="btn btn-sm btn-primary fw-bold px-3 shadow-sm">
-                  <i class="bi bi-download me-1"></i>Tải KV2_SPX_Auto_Bridge_v1.4.zip
+                  <i class="bi bi-download me-1"></i>Tải KV2_SPX_Auto_Bridge_v${REQUIRED_SPX_EXT_VER}.zip
                 </a>
               </div>
 
@@ -462,6 +462,7 @@ function capNhatTrangThaiNutExtensionDoiDes() {
 }
 
 window.batDauTuDongDownDataSpx = function() {
+if (typeof window.kiemTraQuyenSua === 'function' && !window.kiemTraQuyenSua('doiDes')) return;
   const hasExt = document.documentElement.dataset.kv2SpxExt === '1';
   const ver = document.documentElement.dataset.kv2SpxExtVer || '';
   if (!hasExt || ver !== REQUIRED_SPX_EXT_VER) {
@@ -800,6 +801,7 @@ window.reprocessLastUploadedFileDoiDes = function() {
 };
 
 window.dayFileSpxLenSheetHca = async function(isAutoMode = false) {
+if (typeof window.kiemTraQuyenSua === 'function' && !window.kiemTraQuyenSua('doiDes')) return;
   if (!parsedSpxUploadRows || parsedSpxUploadRows.length === 0) {
     if (!isAutoMode) alert('Chưa có dữ liệu hợp lệ để đẩy lên Sheet!');
     return;
