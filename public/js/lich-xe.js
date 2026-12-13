@@ -3,7 +3,7 @@ if (typeof API_BASE === 'undefined') {
   window.API_BASE = '/api';
 }
 
-const LICH_XE_EXT_VER = '1.5.1';
+const LICH_XE_EXT_VER = '1.5.2';
 const LICH_XE_CURRENT_STATION = '52-HCM SDD-01 Hub';
 const LICH_XE_TARGET_STATUSES = [
   'FMHub_Received',
@@ -244,13 +244,12 @@ function khoiTaoGiaoDienLichXeDOM() {
 
         <div class="table-responsive" style="max-height: 480px;">
           <table class="table table-hover table-sm align-middle mb-0 text-center" style="font-size:0.8rem;">
-            <thead class="sticky-top">
+                        <thead class="sticky-top">
               <tr>
                 <th style="width:42px;">STT</th>
                 <th>Giờ / COT</th>
                 <th>Luồng SOC</th>
-                <th>Tải Trọng</th>
-                <th>Định Mức</th>
+                <th>Tải Trọng &amp; Hình Thức</th>
                 <th>Biển Số Xe</th>
                 <th class="text-start">Tài Xế (ID • SĐT)</th>
                 <th>Vendor / Nhóm</th>
@@ -259,8 +258,9 @@ function khoiTaoGiaoDienLichXeDOM() {
               </tr>
             </thead>
             <tbody id="tbodyDanhSachChuyenXe">
-              <tr><td colspan="10" class="py-4 text-muted">Đang tải danh sách xe từ cột S (DATA XE OUTBOUND)...</td></tr>
+              <tr><td colspan="9" class="py-4 text-muted">Đang tải danh sách xe từ cột S (DATA XE OUTBOUND)...</td></tr>
             </tbody>
+
           </table>
         </div>
       </div>
@@ -322,39 +322,99 @@ function capNhatTienTrinhLichXe(pct, text, barColor = 'bg-primary', done = false
   }
 }
 
+window.copyChromeExtUrlLichXe = function(btnEl) {
+  navigator.clipboard.writeText('chrome://extensions').then(() => {
+    if (!btnEl) return;
+    const orig = btnEl.innerHTML;
+    btnEl.innerHTML = '<i class="bi bi-check2 me-1"></i>Đã copy chrome://extensions';
+    setTimeout(() => { btnEl.innerHTML = orig; }, 1600);
+  }).catch(() => {});
+};
+
 window.moModalCaiExtensionLichXe = function() {
-  let fallbackModal = document.getElementById('modalExtLichXeFallback');
-  if (!fallbackModal) {
+  let modalEl = document.getElementById('modalExtLichXeFallback');
+  if (!modalEl) {
     const wrap = document.createElement('div');
     wrap.innerHTML = `
       <div class="modal fade" id="modalExtLichXeFallback" tabindex="-1" aria-hidden="true">
-        <div class="modal-dialog modal-dialog-centered">
-          <div class="modal-content border-0 shadow-lg">
-            <div class="modal-header bg-dark text-white py-2 px-3">
-              <h6 class="modal-title fw-bold mb-0"><i class="bi bi-puzzle-fill text-warning me-2"></i>Cập nhật Extension KV2 SPX Auto Bridge (v${LICH_XE_EXT_VER})</h6>
-              <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
-            </div>
-            <div class="modal-body p-3 small">
-              <div class="alert alert-warning py-2 mb-3">
-                Bản <b>v${LICH_XE_EXT_VER}</b> dùng chung cho cả <b>Đổi Des</b> và <b>Đổ Data Lịch Xe</b> (tự chọn <b>Current Station: ${LICH_XE_CURRENT_STATION}</b> + 7 trạng thái).
+        <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+          <div class="modal-content border-0 shadow-lg" style="border-radius: 16px;">
+            <div class="modal-header bg-white border-bottom py-3 px-4 align-items-center">
+              <div class="d-flex align-items-center gap-2">
+                <span class="canvas-icon-box" style="background:#eff6ff; color:#1d4ed8; border:1px solid #bfdbfe;">
+                  <i class="bi bi-puzzle-fill"></i>
+                </span>
+                <div>
+                  <h6 class="modal-title fw-bold text-dark mb-0" style="font-size: 1rem;">Cài đặt tiện ích KV2 SPX Auto Bridge (v${LICH_XE_EXT_VER})</h6>
+                  <div class="text-muted" style="font-size: 0.76rem;">Chỉ cần cài 1 lần trên Chrome để tự động tải file SPX (Đổi Des &amp; Lịch Xe) &amp; tự bấm Preview AWB Print</div>
+                </div>
               </div>
-              <ol class="ps-3 mb-3 lh-lg">
-                <li>Nhấn nút bên dưới để tải <code>KV2_SPX_Auto_Bridge_v${LICH_XE_EXT_VER}.zip</code> rồi giải nén.</li>
-                <li>Vào <code>chrome://extensions</code>, xóa bản cũ và chọn <b>Load unpacked</b> thư mục vừa giải nén.</li>
-                <li>Quay lại web bấm <b>Ctrl + F5</b> rồi bấm lại <b>Đổ Data Lịch Xe (Tự động)</b>.</li>
-              </ol>
-              <a href="${window.API_BASE}/doi-des/download-extension" class="btn btn-primary w-100 fw-bold">
-                <i class="bi bi-download me-1"></i>Tải Extension v${LICH_XE_EXT_VER} (.zip)
-              </a>
+              <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+
+            <div class="modal-body p-3 px-4" style="background:#f8fafc;">
+              <div class="bg-white border rounded-3 p-3 mb-2 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <div>
+                  <div class="d-flex align-items-center gap-2 mb-1">
+                    <span class="badge bg-primary rounded-pill px-2">Bước 1</span>
+                    <span class="fw-bold text-dark" style="font-size:0.88rem;">Tải gói Extension (.zip) về máy</span>
+                  </div>
+                  <div class="text-muted small">Gói nén đã tích hợp đầy đủ 4 file bản mới nhất (v${LICH_XE_EXT_VER}).</div>
+                </div>
+                <a href="${window.API_BASE}/doi-des/download-extension" class="btn btn-primary fw-bold px-3 shadow-sm">
+                  <i class="bi bi-download me-1"></i>Tải KV2_SPX_Auto_Bridge_v${LICH_XE_EXT_VER}.zip
+                </a>
+              </div>
+
+              <div class="bg-white border rounded-3 p-3 mb-2">
+                <div class="d-flex align-items-center gap-2 mb-1">
+                  <span class="badge bg-primary rounded-pill px-2">Bước 2</span>
+                  <span class="fw-bold text-dark" style="font-size:0.88rem;">Giải nén file vừa tải</span>
+                </div>
+                <div class="text-muted small">
+                  Vào thư mục <b>Downloads</b>, nhấp chuột phải vào file <code class="text-danger">KV2_SPX_Auto_Bridge_v${LICH_XE_EXT_VER}.zip</code> chọn <b>Extract All... (Giải nén tất cả)</b> để ra thư mục <code class="text-danger">KV2_SPX_Auto_Bridge</code>.
+                </div>
+              </div>
+
+              <div class="bg-white border rounded-3 p-3 mb-2">
+                <div class="d-flex align-items-center gap-2 mb-1">
+                  <span class="badge bg-primary rounded-pill px-2">Bước 3</span>
+                  <span class="fw-bold text-dark" style="font-size:0.88rem;">Mở trang quản lý tiện ích Chrome</span>
+                </div>
+                <div class="text-muted small mb-2">
+                  Mở tab Chrome mới, dán <code class="text-danger">chrome://extensions</code> lên thanh địa chỉ và bật công tắc <b>Developer mode (Chế độ cho nhà phát triển)</b> ở góc trên bên phải.
+                </div>
+                <button type="button" class="btn btn-sm btn-outline-dark fw-semibold px-3" onclick="window.copyChromeExtUrlLichXe(this)">
+                  <i class="bi bi-clipboard me-1"></i>Copy chrome://extensions
+                </button>
+              </div>
+
+              <div class="bg-white border rounded-3 p-3">
+                <div class="d-flex align-items-center gap-2 mb-1">
+                  <span class="badge bg-success rounded-pill px-2">Bước 4</span>
+                  <span class="fw-bold text-dark" style="font-size:0.88rem;">Nạp thư mục &amp; tải lại Web App</span>
+                </div>
+                <div class="text-muted small">
+                  Nếu máy đang có bản cũ, bấm <b>Remove (Xóa)</b> bản cũ trước. Sau đó bấm <b>Load unpacked (Tải tiện ích đã giải nén)</b> → chọn thư mục <code class="text-danger">KV2_SPX_Auto_Bridge</code> (chứa file <code class="text-danger">manifest.json</code>), rồi quay lại đây bấm <b>F5</b>.
+                </div>
+              </div>
+            </div>
+
+            <div class="modal-footer bg-white border-top py-2 px-4 d-flex justify-content-end gap-2">
+              <button type="button" class="btn btn-secondary btn-sm fw-bold px-3" data-bs-dismiss="modal">Đóng</button>
+              <button type="button" class="btn btn-success btn-sm fw-bold px-3" onclick="location.reload()">
+                <i class="bi bi-arrow-clockwise me-1"></i>Tôi đã cài xong — Tải lại trang
+              </button>
             </div>
           </div>
         </div>
       </div>`;
     document.body.appendChild(wrap.firstElementChild);
-    fallbackModal = document.getElementById('modalExtLichXeFallback');
+    modalEl = document.getElementById('modalExtLichXeFallback');
   }
-  bootstrap.Modal.getOrCreateInstance(fallbackModal).show();
+  bootstrap.Modal.getOrCreateInstance(modalEl).show();
 };
+
 
 window.batDauTuDongDownDataLichXe = function() {
   if (typeof window.kiemTraQuyenSua === 'function' && !window.kiemTraQuyenSua('lichXe')) return;
@@ -713,21 +773,61 @@ window.renderBangCanDoiLichXe = function() {
     </tr>`;
 };
 
+function phanTichHanhTrinhXeOutbound(diemLayStr) {
+  const raw = String(diemLayStr || '').trim();
+  if (!raw) return { isGhep: false, soDiem: 1, nhan: 'Đi thẳng' };
+
+  const hasArrow = /(?:->|→|=>)/.test(raw);
+  const slashCount = (raw.match(/\//g) || []).length;
+  const hasMultiSep = /[+,;]/.test(raw);
+
+  let stops = [];
+  if (hasArrow) {
+    stops = raw.split(/\s*(?:->|→|=>)\s*/).map(s => s.trim()).filter(Boolean);
+  } else if (slashCount >= 1 || hasMultiSep) {
+    stops = raw.split(/\s*(?:\/|\+|,|;)\s*/).map(s => s.trim()).filter(Boolean);
+  } else {
+    stops = [raw];
+  }
+
+  const uniqueStops = [...new Set(stops.map(s => s.toLowerCase()))];
+  const isGhep = hasArrow ? stops.length >= 2 : (slashCount >= 2 || uniqueStops.length >= 2);
+  const soDiem = Math.max(1, uniqueStops.length);
+
+  return {
+    isGhep,
+    soDiem,
+    nhan: isGhep ? `Xe ghép (${soDiem} điểm)` : 'Đi thẳng'
+  };
+}
+
 window.renderDanhSachChuyenXe = function() {
   const tbody = document.getElementById('tbodyDanhSachChuyenXe');
   const badge = document.getElementById('badgeCountChuyenXe');
   if (!tbody || !globalLichXeData) return;
 
-  const trips = globalLichXeData.trips || [];
+  const rawTrips = globalLichXeData.trips || [];
   const repItems = globalLichXeData.recheckReport?.items || [];
-  if (badge) badge.innerText = `${trips.length} chuyến`;
+  if (badge) badge.innerText = `${rawTrips.length} chuyến`;
 
-  if (trips.length === 0) {
-    tbody.innerHTML = '<tr><td colspan="10" class="py-4 text-muted">Chưa có dữ liệu chuyến xe ở cột S sheet DATA XE OUTBOUND</td></tr>';
+  if (rawTrips.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="9" class="py-4 text-muted">Chưa có dữ liệu chuyến xe ở cột S sheet DATA XE OUTBOUND</td></tr>';
     return;
   }
 
-  tbody.innerHTML = trips.map((t, idx) => {
+  // Sắp xếp chuẩn: HCM Mega SOC -> BD B Mega SOC -> SW SOC -> khác; cùng SOC xếp theo Giờ COT -> Tải trọng lớn trước
+  const socPriority = { 'HCM Mega SOC': 1, 'BD B Mega SOC': 2, 'SW SOC': 3 };
+  const sortedTrips = [...rawTrips].sort((a, b) => {
+    const pA = socPriority[a.socName] || 99;
+    const pB = socPriority[b.socName] || 99;
+    if (pA !== pB) return pA - pB;
+    const tCmp = String(a.gioHoacChuyen || '').localeCompare(String(b.gioHoacChuyen || ''));
+    if (tCmp !== 0) return tCmp;
+    if ((b.dinhMucKg || 0) !== (a.dinhMucKg || 0)) return (b.dinhMucKg || 0) - (a.dinhMucKg || 0);
+    return (a.rowNum || 0) - (b.rowNum || 0);
+  });
+
+  tbody.innerHTML = sortedTrips.map((t, idx) => {
     const matchRep = repItems.find(it => it.xeS && it.xeS.rowNum === t.rowNum);
     let rowCls = '';
     let noteHtml = '<span class="badge bg-success-subtle text-success border border-success-subtle">✅ Khớp Bảng A</span>';
@@ -741,13 +841,27 @@ window.renderDanhSachChuyenXe = function() {
       }
     }
 
+    const hanhTrinh = phanTichHanhTrinhXeOutbound(t.diemLay);
+    const hinhThucBadge = hanhTrinh.isGhep
+      ? `<span class="badge bg-warning-subtle text-dark border border-warning mt-1" style="font-size:0.68rem;">🔀 ${hanhTrinh.nhan}</span>`
+      : `<span class="badge bg-success-subtle text-success border border-success-subtle mt-1" style="font-size:0.68rem;">➡️ Đi thẳng</span>`;
+
+    const socBadgeCls = t.socName === 'HCM Mega SOC'
+      ? 'text-primary'
+      : (t.socName === 'BD B Mega SOC' ? 'text-warning text-dark' : 'text-success');
+
     return `
       <tr class="${rowCls}">
         <td class="text-muted small">${idx + 1}</td>
         <td class="font-monospace fw-bold text-primary">${t.gioHoacChuyen || '—'}</td>
-        <td class="fw-bold text-dark">${t.socName || '—'}</td>
-        <td><span class="badge bg-info-subtle text-dark border fw-bold">${t.loaiXe || '—'}</span></td>
-        <td class="font-monospace fw-bold text-success">${(t.dinhMucKg || 0).toLocaleString('vi-VN')} kg</td>
+        <td class="fw-bold ${socBadgeCls}">${t.socName || '—'}</td>
+        <td>
+          <div class="d-flex justify-content-center align-items-center gap-1">
+            <span class="badge bg-info-subtle text-dark border fw-bold">${t.loaiXe || '—'}</span>
+            <span class="font-monospace fw-bold text-success small">${(t.dinhMucKg || 0).toLocaleString('vi-VN')} kg</span>
+          </div>
+          <div>${hinhThucBadge}</div>
+        </td>
         <td class="font-monospace fw-bold text-dark">${t.bienSoXe || '—'}</td>
         <td class="text-start">
           <div class="fw-bold text-dark">${t.hoTen || '—'}</div>
@@ -759,6 +873,7 @@ window.renderDanhSachChuyenXe = function() {
       </tr>`;
   }).join('');
 };
+
 
 let currentLichXeModalSoc = 'ALL';
 window.xemChiTietDonLichXe = function(socName) {
