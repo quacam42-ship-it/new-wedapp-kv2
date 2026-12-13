@@ -922,10 +922,7 @@ window.xuLyScanDonLeDoiDes = async function() {
   if (targetItem) {
     phatAmThanhScanDoiDes(targetItem.state === 'OK' && !targetItem.needsInbound);
     renderBangKetQuaDoiDes();
-    if (targetItem.needsInbound) {
-      const allNeed = scannedDoiDesResults.filter(r => r.needsInbound);
-      hienThiCanhBaoNhapKhoVaMoAwb(allNeed, true);
-    }
+    // Không tự động mở AWB Print — chỉ hiện thanh cảnh báo để người dùng bấm nút mới mở
   }
 };
 
@@ -960,12 +957,9 @@ window.xuLyDanHangLoatDoiDes = async function() {
   const newlyNeedInbound = newlyAdded.filter(r => r.needsInbound);
   phatAmThanhScanDoiDes(newlyNeedInbound.length === 0);
   renderBangKetQuaDoiDes();
-
-  if (newlyNeedInbound.length > 0) {
-    const allNeed = scannedDoiDesResults.filter(r => r.needsInbound);
-    hienThiCanhBaoNhapKhoVaMoAwb(allNeed, true);
-  }
+  // Không tự động mở AWB Print — chỉ hiện thanh cảnh báo có nút "Mở AWB Print & Hướng dẫn PDA"
 };
+
 
 window.clearBangDoiDes = function() {
   scannedDoiDesResults = [];

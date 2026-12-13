@@ -442,90 +442,98 @@
     <div class="brand-title">
       <i class="bi bi-truck-front-fill text-warning fs-5"></i> ĐIỀU PHỐI KV2
     </div>
-    <div class="menu-group my-1 my-md-0">
-      <button class="menu-btn active" id="btn-tuyenRider" onclick="chuyenTab('tuyenRider')">
-        <i class="bi bi-geo-alt-fill"></i> Tuyến Rider
+        <div class="menu-scroll-wrapper">
+      <button type="button" class="menu-scroll-arrow" id="btnMenuScrollLeft" onclick="cuonThanhMenu(-200)" title="Cuộn menu sang trái" style="display:none;">
+        <i class="bi bi-chevron-left"></i>
       </button>
-      <button class="menu-btn" id="btn-lichOff" onclick="chuyenTab('lichOff')">
-        <i class="bi bi-calendar2-week-fill"></i> Lịch OFF
-      </button>
-      <button class="menu-btn" id="btn-performance" onclick="chuyenTab('performance')">
-        <i class="bi bi-speedometer2"></i> Performance
-      </button>
-      <div class="dropdown canvas-nav-dropdown" onmouseover="this.querySelector('.dropdown-menu').style.display='block'" onmouseout="this.querySelector('.dropdown-menu').style.display='none'">
-        <button class="menu-btn" id="btn-hangHoa" onclick="chuyenTab('hangHoa')" style="border:none;">
-          <i class="bi bi-box-seam-fill"></i> Hàng Hóa <i class="bi bi-chevron-down ms-1" style="font-size: 0.65rem;"></i>
+      <div class="menu-group" id="mainMenuGroup" onscroll="capNhatMuiTenMenu()">
+        <button class="menu-btn active" id="btn-tuyenRider" onclick="chuyenTab('tuyenRider')">
+          <i class="bi bi-geo-alt-fill"></i> Tuyến Rider
         </button>
-        <div class="dropdown-menu canvas-dropdown-menu shadow-lg">
-          <div id="btnInboundDropdown">
-            <a class="canvas-dd-item" id="ddItemInbound" href="#" onclick="event.preventDefault(); chuyenSubTabHangHoa('INBOUND')">
-              <span class="canvas-dd-icon" style="background:#eff6ff; color:#1d4ed8; border:1px solid #bfdbfe;">
-                <i class="bi bi-box-arrow-in-down"></i>
-              </span>
-              <span class="d-flex flex-column">
-                <span class="fw-bold text-dark" style="font-size:0.82rem; line-height:1.2;">INBOUND</span>
-                <span class="text-muted" style="font-size:0.68rem;">Thống kê sản lượng ngày &amp; tuần</span>
-              </span>
-            </a>
+        <button class="menu-btn" id="btn-lichOff" onclick="chuyenTab('lichOff')">
+          <i class="bi bi-calendar2-week-fill"></i> Lịch OFF
+        </button>
+        <button class="menu-btn" id="btn-performance" onclick="chuyenTab('performance')">
+          <i class="bi bi-speedometer2"></i> Performance
+        </button>
+        <div class="dropdown canvas-nav-dropdown" id="wrapHangHoaDropdown" onmouseenter="moDropdownHangHoa()" onmouseleave="dongDropdownHangHoaTre()">
+          <button class="menu-btn" id="btn-hangHoa" onclick="chuyenTab('hangHoa')" style="border:none;">
+            <i class="bi bi-box-seam-fill"></i> Hàng Hóa <i class="bi bi-chevron-down ms-1" style="font-size: 0.65rem;"></i>
+          </button>
+          <div class="dropdown-menu canvas-dropdown-menu shadow-lg" id="menuDropdownHangHoa" onmouseenter="huyDongDropdownHangHoa()" onmouseleave="dongDropdownHangHoaTre()">
+            <div id="btnInboundDropdown">
+              <a class="canvas-dd-item" id="ddItemInbound" href="#" onclick="event.preventDefault(); dongDropdownHangHoaNgay(); chuyenSubTabHangHoa('INBOUND')">
+                <span class="canvas-dd-icon" style="background:#eff6ff; color:#1d4ed8; border:1px solid #bfdbfe;">
+                  <i class="bi bi-box-arrow-in-down"></i>
+                </span>
+                <span class="d-flex flex-column">
+                  <span class="fw-bold text-dark" style="font-size:0.82rem; line-height:1.2;">INBOUND</span>
+                  <span class="text-muted" style="font-size:0.68rem;">Thống kê sản lượng ngày &amp; tuần</span>
+                </span>
+              </a>
+            </div>
+            <div>
+              <a class="canvas-dd-item" id="ddItemPending" href="#" onclick="event.preventDefault(); dongDropdownHangHoaNgay(); chuyenSubTabHangHoa('PENDING')">
+                <span class="canvas-dd-icon" style="background:#fff1f2; color:#e11d48; border:1px solid #fecdd3;">
+                  <i class="bi bi-exclamation-triangle"></i>
+                </span>
+                <span class="d-flex flex-column">
+                  <span class="fw-bold text-dark" style="font-size:0.82rem; line-height:1.2;">PENDING ATTEMPT</span>
+                  <span class="text-muted" style="font-size:0.68rem;">Tồn kho, điểm nóng &amp; bàn giao HV</span>
+                </span>
+              </a>
+            </div>
           </div>
-          <div>
-            <a class="canvas-dd-item" id="ddItemPending" href="#" onclick="event.preventDefault(); chuyenSubTabHangHoa('PENDING')">
-              <span class="canvas-dd-icon" style="background:#fff1f2; color:#e11d48; border:1px solid #fecdd3;">
-                <i class="bi bi-exclamation-triangle"></i>
-              </span>
-              <span class="d-flex flex-column">
-                <span class="fw-bold text-dark" style="font-size:0.82rem; line-height:1.2;">PENDING ATTEMPT</span>
-                <span class="text-muted" style="font-size:0.68rem;">Tồn kho, điểm nóng &amp; bàn giao HV</span>
-              </span>
-            </a>
-          </div>
+          <style>
+            .canvas-nav-dropdown { position: relative; flex-shrink: 0; }
+            .canvas-nav-dropdown .canvas-dropdown-menu {
+              position: fixed !important;
+              margin-top: 0;
+              padding: 6px;
+              min-width: 245px;
+              background: #ffffff;
+              border: 1px solid #e2e8f0;
+              border-radius: 14px;
+              z-index: 2050;
+              box-shadow: 0 14px 32px rgba(15, 23, 42, 0.18) !important;
+            }
+            .canvas-dd-item {
+              display: flex;
+              align-items: center;
+              gap: 10px;
+              padding: 8px 10px;
+              border-radius: 10px;
+              text-decoration: none;
+              transition: background-color 0.14s ease;
+            }
+            .canvas-dd-item:hover { background-color: #f1f5f9; }
+            .canvas-dd-icon {
+              width: 34px;
+              height: 34px;
+              border-radius: 9px;
+              display: inline-flex;
+              align-items: center;
+              justify-content: center;
+              font-size: 0.95rem;
+              flex-shrink: 0;
+            }
+          </style>
         </div>
-        <style>
-          .canvas-nav-dropdown { position: relative; }
-          .canvas-nav-dropdown .canvas-dropdown-menu {
-            margin-top: 0;
-            padding: 6px;
-            min-width: 245px;
-            background: #ffffff;
-            border: 1px solid #e2e8f0;
-            border-radius: 14px;
-            box-shadow: 0 14px 32px rgba(15, 23, 42, 0.18) !important;
-          }
-          .canvas-dd-item {
-            display: flex;
-            align-items: center;
-            gap: 10px;
-            padding: 8px 10px;
-            border-radius: 10px;
-            text-decoration: none;
-            transition: background-color 0.14s ease;
-          }
-          .canvas-dd-item:hover {
-            background-color: #f1f5f9;
-          }
-          .canvas-dd-icon {
-            width: 34px;
-            height: 34px;
-            border-radius: 9px;
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            font-size: 0.95rem;
-            flex-shrink: 0;
-          }
-        </style>
+        <button class="menu-btn" id="btn-diemDanh" onclick="chuyenTab('diemDanh')">
+          <i class="bi bi-qr-code-scan"></i> Điểm Danh
+        </button>
+        <button class="menu-btn" id="btn-thongTinRider" onclick="chuyenTab('thongTinRider')">
+          <i class="bi bi-info-circle-fill"></i> Thông Tin Chung
+        </button>
+        <button class="menu-btn" id="btn-doiDes" onclick="chuyenTab('doiDes')">
+          <i class="bi bi-arrow-left-right"></i> Đổi Des
+        </button>
       </div>
-      <button class="menu-btn" id="btn-diemDanh" onclick="chuyenTab('diemDanh')">
-        <i class="bi bi-qr-code-scan"></i> Điểm Danh
+      <button type="button" class="menu-scroll-arrow" id="btnMenuScrollRight" onclick="cuonThanhMenu(200)" title="Cuộn menu sang phải" style="display:none;">
+        <i class="bi bi-chevron-right"></i>
       </button>
-      <button class="menu-btn" id="btn-thongTinRider" onclick="chuyenTab('thongTinRider')">
-  <i class="bi bi-info-circle-fill"></i> Thông Tin Chung
-</button>
-      <button class="menu-btn" id="btn-doiDes" onclick="chuyenTab('doiDes')">
-        <i class="bi bi-arrow-left-right"></i> Đổi Des
-      </button>
-
     </div>
+
    <!-- THÔNG TIN TÀI KHOẢN & ĐĂNG XUẤT -->
     <div class="d-flex align-items-center gap-2 navbar-user-actions">
       <!-- Nút Chuông & Profile cho Rider -->
@@ -2073,18 +2081,19 @@
 
         <!-- FORM FTE / ADMIN -->
         <div id="formAuthFTE" style="display: block;">
-          <!-- ĐĂNG NHẬP FTE -->
+                    <!-- ĐĂNG NHẬP FTE -->
           <div id="boxFteLogin" style="display: block;">
             <div class="mb-2">
-              <label class="form-label small fw-bold text-dark">Tên đăng nhập / Email:</label>
-              <input type="text" id="loginFteUsername" class="form-control form-control-sm" placeholder="Username hoặc admin">
+              <label class="form-label small fw-bold text-dark">Mã Ops / Tên đăng nhập:</label>
+              <input type="text" id="loginFteUsername" class="form-control form-control-sm font-monospace fw-bold" placeholder="VD: Ops144612 hoặc Username..." onkeydown="if(event.key==='Enter') submitLoginFTE()">
             </div>
             <div class="mb-3">
               <label class="form-label small fw-bold text-dark">Mật khẩu:</label>
               <div class="position-relative">
-                <input type="password" id="loginFtePassword" class="form-control form-control-sm" placeholder="Mật khẩu" onkeydown="if(event.key==='Enter') submitLoginFTE()" style="padding-right: 40px;">
+                <input type="password" id="loginFtePassword" class="form-control form-control-sm font-monospace" placeholder="Nhập mật khẩu..." onkeydown="if(event.key==='Enter') submitLoginFTE()" style="padding-right: 40px;">
                 <i class="bi bi-eye position-absolute top-50 end-0 translate-middle-y me-2 text-muted" style="cursor: pointer; font-size: 1rem;" onclick="togglePasswordVisibility('loginFtePassword', this)"></i>
               </div>
+              <div class="form-text text-danger fw-bold" style="font-size:0.74rem;">*FTE mới lần đầu đăng nhập: Nhập Mã Ops vào cả 2 ô Tài khoản &amp; Mật khẩu</div>
             </div>
             <button type="button" class="btn btn-primary w-100 fw-bold py-2 shadow-sm mb-2" id="btnActionLoginFTE" onclick="submitLoginFTE()">
               <i class="bi bi-box-arrow-in-right me-1"></i> ĐĂNG NHẬP FTE / ADMIN
@@ -2094,6 +2103,7 @@
               <a href="javascript:void(0)" class="small text-decoration-none fw-semibold" onclick="chuyenManHinhFte('REGISTER')">Đăng ký FTE mới</a>
             </div>
           </div>
+
 
           <!-- ĐĂNG KÝ FTE -->
           <div id="boxFteRegister" style="display: none;">
@@ -2155,12 +2165,17 @@
                   <th>Xem</th><th>Sửa</th><th>Xem</th><th>Sửa</th><th>Xem</th><th>Sửa</th><th>Xem</th><th>Sửa</th><th>Xem</th><th>Sửa</th><th>Xem</th><th>Sửa</th>
                 </tr>
               </thead>
+                      <div class="card border-0 shadow-sm rounded-3 overflow-hidden bg-white">
+          <div class="table-responsive">
+            <table class="table table-bordered table-hover align-middle mb-0 text-center" style="font-size: 12px;">
+              <thead class="table-primary text-center align-middle" id="theadAdminPermissions"></thead>
               <tbody id="tbodyAdminPermissions">
-                <tr><td colspan="16" class="py-4 text-muted">Đang tải ma trận phân quyền...</td></tr>
+                <tr><td colspan="10" class="py-4 text-muted">Đang tải ma trận phân quyền...</td></tr>
               </tbody>
             </table>
           </div>
         </div>
+
       </div>
       <div class="card-footer py-2 px-3 bg-white border-top flex-shrink-0 d-flex justify-content-end">
         <button type="button" class="btn btn-secondary btn-sm px-4 fw-bold" onclick="dongModalQuanLyFTE()">Đóng</button>
@@ -4108,27 +4123,104 @@ let currentUser = null;
       }
     }
 
+        // ================= TỰ ĐỘNG QUÉT DANH SÁCH MENU & MŨI TÊN CUỘN MENU =================
+    let _hangHoaDdTimer = null;
+    function moDropdownHangHoa() {
+      if (_hangHoaDdTimer) clearTimeout(_hangHoaDdTimer);
+      const btn = document.getElementById('btn-hangHoa');
+      const menu = document.getElementById('menuDropdownHangHoa');
+      if (!btn || !menu) return;
+      const rect = btn.getBoundingClientRect();
+      menu.style.top = `${rect.bottom}px`;
+      menu.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - 260))}px`;
+      menu.style.display = 'block';
+    }
+    function huyDongDropdownHangHoa() {
+      if (_hangHoaDdTimer) clearTimeout(_hangHoaDdTimer);
+    }
+    function dongDropdownHangHoaTre() {
+      _hangHoaDdTimer = setTimeout(() => {
+        const menu = document.getElementById('menuDropdownHangHoa');
+        if (menu) menu.style.display = 'none';
+      }, 140);
+    }
+    function dongDropdownHangHoaNgay() {
+      if (_hangHoaDdTimer) clearTimeout(_hangHoaDdTimer);
+      const menu = document.getElementById('menuDropdownHangHoa');
+      if (menu) menu.style.display = 'none';
+    }
+
+    function cuonThanhMenu(deltaPx) {
+      const grp = document.getElementById('mainMenuGroup');
+      if (!grp) return;
+      grp.scrollBy({ left: deltaPx, behavior: 'smooth' });
+      setTimeout(capNhatMuiTenMenu, 250);
+    }
+
+    function capNhatMuiTenMenu() {
+      const grp = document.getElementById('mainMenuGroup');
+      const btnL = document.getElementById('btnMenuScrollLeft');
+      const btnR = document.getElementById('btnMenuScrollRight');
+      if (!grp || !btnL || !btnR) return;
+      const hasOverflow = grp.scrollWidth > grp.clientWidth + 4;
+      if (!hasOverflow) {
+        btnL.style.display = 'none';
+        btnR.style.display = 'none';
+        return;
+      }
+      btnL.style.display = grp.scrollLeft > 4 ? 'inline-flex' : 'none';
+      btnR.style.display = (grp.scrollLeft + grp.clientWidth < grp.scrollWidth - 4) ? 'inline-flex' : 'none';
+    }
+    window.addEventListener('resize', capNhatMuiTenMenu);
+
+    // TỰ ĐỘNG QUÉT TOÀN BỘ NÚT MENU HIỆN CÓ TRÊN THANH NAVBAR (Thêm menu mới -> tự vào bảng phân quyền)
+    function layDanhSachMenuHeThong() {
+      const btns = Array.from(document.querySelectorAll('#mainMenuGroup .menu-btn[id^="btn-"]'));
+      const editBtnMap = {
+        lichOff: ['btnSubmitGAS'],
+        diemDanh: ['btnToggleCOT1', 'btnToggleCOT2']
+      };
+      return btns.map(btn => {
+        const key = btn.id.replace(/^btn-/, '');
+        const label = (btn.innerText || key).replace(/\s+/g, ' ').trim();
+        return {
+          key,
+          btnId: btn.id,
+          secId: 'section-' + key,
+          label,
+          editBtns: editBtnMap[key] || []
+        };
+      });
+    }
+
     function kiemTraDangNhap() {
       const savedUser = localStorage.getItem('KV2_LOGGED_USER');
       if (savedUser) {
         try {
           currentUser = JSON.parse(savedUser);
+          window.currentUser = currentUser;
           hienThiModalDangNhap(false);
           apDungPhanQuyen(currentUser);
-          
-          // NẾU LÀ RIDER -> CHUYỂN VÀO HỒ SƠ NGAY LẬP TỨC
+
           if (currentUser.role === 'RIDER') {
-              chuyenTab('profile');
+            chuyenTab('profile');
           } else {
-              chuyenTab('tuyenRider');
+            // Tự chọn tab đầu tiên mà tài khoản được phép xem (hữu ích cho FTE khác KV2)
+            const menus = layDanhSachMenuHeThong();
+            const perms = currentUser.permissions || {};
+            const firstAllowed = currentUser.role === 'SUPER_ADMIN'
+              ? 'tuyenRider'
+              : (menus.find(m => perms[m.key]?.view)?.key || 'tuyenRider');
+            chuyenTab(firstAllowed);
           }
         } catch (e) {
           localStorage.removeItem('KV2_LOGGED_USER');
           hienThiModalDangNhap(true);
         }
-      } else { 
-          hienThiModalDangNhap(true); 
+      } else {
+        hienThiModalDangNhap(true);
       }
+      setTimeout(capNhatMuiTenMenu, 150);
     }
 
     function doiTabAuth(type) {
@@ -4152,7 +4244,7 @@ let currentUser = null;
 
     async function submitLoginFTE() {
       const u = (document.getElementById('loginFteUsername')?.value || '').trim(), p = (document.getElementById('loginFtePassword')?.value || '').trim(), btn = document.getElementById('btnActionLoginFTE');
-      if (!u || !p) { alert("Vui lòng điền đầy đủ Tên đăng nhập và Mật khẩu!"); return; }
+      if (!u || !p) { alert("Vui lòng điền đầy đủ Mã Ops / Tên đăng nhập và Mật khẩu!"); return; }
       if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Đang xác thực...'; }
 
       try {
@@ -4161,26 +4253,28 @@ let currentUser = null;
 
         if (res.ok && data.success) {
           if (data.requirePasswordChange) {
-              window.tempPendingUser = data.user; 
-              const roleEl = document.getElementById('chgPassRole'); if(roleEl) { roleEl.value = 'RIDER'; roleEl.disabled = true; }
-              const userEl = document.getElementById('chgPassUsername'); if(userEl) { userEl.value = data.user.id; userEl.disabled = true; }
-              if(document.getElementById('chgPassOld')) document.getElementById('chgPassOld').value = data.user.id; 
-              if(document.getElementById('chgPassNew')) document.getElementById('chgPassNew').value = '';
-              if(document.getElementById('chgPassConfirm')) document.getElementById('chgPassConfirm').value = '';
-              const msg = document.getElementById('msgRequirePass'); if (msg) msg.classList.remove('d-none');
-              
-              hienThiModalDangNhap(false);
-              setTimeout(() => { bootstrap.Modal.getOrCreateInstance(document.getElementById('modalChangePassword')).show(); }, 200);
-              if (btn) { btn.disabled = false; btn.innerHTML = '<i class="bi bi-box-arrow-in-right me-1"></i> VÀO HỆ THỐNG'; }
+            window.tempPendingUser = data.user;
+            const roleEl = document.getElementById('chgPassRole'); if (roleEl) { roleEl.value = 'FTE'; roleEl.disabled = true; }
+            const userEl = document.getElementById('chgPassUsername'); if (userEl) { userEl.value = data.user.username || data.user.id; userEl.disabled = true; }
+            if (document.getElementById('chgPassOld')) document.getElementById('chgPassOld').value = data.user.username || data.user.id;
+            if (document.getElementById('chgPassNew')) document.getElementById('chgPassNew').value = '';
+            if (document.getElementById('chgPassConfirm')) document.getElementById('chgPassConfirm').value = '';
+            const msg = document.getElementById('msgRequirePass'); if (msg) msg.classList.remove('d-none');
+
+            hienThiModalDangNhap(false);
+            setTimeout(() => { bootstrap.Modal.getOrCreateInstance(document.getElementById('modalChangePassword')).show(); }, 200);
+            if (btn) { btn.disabled = false; btn.innerHTML = '<i class="bi bi-box-arrow-in-right me-1"></i> ĐĂNG NHẬP FTE / ADMIN'; }
           } else {
-              localStorage.setItem('KV2_LOGGED_USER', JSON.stringify(data.user)); window.location.reload();
+            localStorage.setItem('KV2_LOGGED_USER', JSON.stringify(data.user));
+            window.location.reload();
           }
         } else {
-          alert("❌ " + (data.message || "Tên đăng nhập hoặc mật khẩu không chính xác!"));
+          alert("❌ " + (data.message || "Mã Ops hoặc mật khẩu không chính xác!"));
           if (btn) { btn.disabled = false; btn.innerHTML = '<i class="bi bi-box-arrow-in-right me-1"></i> ĐĂNG NHẬP FTE / ADMIN'; }
         }
       } catch (e) {
-        alert("❌ Lỗi kết nối máy chủ! Vui lòng thử lại."); if (btn) { btn.disabled = false; btn.innerHTML = '<i class="bi bi-box-arrow-in-right me-1"></i> ĐĂNG NHẬP FTE / ADMIN'; }
+        alert("❌ Lỗi kết nối máy chủ! Vui lòng thử lại.");
+        if (btn) { btn.disabled = false; btn.innerHTML = '<i class="bi bi-box-arrow-in-right me-1"></i> ĐĂNG NHẬP FTE / ADMIN'; }
       }
     }
 
@@ -4200,25 +4294,25 @@ let currentUser = null;
       const badge = document.getElementById('userDisplayBadge'), btnAdmin = document.getElementById('btnAdminManageUsers'), perms = user.permissions || {};
       const roleUpper = (user.role || '').toString().trim().toUpperCase();
       const isRider = roleUpper === 'RIDER';
-const btnDoiDes = document.getElementById('btn-doiDes');
-if (btnDoiDes) btnDoiDes.style.display = isRider ? 'none' : 'inline-flex';
+      const isOtherFte = roleUpper === 'FTE_OTHER_KV';
 
-
-      // Gắn class lên body để khóa cứng CSS cho Rider
       document.body.classList.toggle('role-rider', isRider);
 
       if (roleUpper === 'SUPER_ADMIN') {
         if (badge) { badge.className = 'badge bg-warning text-dark font-monospace'; badge.innerText = `👑 ADMIN: ${user.name}`; }
         if (btnAdmin) btnAdmin.style.display = 'inline-block';
-        datTrangThaiMenuToanBo(true, true); return;
+        datTrangThaiMenuToanBo(true, true);
+        setTimeout(capNhatMuiTenMenu, 100);
+        return;
       }
+
       if (btnAdmin) btnAdmin.style.display = 'none';
       if (badge) {
-        if (roleUpper === 'FTE') { badge.className = 'badge bg-info-subtle text-info border font-monospace'; badge.innerText = `👔 FTE: ${user.name}`; } 
+        if (roleUpper === 'FTE') { badge.className = 'badge bg-info-subtle text-info border font-monospace'; badge.innerText = `👔 FTE: ${user.name}`; }
+        else if (isOtherFte) { badge.className = 'badge bg-primary-subtle text-primary border font-monospace'; badge.innerText = `🌐 FTE (${user.coverage || 'Khác KV2'}): ${user.name}`; }
         else { badge.className = 'badge bg-secondary font-monospace'; badge.innerText = `🛵 RIDER: ${user.name} (${user.id})`; }
       }
 
-      // Xử lý ẩn hiện nút Profile, Duyệt OFF, Tạo Ảnh Báo Cáo và Cập nhật ngay
       const btnRiderProfile = document.getElementById('btnRiderProfile');
       const btnDuyetOffFTE = document.getElementById('btnDuyetOffFTE');
       const btnRiderXinOff = document.getElementById('btnRiderXinOff');
@@ -4232,7 +4326,6 @@ if (btnDoiDes) btnDoiDes.style.display = isRider ? 'none' : 'inline-flex';
         if (btnTaoAnhBC) btnTaoAnhBC.style.display = 'none';
         if (btnCapNhatNgay) btnCapNhatNgay.style.display = 'none';
 
-        // KHÓA CỨNG: Ẩn Inbound và Group Zalo
         const btnInbound = document.getElementById('btnInboundDropdown');
         if (btnInbound) btnInbound.style.display = 'none';
         const btnZalo = document.getElementById('btn-sub-groupZalo');
@@ -4242,36 +4335,46 @@ if (btnDoiDes) btnDoiDes.style.display = isRider ? 'none' : 'inline-flex';
       } else {
         if (btnRiderProfile) btnRiderProfile.style.display = 'none';
         if (btnRiderXinOff) btnRiderXinOff.style.display = 'none';
-        if (btnDuyetOffFTE) btnDuyetOffFTE.style.display = 'inline-block';
+        if (btnDuyetOffFTE) btnDuyetOffFTE.style.display = (perms.lichOff?.edit) ? 'inline-block' : 'none';
         if (btnTaoAnhBC) btnTaoAnhBC.style.display = (currentKieuHangHoa === 'INBOUND') ? 'none' : 'inline-block';
         if (btnCapNhatNgay) btnCapNhatNgay.style.display = 'inline-block';
 
-        // MỞ LẠI CHO FTE
         const btnInbound = document.getElementById('btnInboundDropdown');
         if (btnInbound) btnInbound.style.display = 'block';
         const btnZalo = document.getElementById('btn-sub-groupZalo');
         if (btnZalo) btnZalo.style.display = 'inline-block';
 
-        if (typeof window.checkDonChuaDuyet === 'function') window.checkDonChuaDuyet();
+        if (roleUpper === 'FTE' && typeof window.checkDonChuaDuyet === 'function') window.checkDonChuaDuyet();
       }
 
-      const cacMenu = [
-        { key: 'tuyenRider', btnId: 'btn-tuyenRider', secId: 'section-tuyenRider' }, { key: 'lichOff', btnId: 'btn-lichOff', secId: 'section-lichOff', editBtns: ['btnSubmitGAS'] },
-                { key: 'performance', btnId: 'btn-performance', secId: 'section-performance' }, { key: 'hangHoa', btnId: 'btn-hangHoa', secId: 'section-hangHoa' },
-
-        { key: 'diemDanh', btnId: 'btn-diemDanh', secId: 'section-diemDanh', editBtns: ['btnToggleCOT1', 'btnToggleCOT2'] }, { key: 'thongTinRider', btnId: 'btn-thongTinRider', secId: 'section-thongTinRider' }
-      ];
-
+      // Tự động áp quyền Xem / Sửa cho TOÀN BỘ menu có trên thanh điều hướng
+      const cacMenu = layDanhSachMenuHeThong();
       cacMenu.forEach(m => {
-        const p = perms[m.key] || { view: true, edit: false }, btnNav = document.getElementById(m.btnId);
-        if (btnNav) btnNav.style.display = p.view ? 'inline-flex' : 'none';
-        if (m.editBtns && m.editBtns.length > 0) { m.editBtns.forEach(bId => { const bEl = document.getElementById(bId); if (bEl) bEl.style.display = (user.role !== 'RIDER' && p.edit) ? '' : 'none'; }); }
+        const defaultView = (!isRider && !isOtherFte);
+        const p = perms[m.key] || { view: defaultView, edit: false };
+        const btnNav = document.getElementById(m.btnId);
+        if (btnNav) {
+          const wrapEl = btnNav.closest('.canvas-nav-dropdown') || btnNav;
+          wrapEl.style.display = p.view ? 'inline-flex' : 'none';
+        }
+        if (m.editBtns && m.editBtns.length > 0) {
+          m.editBtns.forEach(bId => {
+            const bEl = document.getElementById(bId);
+            if (bEl) bEl.style.display = (!isRider && p.edit) ? '' : 'none';
+          });
+        }
       });
+
+      setTimeout(capNhatMuiTenMenu, 100);
     }
 
     function datTrangThaiMenuToanBo(viewAll, editAll) {
-      document.querySelectorAll('.menu-btn').forEach(btn => btn.style.display = viewAll ? 'inline-flex' : '');
+      document.querySelectorAll('#mainMenuGroup .menu-btn').forEach(btn => {
+        const wrapEl = btn.closest('.canvas-nav-dropdown') || btn;
+        wrapEl.style.display = viewAll ? 'inline-flex' : '';
+      });
       ['btnSubmitGAS', 'btnToggleCOT1', 'btnToggleCOT2'].forEach(id => { const el = document.getElementById(id); if (el) el.style.display = editAll ? '' : 'none'; });
+      setTimeout(capNhatMuiTenMenu, 100);
     }
 
     function xuLyDangXuat() {
@@ -4279,137 +4382,242 @@ if (btnDoiDes) btnDoiDes.style.display = isRider ? 'none' : 'inline-flex';
     }
 
     window.togglePasswordVisibility = function(inputId, iconEl) {
-        const input = document.getElementById(inputId);
-        if (input) {
-            if (input.type === 'password') { input.type = 'text'; iconEl.classList.remove('bi-eye', 'text-muted'); iconEl.classList.add('bi-eye-slash', 'text-primary'); } 
-            else { input.type = 'password'; iconEl.classList.remove('bi-eye-slash', 'text-primary'); iconEl.classList.add('bi-eye', 'text-muted'); }
-        }
+      const input = document.getElementById(inputId);
+      if (input) {
+        if (input.type === 'password') { input.type = 'text'; iconEl.classList.remove('bi-eye', 'text-muted'); iconEl.classList.add('bi-eye-slash', 'text-primary'); }
+        else { input.type = 'password'; iconEl.classList.remove('bi-eye-slash', 'text-primary'); iconEl.classList.add('bi-eye', 'text-muted'); }
+      }
     };
 
     window.moBangDoiMatKhau = function() {
-        if (!window.currentUser) { alert("Vui lòng đăng nhập trước!"); return; }
-        const roleEl = document.getElementById('chgPassRole'); if(roleEl) { roleEl.value = window.currentUser.role === 'RIDER' ? 'RIDER' : 'FTE'; roleEl.disabled = true; }
-        const userEl = document.getElementById('chgPassUsername'); if(userEl) { userEl.value = window.currentUser.id || window.currentUser.username; userEl.disabled = true; }
-        if(document.getElementById('chgPassOld')) document.getElementById('chgPassOld').value = '';
-        if(document.getElementById('chgPassNew')) document.getElementById('chgPassNew').value = '';
-        if(document.getElementById('chgPassConfirm')) document.getElementById('chgPassConfirm').value = '';
-        if(document.getElementById('msgRequirePass')) document.getElementById('msgRequirePass').classList.add('d-none');
-        
-        bootstrap.Modal.getOrCreateInstance(document.getElementById('modalChangePassword')).show();
+      if (!window.currentUser) { alert("Vui lòng đăng nhập trước!"); return; }
+      const roleEl = document.getElementById('chgPassRole'); if (roleEl) { roleEl.value = window.currentUser.role === 'RIDER' ? 'RIDER' : 'FTE'; roleEl.disabled = true; }
+      const userEl = document.getElementById('chgPassUsername'); if (userEl) { userEl.value = window.currentUser.id || window.currentUser.username; userEl.disabled = true; }
+      if (document.getElementById('chgPassOld')) document.getElementById('chgPassOld').value = '';
+      if (document.getElementById('chgPassNew')) document.getElementById('chgPassNew').value = '';
+      if (document.getElementById('chgPassConfirm')) document.getElementById('chgPassConfirm').value = '';
+      if (document.getElementById('msgRequirePass')) document.getElementById('msgRequirePass').classList.add('d-none');
+
+      bootstrap.Modal.getOrCreateInstance(document.getElementById('modalChangePassword')).show();
     };
 
     window.moBangQuenMatKhau = function() {
-        const roleEl = document.getElementById('chgPassRole'); if(roleEl) { roleEl.value = 'RIDER'; roleEl.disabled = false; }
-        const userEl = document.getElementById('chgPassUsername'); if(userEl) { userEl.value = ''; userEl.disabled = false; }
-        if(document.getElementById('chgPassOld')) document.getElementById('chgPassOld').value = '';
-        if(document.getElementById('chgPassNew')) document.getElementById('chgPassNew').value = '';
-        if(document.getElementById('chgPassConfirm')) document.getElementById('chgPassConfirm').value = '';
-        if(document.getElementById('msgRequirePass')) document.getElementById('msgRequirePass').classList.add('d-none');
-        
-        hienThiModalDangNhap(false);
-        setTimeout(() => { bootstrap.Modal.getOrCreateInstance(document.getElementById('modalChangePassword')).show(); }, 200);
+      const roleEl = document.getElementById('chgPassRole'); if (roleEl) { roleEl.value = 'RIDER'; roleEl.disabled = false; }
+      const userEl = document.getElementById('chgPassUsername'); if (userEl) { userEl.value = ''; userEl.disabled = false; }
+      if (document.getElementById('chgPassOld')) document.getElementById('chgPassOld').value = '';
+      if (document.getElementById('chgPassNew')) document.getElementById('chgPassNew').value = '';
+      if (document.getElementById('chgPassConfirm')) document.getElementById('chgPassConfirm').value = '';
+      if (document.getElementById('msgRequirePass')) document.getElementById('msgRequirePass').classList.add('d-none');
+
+      hienThiModalDangNhap(false);
+      setTimeout(() => { bootstrap.Modal.getOrCreateInstance(document.getElementById('modalChangePassword')).show(); }, 200);
     };
 
     document.getElementById('modalChangePassword')?.addEventListener('hidden.bs.modal', function () {
-        if (!localStorage.getItem('KV2_LOGGED_USER')) { window.tempPendingUser = null; hienThiModalDangNhap(true); datTrangThaiMenuToanBo(false, false); }
+      if (!localStorage.getItem('KV2_LOGGED_USER')) { window.tempPendingUser = null; hienThiModalDangNhap(true); datTrangThaiMenuToanBo(false, false); }
     });
 
     async function thucHienDoiMatKhau() {
-        const role = document.getElementById('chgPassRole')?.value, username = document.getElementById('chgPassUsername')?.value, oldPassword = document.getElementById('chgPassOld')?.value, newPassword = document.getElementById('chgPassNew')?.value, confirmPassword = document.getElementById('chgPassConfirm')?.value;
-        if (!username || !oldPassword || !newPassword || !confirmPassword) { alert("Vui lòng nhập đầy đủ các trường!"); return; }
-        if (newPassword !== confirmPassword) { alert("Mật khẩu mới và Nhập lại không khớp nhau!"); return; }
+      const role = document.getElementById('chgPassRole')?.value, username = document.getElementById('chgPassUsername')?.value, oldPassword = document.getElementById('chgPassOld')?.value, newPassword = document.getElementById('chgPassNew')?.value, confirmPassword = document.getElementById('chgPassConfirm')?.value;
+      if (!username || !oldPassword || !newPassword || !confirmPassword) { alert("Vui lòng nhập đầy đủ các trường!"); return; }
+      if (newPassword !== confirmPassword) { alert("Mật khẩu mới và Nhập lại không khớp nhau!"); return; }
 
-        try {
-            const res = await fetch('/api/auth/change-password', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ role, username, oldPassword, newPassword }) });
-            const data = await res.json();
-            if (data.success) {
-                alert("✅ " + data.message);
-                
-                // GIẢI QUYẾT TRIỆT ĐỂ BÓNG ĐEN TRƯỚC KHI RELOAD
-                document.querySelectorAll('.modal-backdrop').forEach(el => el.remove());
-                document.body.classList.remove('modal-open'); document.body.style = '';
-
-                if (window.tempPendingUser) { localStorage.setItem('KV2_LOGGED_USER', JSON.stringify(window.tempPendingUser)); }
-                window.location.reload(); 
-            } else { alert("❌ " + data.message); }
-        } catch (e) { alert("Lỗi kết nối máy chủ!"); }
+      try {
+        const res = await fetch('/api/auth/change-password', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ role, username, oldPassword, newPassword }) });
+        const data = await res.json();
+        if (data.success) {
+          alert("✅ " + data.message);
+          document.querySelectorAll('.modal-backdrop').forEach(el => el.remove());
+          document.body.classList.remove('modal-open'); document.body.style = '';
+          if (window.tempPendingUser) { localStorage.setItem('KV2_LOGGED_USER', JSON.stringify(window.tempPendingUser)); }
+          window.location.reload();
+        } else { alert("❌ " + data.message); }
+      } catch (e) { alert("Lỗi kết nối máy chủ!"); }
     }
 
     async function submitLoginRider() {
-        const riderId = (document.getElementById('loginRiderId')?.value || '').trim(), password = (document.getElementById('loginRiderPassword')?.value || '').trim(), btn = document.getElementById('btnActionLoginRider');
-        if (!riderId || !password) { alert("Vui lòng nhập đầy đủ Mã ID và Mật khẩu!"); return; }
-        if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Đang kiểm tra...'; }
+      const riderId = (document.getElementById('loginRiderId')?.value || '').trim(), password = (document.getElementById('loginRiderPassword')?.value || '').trim(), btn = document.getElementById('btnActionLoginRider');
+      if (!riderId || !password) { alert("Vui lòng nhập đầy đủ Mã ID và Mật khẩu!"); return; }
+      if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Đang kiểm tra...'; }
 
-        try {
-            const res = await fetch(`${API_BASE}/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ loaiDangNhap: 'RIDER', riderId: riderId, password: password }) });
-            const data = await res.json();
+      try {
+        const res = await fetch(`${API_BASE}/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ loaiDangNhap: 'RIDER', riderId: riderId, password: password }) });
+        const data = await res.json();
 
-            if (res.ok && data.success) {
-                if (data.requirePasswordChange) {
-                    window.tempPendingUser = data.user; 
-                    const roleEl = document.getElementById('chgPassRole'); if(roleEl) { roleEl.value = 'RIDER'; roleEl.disabled = true; }
-                    const userEl = document.getElementById('chgPassUsername'); if(userEl) { userEl.value = data.user.id; userEl.disabled = true; }
-                    if(document.getElementById('chgPassOld')) document.getElementById('chgPassOld').value = data.user.id; 
-                    if(document.getElementById('chgPassNew')) document.getElementById('chgPassNew').value = '';
-                    if(document.getElementById('chgPassConfirm')) document.getElementById('chgPassConfirm').value = '';
-                    const msg = document.getElementById('msgRequirePass'); if (msg) msg.classList.remove('d-none');
-                    
-                    hienThiModalDangNhap(false);
-                    document.querySelectorAll('.modal-backdrop').forEach(el => el.remove()); // Dọn dẹp trước khi mở
-                    setTimeout(() => { bootstrap.Modal.getOrCreateInstance(document.getElementById('modalChangePassword')).show(); }, 200);
-                    if (btn) { btn.disabled = false; btn.innerHTML = '<i class="bi bi-box-arrow-in-right me-1"></i> VÀO HỆ THỐNG'; }
-                } else {
-                    localStorage.setItem('KV2_LOGGED_USER', JSON.stringify(data.user)); window.location.reload(); 
-                }
-            } else {
-                alert("❌ " + (data.message || "Mã ID hoặc Mật khẩu không hợp lệ!"));
-                if (btn) { btn.disabled = false; btn.innerHTML = '<i class="bi bi-box-arrow-in-right me-1"></i> VÀO HỆ THỐNG'; }
-            }
-        } catch (e) {
-            alert("❌ Lỗi kết nối máy chủ! Vui lòng thử lại.");
+        if (res.ok && data.success) {
+          if (data.requirePasswordChange) {
+            window.tempPendingUser = data.user;
+            const roleEl = document.getElementById('chgPassRole'); if (roleEl) { roleEl.value = 'RIDER'; roleEl.disabled = true; }
+            const userEl = document.getElementById('chgPassUsername'); if (userEl) { userEl.value = data.user.id; userEl.disabled = true; }
+            if (document.getElementById('chgPassOld')) document.getElementById('chgPassOld').value = data.user.id;
+            if (document.getElementById('chgPassNew')) document.getElementById('chgPassNew').value = '';
+            if (document.getElementById('chgPassConfirm')) document.getElementById('chgPassConfirm').value = '';
+            const msg = document.getElementById('msgRequirePass'); if (msg) msg.classList.remove('d-none');
+
+            hienThiModalDangNhap(false);
+            document.querySelectorAll('.modal-backdrop').forEach(el => el.remove());
+            setTimeout(() => { bootstrap.Modal.getOrCreateInstance(document.getElementById('modalChangePassword')).show(); }, 200);
             if (btn) { btn.disabled = false; btn.innerHTML = '<i class="bi bi-box-arrow-in-right me-1"></i> VÀO HỆ THỐNG'; }
+          } else {
+            localStorage.setItem('KV2_LOGGED_USER', JSON.stringify(data.user)); window.location.reload();
+          }
+        } else {
+          alert("❌ " + (data.message || "Mã ID hoặc Mật khẩu không hợp lệ!"));
+          if (btn) { btn.disabled = false; btn.innerHTML = '<i class="bi bi-box-arrow-in-right me-1"></i> VÀO HỆ THỐNG'; }
         }
+      } catch (e) {
+        alert("❌ Lỗi kết nối máy chủ! Vui lòng thử lại.");
+        if (btn) { btn.disabled = false; btn.innerHTML = '<i class="bi bi-box-arrow-in-right me-1"></i> VÀO HỆ THỐNG'; }
+      }
     }
 
-    // ================= XỬ LÝ QUẢN LÝ FTE =================
+    // ================= XỬ LÝ QUẢN LÝ PHÂN QUYỀN ĐỘNG (TỰ NHẬN MENU MỚI + FTE KHÁC KV2) =================
     async function moModalQuanLyFTE() {
       const pop = document.getElementById('modalAdminUsers');
       if (!pop) { alert("Không tìm thấy bảng quản lý FTE!"); return; }
       pop.style.setProperty('display', 'flex', 'important'); pop.style.setProperty('align-items', 'center', 'important'); pop.style.setProperty('justify-content', 'center', 'important');
+
+      const menus = layDanhSachMenuHeThong();
+      const totalCols = 4 + menus.length * 2;
       const tbody = document.getElementById('tbodyAdminPermissions');
-      if (tbody) tbody.innerHTML = '<tr><td colspan="16" class="py-4 text-muted"><div class="spinner-border spinner-border-sm text-warning me-2"></div>Đang tải ma trận phân quyền từ Google Sheet...</td></tr>';
+      if (tbody) tbody.innerHTML = `<tr><td colspan="${totalCols}" class="py-4 text-muted"><div class="spinner-border spinner-border-sm text-warning me-2"></div>Đang tải ma trận phân quyền từ Google Sheet...</td></tr>`;
+
       try {
-        const res = await fetch(`${API_BASE}/admin/users-permissions`); danhSachUsersCache = await res.json(); renderBangPhanQuyenAdmin(danhSachUsersCache);
-      } catch (e) { if (tbody) tbody.innerHTML = '<tr><td colspan="16" class="text-danger py-4">Lỗi kết nối khi tải danh sách phân quyền!</td></tr>'; }
+        const res = await fetch(`${API_BASE}/admin/users-permissions`);
+        danhSachUsersCache = await res.json();
+        renderBangPhanQuyenAdmin(danhSachUsersCache);
+      } catch (e) {
+        if (tbody) tbody.innerHTML = `<tr><td colspan="${totalCols}" class="text-danger py-4">Lỗi kết nối khi tải danh sách phân quyền!</td></tr>`;
+      }
     }
 
     function dongModalQuanLyFTE() { const pop = document.getElementById('modalAdminUsers'); if (pop) pop.style.display = 'none'; }
 
     function renderBangPhanQuyenAdmin(users) {
-      const tbody = document.getElementById('tbodyAdminPermissions'); if (!tbody) return;
-      if (!users || users.length === 0) { tbody.innerHTML = '<tr><td colspan="16" class="py-4 text-muted">Chưa có tài khoản nào trong hệ thống</td></tr>'; return; }
-      const menuKeys = ['tuyenRider', 'lichOff', 'performance', 'hangHoa', 'diemDanh', 'thongTinRider']; let html = '';
+      const thead = document.getElementById('theadAdminPermissions');
+      const tbody = document.getElementById('tbodyAdminPermissions');
+      if (!tbody || !thead) return;
+
+      const menus = layDanhSachMenuHeThong();
+      const totalCols = 4 + menus.length * 2;
+
+      // Tự động sinh Header từ tất cả các nút menu đang có trên thanh điều hướng
+      const menuGroupHeaders = menus.map((m, i) => `<th colspan="2" class="text-nowrap">${i + 1}. ${m.label}</th>`).join('');
+      const subHeaders = menus.map(() => `<th>Xem</th><th>Sửa</th>`).join('');
+      thead.innerHTML = `
+        <tr>
+          <th rowspan="2" style="min-width: 155px;">Tài khoản / Họ Tên</th>
+          <th rowspan="2" style="min-width: 115px;">Vai Trò</th>
+          <th rowspan="2" style="min-width: 100px;">Trạng Thái</th>
+          ${menuGroupHeaders}
+          <th rowspan="2" style="min-width: 95px;">Thao Tác</th>
+        </tr>
+        <tr>${subHeaders}</tr>`;
+
+      if (!users || users.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="${totalCols}" class="py-4 text-muted">Chưa có tài khoản nào trong hệ thống</td></tr>`;
+        return;
+      }
+
+      let html = '';
       users.forEach(u => {
-        const isSuperAdmin = u.role === 'SUPER_ADMIN', isRiderDefault = u.role === 'RIDER_DEFAULT', p = u.permissions || {}; let checkColsHtml = '';
-        menuKeys.forEach(mKey => {
-          const mPerm = p[mKey] || { view: true, edit: false }, disableEdit = isSuperAdmin || isRiderDefault;
-          checkColsHtml += `<td><input type="checkbox" class="form-check-input" id="chk_v_${u.rowIndex}_${mKey}" ${mPerm.view ? 'checked' : ''} ${isSuperAdmin ? 'disabled' : ''}></td><td><input type="checkbox" class="form-check-input" id="chk_e_${u.rowIndex}_${mKey}" ${mPerm.edit ? 'checked' : ''} ${disableEdit ? 'disabled' : ''}></td>`;
+        const isSuperAdmin = u.role === 'SUPER_ADMIN';
+        const isRiderDefault = u.role === 'RIDER_DEFAULT';
+        const isFteOtherDefault = u.role === 'FTE_OTHER_DEFAULT';
+        const isFteOtherUser = u.role === 'FTE_OTHER_KV';
+        const p = u.permissions || {};
+
+        let checkColsHtml = '';
+        menus.forEach(m => {
+          const defaultView = (!isRiderDefault && !isFteOtherDefault && !isFteOtherUser);
+          const mPerm = p[m.key] || { view: defaultView, edit: false };
+          const disableView = isSuperAdmin || isFteOtherUser;
+          const disableEdit = isSuperAdmin || isRiderDefault || isFteOtherUser;
+
+          checkColsHtml += `
+            <td><input type="checkbox" class="form-check-input" id="chk_v_${u.rowIndex}_${m.key}" ${mPerm.view ? 'checked' : ''} ${disableView ? 'disabled' : ''}></td>
+            <td><input type="checkbox" class="form-check-input" id="chk_e_${u.rowIndex}_${m.key}" ${mPerm.edit ? 'checked' : ''} ${disableEdit ? 'disabled' : ''}></td>`;
         });
-        const rowClass = isRiderDefault ? 'table-warning border-warning fw-bold' : '';
-        html += `<tr class="${rowClass}"><td class="text-start"><div class="fw-bold ${isRiderDefault ? 'text-primary' : 'text-dark font-monospace'}">${u.username === 'ALL_RIDERS' ? '⚡ CẤU HÌNH RIDER CHUNG' : u.username}</div><div class="small ${isRiderDefault ? 'text-dark' : 'text-muted'}">${u.fullName}</div></td><td>${isRiderDefault ? '<span class="badge bg-dark">TẤT CẢ RIDER</span>' : `<select class="form-select form-select-sm py-0 fw-bold" id="sel_role_${u.rowIndex}" ${isSuperAdmin ? 'disabled' : ''} style="font-size:11px;"><option value="FTE" ${u.role === 'FTE' ? 'selected' : ''}>FTE</option><option value="SUPER_ADMIN" ${isSuperAdmin ? 'selected' : ''}>SUPER ADMIN</option></select>`}</td><td>${isRiderDefault ? '<span class="badge bg-success">Áp dụng chung</span>' : `<select class="form-select form-select-sm py-0 fw-bold" id="sel_stat_${u.rowIndex}" ${isSuperAdmin ? 'disabled' : ''} style="font-size:11px;"><option value="Đã duyệt" ${u.status === 'Đã duyệt' ? 'selected' : ''}>Đã duyệt</option><option value="Chờ duyệt" ${u.status === 'Chờ duyệt' ? 'selected' : ''}>Chờ duyệt</option><option value="Bị khóa" ${u.status === 'Bị khóa' ? 'selected' : ''}>Bị khóa</option></select>`}</td>${checkColsHtml}<td>${!isSuperAdmin ? `<button class="btn btn-xs ${isRiderDefault ? 'btn-danger' : 'btn-primary'} py-1 px-2 fw-bold" onclick="luuPhanQuyenUser(${u.rowIndex}, '${u.role}')"><i class="bi bi-floppy me-1"></i>Lưu</button>` : '<span class="badge bg-secondary">Toàn quyền</span>'}</td></tr>`;
+
+        let rowClass = '';
+        let userTitleHtml = `<div class="fw-bold text-dark font-monospace">${u.username}</div><div class="small text-muted">${u.fullName}</div>`;
+        let roleCellHtml = '';
+        let statusCellHtml = '';
+        let actionBtnCls = 'btn-primary';
+
+        if (isRiderDefault) {
+          rowClass = 'table-warning border-warning fw-bold';
+          userTitleHtml = `<div class="fw-bold text-primary">⚡ CẤU HÌNH RIDER CHUNG</div><div class="small text-dark">${u.fullName}</div>`;
+          roleCellHtml = '<span class="badge bg-dark">TẤT CẢ RIDER</span>';
+          statusCellHtml = '<span class="badge bg-success">Áp dụng chung</span>';
+          actionBtnCls = 'btn-danger';
+        } else if (isFteOtherDefault) {
+          rowClass = 'table-info border-info fw-bold';
+          userTitleHtml = `<div class="fw-bold text-primary">🌐 CẤU HÌNH FTE KHÁC KV2</div><div class="small text-dark">${u.fullName}</div>`;
+          roleCellHtml = '<span class="badge bg-primary">FTE KHÁC KV2</span>';
+          statusCellHtml = '<span class="badge bg-success">Áp dụng chung</span>';
+          actionBtnCls = 'btn-primary';
+        } else {
+          roleCellHtml = `
+            <select class="form-select form-select-sm py-0 fw-bold" id="sel_role_${u.rowIndex}" ${isSuperAdmin ? 'disabled' : ''} style="font-size:11px;">
+              <option value="FTE" ${u.role === 'FTE' ? 'selected' : ''}>FTE (KV2)</option>
+              <option value="FTE_OTHER_KV" ${u.role === 'FTE_OTHER_KV' ? 'selected' : ''}>FTE Khác KV2</option>
+              <option value="SUPER_ADMIN" ${isSuperAdmin ? 'selected' : ''}>SUPER ADMIN</option>
+            </select>`;
+          statusCellHtml = `
+            <select class="form-select form-select-sm py-0 fw-bold" id="sel_stat_${u.rowIndex}" ${isSuperAdmin ? 'disabled' : ''} style="font-size:11px;">
+              <option value="Đã duyệt" ${u.status === 'Đã duyệt' ? 'selected' : ''}>Đã duyệt</option>
+              <option value="Chờ duyệt" ${u.status === 'Chờ duyệt' ? 'selected' : ''}>Chờ duyệt</option>
+              <option value="Bị khóa" ${u.status === 'Bị khóa' ? 'selected' : ''}>Bị khóa</option>
+            </select>`;
+        }
+
+        html += `
+          <tr class="${rowClass}">
+            <td class="text-start">${userTitleHtml}</td>
+            <td>${roleCellHtml}</td>
+            <td>${statusCellHtml}</td>
+            ${checkColsHtml}
+            <td>
+              ${!isSuperAdmin
+                ? `<button class="btn btn-xs ${actionBtnCls} py-1 px-2 fw-bold" onclick="luuPhanQuyenUser(${u.rowIndex}, '${u.role}')"><i class="bi bi-floppy me-1"></i>Lưu</button>`
+                : '<span class="badge bg-secondary">Toàn quyền</span>'}
+            </td>
+          </tr>`;
       });
       tbody.innerHTML = html;
     }
 
     async function luuPhanQuyenUser(rowIndex, roleType) {
-      const menuKeys = ['tuyenRider', 'lichOff', 'performance', 'hangHoa', 'diemDanh', 'thongTinRider'], newPermissions = {};
-      menuKeys.forEach(mKey => { const chkView = document.getElementById(`chk_v_${rowIndex}_${mKey}`), chkEdit = document.getElementById(`chk_e_${rowIndex}_${mKey}`); newPermissions[mKey] = { view: chkView ? chkView.checked : true, edit: (roleType === 'RIDER_DEFAULT') ? false : (chkEdit ? chkEdit.checked : false) }; });
-      const isRiderDef = (roleType === 'RIDER_DEFAULT'), newRole = isRiderDef ? 'RIDER_DEFAULT' : (document.getElementById(`sel_role_${rowIndex}`)?.value || 'FTE'), newStatus = isRiderDef ? 'Áp dụng chung' : (document.getElementById(`sel_stat_${rowIndex}`)?.value || 'Đã duyệt');
+      const menus = layDanhSachMenuHeThong();
+      const isCommonRow = (roleType === 'RIDER_DEFAULT' || roleType === 'FTE_OTHER_DEFAULT');
+      const newRole = isCommonRow ? roleType : (document.getElementById(`sel_role_${rowIndex}`)?.value || 'FTE');
+      const newStatus = isCommonRow ? 'Áp dụng chung' : (document.getElementById(`sel_stat_${rowIndex}`)?.value || 'Đã duyệt');
+
+      const newPermissions = {};
+      menus.forEach(m => {
+        const chkView = document.getElementById(`chk_v_${rowIndex}_${m.key}`);
+        const chkEdit = document.getElementById(`chk_e_${rowIndex}_${m.key}`);
+        newPermissions[m.key] = {
+          view: chkView ? chkView.checked : false,
+          edit: (roleType === 'RIDER_DEFAULT') ? false : (chkEdit ? chkEdit.checked : false)
+        };
+      });
+
       try {
-        const res = await fetch(`${API_BASE}/admin/save-user-permissions`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ rowIndex: rowIndex, role: newRole, status: newStatus, permissions: newPermissions }) });
-        const data = await res.json(); alert("✅ " + (data.message || 'Cập nhật thành công!')); moModalQuanLyFTE(); 
-      } catch (e) { alert("❌ Lỗi kết nối khi lưu phân quyền: " + e.message); }
+        const res = await fetch(`${API_BASE}/admin/save-user-permissions`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ rowIndex, role: newRole, status: newStatus, permissions: newPermissions })
+        });
+        const data = await res.json();
+        alert("✅ " + (data.message || 'Cập nhật thành công!'));
+        moModalQuanLyFTE();
+      } catch (e) {
+        alert("❌ Lỗi kết nối khi lưu phân quyền: " + e.message);
+      }
     }
+
 
     // ================= XỬ LÝ HÀNG HÓA INBOUND & PENDING ATTEMPT ĐỘC LẬP 100% =================
     let currentKieuHangHoa = 'PENDING';

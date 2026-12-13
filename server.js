@@ -2533,7 +2533,56 @@ app.get('/api/thong-tin-chung-rider', async (req, res) => {
 
 // ================= HỆ THỐNG PHÂN QUYỀN VÀ TÀI KHOẢN (ACCOUNT WED APP KV2) =================
 
-// 9. API: ĐĂNG NHẬP (CÓ TỰ ĐỘNG CẤP TÀI KHOẢN RIDER VÀ YÊU CẦU ĐỔI PASS)
+// HẰNG SỐ ĐỌC TAB "data FTE" (CÙNG FILE DASHBOARD KV2)
+const GID_DATA_FTE = 2041350343;
+let cacheDataFteList = { ts: 0, rows: [] };
+
+async function layDanhSachDataFte() {
+  if (cacheDataFteList.rows.length > 0 && (Date.now() - cacheDataFteList.ts) < 60 * 1000) {
+    return cacheDataFteList.rows;
+  }
+  const meta = await sheets.spreadsheets.get({
+    spreadsheetId: SPREADSHEET_DOI_DES_ID,
+    fields: 'sheets.properties(title,sheetId)'
+  });
+  const tabObj = (meta.data.sheets || []).find(s => s.properties.sheetId === GID_DATA_FTE);
+  const tabTitle = tabObj ? tabObj.properties.title : 'data FTE';
+
+  const resFte = await sheets.spreadsheets.values.get({
+    spreadsheetId: SPREADSHEET_DOI_DES_ID,
+    range: `'${tabTitle}'!A20:M500`
+  });
+  const rows = resFte.data.values || [];
+  const parsed = [];
+
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i] || [];
+    const fullName = (r[1] || '').toString().trim(); // Cột B: Fullname
+    const opsId = (r[2] || '').toString().trim();    // Cột C: OPS ID
+    const title = (r[5] || '').toString().trim();    // Cột F: Title
+    const status = (r[6] || '').toString().trim();   // Cột G: Status
+    const coverage = (r[11] || '').toString().trim(); // Cột L: Coverage / Coverage + Task
+
+    if (!opsId || opsId.toLowerCase() === 'ops id' || !/^ops\d+/i.test(opsId)) continue;
+    const covNorm = coverage.toLowerCase().replace(/\s+/g, '');
+    const isKv2 = covNorm === 'kv2' || covNorm === 'all' || covNorm.includes('1&2');
+
+    parsed.push({
+      opsId,
+      opsIdLower: opsId.toLowerCase(),
+      fullName: fullName || opsId,
+      title,
+      status,
+      coverage: coverage || 'Khác KV2',
+      isKv2
+    });
+  }
+
+  cacheDataFteList = { ts: Date.now(), rows: parsed };
+  return parsed;
+}
+
+// 9. API: ĐĂNG NHẬP (TỰ ĐỘNG CẤP TÀI KHOẢN RIDER & FTE THEO MÃ OPS + YÊU CẦU ĐỔI PASS LẦN ĐẦU)
 app.post('/api/auth/login', async (req, res) => {
   try {
     const { loaiDangNhap, username, password, riderId } = req.body;
@@ -2544,7 +2593,6 @@ app.post('/api/auth/login', async (req, res) => {
 
       const cleanInputId = riderId.toString().trim().toLowerCase();
 
-      // 1. Kiểm tra có tồn tại trong TỔNG QUAN RD không
       const resRiders = await sheets.spreadsheets.values.get({
         spreadsheetId: SPREADSHEET_TONG_QUAN_ID,
         range: "'TỔNG QUAN RD'!P3:Q250",
@@ -2556,7 +2604,6 @@ app.post('/api/auth/login', async (req, res) => {
         return res.status(401).json({ success: false, message: `Mã ID [${riderId}] không thuộc danh sách nhân sự Khu Vực 2!` });
       }
 
-      // 2. Kiểm tra trong ACCOUNT_RIDER
       const resAcc = await sheets.spreadsheets.values.get({
         spreadsheetId: SPREADSHEET_ACCOUNT_ID,
         range: "'ACCOUNT_RIDER'!A2:D5000",
@@ -2564,17 +2611,15 @@ app.post('/api/auth/login', async (req, res) => {
       const accRows = resAcc.data.values || [];
       const riderAccIndex = accRows.findIndex(r => (r[0] || '').toString().trim().toLowerCase() === cleanInputId);
 
-      let currentPassword = cleanInputId; // Pass mặc định là ID
+      let currentPassword = cleanInputId;
       let isFirstTime = false;
       let currentPhone = '';
 
       if (riderAccIndex !== -1) {
         currentPassword = (accRows[riderAccIndex][1] || '').toString().trim();
-        // Nếu pass hiện tại vẫn giống hệt ID thì coi là lần đầu
         if (currentPassword.toLowerCase() === cleanInputId) isFirstTime = true;
-        currentPhone = (accRows[riderAccIndex][3] || '').toString().trim(); // <--- THÊM DÒNG NÀY LẤY CỘT D
+        currentPhone = (accRows[riderAccIndex][3] || '').toString().trim();
       } else {
-        // CẤP ACCOUNT TỰ ĐỘNG CHO RIDER LÊN SHEET
         isFirstTime = true;
         await sheets.spreadsheets.values.append({
           spreadsheetId: SPREADSHEET_ACCOUNT_ID,
@@ -2588,27 +2633,24 @@ app.post('/api/auth/login', async (req, res) => {
         return res.status(401).json({ success: false, message: 'Sai mật khẩu!' });
       }
 
-      // Đọc quyền cấu hình chung của RIDER từ Sheet1 (Dò lên tới 1000 dòng cho chắc ăn)
-      let riderCustomPerms = { tuyenRider: {view:true, edit:false}, lichOff: {view:false, edit:false}, performance: {view:false, edit:false}, hangHoa: {view:false, edit:false}, diemDanh: {view:true, edit:false}, thongTinRider: {view:true, edit:false} };
+      let riderCustomPerms = { tuyenRider: { view: true, edit: false }, lichOff: { view: false, edit: false }, performance: { view: false, edit: false }, hangHoa: { view: false, edit: false }, diemDanh: { view: true, edit: false }, thongTinRider: { view: true, edit: false }, doiDes: { view: false, edit: false } };
       try {
         const resPerm = await sheets.spreadsheets.values.get({ spreadsheetId: SPREADSHEET_ACCOUNT_ID, range: "'Sheet1'!A2:G1000" });
         const pRows = resPerm.data.values || [];
         const rDefault = pRows.find(r => (r[3] || '').trim() === 'RIDER_DEFAULT');
-        if (rDefault && rDefault[6]) {
-            riderCustomPerms = JSON.parse(rDefault[6]); // Ghi đè bằng dữ liệu bạn đã lưu trên Sheet
-        }
-      } catch(e) {}
+        if (rDefault && rDefault[6]) riderCustomPerms = JSON.parse(rDefault[6]);
+      } catch (e) {}
 
       return res.json({
-    success: true,
-    requirePasswordChange: isFirstTime,
-    user: { role: 'RIDER', id: foundRider[0], name: foundRider[1] || foundRider[0], phone: currentPhone, permissions: riderCustomPerms }
-});
+        success: true,
+        requirePasswordChange: isFirstTime,
+        user: { role: 'RIDER', id: foundRider[0], name: foundRider[1] || foundRider[0], phone: currentPhone, permissions: riderCustomPerms }
+      });
     }
 
-    // B. FTE / SUPER ADMIN
+    // B. FTE / SUPER ADMIN (Hỗ trợ tài khoản cũ + đăng nhập lần đầu bằng mã Ops từ sheet data FTE)
     if (!username || !password) {
-      return res.status(400).json({ success: false, message: 'Vui lòng điền đủ tài khoản và mật khẩu!' });
+      return res.status(400).json({ success: false, message: 'Vui lòng điền đủ Mã Ops / Tài khoản và Mật khẩu!' });
     }
 
     const cleanUser = username.toString().trim().toLowerCase();
@@ -2616,38 +2658,138 @@ app.post('/api/auth/login', async (req, res) => {
 
     const resUsers = await sheets.spreadsheets.values.get({
       spreadsheetId: SPREADSHEET_ACCOUNT_ID,
-      range: "'Sheet1'!A2:G100"
+      range: "'Sheet1'!A2:G1000"
     });
     const users = resUsers.data.values || [];
 
-    const foundUser = users.find(u => {
-      const uVal = (u[0] || '').toString().trim().toLowerCase();
-      const pVal = (u[1] || '').toString().trim();
-      return uVal === cleanUser && pVal === cleanPass;
+    // Đọc cấu hình quyền chung cho FTE khác KV2 (FTE_OTHER_DEFAULT)
+    let fteOtherCommonPerms = {
+      tuyenRider: { view: true, edit: false },
+      lichOff: { view: false, edit: false },
+      performance: { view: false, edit: false },
+      hangHoa: { view: true, edit: false },
+      diemDanh: { view: false, edit: false },
+      thongTinRider: { view: true, edit: false },
+      doiDes: { view: true, edit: false }
+    };
+    const fteOtherDefaultRow = users.find(r => (r[3] || '').trim() === 'FTE_OTHER_DEFAULT');
+    if (fteOtherDefaultRow && fteOtherDefaultRow[6]) {
+      try { fteOtherCommonPerms = JSON.parse(fteOtherDefaultRow[6]); } catch (e) {}
+    }
+
+    // 1. Kiểm tra tài khoản đã tồn tại trong Sheet1 chưa
+    const foundUser = users.find(u => (u[0] || '').toString().trim().toLowerCase() === cleanUser);
+
+    if (foundUser) {
+      const savedUser = (foundUser[0] || '').toString().trim();
+      const savedPass = (foundUser[1] || '').toString().trim();
+      const savedName = (foundUser[2] || savedUser).toString().trim();
+      const savedRole = (foundUser[3] || 'FTE').toString().trim();
+      const trangThai = (foundUser[4] || 'Chờ duyệt').toString().trim();
+
+      if (savedRole === 'RIDER_DEFAULT' || savedRole === 'FTE_OTHER_DEFAULT') {
+        return res.status(401).json({ success: false, message: 'Tài khoản cấu hình hệ thống không thể đăng nhập!' });
+      }
+
+      const isPassDefaultOps = savedPass.toLowerCase() === cleanUser && /^ops\d+/i.test(cleanUser);
+      const isPasswordValid = isPassDefaultOps
+        ? cleanPass.toLowerCase() === savedPass.toLowerCase()
+        : cleanPass === savedPass;
+
+      if (!isPasswordValid) {
+        return res.status(401).json({ success: false, message: 'Sai tên đăng nhập hoặc mật khẩu!' });
+      }
+
+      if (trangThai !== 'Đã duyệt') {
+        return res.status(403).json({ success: false, message: `Tài khoản đang ở trạng thái: [${trangThai}].` });
+      }
+
+      let userPerms = null;
+      if (savedRole === 'FTE_OTHER_KV') {
+        userPerms = fteOtherCommonPerms;
+      } else {
+        try { userPerms = foundUser[6] ? JSON.parse(foundUser[6]) : null; } catch (e) {}
+        if (!userPerms) {
+          const isFTE = savedRole === 'FTE';
+          userPerms = {
+            tuyenRider: { view: true, edit: isFTE },
+            lichOff: { view: true, edit: isFTE },
+            performance: { view: true, edit: false },
+            hangHoa: { view: true, edit: isFTE },
+            diemDanh: { view: true, edit: isFTE },
+            thongTinRider: { view: true, edit: false },
+            doiDes: { view: true, edit: isFTE }
+          };
+        }
+      }
+
+      return res.json({
+        success: true,
+        requirePasswordChange: isPassDefaultOps,
+        user: { role: savedRole, username: savedUser, id: savedUser, name: savedName, permissions: userPerms }
+      });
+    }
+
+    // 2. Nếu chưa có trong Sheet1 -> Tra cứu trong tab "data FTE" theo Mã OPS ID (Cột C)
+    const fteList = await layDanhSachDataFte();
+    const fteInfo = fteList.find(f => f.opsIdLower === cleanUser);
+
+    if (!fteInfo) {
+      return res.status(401).json({ success: false, message: `Không tìm thấy Mã Ops / Tài khoản [${username}] trong hệ thống!` });
+    }
+
+    if (fteInfo.status && fteInfo.status.toLowerCase() !== 'active') {
+      return res.status(403).json({ success: false, message: `Tài khoản ${fteInfo.opsId} hiện không còn trạng thái Active (${fteInfo.status})!` });
+    }
+
+    // Lần đầu đăng nhập bắt buộc nhập mật khẩu trùng Mã Ops (không phân biệt hoa/thường)
+    if (cleanPass.toLowerCase() !== fteInfo.opsIdLower) {
+      return res.status(401).json({ success: false, message: 'Lần đầu đăng nhập: Vui lòng nhập Mật khẩu trùng với Mã Ops của bạn!' });
+    }
+
+    const assignedRole = fteInfo.isKv2 ? 'FTE' : 'FTE_OTHER_KV';
+    const defaultKv2Perms = {
+      tuyenRider: { view: true, edit: true },
+      lichOff: { view: true, edit: true },
+      performance: { view: true, edit: false },
+      hangHoa: { view: true, edit: true },
+      diemDanh: { view: true, edit: true },
+      thongTinRider: { view: true, edit: false },
+      doiDes: { view: true, edit: true }
+    };
+    const finalPerms = assignedRole === 'FTE_OTHER_KV' ? fteOtherCommonPerms : defaultKv2Perms;
+
+    // Tự động cấp tài khoản mới lên Sheet1 (trạng thái Đã duyệt, pass mặc định = Mã Ops)
+    const nowStr = new Date().toLocaleDateString('vi-VN');
+    await sheets.spreadsheets.values.append({
+      spreadsheetId: SPREADSHEET_ACCOUNT_ID,
+      range: "'Sheet1'!A:G",
+      valueInputOption: 'USER_ENTERED',
+      requestBody: {
+        values: [[
+          fteInfo.opsId,
+          fteInfo.opsId,
+          fteInfo.fullName,
+          assignedRole,
+          'Đã duyệt',
+          nowStr,
+          assignedRole === 'FTE_OTHER_KV' ? '' : JSON.stringify(defaultKv2Perms)
+        ]]
+      }
     });
-
-    if (!foundUser) {
-      return res.status(401).json({ success: false, message: 'Sai tên đăng nhập hoặc mật khẩu!' });
-    }
-
-    const trangThai = (foundUser[4] || 'Chờ duyệt').toString().trim();
-    if (trangThai !== 'Đã duyệt') {
-      return res.status(403).json({ success: false, message: `Tài khoản đang ở trạng thái: [${trangThai}].` });
-    }
-
-    let userPerms = null;
-    try { userPerms = foundUser[6] ? JSON.parse(foundUser[6]) : null; } catch(e) {}
-    if (!userPerms) {
-      const isFTE = (foundUser[3] || '').trim() === 'FTE';
-      userPerms = { tuyenRider: {view:true, edit:isFTE}, lichOff: {view:true, edit:isFTE}, performance: {view:true, edit:false}, hangHoa: {view:true, edit:isFTE}, diemDanh: {view:true, edit:isFTE}, thongTinRider: {view:true, edit:false} };
-    }
 
     return res.json({
       success: true,
-      requirePasswordChange: false, // FTE thì có thể đổi lúc nào tùy thích
-      user: { role: (foundUser[3] || 'FTE').toString().trim(), username: foundUser[0], name: foundUser[2] || foundUser[0], permissions: userPerms }
+      requirePasswordChange: true,
+      user: {
+        role: assignedRole,
+        username: fteInfo.opsId,
+        id: fteInfo.opsId,
+        name: fteInfo.fullName,
+        coverage: fteInfo.coverage,
+        permissions: finalPerms
+      }
     });
-
   } catch (err) {
     console.error("Lỗi đăng nhập:", err.message);
     res.status(500).json({ success: false, message: 'Lỗi xác thực: ' + err.message });
@@ -2678,7 +2820,7 @@ app.post('/api/auth/update-phone', async (req, res) => {
   } catch (err) { res.status(500).json({ success: false, message: err.message }); }
 });
 
-// 9.5 API: ĐỔI MẬT KHẨU (TỰ ĐỘNG DÒ SHEET THEO ROLE)
+// 9.5 API: ĐỔI MẬT KHẨU (TỰ ĐỘNG DÒ SHEET THEO ROLE, HỖ TRỢ CẢ FTE LẦN ĐẦU MÃ OPS)
 app.post('/api/auth/change-password', async (req, res) => {
   try {
     const { username, oldPassword, newPassword, role } = req.body;
@@ -2686,7 +2828,6 @@ app.post('/api/auth/change-password', async (req, res) => {
       return res.status(400).json({ success: false, message: 'Thiếu thông tin đổi mật khẩu!' });
     }
 
-    // Tự động phân luồng: Rider lưu ở tab ACCOUNT_RIDER, FTE lưu ở tab Sheet1
     const sheetTab = role === 'RIDER' ? 'ACCOUNT_RIDER' : 'Sheet1';
     const range = role === 'RIDER' ? `'ACCOUNT_RIDER'!A2:C5000` : `'Sheet1'!A2:G1000`;
 
@@ -2694,26 +2835,28 @@ app.post('/api/auth/change-password', async (req, res) => {
       spreadsheetId: SPREADSHEET_ACCOUNT_ID,
       range: range
     });
-    
+
     const rows = response.data.values || [];
     const cleanUser = username.toString().trim().toLowerCase();
-    
-    // TỰ ĐỘNG DÒ ĐÚNG DÒNG
     const index = rows.findIndex(r => (r[0] || '').toString().trim().toLowerCase() === cleanUser);
     if (index === -1) return res.status(404).json({ success: false, message: 'Tài khoản không tồn tại trên hệ thống!' });
 
     const currentPass = (rows[index][1] || '').toString().trim();
-    if (currentPass !== oldPassword) {
+    const isDefaultPass = currentPass.toLowerCase() === cleanUser;
+    const isOldPassOk = isDefaultPass
+      ? oldPassword.toString().trim().toLowerCase() === currentPass.toLowerCase()
+      : oldPassword.toString().trim() === currentPass;
+
+    if (!isOldPassOk) {
       return res.status(401).json({ success: false, message: 'Mật khẩu cũ không chính xác!' });
     }
 
-    // GHI ĐÈ VÀO CỘT B (Mật khẩu)
     const rowNumber = index + 2;
     await sheets.spreadsheets.values.update({
       spreadsheetId: SPREADSHEET_ACCOUNT_ID,
       range: `'${sheetTab}'!B${rowNumber}`,
       valueInputOption: 'USER_ENTERED',
-      requestBody: { values: [[newPassword]] }
+      requestBody: { values: [[newPassword.toString().trim()]] }
     });
 
     res.json({ success: true, message: 'Đổi mật khẩu thành công!' });
@@ -2733,7 +2876,7 @@ app.post('/api/auth/register-fte', async (req, res) => {
 
     const resUsers = await sheets.spreadsheets.values.get({
       spreadsheetId: SPREADSHEET_ACCOUNT_ID,
-      range: "'Sheet1'!A2:A100"
+      range: "'Sheet1'!A2:A1000"
     });
     const existingUsers = (resUsers.data.values || []).map(r => (r[0] || '').toString().trim().toLowerCase());
 
@@ -2757,73 +2900,105 @@ app.post('/api/auth/register-fte', async (req, res) => {
   }
 });
 
-// 11. API: Super Admin xem danh sách tài khoản & phân quyền (Bao gồm dòng Cấu hình toàn bộ Rider)
+// 11. API: Super Admin xem danh sách tài khoản & phân quyền (Gồm Cấu hình Rider chung + Cấu hình FTE khác KV2 chung)
 app.get('/api/admin/users-permissions', async (req, res) => {
   try {
     const resUsers = await sheets.spreadsheets.values.get({
       spreadsheetId: SPREADSHEET_ACCOUNT_ID,
-      range: "'Sheet1'!A2:G100"
+      range: "'Sheet1'!A2:G1000"
     });
     const rows = resUsers.data.values || [];
-    
-    // Tìm dòng cấu hình mặc định cho Rider (hoặc tạo mặc định nếu chưa có)
+
+    // 1. Dòng cấu hình chung cho toàn bộ Rider
     let riderRow = rows.find(r => (r[3] || '').trim() === 'RIDER_DEFAULT');
     let riderPerms = null;
     let riderRowIndex = -1;
-
     if (riderRow) {
       riderRowIndex = rows.indexOf(riderRow) + 2;
-      try { riderPerms = riderRow[6] ? JSON.parse(riderRow[6]) : null; } catch(e) {}
+      try { riderPerms = riderRow[6] ? JSON.parse(riderRow[6]) : null; } catch (e) {}
     }
-
     if (!riderPerms) {
       riderPerms = {
-        tuyenRider: { view: true, edit: false },
-        lichOff: { view: true, edit: false },
-        performance: { view: true, edit: false },
+        tuyenRider: { view: false, edit: false },
+        lichOff: { view: false, edit: false },
+        performance: { view: false, edit: false },
         hangHoa: { view: true, edit: false },
-        diemDanh: { view: true, edit: false },
-        thongTinRider: { view: true, edit: false }
+        diemDanh: { view: false, edit: false },
+        thongTinRider: { view: true, edit: false },
+        doiDes: { view: false, edit: false }
       };
     }
 
-    const users = [];
+    // 2. Dòng cấu hình chung cho toàn bộ FTE khác KV2 (cột L khác KV 2)
+    let fteOtherRow = rows.find(r => (r[3] || '').trim() === 'FTE_OTHER_DEFAULT');
+    let fteOtherPerms = null;
+    let fteOtherRowIndex = -1;
+    if (fteOtherRow) {
+      fteOtherRowIndex = rows.indexOf(fteOtherRow) + 2;
+      try { fteOtherPerms = fteOtherRow[6] ? JSON.parse(fteOtherRow[6]) : null; } catch (e) {}
+    }
+    if (!fteOtherPerms) {
+      fteOtherPerms = {
+        tuyenRider: { view: true, edit: false },
+        lichOff: { view: false, edit: false },
+        performance: { view: false, edit: false },
+        hangHoa: { view: true, edit: false },
+        diemDanh: { view: false, edit: false },
+        thongTinRider: { view: true, edit: false },
+        doiDes: { view: true, edit: false }
+      };
+    }
 
-    // Luôn đưa dòng cấu hình TOÀN BỘ RIDER lên đầu danh sách
-    users.push({
-      rowIndex: riderRowIndex, // Nếu -1 thì sẽ append mới khi lưu
-      username: 'ALL_RIDERS',
-      fullName: '🛵 TOÀN BỘ RIDER KV2 (Cấu hình chung)',
-      role: 'RIDER_DEFAULT',
-      status: 'Áp dụng chung',
-      createdAt: '--/--',
-      permissions: riderPerms
-    });
+    const users = [
+      {
+        rowIndex: riderRowIndex,
+        username: 'ALL_RIDERS',
+        fullName: '🛵 TOÀN BỘ RIDER KV2 (Cấu hình chung)',
+        role: 'RIDER_DEFAULT',
+        status: 'Áp dụng chung',
+        createdAt: '--/--',
+        permissions: riderPerms
+      },
+      {
+        rowIndex: fteOtherRowIndex,
+        username: 'ALL_FTE_OTHER_KV',
+        fullName: '🌐 TOÀN BỘ FTE KHÁC KV2 (Cấu hình chung)',
+        role: 'FTE_OTHER_DEFAULT',
+        status: 'Áp dụng chung',
+        createdAt: '--/--',
+        permissions: fteOtherPerms
+      }
+    ];
 
-    // Sau đó đến các tài khoản FTE và Super Admin
     rows.forEach((r, idx) => {
-      if ((r[3] || '').trim() === 'RIDER_DEFAULT') return; // Bỏ qua dòng rider đã xử lý ở trên
+      const roleVal = (r[3] || '').trim();
+      if (roleVal === 'RIDER_DEFAULT' || roleVal === 'FTE_OTHER_DEFAULT') return;
+      if (!(r[0] || '').toString().trim()) return;
 
       let perms = null;
-      try { perms = r[6] ? JSON.parse(r[6]) : null; } catch (e) {}
-
-      if (!perms) {
-        const isFTE = (r[3] || '').trim() === 'FTE';
-        perms = {
-          tuyenRider: { view: true, edit: isFTE },
-          lichOff: { view: true, edit: isFTE },
-          performance: { view: true, edit: false },
-          hangHoa: { view: true, edit: isFTE },
-          diemDanh: { view: true, edit: isFTE },
-          thongTinRider: { view: true, edit: false }
-        };
+      if (roleVal === 'FTE_OTHER_KV') {
+        perms = fteOtherPerms;
+      } else {
+        try { perms = r[6] ? JSON.parse(r[6]) : null; } catch (e) {}
+        if (!perms) {
+          const isFTE = roleVal === 'FTE';
+          perms = {
+            tuyenRider: { view: true, edit: isFTE },
+            lichOff: { view: true, edit: isFTE },
+            performance: { view: true, edit: false },
+            hangHoa: { view: true, edit: isFTE },
+            diemDanh: { view: true, edit: isFTE },
+            thongTinRider: { view: true, edit: false },
+            doiDes: { view: true, edit: isFTE }
+          };
+        }
       }
 
       users.push({
         rowIndex: idx + 2,
         username: r[0] || '',
         fullName: r[2] || '',
-        role: r[3] || 'FTE',
+        role: roleVal || 'FTE',
         status: r[4] || 'Chờ duyệt',
         createdAt: r[5] || '',
         permissions: perms
@@ -2837,12 +3012,11 @@ app.get('/api/admin/users-permissions', async (req, res) => {
   }
 });
 
-// 12. API: Super Admin lưu phân quyền từng menu (Hỗ trợ cả lưu cấu hình Rider chung)
+// 12. API: Super Admin lưu phân quyền từng menu (Hỗ trợ RIDER_DEFAULT & FTE_OTHER_DEFAULT)
 app.post('/api/admin/save-user-permissions', async (req, res) => {
   try {
-    const { rowIndex, permissions, role, status, username } = req.body;
+    const { rowIndex, permissions, role, status } = req.body;
 
-    // Nếu lưu cấu hình chung của Rider mà chưa có dòng trên Sheet thì append mới
     if (role === 'RIDER_DEFAULT' && (!rowIndex || rowIndex === -1)) {
       const now = new Date().toLocaleDateString('vi-VN');
       const newRow = ['ALL_RIDERS', 'N/A', 'Cấu hình chung Rider KV2', 'RIDER_DEFAULT', 'Áp dụng chung', now, JSON.stringify(permissions)];
@@ -2855,6 +3029,18 @@ app.post('/api/admin/save-user-permissions', async (req, res) => {
       return res.json({ success: true, message: 'Đã lưu cấu hình phân quyền cho TOÀN BỘ RIDER thành công!' });
     }
 
+    if (role === 'FTE_OTHER_DEFAULT' && (!rowIndex || rowIndex === -1)) {
+      const now = new Date().toLocaleDateString('vi-VN');
+      const newRow = ['ALL_FTE_OTHER_KV', 'N/A', 'Cấu hình chung FTE khác KV2', 'FTE_OTHER_DEFAULT', 'Áp dụng chung', now, JSON.stringify(permissions)];
+      await sheets.spreadsheets.values.append({
+        spreadsheetId: SPREADSHEET_ACCOUNT_ID,
+        range: "'Sheet1'!A:G",
+        valueInputOption: 'USER_ENTERED',
+        requestBody: { values: [newRow] }
+      });
+      return res.json({ success: true, message: 'Đã lưu cấu hình phân quyền chung cho FTE KHÁC KV2 thành công!' });
+    }
+
     if (!rowIndex || rowIndex === -1) {
       return res.status(400).json({ success: false, message: 'Thiếu vị trí dòng cần cập nhật' });
     }
@@ -2862,7 +3048,7 @@ app.post('/api/admin/save-user-permissions', async (req, res) => {
     const updates = [];
     if (role) updates.push({ range: `'Sheet1'!D${rowIndex}`, values: [[role]] });
     if (status) updates.push({ range: `'Sheet1'!E${rowIndex}`, values: [[status]] });
-    if (permissions) {
+    if (permissions && role !== 'FTE_OTHER_KV') {
       updates.push({ range: `'Sheet1'!G${rowIndex}`, values: [[JSON.stringify(permissions)]] });
     }
 
@@ -2880,6 +3066,7 @@ app.post('/api/admin/save-user-permissions', async (req, res) => {
     res.status(500).json({ success: false, message: error.message });
   }
 });
+
 
 // 13. API XIN OFF CỦA RIDER & DUYỆT OFF
 const SPREADSHEET_XIN_OFF_ID = '1-dJZvM-GMHpeBK6OrsdCoVKPn-5jb5JMtSW1uEqmfJw';
