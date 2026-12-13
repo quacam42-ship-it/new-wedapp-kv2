@@ -162,7 +162,23 @@ app.get('/api/rider-data', async (req, res) => {
       spreadsheetId: SPREADSHEET_TONG_QUAN_ID,
       range: "'TỔNG QUAN RD'!M1:ZZ1000",
     });
-
+// Đọc thêm thông tin cá nhân Rider (SĐT, Quận ở, Biển số xe) từ ACCOUNT_RIDER
+    const riderExtraMap = {};
+    try {
+      const resAccExtra = await sheets.spreadsheets.values.get({
+        spreadsheetId: SPREADSHEET_ACCOUNT_ID,
+        range: "'ACCOUNT_RIDER'!A2:F5000",
+      });
+      (resAccExtra.data.values || []).forEach(ar => {
+        const aId = (ar[0] || '').toString().trim();
+        if (!aId) return;
+        riderExtraMap[aId] = {
+          phone: (ar[3] || '').toString().trim(),
+          quanO: (ar[4] || '').toString().trim(),
+          bienSoXe: (ar[5] || '').toString().trim(),
+        };
+      });
+    } catch (e) {}
     const values = response.data.values || [];
     if (values.length < 3) {
       if (cachedRiderDataResponse) return res.json(cachedRiderDataResponse);
@@ -219,9 +235,13 @@ app.get('/api/rider-data', async (req, res) => {
       const rawZoneDeli = (row[10] || '').toString().trim();
       const hasNoteCol = /^\d+$/.test((row[12] || '').toString().trim());
 
+      const rIdClean = (row[3] || '').toString().trim();
+      const extraInfo = riderExtraMap[rIdClean] || {};
       riders.push({
         khuVuc: row[0] || '',
-        quanO: row[1] || '',
+        quanO: extraInfo.quanO || (row[1] || '').toString().trim(),
+        phone: extraInfo.phone || '',
+        bienSoXe: extraInfo.bienSoXe || '',
         ca: (row[2] || '').toString().trim(),
         id: (row[3] || '').toString().trim(),
         name: (row[4] || '').toString().trim(),
@@ -2692,7 +2712,7 @@ app.post('/api/auth/login', async (req, res) => {
 
       const resAcc = await sheets.spreadsheets.values.get({
         spreadsheetId: SPREADSHEET_ACCOUNT_ID,
-        range: "'ACCOUNT_RIDER'!A2:D5000",
+        range: "'ACCOUNT_RIDER'!A2:F5000",
       });
       const accRows = resAcc.data.values || [];
       const riderAccIndex = accRows.findIndex(r => (r[0] || '').toString().trim().toLowerCase() === cleanInputId);
@@ -2700,11 +2720,15 @@ app.post('/api/auth/login', async (req, res) => {
       let currentPassword = cleanInputId;
       let isFirstTime = false;
       let currentPhone = '';
+      let currentQuanO = '';
+      let currentBienSoXe = '';
 
       if (riderAccIndex !== -1) {
         currentPassword = (accRows[riderAccIndex][1] || '').toString().trim();
         if (currentPassword.toLowerCase() === cleanInputId) isFirstTime = true;
         currentPhone = (accRows[riderAccIndex][3] || '').toString().trim();
+        currentQuanO = (accRows[riderAccIndex][4] || '').toString().trim();
+        currentBienSoXe = (accRows[riderAccIndex][5] || '').toString().trim();
       } else {
         isFirstTime = true;
         await sheets.spreadsheets.values.append({
@@ -2730,7 +2754,7 @@ app.post('/api/auth/login', async (req, res) => {
       return res.json({
         success: true,
         requirePasswordChange: isFirstTime,
-        user: { role: 'RIDER', id: foundRider[0], name: foundRider[1] || foundRider[0], phone: currentPhone, permissions: riderCustomPerms }
+        user: { role: 'RIDER', id: foundRider[0], name: foundRider[1] || foundRider[0], phone: currentPhone, quanO: currentQuanO, bienSoXe: currentBienSoXe, permissions: riderCustomPerms }
       });
     }
 
@@ -2911,6 +2935,33 @@ app.post('/api/auth/update-phone', async (req, res) => {
       res.status(404).json({ success: false, message: 'Không tìm thấy tài khoản!' });
     }
   } catch (err) { res.status(500).json({ success: false, message: err.message }); }
+});
+
+// 9.9 API CẬP NHẬT HỒ SƠ RIDER (SĐT, QUẬN Ở, BIỂN SỐ XE VÀO ACCOUNT_RIDER CỘT D:F)
+app.post('/api/auth/update-profile', async (req, res) => {
+  try {
+    const { riderId, phone, quanO, bienSoXe } = req.body;
+    if (!riderId) return res.status(400).json({ success: false, message: 'Thiếu mã Rider!' });
+    const response = await sheets.spreadsheets.values.get({
+      spreadsheetId: SPREADSHEET_ACCOUNT_ID,
+      range: "'ACCOUNT_RIDER'!A2:F5000"
+    });
+    const rows = response.data.values || [];
+    const index = rows.findIndex(r => (r[0] || '').toString().trim().toLowerCase() === String(riderId).trim().toLowerCase());
+
+    if (index !== -1) {
+      await sheets.spreadsheets.values.update({
+        spreadsheetId: SPREADSHEET_ACCOUNT_ID,
+        range: `'ACCOUNT_RIDER'!D${index + 2}:F${index + 2}`,
+        valueInputOption: 'USER_ENTERED',
+        requestBody: { values: [[phone || '', quanO || '', (bienSoXe || '').toUpperCase()]] }
+      });
+      return res.json({ success: true, message: 'Đã lưu SĐT, Quận ở & Biển số xe thành công!' });
+    }
+    res.status(404).json({ success: false, message: 'Không tìm thấy tài khoản Rider!' });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
 });
 
 // 9.5 API: ĐỔI MẬT KHẨU (TỰ ĐỘNG DÒ SHEET THEO ROLE, HỖ TRỢ CẢ FTE LẦN ĐẦU MÃ OPS)
@@ -3254,6 +3305,12 @@ app.post('/api/xin-off/create', async (req, res) => {
     const newRow = [ timestamp, riderId, riderName, ngayNghiHienThi, tongNgay + ' ngày', lyDo, hopLe, 'Chờ duyệt', hinhAnhBase64 || '' ];
 
     await sheets.spreadsheets.values.append({ spreadsheetId: SPREADSHEET_XIN_OFF_ID, range: "'Sheet1'!A:I", valueInputOption: 'USER_ENTERED', requestBody: { values: [newRow] } });
+    guiThongBaoPushHaiChieu('ADMINS', '', {
+      title: '📋 Đơn xin OFF mới cần duyệt',
+      body: `${riderName} (${riderId}) xin nghỉ ${ngayNghiHienThi} (${tongNgay} ngày)`,
+      url: '/'
+    });
+
     res.json({ success: true, message: 'Gửi đơn xin OFF thành công!' });
   } catch (error) { res.status(500).json({ success: false, message: error.message }); }
 });
@@ -3347,6 +3404,12 @@ app.post('/api/xin-off/update-status', async (req, res) => {
       const logRow = [[ timestamp, tuanLamViecStr, riderId, riderName, caRider, diaBanRider, `${giaTriOffCanDien} (${datesList.join(', ')})`, datesList.length, lyDoThucSu || '—', fteName, 'Duyệt đơn xin OFF' ]];
       sheets.spreadsheets.values.append({ spreadsheetId: SPREADSHEET_TONG_QUAN_ID, range: "'LƯU ĐIỀN OFF'!A:K", valueInputOption: 'USER_ENTERED', requestBody: { values: logRow } }).catch(e => console.warn("Lỗi ghi log:", e.message));
     }
+    guiThongBaoPushHaiChieu('RIDER', riderId, {
+      title: newStatus === 'Đã duyệt' ? '✅ Đơn xin OFF đã được DUYỆT' : '❌ Đơn xin OFF bị TỪ CHỐI',
+      body: `Đơn nghỉ ngày ${ngayNghiStr} của bạn đã được cập nhật: ${newStatus}.`,
+      url: '/'
+    });
+
     res.json({ success: true, message: syncMessage });
   } catch (error) { res.status(500).json({ success: false, message: error.message }); }
 });
@@ -3950,7 +4013,7 @@ app.get('/api/doi-des/download-extension', (req, res) => {
   const manifestJson = JSON.stringify({
     manifest_version: 3,
     name: 'KV2 SPX Auto Bridge',
-    version: '1.4.1',
+    version: '1.5.0',
     description: 'Tự động tải file SPX lên HCA HCB LH và tự động Preview AWB Print cho đơn cần nhập kho PDA',
     permissions: ['tabs', 'windows', 'downloads', 'scripting', 'storage'],
     host_permissions: ['https://*/*', 'http://localhost:5000/*'],
@@ -3971,12 +4034,13 @@ app.get('/api/doi-des/download-extension', (req, res) => {
 
   const contentWebappJs = [
     'document.documentElement.dataset.kv2SpxExt = "1";',
-    'document.documentElement.dataset.kv2SpxExtVer = "1.4.1";',
+    'document.documentElement.dataset.kv2SpxExtVer = "1.5.0";',
     'window.addEventListener("message", (ev) => {',
     '  if (!ev.data || ev.data.source !== "KV2_WEBAPP") return;',
     '  if (ev.data.type === "KV2_SPX_START") {',
     '    chrome.runtime.sendMessage({',
     '      type: "KV2_SPX_START",',
+    '      jobType: ev.data.jobType || "DOI_DES",',
     '      statuses: ev.data.statuses || ["FMHub_Pickup_Done", "LMHub_Received", "FMHub_Pickup_Handedover", "LMHub_LHUnloaded", "FMhub_Pickup_Handedover_to_Station"]',
     '    });',
     '  } else if (ev.data.type === "KV2_SPX_AWB_PREVIEW") {',
@@ -4025,7 +4089,8 @@ app.get('/api/doi-des/download-extension', (req, res) => {
     '}',
     'function sendToWebApp(job, payload) {',
     '  if (!job || !job.webappTabId) return;',
-    '  chrome.tabs.sendMessage(job.webappTabId, payload).catch(() => {});',
+    '  chrome.tabs.sendMessage(job.webappTabId, { jobType: job.jobType || "DOI_DES", ...payload }).catch(() => {});',
+
     '}',
     'function arrayBufferToBase64(buffer) {',
     '  const bytes = new Uint8Array(buffer);',
@@ -4132,6 +4197,7 @@ app.get('/api/doi-des/download-extension', (req, res) => {
     '      if (oldAwb && oldAwb.awbWinId) chrome.windows.remove(oldAwb.awbWinId).catch(() => {});',
     '      const awbJob = {',
     '        webappTabId: sender.tab.id,',
+    '        jobType: msg.jobType || "DOI_DES",',
     '        awbWinId: null,',
     '        awbTabId: null,',
     '        trackingNumbers: list,',
@@ -4593,10 +4659,439 @@ app.get('/api/doi-des/download-extension', (req, res) => {
   ]);
 
   res.setHeader('Content-Type', 'application/zip');
-  res.setHeader('Content-Disposition', 'attachment; filename="KV2_SPX_Auto_Bridge_v1.4.1.zip"');
+  res.setHeader('Content-Disposition', 'attachment; filename="KV2_SPX_Auto_Bridge_v1.5.0.zip"');
   res.send(zipBuf);
 });
 
+// ================= API LỊCH XE (GID=1521674286 & GID=252177175) =================
+const GID_LICH_XE_LOGIC = 1521674286;
+const GID_LICH_XE_DATA = 252177175;
+const LICH_XE_7_STATUSES = [
+  'fmhub_received', 'fmhub_packed', 'fmhub_packing',
+  'lmhub_received', 'lmhub_receive', 'lmhub_packed', 'lmhub_packing',
+  'return_lmhub_received'
+];
+
+function phanLoaiSocTheoChuoi(str) {
+  const s = (str || '').toString().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
+  if (!s) return 'HCM Mega SOC';
+  if (s.includes('bd b') || s.includes('binh duong') || s.includes('dong nai') || s.includes('vung tau') || s.includes('ba ria') || s.includes('tay ninh') || s.includes('binh phuoc') || /\bbd[-\s]/.test(s) || /\bdn[-\s]/.test(s)) {
+    return 'BD B Mega SOC';
+  }
+  if (s.includes('sw soc') || s.includes('sw-') || s.includes('can tho') || s.includes('long an') || s.includes('tien giang') || s.includes('ben tre') || s.includes('vinh long') || s.includes('dong thap') || s.includes('an giang') || s.includes('kien giang') || s.includes('soc trang') || s.includes('bac lieu') || s.includes('ca mau') || s.includes('tra vinh') || s.includes('hau giang')) {
+    return 'SW SOC';
+  }
+  return 'HCM Mega SOC';
+}
+
+function dinhMucKgTheoLoaiXe(loaiXeStr) {
+  const s = (loaiXeStr || '').toString().toUpperCase().replace(/\s+/g, '');
+  if (s.includes('15T')) return 15000;
+  if (s.includes('10T')) return 10000;
+  if (s.includes('8T')) return 8000;
+  if (s.includes('5T')) return 5000;
+  if (s.includes('3T5') || s.includes('3.5T')) return 3500;
+  if (s.includes('2T5') || s.includes('2.5T')) return 2500;
+  if (s.includes('2T')) return 2000;
+  if (s.includes('1T9') || s.includes('1.9T')) return 1900;
+  if (s.includes('1T5') || s.includes('1.5T')) return 1500;
+  if (s.includes('1T25') || s.includes('1.25T') || s.includes('1T')) return 1250;
+  if (s.includes('VAN')) return 500;
+  return 1900;
+}
+
+app.get('/api/lich-xe/data', async (req, res) => {
+  try {
+    const [metaLogic, metaData] = await Promise.all([
+      sheets.spreadsheets.get({ spreadsheetId: SPREADSHEET_ID, fields: 'sheets.properties(title,sheetId)' }),
+      sheets.spreadsheets.get({ spreadsheetId: SPREADSHEET_DOI_DES_ID, fields: 'sheets.properties(title,sheetId)' })
+    ]);
+
+    const tabLogic = (metaLogic.data.sheets || []).find(s => s.properties.sheetId === GID_LICH_XE_LOGIC)?.properties?.title || 'LỊCH XE';
+    const tabData = (metaData.data.sheets || []).find(s => s.properties.sheetId === GID_LICH_XE_DATA)?.properties?.title || 'DATA LICH XE';
+
+    const [resLogic, resData] = await Promise.all([
+      sheets.spreadsheets.values.get({ spreadsheetId: SPREADSHEET_ID, range: `'${tabLogic}'!A1:Z300` }),
+      sheets.spreadsheets.values.get({ spreadsheetId: SPREADSHEET_DOI_DES_ID, range: `'${tabData}'!A1:AZ50000` })
+    ]);
+
+    const logicRows = resLogic.data.values || [];
+    const dataRows = resData.data.values || [];
+
+    // 1. Đọc danh sách chuyến xe & tải trọng xe đã có trên tab LỊCH XE (gid=1521674286)
+    const trips = [];
+    const xeCoTheoSoc = { 'HCM Mega SOC': { count: 0, kg: 0 }, 'BD B Mega SOC': { count: 0, kg: 0 }, 'SW SOC': { count: 0, kg: 0 } };
+    for (let r = 1; r < logicRows.length; r++) {
+      const row = logicRows[r] || [];
+      const rowJoined = row.join(' ').trim();
+      if (!rowJoined) continue;
+      const hasXeType = row.some(c => /\b(van|1t25|1\.25t|1t9|1\.9t|2t5|2\.5t|3t5|5t|8t|10t)\b/i.test(String(c || '')));
+      if (!hasXeType) continue;
+
+      const loaiXeCell = row.find(c => /\b(van|1t25|1\.25t|1t9|1\.9t|2t5|2\.5t|3t5|5t|8t|10t)\b/i.test(String(c || ''))) || '';
+      const socCell = row.find(c => /(hcm|bd\s*b|sw\s*soc|mega|miền tây)/i.test(String(c || ''))) || rowJoined;
+      const socName = phanLoaiSocTheoChuoi(socCell);
+      const dinhMucKg = dinhMucKgTheoLoaiXe(loaiXeCell);
+
+      trips.push({
+        gioHoacChuyen: (row[0] || row[1] || '').toString().trim(),
+        socName,
+        loaiXe: loaiXeCell.toString().trim(),
+        dinhMucKg,
+        ghiChu: row.slice(2).filter(Boolean).join(' | ')
+      });
+      xeCoTheoSoc[socName].count += 1;
+      xeCoTheoSoc[socName].kg += dinhMucKg;
+    }
+
+    // 2. Đọc đơn hàng từ gid=252177175 (7 trạng thái & cột Input Weight(Kg))
+    const headers = (dataRows[0] || []).map(h => (h || '').toString().trim().toLowerCase());
+    const idxOrder = headers.findIndex(h => ['order id', 'spx tracking number', 'tracking number', 'shipment_id'].includes(h));
+    const idxStatus = headers.findIndex(h => ['status', 'order status', 'current status'].includes(h));
+    const idxWeight = headers.findIndex(h => h.includes('input weight') || h === 'weight(kg)' || h === 'weight');
+    const idxHv = headers.findIndex(h => h === 'hv' || h.includes('high value') || h.includes('is_hv'));
+    const idxDest = headers.findIndex(h => ['destination station', 'next station', 'sort code name', 'sort code'].includes(h));
+
+    const colOrder = idxOrder !== -1 ? idxOrder : 0;
+    const colStatus = idxStatus !== -1 ? idxStatus : 16;
+    const colWeight = idxWeight !== -1 ? idxWeight : 10;
+    const colHv = idxHv !== -1 ? idxHv : -1;
+    const colDest = idxDest !== -1 ? idxDest : 3;
+
+    const laneStats = {
+      'HCM Mega SOC': { socName: 'HCM Mega SOC', soDon: 0, soDonHv: 0, tongKg: 0, soXeCo: xeCoTheoSoc['HCM Mega SOC'].count, taiTrongXeCoKg: xeCoTheoSoc['HCM Mega SOC'].kg },
+      'BD B Mega SOC': { socName: 'BD B Mega SOC', soDon: 0, soDonHv: 0, tongKg: 0, soXeCo: xeCoTheoSoc['BD B Mega SOC'].count, taiTrongXeCoKg: xeCoTheoSoc['BD B Mega SOC'].kg },
+      'SW SOC': { socName: 'SW SOC', soDon: 0, soDonHv: 0, tongKg: 0, soXeCo: xeCoTheoSoc['SW SOC'].count, taiTrongXeCoKg: xeCoTheoSoc['SW SOC'].kg }
+    };
+
+    const orders = [];
+    for (let i = 1; i < dataRows.length; i++) {
+      const r = dataRows[i] || [];
+      const tid = (r[colOrder] || '').toString().trim();
+      if (!tid) continue;
+      const statusRaw = (r[colStatus] || '').toString().trim();
+      if (!LICH_XE_7_STATUSES.includes(statusRaw.toLowerCase())) continue;
+
+      const weightKg = parseFloat(String(r[colWeight] || '0').replace(',', '.')) || 0;
+      const isHv = colHv !== -1 ? ['yes', '1', 'true', 'y'].includes((r[colHv] || '').toString().trim().toLowerCase()) : false;
+      const destInfo = (r[colDest] || '').toString().trim();
+      const socName = phanLoaiSocTheoChuoi(destInfo);
+
+      laneStats[socName].soDon += 1;
+      laneStats[socName].tongKg += weightKg;
+      if (isHv) laneStats[socName].soDonHv += 1;
+
+      orders.push({ trackingNumber: tid, status: statusRaw, socName, destInfo, weightKg, isHv });
+    }
+
+    return res.json({
+      success: true,
+      lastUpdate: new Date().toLocaleTimeString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }),
+      totalOrders: orders.length,
+      lanes: Object.values(laneStats),
+      trips,
+      orders
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+app.post('/api/lich-xe/upload-spx', async (req, res) => {
+  try {
+    const { rows, headers, mode } = req.body;
+    if (!Array.isArray(rows) || rows.length === 0) {
+      return res.status(400).json({ success: false, message: 'Không có dòng dữ liệu hợp lệ!' });
+    }
+    const metaData = await sheets.spreadsheets.get({ spreadsheetId: SPREADSHEET_DOI_DES_ID, fields: 'sheets.properties(title,sheetId)' });
+    const tabData = (metaData.data.sheets || []).find(s => s.properties.sheetId === GID_LICH_XE_DATA)?.properties?.title || 'DATA LICH XE';
+
+    let maxColCount = 34;
+    if (Array.isArray(headers) && headers.length > maxColCount) maxColCount = headers.length;
+    rows.forEach(r => { if (Array.isArray(r) && r.length > maxColCount) maxColCount = r.length; });
+    const endColLetter = toColLetter(maxColCount - 1);
+
+    const cleanRows = rows.map(r => {
+      const arr = Array.isArray(r) ? r.map(v => (v === undefined || v === null) ? '' : String(v).trim()) : [];
+      while (arr.length < maxColCount) arr.push('');
+      return arr;
+    });
+
+    if (mode !== 'APPEND') {
+      await sheets.spreadsheets.values.clear({ spreadsheetId: SPREADSHEET_DOI_DES_ID, range: `'${tabData}'!A2:AZ50000` });
+      if (Array.isArray(headers) && headers.length > 0) {
+        await sheets.spreadsheets.values.update({
+          spreadsheetId: SPREADSHEET_DOI_DES_ID,
+          range: `'${tabData}'!A1:${endColLetter}1`,
+          valueInputOption: 'USER_ENTERED',
+          requestBody: { values: [headers.map(v => String(v ?? '').trim())] }
+        });
+      }
+      for (let i = 0; i < cleanRows.length; i += 2000) {
+        const chunk = cleanRows.slice(i, i + 2000);
+        const startRow = 2 + i;
+        await sheets.spreadsheets.values.update({
+          spreadsheetId: SPREADSHEET_DOI_DES_ID,
+          range: `'${tabData}'!A${startRow}:${endColLetter}${startRow + chunk.length - 1}`,
+          valueInputOption: 'USER_ENTERED',
+          requestBody: { values: chunk }
+        });
+      }
+    } else {
+      await sheets.spreadsheets.values.append({
+        spreadsheetId: SPREADSHEET_DOI_DES_ID,
+        range: `'${tabData}'!A:${endColLetter}`,
+        valueInputOption: 'USER_ENTERED',
+        requestBody: { values: cleanRows }
+      });
+    }
+
+    res.json({ success: true, message: `Đã đẩy ${cleanRows.length.toLocaleString('vi-VN')} đơn lên sheet ${tabData} (gid=252177175)!` });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// ================= API CHI TIẾT RIDER (OFF THÁNG + OFF ĐỘT XUẤT 2 ĐIỀU KIỆN + PERFORMANCE + BSX + SĐT) =================
+app.get('/api/rider-detail-stats', async (req, res) => {
+  try {
+    const [resTongQuan, resAccRider, resFilterTab] = await Promise.all([
+      sheets.spreadsheets.values.get({ spreadsheetId: SPREADSHEET_TONG_QUAN_ID, range: "'TỔNG QUAN RD'!M1:ZZ1000" }),
+      sheets.spreadsheets.values.get({ spreadsheetId: SPREADSHEET_ACCOUNT_ID, range: "'ACCOUNT_RIDER'!A2:F5000" }),
+      sheets.spreadsheets.values.get({ spreadsheetId: SPREADSHEET_PERF_HISTORY_ID, range: "'FILTER DATA'!A1:ZZ3000" })
+    ]);
+
+    const tqRows = resTongQuan.data.values || [];
+    const accRows = resAccRider.data.values || [];
+    const filterRows = resFilterTab.data.values || [];
+
+    // 1. SĐT, Quận ở, Biển số xe từ ACCOUNT_RIDER (D, E, F)
+    const accMap = {};
+    accRows.forEach(r => {
+      const id = (r[0] || '').toString().trim();
+      if (id) accMap[id] = { phone: (r[3] || '').toString().trim(), quanO: (r[4] || '').toString().trim(), bienSoXe: (r[5] || '').toString().trim() };
+    });
+
+    // 2. Performance từng ngày từ FILTER DATA
+    const rowDateHeaders = filterRows[0] || [];
+    const rowSubHeaders = filterRows[1] || [];
+    const dateCols = [];
+    for (let c = 7; c < Math.max(rowDateHeaders.length, rowSubHeaders.length); c++) {
+      if ((rowSubHeaders[c] || '').toString().trim().toUpperCase() === 'ASSIGN') {
+        const parsed = parsePerfDateKey(rowDateHeaders[c]);
+        if (parsed) dateCols.push({ ...parsed, colAssign: c, colOh: c + 1 });
+      }
+    }
+    const perfByRider = {};
+    const recordedPerfDates = new Set(dateCols.map(d => d.dateStr.substring(0, 5))); // DD/MM
+    for (let r = 2; r < filterRows.length; r++) {
+      const row = filterRows[r] || [];
+      const id = (row[5] || '').toString().trim();
+      if (!id) continue;
+      perfByRider[id] = {};
+      dateCols.forEach(dc => {
+        const a = parseInt(String(row[dc.colAssign] || '0').replace(/[^\d-]/g, ''), 10) || 0;
+        const o = parseInt(String(row[dc.colOh] || '0').replace(/[^\d-]/g, ''), 10) || 0;
+        perfByRider[id][dc.dateStr.substring(0, 5)] = { dateStr: dc.dateStr, assign: a, oh: o, delivered: Math.max(0, a - o), scr: a > 0 ? ((Math.max(0, a - o) / a) * 100) : 0 };
+      });
+    }
+
+    // 3. Quét TỔNG QUAN RD (dòng ngày & từng Rider)
+    let dateRowIdx = 1, maxDates = 0;
+    for (let r = 0; r < Math.min(30, tqRows.length); r++) {
+      let cnt = 0;
+      (tqRows[r] || []).slice(13).forEach(v => { if (/^\d{1,2}[\/\-]\d{1,2}/.test(String(v || '').trim())) cnt++; });
+      if (cnt > maxDates) { maxDates = cnt; dateRowIdx = r; }
+    }
+    const dateRow = tqRows[dateRowIdx] || [];
+    const nowVN = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Ho_Chi_Minh' }));
+    const currentMonth = nowVN.getMonth() + 1;
+    const todayStart = new Date(nowVN.getFullYear(), nowVN.getMonth(), nowVN.getDate()).getTime();
+
+    const byRiderId = {};
+    for (let r = dateRowIdx + 1; r < tqRows.length; r++) {
+      const row = tqRows[r] || [];
+      const id = (row[3] || '').toString().trim();
+      const name = (row[4] || '').toString().trim();
+      if (!id || !name) continue;
+
+      const ca = (row[2] || '').toString().trim();
+      const quanO = (accMap[id]?.quanO) || (row[1] || '').toString().trim();
+      const phone = accMap[id]?.phone || '';
+      const bienSoXe = accMap[id]?.bienSoXe || '';
+
+      const monthOffList = [];
+      const suddenOffList = [];
+      const rPerfMap = perfByRider[id] || {};
+
+      for (let c = 13; c < dateRow.length; c++) {
+        const dRaw = (dateRow[c] || '').toString().trim();
+        const mMatch = dRaw.match(/^(\d{1,2})[\/\-](\d{1,2})/);
+        if (!mMatch) continue;
+        const dNum = parseInt(mMatch[1], 10);
+        const mNum = parseInt(mMatch[2], 10);
+        if (mNum !== currentMonth) continue;
+
+        const ddmm = `${String(dNum).padStart(2, '0')}/${String(mNum).padStart(2, '0')}`;
+        const cellVal = (row[c] || '').toString().trim();
+        const cellLower = cellVal.toLowerCase();
+        const isOffOnSched = cellLower.includes('off');
+        const isExplicitDx = cellLower.includes('đột xuất') || cellLower.includes('(đx)');
+
+        const cellDateMs = new Date(nowVN.getFullYear(), mNum - 1, dNum).getTime();
+        const perfDay = rPerfMap[ddmm];
+        const isPastDayWithPerf = cellDateMs < todayStart && recordedPerfDates.has(ddmm);
+        const isZeroAssignNoOff = isPastDayWithPerf && !isOffOnSched && (!perfDay || perfDay.assign === 0);
+
+        if (isOffOnSched) {
+          monthOffList.push({ dateStr: ddmm, label: cellVal, isSudden: isExplicitDx });
+        }
+        if (isExplicitDx || isZeroAssignNoOff) {
+          const reason = (isExplicitDx && isZeroAssignNoOff)
+            ? 'Ghi OFF đột xuất & Assign = 0'
+            : (isExplicitDx ? 'Ghi OFF đột xuất trên lịch' : 'Có lịch làm nhưng Performance Assign = 0');
+          suddenOffList.push({ dateStr: ddmm, reason });
+          if (!isOffOnSched) {
+            monthOffList.push({ dateStr: ddmm, label: 'OFF ĐX (Assign=0)', isSudden: true });
+          }
+        }
+      }
+
+      const dailyPerfList = Object.values(rPerfMap)
+        .filter(p => p.assign > 0 || p.oh > 0)
+        .sort((a, b) => b.dateStr.localeCompare(a.dateStr));
+
+      byRiderId[id] = {
+        id, name, ca, phone, quanO, bienSoXe,
+        monthOffCount: monthOffList.length,
+        monthOffList,
+        suddenOffCount: suddenOffList.length,
+        suddenOffList,
+        dailyPerfList
+      };
+    }
+
+    res.json({ success: true, byRiderId });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// ================= HỆ THỐNG WEB PUSH THÔNG BÁO 2 CHIỀU VỀ ĐIỆN THOẠI =================
+let webpushLib = null;
+try { webpushLib = require('web-push'); } catch (e) {}
+
+let cachedVapidKeys = null;
+async function damBaoVapidKeys() {
+  if (!webpushLib) return null;
+  if (cachedVapidKeys) return cachedVapidKeys;
+  if (process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY) {
+    cachedVapidKeys = { publicKey: process.env.VAPID_PUBLIC_KEY, privateKey: process.env.VAPID_PRIVATE_KEY };
+    webpushLib.setVapidDetails('mailto:admin@kv2.local', cachedVapidKeys.publicKey, cachedVapidKeys.privateKey);
+    return cachedVapidKeys;
+  }
+  try {
+    const meta = await sheets.spreadsheets.get({ spreadsheetId: SPREADSHEET_ACCOUNT_ID, fields: 'sheets.properties.title' });
+    const titles = (meta.data.sheets || []).map(s => s.properties.title);
+    if (!titles.includes('PUSH_SUBSCRIPTIONS')) {
+      await sheets.spreadsheets.batchUpdate({
+        spreadsheetId: SPREADSHEET_ACCOUNT_ID,
+        requestBody: { requests: [{ addSheet: { properties: { title: 'PUSH_SUBSCRIPTIONS' } } }] }
+      });
+      const keys = webpushLib.generateVAPIDKeys();
+      await sheets.spreadsheets.values.update({
+        spreadsheetId: SPREADSHEET_ACCOUNT_ID,
+        range: "'PUSH_SUBSCRIPTIONS'!A1:E2",
+        valueInputOption: 'USER_ENTERED',
+        requestBody: {
+          values: [
+            ['UserId', 'Role', 'Name', 'SubscriptionJSON', 'UpdatedAt'],
+            ['VAPID_CONFIG', keys.publicKey, keys.privateKey, '', new Date().toISOString()]
+          ]
+        }
+      });
+      cachedVapidKeys = keys;
+    } else {
+      const resCfg = await sheets.spreadsheets.values.get({ spreadsheetId: SPREADSHEET_ACCOUNT_ID, range: "'PUSH_SUBSCRIPTIONS'!A2:C2" });
+      const row = (resCfg.data.values || [])[0] || [];
+      if (row[0] === 'VAPID_CONFIG' && row[1] && row[2]) {
+        cachedVapidKeys = { publicKey: row[1], privateKey: row[2] };
+      } else {
+        const keys = webpushLib.generateVAPIDKeys();
+        await sheets.spreadsheets.values.update({
+          spreadsheetId: SPREADSHEET_ACCOUNT_ID,
+          range: "'PUSH_SUBSCRIPTIONS'!A2:E2",
+          valueInputOption: 'USER_ENTERED',
+          requestBody: { values: [['VAPID_CONFIG', keys.publicKey, keys.privateKey, '', new Date().toISOString()]] }
+        });
+        cachedVapidKeys = keys;
+      }
+    }
+    webpushLib.setVapidDetails('mailto:admin@kv2.local', cachedVapidKeys.publicKey, cachedVapidKeys.privateKey);
+    return cachedVapidKeys;
+  } catch (e) {
+    return null;
+  }
+}
+
+app.get('/api/push/vapid-public-key', async (req, res) => {
+  const keys = await damBaoVapidKeys();
+  res.json({ success: Boolean(keys), publicKey: keys ? keys.publicKey : '' });
+});
+
+app.post('/api/push/subscribe', async (req, res) => {
+  try {
+    const { userId, role, name, subscription } = req.body;
+    if (!userId || !subscription) return res.status(400).json({ success: false });
+    await damBaoVapidKeys();
+    const resRows = await sheets.spreadsheets.values.get({ spreadsheetId: SPREADSHEET_ACCOUNT_ID, range: "'PUSH_SUBSCRIPTIONS'!A3:E1000" });
+    const rows = resRows.data.values || [];
+    const subStr = JSON.stringify(subscription);
+    const idx = rows.findIndex(r => String(r[0] || '').trim() === String(userId).trim());
+    const nowStr = new Date().toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' });
+
+    if (idx !== -1) {
+      await sheets.spreadsheets.values.update({
+        spreadsheetId: SPREADSHEET_ACCOUNT_ID,
+        range: `'PUSH_SUBSCRIPTIONS'!A${idx + 3}:E${idx + 3}`,
+        valueInputOption: 'USER_ENTERED',
+        requestBody: { values: [[userId, role || '', name || '', subStr, nowStr]] }
+      });
+    } else {
+      await sheets.spreadsheets.values.append({
+        spreadsheetId: SPREADSHEET_ACCOUNT_ID,
+        range: "'PUSH_SUBSCRIPTIONS'!A:E",
+        valueInputOption: 'USER_ENTERED',
+        requestBody: { values: [[userId, role || '', name || '', subStr, nowStr]] }
+      });
+    }
+    res.json({ success: true });
+  } catch (e) {
+    res.status(500).json({ success: false });
+  }
+});
+
+async function guiThongBaoPushHaiChieu(targetType, targetRiderId, payloadObj) {
+  try {
+    const keys = await damBaoVapidKeys();
+    if (!keys || !webpushLib) return;
+    const resRows = await sheets.spreadsheets.values.get({ spreadsheetId: SPREADSHEET_ACCOUNT_ID, range: "'PUSH_SUBSCRIPTIONS'!A3:E1000" });
+    const rows = resRows.data.values || [];
+    for (const r of rows) {
+      const uid = String(r[0] || '').trim();
+      const role = String(r[1] || '').trim().toUpperCase();
+      const subRaw = r[3];
+      if (!subRaw) continue;
+      const isMatch = targetType === 'ADMINS'
+        ? (role === 'FTE' || role === 'SUPER_ADMIN')
+        : (uid === String(targetRiderId).trim());
+      if (!isMatch) continue;
+      try {
+        await webpushLib.sendNotification(JSON.parse(subRaw), JSON.stringify(payloadObj));
+      } catch (errSend) {}
+    }
+  } catch (e) {}
+}
 
 
 

@@ -3,7 +3,7 @@ if (typeof API_BASE === 'undefined') {
   window.API_BASE = '/api';
 }
 
-const REQUIRED_SPX_EXT_VER = '1.4.1';
+const REQUIRED_SPX_EXT_VER = '1.5.0';
 const DOI_DES_TARGET_STATUSES = [
   'FMHub_Pickup_Done',
   'LMHub_Received',
@@ -370,14 +370,14 @@ function khoiTaoGiaoDienDoiDesDOM() {
                   <div class="text-muted small mt-1">Gói nén đã tích hợp đầy đủ 4 file bản mới nhất (v${REQUIRED_SPX_EXT_VER}).</div>
                 </div>
                 <a href="/api/doi-des/download-extension" class="btn btn-sm btn-primary fw-bold px-3 shadow-sm">
-                  <i class="bi bi-download me-1"></i>Tải KV2_SPX_Auto_Bridge_v${REQUIRED_SPX_EXT_VER}.zip
+                  <i class="bi bi-download me-1"></i>Tải KV2_SPX_Auto_Bridge_v1.4.zip
                 </a>
               </div>
 
               <div class="bg-white border rounded-3 p-3">
                 <div class="fw-bold text-dark"><span class="badge bg-primary me-2">Bước 2</span>Giải nén file vừa tải</div>
                 <div class="text-muted small mt-1">
-                  Vào thư mục <b>Downloads</b>, nhấp chuột phải vào file <code>KV2_SPX_Auto_Bridge_v${REQUIRED_SPX_EXT_VER}.zip</code> chọn <b>Extract All... (Giải nén tất cả)</b> để ra thư mục <code>KV2_SPX_Auto_Bridge</code>.
+                  Vào thư mục <b>Downloads</b>, nhấp chuột phải vào file <code>KV2_SPX_Auto_Bridge_v1.4.zip</code> chọn <b>Extract All... (Giải nén tất cả)</b> để ra thư mục <code>KV2_SPX_Auto_Bridge</code>.
                 </div>
               </div>
 
@@ -462,7 +462,6 @@ function capNhatTrangThaiNutExtensionDoiDes() {
 }
 
 window.batDauTuDongDownDataSpx = function() {
-if (typeof window.kiemTraQuyenSua === 'function' && !window.kiemTraQuyenSua('doiDes')) return;
   const hasExt = document.documentElement.dataset.kv2SpxExt === '1';
   const ver = document.documentElement.dataset.kv2SpxExtVer || '';
   if (!hasExt || ver !== REQUIRED_SPX_EXT_VER) {
@@ -574,6 +573,8 @@ window.copyMaDonCanNhapKho = function() {
 window.addEventListener('message', async (ev) => {
   if (!ev.data || ev.data.source !== 'KV2_SPX_EXT') return;
   const msg = ev.data;
+if (msg.jobType === 'LICH_XE') return;
+
   const btn = document.getElementById('btnAutoDownDataSpx');
 
   if (msg.type === 'KV2_AWB_STATUS') {
@@ -801,7 +802,6 @@ window.reprocessLastUploadedFileDoiDes = function() {
 };
 
 window.dayFileSpxLenSheetHca = async function(isAutoMode = false) {
-if (typeof window.kiemTraQuyenSua === 'function' && !window.kiemTraQuyenSua('doiDes')) return;
   if (!parsedSpxUploadRows || parsedSpxUploadRows.length === 0) {
     if (!isAutoMode) alert('Chưa có dữ liệu hợp lệ để đẩy lên Sheet!');
     return;

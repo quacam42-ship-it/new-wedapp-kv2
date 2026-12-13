@@ -265,6 +265,8 @@ function kiemTraNgayXinOff() {
   if (tongSoNgayEl) tongSoNgayEl.innerText = totalDays;
 }
 
+let pendingXinOffSubmission = null;
+
 async function guiDonXinOff() {
   let user = window.currentUser;
   if (!user) { const saved = localStorage.getItem('KV2_LOGGED_USER'); if (saved) user = JSON.parse(saved); }
@@ -273,18 +275,17 @@ async function guiDonXinOff() {
   const ngayBatDau = document.getElementById('txtNgayXinOff').value;
   const ngayKetThuc = document.getElementById('txtNgayKetThuc').value;
   const isNhieuNgay = document.getElementById('nghiNhieuNgay').checked;
-  let lydo = document.getElementById('txtLyDoXinOff').value;
+  let lydo = document.getElementById('txtLyDoXinOff').value.trim();
   const loaiOffRider = document.getElementById('selLoaiNghiOffRider')?.value || 'OFF';
   const tongSoNgayEl = document.getElementById('tongSoNgayNghiVal');
-  const totalDays = tongSoNgayEl ? parseInt(tongSoNgayEl.innerText) : 0;
+  const totalDays = tongSoNgayEl ? parseInt(tongSoNgayEl.innerText) : 1;
 
   if (!ngayBatDau || !lydo) { alert("Vui lòng nhập Ngày và Lý do!"); return; }
-  
   if (isNhieuNgay) {
     if (!ngayKetThuc) { alert("Vui lòng chọn ngày kết thúc!"); return; }
     if (totalDays <= 0) { alert("Ngày kết thúc phải bằng hoặc sau ngày bắt đầu!"); return; }
   }
-  
+
   const khungAnh = document.getElementById('khungTaiAnhMinhChung');
   let base64Img = '';
   if (!khungAnh.classList.contains('d-none')) {
@@ -299,15 +300,11 @@ async function guiDonXinOff() {
             const canvas = document.createElement('canvas');
             let width = img.width, height = img.height;
             const MAX_SIZE = 400;
-            if (width > height) {
-              if (width > MAX_SIZE) { height *= MAX_SIZE / width; width = MAX_SIZE; }
-            } else {
-              if (height > MAX_SIZE) { width *= MAX_SIZE / height; height = MAX_SIZE; }
-            }
+            if (width > height) { if (width > MAX_SIZE) { height *= MAX_SIZE / width; width = MAX_SIZE; } }
+            else { if (height > MAX_SIZE) { width *= MAX_SIZE / height; height = MAX_SIZE; } }
             canvas.width = width; canvas.height = height;
-            const ctx = canvas.getContext('2d');
-            ctx.drawImage(img, 0, 0, width, height);
-            resolve(canvas.toDataURL('image/jpeg', 0.4)); 
+            canvas.getContext('2d').drawImage(img, 0, 0, width, height);
+            resolve(canvas.toDataURL('image/jpeg', 0.4));
           };
           img.src = e.target.result;
         };
@@ -315,38 +312,75 @@ async function guiDonXinOff() {
       });
     }
   }
-  
-  const btnGui = document.getElementById('btnGuiDonXinOff');
-  btnGui.disabled = true;
-  btnGui.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Đang gửi...';
 
-  const endpoint = window.editingOffRowIndex ? `${window.API_BASE}/xin-off/update` : `${window.API_BASE}/xin-off/create`;
-  const bodyData = {
-    riderId: user.id, riderName: user.name,
-    ngayBatDau: ngayBatDau, ngayKetThuc: isNhieuNgay ? ngayKetThuc : '',
-    tongNgay: isNhieuNgay ? totalDays : 1, lyDo: "[" + loaiOffRider + "] " + lydo, hinhAnhBase64: base64Img
+  const fmtVN = (iso) => {
+    if (!iso) return '';
+    const [y, m, d] = iso.split('-');
+    return `${d}/${m}/${y}`;
   };
-  if (window.editingOffRowIndex) bodyData.rowIndex = window.editingOffRowIndex;
+  const ngayHienThi = isNhieuNgay ? `Từ ${fmtVN(ngayBatDau)} đến ${fmtVN(ngayKetThuc)}` : fmtVN(ngayBatDau);
+  const soNgayChot = isNhieuNgay ? totalDays : 1;
+
+  pendingXinOffSubmission = {
+    endpoint: window.editingOffRowIndex ? `${window.API_BASE}/xin-off/update` : `${window.API_BASE}/xin-off/create`,
+    userId: user.id,
+    bodyData: {
+      rowIndex: window.editingOffRowIndex || undefined,
+      riderId: user.id,
+      riderName: user.name,
+      ngayBatDau,
+      ngayKetThuc: isNhieuNgay ? ngayKetThuc : '',
+      tongNgay: soNgayChot,
+      lyDo: `[${loaiOffRider}] ${lydo}`,
+      hinhAnhBase64: base64Img
+    }
+  };
+
+  // Hiển thị lại bảng xác nhận thông tin trước khi gửi
+  const bodyConfirm = document.getElementById('bodyXacNhanGuiXinOff');
+  if (bodyConfirm) {
+    bodyConfirm.innerHTML = `
+      <table class="table table-sm table-bordered mb-0" style="font-size:13px;">
+        <tbody>
+          <tr><th class="bg-light text-start" style="width:36%;">Mã Rider / Họ Tên:</th><td class="text-start fw-bold text-primary">${user.id} — ${user.name}</td></tr>
+          <tr><th class="bg-light text-start">Loại hình nghỉ:</th><td class="text-start"><span class="badge bg-danger">${loaiOffRider}</span></td></tr>
+          <tr><th class="bg-light text-start">Thời gian xin nghỉ:</th><td class="text-start fw-bold text-dark">${ngayHienThi} (${soNgayChot} ngày)</td></tr>
+          <tr><th class="bg-light text-start">Lý do nghỉ:</th><td class="text-start">${lydo}</td></tr>
+          <tr><th class="bg-light text-start">Ảnh minh chứng:</th><td class="text-start">${base64Img ? '<span class="text-success fw-bold">✅ Đã đính kèm ảnh</span>' : '<span class="text-muted">Không có</span>'}</td></tr>
+        </tbody>
+      </table>`;
+  }
+  bootstrap.Modal.getOrCreateInstance(document.getElementById('modalXacNhanGuiXinOff')).show();
+}
+
+window.xacNhanChotGuiDonXinOff = async function() {
+  if (!pendingXinOffSubmission) return;
+  const btn = document.getElementById('btnChotGuiDonXinOffModal');
+  if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Đang gửi...'; }
 
   try {
-    const res = await fetch(endpoint, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(bodyData)
+    const res = await fetch(pendingXinOffSubmission.endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(pendingXinOffSubmission.bodyData)
     });
     const data = await res.json();
     if (data.success) {
       alert("✅ " + data.message);
-      bootstrap.Modal.getInstance(document.getElementById('modalRiderXinOff')).hide();
+      bootstrap.Modal.getInstance(document.getElementById('modalXacNhanGuiXinOff'))?.hide();
+      bootstrap.Modal.getInstance(document.getElementById('modalRiderXinOff'))?.hide();
       window.editingOffRowIndex = null;
-      if (typeof loadLichSuCuaRider === 'function') {
-        loadLichSuCuaRider(user.id);
-      }
-    } else alert("❌ Lỗi: " + data.message);
-  } catch (e) { alert("Lỗi mạng! Không thể kết nối tới máy chủ."); }
-  
-  btnGui.disabled = false;
-  btnGui.innerHTML = '<i class="bi bi-send-fill me-1"></i> Gửi Đơn';
-}
+      if (typeof loadLichSuCuaRider === 'function') loadLichSuCuaRider(pendingXinOffSubmission.userId);
+    } else {
+      alert("❌ Lỗi: " + data.message);
+    }
+  } catch (e) {
+    alert("Lỗi mạng! Không thể kết nối tới máy chủ.");
+  } finally {
+    if (btn) { btn.disabled = false; btn.innerHTML = '<i class="bi bi-check-circle-fill me-1"></i> Xác nhận gửi đơn'; }
+  }
+};
+
 
 async function moBangDuyetOff() {
   const modalEl = document.getElementById('modalDuyetOff');
@@ -2689,3 +2723,179 @@ if (typeof window.kiemTraQuyenSua === 'function' && !window.kiemTraQuyenSua('lic
     btnConfirm.innerHTML = "✅ Xác nhận & Lưu ngay";
   }
 }
+
+let pendingXinOffSubmission = null;
+
+async function guiDonXinOff() {
+  let user = window.currentUser;
+  if (!user) { const saved = localStorage.getItem('KV2_LOGGED_USER'); if (saved) user = JSON.parse(saved); }
+  if (!user) return alert("Lỗi: Không tìm thấy thông tin tài khoản!");
+
+  const ngayBatDau = document.getElementById('txtNgayXinOff').value;
+  const ngayKetThuc = document.getElementById('txtNgayKetThuc').value;
+  const isNhieuNgay = document.getElementById('nghiNhieuNgay').checked;
+  let lydo = document.getElementById('txtLyDoXinOff').value.trim();
+  const loaiOffRider = document.getElementById('selLoaiNghiOffRider')?.value || 'OFF';
+  const tongSoNgayEl = document.getElementById('tongSoNgayNghiVal');
+  const totalDays = tongSoNgayEl ? parseInt(tongSoNgayEl.innerText) : 1;
+
+  if (!ngayBatDau || !lydo) { alert("Vui lòng nhập Ngày và Lý do!"); return; }
+  if (isNhieuNgay) {
+    if (!ngayKetThuc) { alert("Vui lòng chọn ngày kết thúc!"); return; }
+    if (totalDays <= 0) { alert("Ngày kết thúc phải bằng hoặc sau ngày bắt đầu!"); return; }
+  }
+
+  const khungAnh = document.getElementById('khungTaiAnhMinhChung');
+  let base64Img = '';
+  if (!khungAnh.classList.contains('d-none')) {
+    const file = document.getElementById('fileAnhMinhChung').files[0];
+    if (!file && !window.editingOffRowIndex) { alert("Bạn xin OFF gấp, bắt buộc phải chọn tải lên Ảnh minh chứng!"); return; }
+    if (file) {
+      base64Img = await new Promise((resolve) => {
+        const reader = new FileReader();
+        reader.onload = function(e) {
+          const img = new Image();
+          img.onload = function() {
+            const canvas = document.createElement('canvas');
+            let width = img.width, height = img.height;
+            const MAX_SIZE = 400;
+            if (width > height) { if (width > MAX_SIZE) { height *= MAX_SIZE / width; width = MAX_SIZE; } }
+            else { if (height > MAX_SIZE) { width *= MAX_SIZE / height; height = MAX_SIZE; } }
+            canvas.width = width; canvas.height = height;
+            canvas.getContext('2d').drawImage(img, 0, 0, width, height);
+            resolve(canvas.toDataURL('image/jpeg', 0.4));
+          };
+          img.src = e.target.result;
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+  }
+
+  const fmtVN = (iso) => {
+    if (!iso) return '';
+    const [y, m, d] = iso.split('-');
+    return `${d}/${m}/${y}`;
+  };
+  const ngayHienThi = isNhieuNgay ? `Từ ${fmtVN(ngayBatDau)} đến ${fmtVN(ngayKetThuc)}` : fmtVN(ngayBatDau);
+  const soNgayChot = isNhieuNgay ? totalDays : 1;
+
+  pendingXinOffSubmission = {
+    endpoint: window.editingOffRowIndex ? `${window.API_BASE}/xin-off/update` : `${window.API_BASE}/xin-off/create`,
+    userId: user.id,
+    bodyData: {
+      rowIndex: window.editingOffRowIndex || undefined,
+      riderId: user.id,
+      riderName: user.name,
+      ngayBatDau,
+      ngayKetThuc: isNhieuNgay ? ngayKetThuc : '',
+      tongNgay: soNgayChot,
+      lyDo: `[${loaiOffRider}] ${lydo}`,
+      hinhAnhBase64: base64Img
+    }
+  };
+
+  // Hiển thị lại bảng xác nhận thông tin trước khi gửi
+  const bodyConfirm = document.getElementById('bodyXacNhanGuiXinOff');
+  if (bodyConfirm) {
+    bodyConfirm.innerHTML = `
+      <table class="table table-sm table-bordered mb-0" style="font-size:13px;">
+        <tbody>
+          <tr><th class="bg-light text-start" style="width:36%;">Mã Rider / Họ Tên:</th><td class="text-start fw-bold text-primary">${user.id} — ${user.name}</td></tr>
+          <tr><th class="bg-light text-start">Loại hình nghỉ:</th><td class="text-start"><span class="badge bg-danger">${loaiOffRider}</span></td></tr>
+          <tr><th class="bg-light text-start">Thời gian xin nghỉ:</th><td class="text-start fw-bold text-dark">${ngayHienThi} (${soNgayChot} ngày)</td></tr>
+          <tr><th class="bg-light text-start">Lý do nghỉ:</th><td class="text-start">${lydo}</td></tr>
+          <tr><th class="bg-light text-start">Ảnh minh chứng:</th><td class="text-start">${base64Img ? '<span class="text-success fw-bold">✅ Đã đính kèm ảnh</span>' : '<span class="text-muted">Không có</span>'}</td></tr>
+        </tbody>
+      </table>`;
+  }
+  bootstrap.Modal.getOrCreateInstance(document.getElementById('modalXacNhanGuiXinOff')).show();
+}
+
+window.xacNhanChotGuiDonXinOff = async function() {
+  if (!pendingXinOffSubmission) return;
+  const btn = document.getElementById('btnChotGuiDonXinOffModal');
+  if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Đang gửi...'; }
+
+  try {
+    const res = await fetch(pendingXinOffSubmission.endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(pendingXinOffSubmission.bodyData)
+    });
+    const data = await res.json();
+    if (data.success) {
+      alert("✅ " + data.message);
+      bootstrap.Modal.getInstance(document.getElementById('modalXacNhanGuiXinOff'))?.hide();
+      bootstrap.Modal.getInstance(document.getElementById('modalRiderXinOff'))?.hide();
+      window.editingOffRowIndex = null;
+      if (typeof loadLichSuCuaRider === 'function') loadLichSuCuaRider(pendingXinOffSubmission.userId);
+    } else {
+      alert("❌ Lỗi: " + data.message);
+    }
+  } catch (e) {
+    alert("Lỗi mạng! Không thể kết nối tới máy chủ.");
+  } finally {
+    if (btn) { btn.disabled = false; btn.innerHTML = '<i class="bi bi-check-circle-fill me-1"></i> Xác nhận gửi đơn'; }
+  }
+};
+
+
+// ================= THẺ TỔNG HỢP RIDER OFF ĐỘT XUẤT (KẾT HỢP LỊCH LÀM + PERFORMANCE) =================
+window.danhSachOffDotXuatCache = [];
+
+window.taiVaCapNhatTheOffDotXuat = async function() {
+  const badgeEl = document.getElementById('badgeCountOffDotXuat');
+  try {
+    const res = await fetch(`${API_BASE}/rider-detail-stats?_t=${Date.now()}`);
+    const data = await res.json();
+    if (!data || !data.success) return;
+
+    window.riderDetailStatsMap = data.byRiderId || {};
+    const listDx = [];
+    Object.values(window.riderDetailStatsMap).forEach(st => {
+      if (st.suddenOffList && st.suddenOffList.length > 0) {
+        listDx.push(st);
+      }
+    });
+    listDx.sort((a, b) => b.suddenOffCount - a.suddenOffCount);
+    window.danhSachOffDotXuatCache = listDx;
+
+    const totalDaysDx = listDx.reduce((s, i) => s + i.suddenOffCount, 0);
+    if (badgeEl) {
+      badgeEl.innerText = `${listDx.length} RD (${totalDaysDx} ngày)`;
+    }
+  } catch (e) {}
+};
+
+window.moModalDanhSachOffDotXuat = async function() {
+  if (!window.danhSachOffDotXuatCache || window.danhSachOffDotXuatCache.length === 0) {
+    await window.taiVaCapNhatTheOffDotXuat();
+  }
+  const list = window.danhSachOffDotXuatCache || [];
+  const tbody = document.getElementById('tbodyDanhSachOffDotXuat');
+  const title = document.getElementById('titleModalOffDotXuat');
+  if (title) title.innerText = `DANH SÁCH RIDER OFF ĐỘT XUẤT TRONG THÁNG (${list.length} Rider)`;
+
+  if (tbody) {
+    if (list.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="6" class="text-center py-4 text-muted">Không có Rider nào OFF đột xuất trong tháng này.</td></tr>';
+    } else {
+      tbody.innerHTML = list.map((r, idx) => {
+        const chiTietNgay = r.suddenOffList.map(d =>
+          `<span class="badge bg-danger-subtle text-danger border border-danger-subtle me-1 mb-1">${d.dateStr} (${d.reason})</span>`
+        ).join('');
+        return `
+          <tr>
+            <td class="text-muted small">${idx + 1}</td>
+            <td class="font-monospace fw-bold text-primary">${r.id}</td>
+            <td class="text-start fw-bold text-dark">${r.name}</td>
+            <td><span class="badge ${String(r.ca).includes('2') ? 'badge-cot2' : 'badge-cot1'}">${r.ca || '—'}</span></td>
+            <td class="fw-bold text-danger fs-6">${r.suddenOffCount}</td>
+            <td class="text-start">${chiTietNgay}</td>
+          </tr>`;
+      }).join('');
+    }
+  }
+  bootstrap.Modal.getOrCreateInstance(document.getElementById('modalDanhSachOffDotXuat')).show();
+};
