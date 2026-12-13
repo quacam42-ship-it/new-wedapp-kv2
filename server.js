@@ -3103,6 +3103,7 @@ app.get('/api/admin/users-permissions', async (req, res) => {
         coverage: coverageLabel,
         permissions: perms
       });
+});
 
 
     res.json(users);

@@ -377,7 +377,7 @@ function khoiTaoGiaoDienDoiDesDOM() {
               <div class="bg-white border rounded-3 p-3">
                 <div class="fw-bold text-dark"><span class="badge bg-primary me-2">Bước 2</span>Giải nén file vừa tải</div>
                 <div class="text-muted small mt-1">
-                  Vào thư mục <b>Downloads</b>, nhấp chuột phải vào file <code>KV2_SPX_Auto_Bridge_v1.4.zip</code> chọn <b>Extract All... (Giải nén tất cả)</b> để ra thư mục <code>KV2_SPX_Auto_Bridge</code>.
+                  Vào thư mục <b>Downloads</b>, nhấp chuột phải vào file <code>KV2_SPX_Auto_Bridge_v${REQUIRED_SPX_EXT_VER}.zip</code> chọn <b>Extract All... (Giải nén tất cả)</b> để ra thư mục <code>KV2_SPX_Auto_Bridge</code>.
                 </div>
               </div>
 
