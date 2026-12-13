@@ -3,6 +3,8 @@ if (typeof API_BASE === 'undefined') {
   window.API_BASE = '/api';
 }
 
+const LICH_XE_EXT_VER = '1.5.1';
+const LICH_XE_CURRENT_STATION = '52-HCM SDD-01 Hub';
 const LICH_XE_TARGET_STATUSES = [
   'FMHub_Received',
   'FMHub_Packed',
@@ -17,6 +19,49 @@ let globalLichXeData = null;
 let _lastRawSpxLichXeRows = [];
 let parsedLichXeHeaders = [];
 let parsedLichXeRows = [];
+let isRecheckVisible = false;
+
+function formatExcelSerialDateTimeClient(numVal) {
+  const n = Number(numVal);
+  if (isNaN(n) || n < 25000 || n > 90000) return String(numVal ?? '').trim();
+  const dt = new Date(Math.round((n - 25569) * 86400 * 1000));
+  if (isNaN(dt.getTime())) return String(numVal ?? '').trim();
+  const pad = (x) => String(x).padStart(2, '0');
+  return `${dt.getUTCFullYear()}-${pad(dt.getUTCMonth() + 1)}-${pad(dt.getUTCDate())} ${pad(dt.getUTCHours())}:${pad(dt.getUTCMinutes())}:${pad(dt.getUTCSeconds())}`;
+}
+
+function chuanHoaOExcelSpxClient(val, headerName) {
+  if (val === undefined || val === null || val === '') return '';
+  const hLower = String(headerName || '').trim().toLowerCase();
+  const isTimeCol = /(time|date|ngày|giờ)/i.test(hLower);
+  const isNumMeasureCol = /(weight|kg|length|width|height|volume|cbm|cod|price|amount|fee|qty|quantity)/i.test(hLower);
+
+  if (isTimeCol) {
+    if (val === 0 || String(val).trim() === '0') return '';
+    if (typeof val === 'number' && val > 25000 && val < 90000) return formatExcelSerialDateTimeClient(val);
+    const s = String(val).trim();
+    if (/^\d{5}(\.\d+)?$/.test(s)) {
+      const f = parseFloat(s);
+      if (f > 25000 && f < 90000) return formatExcelSerialDateTimeClient(f);
+    }
+    return s;
+  }
+
+  if (isNumMeasureCol) {
+    if (typeof val === 'number') return isNaN(val) ? '' : val;
+    let s = String(val).trim();
+    if (!s) return '';
+    if (s.includes('.') && s.includes(',')) {
+      s = s.lastIndexOf(',') > s.lastIndexOf('.') ? s.replace(/\./g, '').replace(',', '.') : s.replace(/,/g, '');
+    } else if (s.includes(',')) {
+      s = s.replace(',', '.');
+    }
+    const n = parseFloat(s);
+    return (!isNaN(n) && /^[-+]?\d+(\.\d+)?$/.test(s)) ? n : String(val).trim();
+  }
+
+  return String(val).trim();
+}
 
 function khoiTaoGiaoDienLichXeDOM() {
   const sec = document.getElementById('section-lichXe');
@@ -31,7 +76,7 @@ function khoiTaoGiaoDienLichXeDOM() {
             <i class="bi bi-truck text-warning me-2"></i>ĐIỀU PHỐI LỊCH XE &amp; TÍNH TẢI TRỌNG SOC
           </div>
           <div style="font-size: 0.78rem; color: #94a3b8; margin-top: 2px;">
-            Chia luồng <b>HCM Mega SOC • BD B Mega SOC • SW SOC</b> • Cân nặng tính theo <b>Input Weight(Kg)</b> &amp; định mức tải trọng xe
+            Chia luồng <b>HCM Mega SOC • BD B Mega SOC • SW SOC</b> • Danh sách xe từ cột S <b>DATA XE OUTBOUND</b>
           </div>
         </div>
         <div class="d-flex align-items-center flex-wrap gap-2">
@@ -45,7 +90,7 @@ function khoiTaoGiaoDienLichXeDOM() {
         </div>
       </div>
 
-      <!-- KHỐI 1: ĐỔ DATA SPX LÊN SHEET LỊCH XE (GID=252177175) -->
+      <!-- KHỐI 1: ĐỔ DATA SPX LÊN SHEET DATA OUTBOUND (GID=252177175) -->
       <div class="card mb-3 overflow-hidden">
         <div class="card-header bg-white py-2 px-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
           <div class="d-flex align-items-center gap-2">
@@ -53,7 +98,10 @@ function khoiTaoGiaoDienLichXeDOM() {
               <i class="bi bi-cloud-arrow-down-fill"></i>
             </span>
             <div>
-              <div class="fw-bold text-dark" style="font-size:0.88rem;">Đổ Dữ Liệu SPX → Sheet Lịch Xe (gid=252177175)</div>
+              <div class="fw-bold text-dark" style="font-size:0.88rem;">
+                Đổ Dữ Liệu SPX → Sheet DATA OUTBOUND
+                <span class="badge bg-warning text-dark ms-1 font-monospace" style="font-size:0.7rem;">Station: ${LICH_XE_CURRENT_STATION}</span>
+              </div>
               <div class="text-muted d-flex flex-wrap gap-1 mt-1" style="font-size:0.68rem;">
                 ${LICH_XE_TARGET_STATUSES.map(st => `<span class="badge bg-primary-subtle text-primary border border-primary-subtle font-monospace">${st}</span>`).join('')}
               </div>
@@ -64,8 +112,7 @@ function khoiTaoGiaoDienLichXeDOM() {
               <i class="bi bi-lightning-charge-fill text-warning me-1"></i>Đổ Data Lịch Xe (Tự động)
             </button>
             <button type="button" class="btn btn-xs btn-outline-primary py-1 px-2 fw-semibold" style="font-size:0.74rem;" onclick="window.moModalCaiExtensionLichXe()">
-
-              <i class="bi bi-puzzle-fill me-1"></i>Cài Extension chung
+              <i class="bi bi-puzzle-fill me-1"></i>Cài Extension v${LICH_XE_EXT_VER}
             </button>
             <button type="button" class="btn btn-xs btn-outline-secondary py-1 px-2 fw-semibold" style="font-size:0.74rem;" onclick="window.toggleUploadLichXe()" id="btnToggleUploadLichXe">
               <i class="bi bi-chevron-down"></i> Up file thủ công
@@ -95,11 +142,11 @@ function khoiTaoGiaoDienLichXeDOM() {
               <option value="APPEND">Nối thêm dòng</option>
             </select>
             <button type="button" class="btn btn-sm btn-success fw-bold px-3" id="btnDayFileLenLichXe" onclick="window.dayFileSpxLenSheetLichXe(false)" disabled>
-              <i class="bi bi-cloud-upload-fill me-1"></i>Đẩy lên Sheet Lịch Xe
+              <i class="bi bi-cloud-upload-fill me-1"></i>Đẩy lên Sheet DATA OUTBOUND
             </button>
           </div>
           <div id="lblPreviewUploadLichXe" class="small text-muted" style="font-size:0.74rem;">
-            Tự động lọc đúng 7 trạng thái (FMHub_Received, FMHub_Packed, FMHub_Packing, LMHub_Received, LMHub_Packed, LMHub_Packing, Return_LMHub_Received).
+            Tự động lọc 7 trạng thái, chuẩn hóa ngày giờ (YYYY-MM-DD HH:mm:ss) &amp; chỉ xóa đúng số cột của file (bảo toàn cột công thức).
           </div>
         </div>
       </div>
@@ -176,28 +223,43 @@ function khoiTaoGiaoDienLichXeDOM() {
         </div>
       </div>
 
-      <!-- KHỐI 4: DANH SÁCH CHUYẾN XE TỪ SHEET LỊCH XE (GID=1521674286) -->
+      <!-- KHỐI 4: DANH SÁCH CHUYẾN XE TỪ CỘT S (DATA XE OUTBOUND) + NÚT RECHECK VỚI BẢNG A -->
       <div class="card overflow-hidden">
-        <div class="card-header bg-white py-2 px-3 d-flex justify-content-between align-items-center">
-          <span class="fw-bold text-dark" style="font-size:0.88rem;">
-            <i class="bi bi-list-columns-reverse text-success me-1"></i>DANH SÁCH CHUYẾN XE &amp; ĐỊNH MỨC TẢI TRỌNG TRÊN SHEET
-          </span>
-          <span class="badge bg-primary-subtle text-primary fw-bold" id="badgeCountChuyenXe">0 chuyến</span>
+        <div class="card-header bg-white py-2 px-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+          <div class="d-flex align-items-center gap-2">
+            <span class="fw-bold text-dark" style="font-size:0.88rem;">
+              <i class="bi bi-list-columns-reverse text-success me-1"></i>DANH SÁCH CHUYẾN XE (CỘT S — DATA XE OUTBOUND)
+            </span>
+            <span class="badge bg-primary-subtle text-primary fw-bold" id="badgeCountChuyenXe">0 chuyến</span>
+          </div>
+          <div class="d-flex align-items-center gap-2">
+            <button type="button" class="btn btn-sm btn-warning text-dark fw-bold shadow-sm px-3" id="btnRecheckLichXeBangA" onclick="window.chayRecheckLichXeVoiBangA()">
+              <i class="bi bi-search me-1"></i>Recheck Lịch Xe với Bảng A
+            </button>
+          </div>
         </div>
-        <div class="table-responsive" style="max-height: 460px;">
+
+        <!-- VÙNG HIỂN THỊ KẾT QUẢ RECHECK (CẢNH BÁO XE BỊ THAY & XE MỚI THÊM) -->
+        <div id="boxKetQuaRecheckLichXe" class="p-3 bg-light border-bottom" style="display: none;"></div>
+
+        <div class="table-responsive" style="max-height: 480px;">
           <table class="table table-hover table-sm align-middle mb-0 text-center" style="font-size:0.8rem;">
-            <thead class="sticky-top" id="theadDanhSachChuyenXe">
+            <thead class="sticky-top">
               <tr>
-                <th>STT</th>
-                <th>Giờ / Chuyến</th>
+                <th style="width:42px;">STT</th>
+                <th>Giờ / COT</th>
                 <th>Luồng SOC</th>
-                <th>Loại Xe</th>
-                <th>Định Mức (Kg)</th>
-                <th>Biển Số / Ghi Chú</th>
+                <th>Tải Trọng</th>
+                <th>Định Mức</th>
+                <th>Biển Số Xe</th>
+                <th class="text-start">Tài Xế (ID • SĐT)</th>
+                <th>Vendor / Nhóm</th>
+                <th class="text-start">Điểm Lấy / Nguồn</th>
+                <th class="text-start">Note Recheck (So Bảng A)</th>
               </tr>
             </thead>
             <tbody id="tbodyDanhSachChuyenXe">
-              <tr><td colspan="6" class="py-4 text-muted">Đang tải danh sách xe...</td></tr>
+              <tr><td colspan="10" class="py-4 text-muted">Đang tải danh sách xe từ cột S (DATA XE OUTBOUND)...</td></tr>
             </tbody>
           </table>
         </div>
@@ -261,21 +323,6 @@ function capNhatTienTrinhLichXe(pct, text, barColor = 'bg-primary', done = false
 }
 
 window.moModalCaiExtensionLichXe = function() {
-  const modalExt = document.getElementById('modalHuongDanExtensionSpx');
-  if (modalExt) {
-    // Chuyển modal ra trực tiếp <body> để không bị ẩn theo #section-doiDes gây đơ màn hình đen
-    if (modalExt.parentElement !== document.body) {
-      document.body.appendChild(modalExt);
-    }
-    if (typeof window.moModalHuongDanExtensionSpx === 'function') {
-      window.moModalHuongDanExtensionSpx();
-    } else {
-      bootstrap.Modal.getOrCreateInstance(modalExt).show();
-    }
-    return;
-  }
-
-  // Dự phòng nếu chưa từng mở tab Đổi Des: tự dựng modal tải Extension v1.5.0 ngay trên <body>
   let fallbackModal = document.getElementById('modalExtLichXeFallback');
   if (!fallbackModal) {
     const wrap = document.createElement('div');
@@ -284,20 +331,20 @@ window.moModalCaiExtensionLichXe = function() {
         <div class="modal-dialog modal-dialog-centered">
           <div class="modal-content border-0 shadow-lg">
             <div class="modal-header bg-dark text-white py-2 px-3">
-              <h6 class="modal-title fw-bold mb-0"><i class="bi bi-puzzle-fill text-warning me-2"></i>Cập nhật Extension KV2 SPX Auto Bridge (v1.5.0)</h6>
+              <h6 class="modal-title fw-bold mb-0"><i class="bi bi-puzzle-fill text-warning me-2"></i>Cập nhật Extension KV2 SPX Auto Bridge (v${LICH_XE_EXT_VER})</h6>
               <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body p-3 small">
               <div class="alert alert-warning py-2 mb-3">
-                Cần cài bản Extension <b>v1.5.0</b> để dùng chung cho cả <b>Đổi Des</b> và <b>Đổ Data Lịch Xe</b>.
+                Bản <b>v${LICH_XE_EXT_VER}</b> dùng chung cho cả <b>Đổi Des</b> và <b>Đổ Data Lịch Xe</b> (tự chọn <b>Current Station: ${LICH_XE_CURRENT_STATION}</b> + 7 trạng thái).
               </div>
               <ol class="ps-3 mb-3 lh-lg">
-                <li>Nhấn nút bên dưới để tải <code>KV2_SPX_Auto_Bridge_v1.5.0.zip</code> rồi giải nén.</li>
+                <li>Nhấn nút bên dưới để tải <code>KV2_SPX_Auto_Bridge_v${LICH_XE_EXT_VER}.zip</code> rồi giải nén.</li>
                 <li>Vào <code>chrome://extensions</code>, xóa bản cũ và chọn <b>Load unpacked</b> thư mục vừa giải nén.</li>
                 <li>Quay lại web bấm <b>Ctrl + F5</b> rồi bấm lại <b>Đổ Data Lịch Xe (Tự động)</b>.</li>
               </ol>
               <a href="${window.API_BASE}/doi-des/download-extension" class="btn btn-primary w-100 fw-bold">
-                <i class="bi bi-download me-1"></i>Tải Extension v1.5.0 (.zip)
+                <i class="bi bi-download me-1"></i>Tải Extension v${LICH_XE_EXT_VER} (.zip)
               </a>
             </div>
           </div>
@@ -313,7 +360,7 @@ window.batDauTuDongDownDataLichXe = function() {
   if (typeof window.kiemTraQuyenSua === 'function' && !window.kiemTraQuyenSua('lichXe')) return;
   const hasExt = document.documentElement.dataset.kv2SpxExt === '1';
   const ver = document.documentElement.dataset.kv2SpxExtVer || '';
-  if (!hasExt || ver !== '1.5.0') {
+  if (!hasExt || ver !== LICH_XE_EXT_VER) {
     window.moModalCaiExtensionLichXe();
     return;
   }
@@ -321,15 +368,15 @@ window.batDauTuDongDownDataLichXe = function() {
   const btn = document.getElementById('btnAutoDownDataLichXe');
   if (btn) btn.disabled = true;
 
-  capNhatTienTrinhLichXe(10, 'Đang mở cửa sổ đăng nhập SPX Order Tracking (Lịch Xe)...', 'bg-primary', false);
+  capNhatTienTrinhLichXe(10, `Đang mở SPX Order Tracking (Station: ${LICH_XE_CURRENT_STATION})...`, 'bg-primary', false);
   window.postMessage({
     source: 'KV2_WEBAPP',
     type: 'KV2_SPX_START',
     jobType: 'LICH_XE',
+    currentStation: LICH_XE_CURRENT_STATION,
     statuses: LICH_XE_TARGET_STATUSES
   }, '*');
 };
-
 
 // Nhận file trả về từ Extension cho luồng LICH_XE
 window.addEventListener('message', async (ev) => {
@@ -345,7 +392,7 @@ window.addEventListener('message', async (ev) => {
     if (btn) btn.disabled = false;
   } else if (msg.type === 'KV2_SPX_FILE_DATA') {
     try {
-      capNhatTienTrinhLichXe(82, `Đang đọc & lọc 7 trạng thái từ file ${msg.fileName || 'SPX'}...`, 'bg-info', false);
+      capNhatTienTrinhLichXe(82, `Đang đọc & chuẩn hóa thời gian/cân nặng từ file ${msg.fileName || 'SPX'}...`, 'bg-info', false);
       if (typeof XLSX === 'undefined') throw new Error('Thiếu thư viện đọc Excel SheetJS!');
 
       const binStr = atob(msg.base64);
@@ -359,7 +406,7 @@ window.addEventListener('message', async (ev) => {
         : XLSX.read(new TextDecoder('utf-8').decode(bytes).replace(/^\uFEFF/, ''), { type: 'string' });
 
       const firstSheet = wb.Sheets[wb.SheetNames[0]];
-      const rawRows = XLSX.utils.sheet_to_json(firstSheet, { header: 1, defval: '' });
+      const rawRows = XLSX.utils.sheet_to_json(firstSheet, { header: 1, defval: '', raw: true });
       if (!rawRows || rawRows.length < 2) throw new Error('File tải từ SPX không có dữ liệu!');
 
       _lastRawSpxLichXeRows = rawRows;
@@ -369,10 +416,10 @@ window.addEventListener('message', async (ev) => {
         throw new Error('Không tìm thấy dòng nào khớp 7 trạng thái Lịch Xe trong file vừa tải!');
       }
 
-      capNhatTienTrinhLichXe(90, `Đang đẩy ${parsedLichXeRows.length.toLocaleString('vi-VN')} đơn lên Sheet Lịch Xe (gid=252177175)...`, 'bg-warning text-dark', false);
+      capNhatTienTrinhLichXe(90, `Đang đẩy ${parsedLichXeRows.length.toLocaleString('vi-VN')} đơn (đúng ${parsedLichXeHeaders.length} cột) lên Sheet DATA OUTBOUND...`, 'bg-warning text-dark', false);
       await window.dayFileSpxLenSheetLichXe(true);
 
-      capNhatTienTrinhLichXe(100, `✅ Hoàn tất! Đã cập nhật ${parsedLichXeRows.length.toLocaleString('vi-VN')} đơn lên Sheet Lịch Xe.`, 'bg-success', true);
+      capNhatTienTrinhLichXe(100, `✅ Hoàn tất! Đã cập nhật ${parsedLichXeRows.length.toLocaleString('vi-VN')} đơn (giữ nguyên cột công thức).`, 'bg-success', true);
     } catch (err) {
       capNhatTienTrinhLichXe(100, `❌ Lỗi xử lý file: ${err.message}`, 'bg-danger', true);
     } finally {
@@ -392,10 +439,12 @@ window.toggleUploadLichXe = function() {
 
 function phanTichDuLieuUploadLichXe() {
   if (!_lastRawSpxLichXeRows || _lastRawSpxLichXeRows.length < 2) return;
-  const rawHeaders = _lastRawSpxLichXeRows[0] || [];
-  parsedLichXeHeaders = rawHeaders.map(h => String(h ?? '').trim());
-  const headersNorm = parsedLichXeHeaders.map(h => h.toLowerCase().replace(/[\s_-]+/g, ' '));
+  const rawHeaders = (_lastRawSpxLichXeRows[0] || []).map(h => String(h ?? '').trim());
+  while (rawHeaders.length > 0 && rawHeaders[rawHeaders.length - 1] === '') rawHeaders.pop();
+  parsedLichXeHeaders = rawHeaders;
 
+  const colCount = parsedLichXeHeaders.length;
+  const headersNorm = parsedLichXeHeaders.map(h => h.toLowerCase().replace(/[\s_-]+/g, ' '));
   const idxOrder = headersNorm.findIndex(h => ['order id', 'spx tracking number', 'tracking number', 'slr tracking no', 'shipment id'].includes(h));
   const idxStatus = headersNorm.findIndex(h => ['status', 'order status', 'current status'].includes(h));
   const orderCol = idxOrder !== -1 ? idxOrder : 0;
@@ -413,7 +462,12 @@ function phanTichDuLieuUploadLichXe() {
     if (!tid) continue;
     const st = String(r[statusCol] ?? '').trim().toLowerCase();
     if (!allowedLower.includes(st)) continue;
-    kept.push(r.map(v => (v === undefined || v === null) ? '' : String(v).trim()));
+
+    const cleanRow = [];
+    for (let c = 0; c < colCount; c++) {
+      cleanRow.push(chuanHoaOExcelSpxClient(r[c], parsedLichXeHeaders[c]));
+    }
+    kept.push(cleanRow);
   }
   parsedLichXeRows = kept;
 }
@@ -434,11 +488,11 @@ window.xuLyChonFileSpxLichXe = async function(ev) {
       : XLSX.read(new TextDecoder('utf-8').decode(bytes).replace(/^\uFEFF/, ''), { type: 'string' });
 
     const firstSheet = wb.Sheets[wb.SheetNames[0]];
-    _lastRawSpxLichXeRows = XLSX.utils.sheet_to_json(firstSheet, { header: 1, defval: '' });
+    _lastRawSpxLichXeRows = XLSX.utils.sheet_to_json(firstSheet, { header: 1, defval: '', raw: true });
     phanTichDuLieuUploadLichXe();
 
     if (parsedLichXeRows.length > 0) {
-      if (lbl) lbl.innerHTML = `<span class="text-success fw-bold">✅ Hợp lệ ${parsedLichXeRows.length.toLocaleString('vi-VN')} dòng khớp 7 trạng thái Lịch Xe.</span>`;
+      if (lbl) lbl.innerHTML = `<span class="text-success fw-bold">✅ Hợp lệ ${parsedLichXeRows.length.toLocaleString('vi-VN')} dòng (${parsedLichXeHeaders.length} cột gốc, không đè cột công thức).</span>`;
       if (btnUp) btnUp.disabled = false;
     } else {
       if (lbl) lbl.innerHTML = `<span class="text-danger fw-bold">⚠️ Không có dòng nào khớp 7 trạng thái Lịch Xe!</span>`;
@@ -469,11 +523,11 @@ window.dayFileSpxLenSheetLichXe = async function(isAutoMode = false) {
     await window.loadLichXeData(true);
   } catch (err) {
     if (isAutoMode) throw err;
-    alert('❌ Lỗi đẩy lên Sheet Lịch Xe: ' + err.message);
+    alert('❌ Lỗi đẩy lên Sheet DATA OUTBOUND: ' + err.message);
   } finally {
     if (btn) {
       btn.disabled = parsedLichXeRows.length === 0;
-      btn.innerHTML = '<i class="bi bi-cloud-upload-fill me-1"></i>Đẩy lên Sheet Lịch Xe';
+      btn.innerHTML = '<i class="bi bi-cloud-upload-fill me-1"></i>Đẩy lên Sheet DATA OUTBOUND';
     }
   }
 };
@@ -491,14 +545,99 @@ window.loadLichXeData = async function(force = false) {
     if (!res.ok || !data.success) throw new Error(data.message || `HTTP ${res.status}`);
 
     globalLichXeData = data;
-    if (lbl) lbl.innerText = `Cập nhật: ${data.lastUpdate || ''} • ${(data.totalOrders || 0).toLocaleString('vi-VN')} đơn`;
+    if (lbl) lbl.innerText = `Cập nhật: ${data.lastUpdate || ''} • ${(data.totalOrders || 0).toLocaleString('vi-VN')} đơn • ${(data.trips || []).length} xe`;
     window.renderBangCanDoiLichXe();
     window.renderDanhSachChuyenXe();
+    if (isRecheckVisible) window.renderKhungRecheckBangA();
   } catch (err) {
     if (lbl) lbl.innerText = `Lỗi tải Lịch Xe: ${err.message}`;
   } finally {
     if (btn) { btn.disabled = false; btn.innerHTML = '<i class="bi bi-arrow-clockwise me-1"></i>Tải lại Sheet'; }
   }
+};
+
+window.chayRecheckLichXeVoiBangA = async function() {
+  const btn = document.getElementById('btnRecheckLichXeBangA');
+  if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Đang đối chiếu Bảng A...'; }
+  try {
+    isRecheckVisible = true;
+    await window.loadLichXeData(true);
+    window.renderKhungRecheckBangA();
+  } finally {
+    if (btn) { btn.disabled = false; btn.innerHTML = '<i class="bi bi-search me-1"></i>Recheck Lịch Xe với Bảng A'; }
+  }
+};
+
+window.renderKhungRecheckBangA = function() {
+  const box = document.getElementById('boxKetQuaRecheckLichXe');
+  if (!box || !globalLichXeData || !globalLichXeData.recheckReport) return;
+
+  const rep = globalLichXeData.recheckReport;
+  const diffs = (rep.items || []).filter(i => i.type !== 'MATCHED');
+  box.style.display = 'block';
+
+  const summaryHtml = `
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+      <div class="d-flex flex-wrap align-items-center gap-2">
+        <span class="fw-bold text-dark"><i class="bi bi-shield-exclamation text-danger me-1"></i>KẾT QUẢ RECHECK BẢNG S (${rep.totalS} xe) ↔ BẢNG A (${rep.totalA} xe):</span>
+        <span class="badge bg-success">✅ Khớp: ${rep.matchedCount}</span>
+        <span class="badge bg-warning text-dark">⚠️ Bị thay / đổi TT: ${rep.replacedOrChangedCount}</span>
+        <span class="badge bg-primary">🆕 Mới thêm ở Bảng A: ${rep.newInACount}</span>
+        <span class="badge bg-danger">❌ Thiếu ở Bảng A: ${rep.removedInACount}</span>
+      </div>
+      <button type="button" class="btn btn-xs btn-outline-secondary py-0 px-2" onclick="isRecheckVisible=false; document.getElementById('boxKetQuaRecheckLichXe').style.display='none';">Ẩn bảng Recheck</button>
+    </div>`;
+
+  if (diffs.length === 0) {
+    box.innerHTML = summaryHtml + `
+      <div class="alert alert-success py-2 mb-0 small fw-bold">
+        ✅ Toàn bộ ${rep.totalS} xe giữa Bảng S và Bảng A đều khớp hoàn toàn, không có xe bị thay hay thêm mới!
+      </div>`;
+    return;
+  }
+
+  const rowsDiffHtml = diffs.map((d, idx) => {
+    let badgeHtml = '';
+    let rowCls = '';
+    if (d.type === 'REPLACED' || d.type === 'CHANGED') {
+      badgeHtml = '<span class="badge bg-warning text-dark">⚠️ XE BỊ THAY / ĐỔI</span>';
+      rowCls = 'table-warning';
+    } else if (d.type === 'NEW_IN_A') {
+      badgeHtml = '<span class="badge bg-primary">🆕 XE MỚI THÊM (BẢNG A)</span>';
+      rowCls = 'table-info';
+    } else {
+      badgeHtml = '<span class="badge bg-danger">❌ BỊ GỠ / THIẾU BẢNG A</span>';
+      rowCls = 'table-danger';
+    }
+
+    const sTxt = d.xeS ? `<b>${d.xeS.bienSoXe || '—'}</b> • ${d.xeS.hoTen || '—'} (${d.xeS.loaiXe} • ${d.xeS.gioHoacChuyen} • ${d.xeS.socName})` : '<span class="text-muted">— (Không có)</span>';
+    const aTxt = d.xeA ? `<b>${d.xeA.bienSoXe || '—'}</b> • ${d.xeA.hoTen || '—'} (${d.xeA.loaiXe} • ${d.xeA.gioHoacChuyen} • ${d.xeA.socName})` : '<span class="text-muted">— (Không có)</span>';
+
+    return `
+      <tr class="${rowCls}">
+        <td class="small text-muted">${idx + 1}</td>
+        <td>${badgeHtml}</td>
+        <td class="text-start small">${sTxt}</td>
+        <td class="text-start small">${aTxt}</td>
+        <td class="text-start fw-bold text-danger small">${d.note}</td>
+      </tr>`;
+  }).join('');
+
+  box.innerHTML = summaryHtml + `
+    <div class="table-responsive bg-white rounded border shadow-sm">
+      <table class="table table-sm table-bordered align-middle text-center mb-0" style="font-size:0.78rem;">
+        <thead>
+          <tr>
+            <th style="width:40px;">#</th>
+            <th style="width:170px;">Loại Cảnh Báo</th>
+            <th class="text-start">Thông Tin Bảng S (Hiện Tại)</th>
+            <th class="text-start">Thông Tin Bảng A (Đối Chiếu)</th>
+            <th class="text-start">Note Cảnh Báo Chi Tiết</th>
+          </tr>
+        </thead>
+        <tbody>${rowsDiffHtml}</tbody>
+      </table>
+    </div>`;
 };
 
 window.renderBangCanDoiLichXe = function() {
@@ -525,13 +664,13 @@ window.renderBangCanDoiLichXe = function() {
 
     if (l.socName === 'HCM Mega SOC') {
       document.getElementById('lxKpiHcmKg').innerText = `${l.tongKg.toLocaleString('vi-VN', { maximumFractionDigits: 1 })} kg`;
-      document.getElementById('lxSubHcm').innerText = `${l.soDon} đơn • ${l.soDonHv} HV • Thiếu: ${missingTrucks} xe`;
+      document.getElementById('lxSubHcm').innerText = `${l.soDon} đơn • ${l.soDonHv} HV • Có ${l.soXeCo} xe • Thiếu: ${missingTrucks} xe`;
     } else if (l.socName === 'BD B Mega SOC') {
       document.getElementById('lxKpiBdbKg').innerText = `${l.tongKg.toLocaleString('vi-VN', { maximumFractionDigits: 1 })} kg`;
-      document.getElementById('lxSubBdb').innerText = `${l.soDon} đơn • ${l.soDonHv} HV • Thiếu: ${missingTrucks} xe`;
+      document.getElementById('lxSubBdb').innerText = `${l.soDon} đơn • ${l.soDonHv} HV • Có ${l.soXeCo} xe • Thiếu: ${missingTrucks} xe`;
     } else if (l.socName === 'SW SOC') {
       document.getElementById('lxKpiSwKg').innerText = `${l.tongKg.toLocaleString('vi-VN', { maximumFractionDigits: 1 })} kg`;
-      document.getElementById('lxSubSw').innerText = `${l.soDon} đơn • ${l.soDonHv} HV • Thiếu: ${missingTrucks} xe`;
+      document.getElementById('lxSubSw').innerText = `${l.soDon} đơn • ${l.soDonHv} HV • Có ${l.soXeCo} xe • Thiếu: ${missingTrucks} xe`;
     }
 
     const safeSoc = l.socName.replace(/'/g, "\\'");
@@ -541,7 +680,7 @@ window.renderBangCanDoiLichXe = function() {
         <td class="font-monospace fw-bold text-primary">${l.soDon.toLocaleString('vi-VN')}</td>
         <td class="font-monospace fw-bold text-danger">${l.soDonHv.toLocaleString('vi-VN')}</td>
         <td class="font-monospace fw-bold text-dark">${l.tongKg.toLocaleString('vi-VN', { maximumFractionDigits: 1 })} kg</td>
-        <td class="font-monospace">${l.soXeCo} xe</td>
+        <td class="font-monospace fw-bold">${l.soXeCo} xe</td>
         <td class="font-monospace text-success fw-semibold">${l.taiTrongXeCoKg.toLocaleString('vi-VN')} kg</td>
         <td class="font-monospace fw-bold ${shortKg > 0 ? 'text-danger' : 'text-success'}">${shortKg.toLocaleString('vi-VN', { maximumFractionDigits: 1 })} kg</td>
         <td>
@@ -558,7 +697,7 @@ window.renderBangCanDoiLichXe = function() {
   }).join('');
 
   document.getElementById('lxKpiTotalKg').innerText = `${sumKg.toLocaleString('vi-VN', { maximumFractionDigits: 1 })} kg`;
-  document.getElementById('lxSubTotal').innerText = `${sumOrders} đơn • ${sumHv} HV • Thiếu: ${sumMissingTrucks} xe`;
+  document.getElementById('lxSubTotal').innerText = `${sumOrders} đơn • ${sumHv} HV • Có ${sumTrucks} xe • Thiếu: ${sumMissingTrucks} xe`;
 
   tbody.innerHTML = rowsHtml + `
     <tr class="table-warning fw-bold">
@@ -580,23 +719,45 @@ window.renderDanhSachChuyenXe = function() {
   if (!tbody || !globalLichXeData) return;
 
   const trips = globalLichXeData.trips || [];
+  const repItems = globalLichXeData.recheckReport?.items || [];
   if (badge) badge.innerText = `${trips.length} chuyến`;
 
   if (trips.length === 0) {
-    tbody.innerHTML = '<tr><td colspan="6" class="py-4 text-muted">Chưa có dữ liệu chuyến xe trên tab Lịch Xe (gid=1521674286)</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="10" class="py-4 text-muted">Chưa có dữ liệu chuyến xe ở cột S sheet DATA XE OUTBOUND</td></tr>';
     return;
   }
 
-  tbody.innerHTML = trips.map((t, idx) => `
-    <tr>
-      <td class="text-muted small">${idx + 1}</td>
-      <td class="font-monospace fw-bold text-primary">${t.gioHoacChuyen || '—'}</td>
-      <td class="fw-bold text-dark">${t.socName || '—'}</td>
-      <td><span class="badge bg-info-subtle text-dark border">${t.loaiXe || '—'}</span></td>
-      <td class="font-monospace fw-bold text-success">${(t.dinhMucKg || 0).toLocaleString('vi-VN')} kg</td>
-      <td class="text-start small text-muted">${t.ghiChu || '—'}</td>
-    </tr>
-  `).join('');
+  tbody.innerHTML = trips.map((t, idx) => {
+    const matchRep = repItems.find(it => it.xeS && it.xeS.rowNum === t.rowNum);
+    let rowCls = '';
+    let noteHtml = '<span class="badge bg-success-subtle text-success border border-success-subtle">✅ Khớp Bảng A</span>';
+    if (matchRep) {
+      if (matchRep.type === 'REPLACED' || matchRep.type === 'CHANGED') {
+        rowCls = 'table-warning';
+        noteHtml = `<span class="badge bg-warning text-dark">⚠️ ${matchRep.note}</span>`;
+      } else if (matchRep.type === 'REMOVED_IN_A') {
+        rowCls = 'table-danger';
+        noteHtml = `<span class="badge bg-danger">❌ ${matchRep.note}</span>`;
+      }
+    }
+
+    return `
+      <tr class="${rowCls}">
+        <td class="text-muted small">${idx + 1}</td>
+        <td class="font-monospace fw-bold text-primary">${t.gioHoacChuyen || '—'}</td>
+        <td class="fw-bold text-dark">${t.socName || '—'}</td>
+        <td><span class="badge bg-info-subtle text-dark border fw-bold">${t.loaiXe || '—'}</span></td>
+        <td class="font-monospace fw-bold text-success">${(t.dinhMucKg || 0).toLocaleString('vi-VN')} kg</td>
+        <td class="font-monospace fw-bold text-dark">${t.bienSoXe || '—'}</td>
+        <td class="text-start">
+          <div class="fw-bold text-dark">${t.hoTen || '—'}</div>
+          <div class="small text-muted font-monospace">${t.idDriver ? `ID: ${t.idDriver}` : ''} ${t.sdt ? `• ${t.sdt}` : ''}</div>
+        </td>
+        <td class="small">${t.vendor || '—'}${t.nhomXe ? `<br><span class="text-muted">${t.nhomXe}</span>` : ''}</td>
+        <td class="text-start small text-muted">${t.diemLay || '—'}${t.nguon ? `<br><span class="badge bg-light text-secondary border">${t.nguon}</span>` : ''}</td>
+        <td class="text-start small">${noteHtml}</td>
+      </tr>`;
+  }).join('');
 };
 
 let currentLichXeModalSoc = 'ALL';

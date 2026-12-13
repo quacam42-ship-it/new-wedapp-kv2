@@ -3,7 +3,7 @@ if (typeof API_BASE === 'undefined') {
   window.API_BASE = '/api';
 }
 
-const REQUIRED_SPX_EXT_VER = '1.5.0';
+const REQUIRED_SPX_EXT_VER = '1.5.1';
 const DOI_DES_TARGET_STATUSES = [
   'FMHub_Pickup_Done',
   'LMHub_Received',

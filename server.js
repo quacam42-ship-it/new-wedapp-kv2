@@ -4013,7 +4013,7 @@ app.get('/api/doi-des/download-extension', (req, res) => {
   const manifestJson = JSON.stringify({
     manifest_version: 3,
     name: 'KV2 SPX Auto Bridge',
-    version: '1.5.0',
+    version: '1.5.1',
     description: 'Tự động tải file SPX lên HCA HCB LH và tự động Preview AWB Print cho đơn cần nhập kho PDA',
     permissions: ['tabs', 'windows', 'downloads', 'scripting', 'storage'],
     host_permissions: ['https://*/*', 'http://localhost:5000/*'],
@@ -4034,13 +4034,14 @@ app.get('/api/doi-des/download-extension', (req, res) => {
 
   const contentWebappJs = [
     'document.documentElement.dataset.kv2SpxExt = "1";',
-    'document.documentElement.dataset.kv2SpxExtVer = "1.5.0";',
+    'document.documentElement.dataset.kv2SpxExtVer = "1.5.1";',
     'window.addEventListener("message", (ev) => {',
     '  if (!ev.data || ev.data.source !== "KV2_WEBAPP") return;',
     '  if (ev.data.type === "KV2_SPX_START") {',
     '    chrome.runtime.sendMessage({',
     '      type: "KV2_SPX_START",',
     '      jobType: ev.data.jobType || "DOI_DES",',
+    '      currentStation: ev.data.currentStation || "",',
     '      statuses: ev.data.statuses || ["FMHub_Pickup_Done", "LMHub_Received", "FMHub_Pickup_Handedover", "LMHub_LHUnloaded", "FMhub_Pickup_Handedover_to_Station"]',
     '    });',
     '  } else if (ev.data.type === "KV2_SPX_AWB_PREVIEW") {',
@@ -4247,8 +4248,8 @@ app.get('/api/doi-des/download-extension', (req, res) => {
         '      const newJob = {',
     '        webappTabId: sender.tab.id,',
     '        jobType: msg.jobType || "DOI_DES",',
+    '        currentStation: msg.currentStation || "",',
     '        spxWinId: null,',
-
     '        spxTabId: null,',
     '        statuses: msg.statuses || ["FMHub_Pickup_Done", "LMHub_Received", "FMHub_Pickup_Handedover", "LMHub_LHUnloaded", "FMhub_Pickup_Handedover_to_Station"],',
     '        startedAt: Date.now(),',
@@ -4281,7 +4282,7 @@ app.get('/api/doi-des/download-extension', (req, res) => {
     '      sendToWebApp(job, { type: "KV2_SPX_PROGRESS", pct: 35, text: "Đã đăng nhập SPX! Đang ẩn cửa sổ & tự động lọc trạng thái..." });',
     '      if (job.spxWinId) chrome.windows.update(job.spxWinId, { state: "minimized" }).catch(() => {});',
     '      await armMainWorldInterceptor(job.spxTabId, 180000);',
-    '      chrome.tabs.sendMessage(job.spxTabId, { type: "RUN_SPX_FILTER_EXPORT", statuses: job.statuses }).catch(() => {});',
+        '      chrome.tabs.sendMessage(job.spxTabId, { type: "RUN_SPX_FILTER_EXPORT", statuses: job.statuses, currentStation: job.currentStation || "" }).catch(() => {});',
     '      return;',
     '    }',
     '    if (msg.type === "SPX_ARM_INTERCEPTOR") {',
@@ -4503,6 +4504,48 @@ app.get('/api/doi-des/download-extension', (req, res) => {
     '}',
 
     '',
+    'function findSelectContainerByLabel(labelText) {',
+    '  const target = labelText.trim().toLowerCase();',
+    '  const labels = Array.from(document.querySelectorAll("label, span, div"));',
+    '  const lbl = labels.find(el => el.children.length === 0 && (el.innerText || "").replace(/[:*]/g, "").trim().toLowerCase() === target);',
+    '  if (!lbl) return null;',
+    '  let parent = lbl.parentElement;',
+    '  for (let i = 0; i < 5 && parent; i++) {',
+    '    const selectBox = parent.querySelector(".ssc-select, .ant-select, [role=combobox]");',
+    '    if (selectBox) return selectBox;',
+    '    parent = parent.parentElement;',
+    '  }',
+    '  return null;',
+    '}',
+    '',
+    'async function selectCurrentStationOnSpx(stationName) {',
+    '  if (!stationName) return;',
+    '  const selectBox = findSelectContainerByLabel("Current Station");',
+    '  if (!selectBox) throw new Error("Không tìm thấy ô bộ lọc Current Station trên trang SPX!");',
+    '  const oldRemoves = Array.from(selectBox.querySelectorAll(".ssc-tag-close, .ant-select-selection-item-remove, [class*=close], [class*=remove], .ssc-select-clear, .ant-select-clear"));',
+    '  for (const rm of oldRemoves) { rm.click(); await sleep(120); }',
+    '  selectBox.click();',
+    '  await sleep(350);',
+    '  const searchInput = selectBox.querySelector("input") || document.activeElement;',
+    '  if (searchInput && searchInput.tagName === "INPUT") {',
+    '    searchInput.focus();',
+    '    setNativeInputValue(searchInput, "");',
+    '    await sleep(150);',
+    '    setNativeInputValue(searchInput, stationName);',
+    '    await sleep(750);',
+    '  }',
+    '  const targetLower = stationName.trim().toLowerCase();',
+    '  const options = Array.from(document.querySelectorAll(".ssc-option, .ant-select-item-option, li[role=option], [class*=select-option], [class*=option-item]"));',
+    '  let targetOpt = options.find(opt => (opt.innerText || "").trim().toLowerCase() === targetLower);',
+    '  if (!targetOpt) targetOpt = options.find(opt => (opt.innerText || "").trim().toLowerCase().includes(targetLower));',
+    '  if (!targetOpt) throw new Error("Không tìm thấy trạm [" + stationName + "] trong Current Station!");',
+    '  const isSelected = targetOpt.getAttribute("aria-selected") === "true" || (targetOpt.className || "").includes("selected");',
+    '  if (!isSelected) { targetOpt.click(); await sleep(350); }',
+    '  document.body.click();',
+    '  await sleep(250);',
+    '}',
+    '',
+
     'function findOrderStatusSelectContainer() {',
     '  const labels = Array.from(document.querySelectorAll("label, span, div"));',
     '  const statusLabel = labels.find(el => el.children.length === 0 && (el.innerText || "").trim() === "Order Status");',
@@ -4624,6 +4667,11 @@ app.get('/api/doi-des/download-extension', (req, res) => {
     '  if (msg.type !== "RUN_SPX_FILTER_EXPORT") return;',
     '  (async () => {',
     '    try {',
+    '      if (msg.currentStation) {',
+    '        chrome.runtime.sendMessage({ type: "SPX_STEP_PROGRESS", pct: 39, text: "Đang chọn Current Station: " + msg.currentStation + "..." });',
+    '        await selectCurrentStationOnSpx(msg.currentStation);',
+    '      }',
+
     '      chrome.runtime.sendMessage({ type: "SPX_STEP_PROGRESS", pct: 42, text: "Đang chọn các trạng thái đơn hàng trên SPX..." });',
     '      await selectStatusesOnSpx(msg.statuses || ["FMHub_Pickup_Done", "LMHub_Received", "FMHub_Pickup_Handedover", "LMHub_LHUnloaded", "FMhub_Pickup_Handedover_to_Station"]);',
     '      chrome.runtime.sendMessage({ type: "SPX_STEP_PROGRESS", pct: 52, text: "Đang bấm Search để lọc đơn hàng trên SPX..." });',
@@ -4661,12 +4709,11 @@ app.get('/api/doi-des/download-extension', (req, res) => {
   ]);
 
   res.setHeader('Content-Type', 'application/zip');
-  res.setHeader('Content-Disposition', 'attachment; filename="KV2_SPX_Auto_Bridge_v1.5.0.zip"');
+  res.setHeader('Content-Disposition', 'attachment; filename="KV2_SPX_Auto_Bridge_v1.5.1.zip"');
   res.send(zipBuf);
 });
 
-// ================= API LỊCH XE (GID=1521674286 & GID=252177175) =================
-const GID_LICH_XE_LOGIC = 1521674286;
+// ================= API LỊCH XE (DATA OUTBOUND GID=252177175 + DATA XE OUTBOUND CỘT S & BẢNG A) =================
 const GID_LICH_XE_DATA = 252177175;
 const LICH_XE_7_STATUSES = [
   'fmhub_received', 'fmhub_packed', 'fmhub_packing',
@@ -4702,62 +4749,291 @@ function dinhMucKgTheoLoaiXe(loaiXeStr) {
   return 1900;
 }
 
+function parseWeightKgSafe(rawVal) {
+  if (typeof rawVal === 'number') return isNaN(rawVal) ? 0 : rawVal;
+  let s = String(rawVal ?? '').trim();
+  if (!s) return 0;
+  if (s.includes('.') && s.includes(',')) {
+    s = s.lastIndexOf(',') > s.lastIndexOf('.')
+      ? s.replace(/\./g, '').replace(',', '.')
+      : s.replace(/,/g, '');
+  } else if (s.includes(',')) {
+    s = s.replace(',', '.');
+  }
+  const n = parseFloat(s);
+  return isNaN(n) ? 0 : n;
+}
+
+function formatExcelSerialDateTime(numVal) {
+  const n = Number(numVal);
+  if (isNaN(n) || n < 25000 || n > 90000) return String(numVal ?? '').trim();
+  const dt = new Date(Math.round((n - 25569) * 86400 * 1000));
+  if (isNaN(dt.getTime())) return String(numVal ?? '').trim();
+  const pad = (x) => String(x).padStart(2, '0');
+  return `${dt.getUTCFullYear()}-${pad(dt.getUTCMonth() + 1)}-${pad(dt.getUTCDate())} ${pad(dt.getUTCHours())}:${pad(dt.getUTCMinutes())}:${pad(dt.getUTCSeconds())}`;
+}
+
+function chuanHoaOUpSheetOutbound(val, headerName) {
+  if (val === undefined || val === null || val === '') return '';
+  const hLower = String(headerName || '').trim().toLowerCase();
+  const isTimeCol = /(time|date|ngày|giờ)/i.test(hLower);
+  const isNumMeasureCol = /(weight|kg|length|width|height|volume|cbm|cod|price|amount|fee|qty|quantity)/i.test(hLower);
+
+  if (isTimeCol) {
+    if (val === 0 || String(val).trim() === '0') return '';
+    if (typeof val === 'number' && val > 25000 && val < 90000) return formatExcelSerialDateTime(val);
+    const s = String(val).trim();
+    if (/^\d{5}(\.\d+)?$/.test(s)) {
+      const f = parseFloat(s);
+      if (f > 25000 && f < 90000) return formatExcelSerialDateTime(f);
+    }
+    return s;
+  }
+
+  if (isNumMeasureCol) {
+    if (typeof val === 'number') return isNaN(val) ? '' : val;
+    const s = String(val).trim();
+    if (!s) return '';
+    const num = parseWeightKgSafe(s);
+    return /^[-+]?[\d.,]+$/.test(s) ? num : s;
+  }
+
+  return String(val).trim();
+}
+
+// Đọc 1 bảng danh sách xe (dùng chung cho cả Bảng S [S:AC] và Bảng A [A:K] trên DATA XE OUTBOUND)
+function parseBangXeOutbound(rows, startColOffset = 0) {
+  if (!rows || rows.length < 2) return [];
+  const headerSlice = (rows[0] || []).slice(startColOffset, startColOffset + 11).map(h => String(h || '').trim().toLowerCase());
+  const findCol = (keywords, fallback) => {
+    const idx = headerSlice.findIndex(h => keywords.some(k => h.includes(k)));
+    return idx !== -1 ? idx : fallback;
+  };
+
+  const cTen = findCol(['họ và tên', 'ho ten', 'tài xế', 'driver name'], 0);
+  const cSdt = findCol(['sđt', 'sdt', 'phone', 'điện thoại'], 1);
+  const cBsx = findCol(['biển số', 'bien so', 'plate', 'bsx'], 2);
+  const cIdDrv = findCol(['id driver', 'mã tài xế', 'driver id'], 3);
+  const cTaiTrong = findCol(['tải trọng', 'tai trong', 'loại xe', 'truck'], 4);
+  const cVendor = findCol(['vendor', 'nhà xe'], 5);
+  const cNhom = findCol(['loại hình', 'nhóm xe', 'group'], 6);
+  const cCot = findCol(['thời gian', 'cot', 'giờ'], 7);
+  const cStation = findCol(['điểm lấy', 'station'], 8);
+  const cSoc = findCol(['điểm đến', 'soc giao', 'soc'], 9);
+  const cNguon = findCol(['nguồn dữ liệu', 'nguon'], 10);
+
+  const list = [];
+  for (let r = 1; r < rows.length; r++) {
+    const fullRow = rows[r] || [];
+    const slice = fullRow.slice(startColOffset, startColOffset + 11);
+    const hoTen = String(slice[cTen] || '').trim();
+    const sdt = String(slice[cSdt] || '').trim();
+    const bienSoXe = String(slice[cBsx] || '').trim().toUpperCase();
+    const idDriver = String(slice[cIdDrv] || '').trim();
+    const loaiXe = String(slice[cTaiTrong] || '').trim();
+    const vendor = String(slice[cVendor] || '').trim();
+    const nhomXe = String(slice[cNhom] || '').trim();
+    const gioCot = String(slice[cCot] || '').trim();
+    const diemLay = String(slice[cStation] || '').trim();
+    const rawSoc = String(slice[cSoc] || '').trim();
+    const nguon = String(slice[cNguon] || '').trim();
+
+    if (!hoTen && !bienSoXe && !idDriver) continue;
+    const socName = phanLoaiSocTheoChuoi(rawSoc || diemLay);
+    const dinhMucKg = dinhMucKgTheoLoaiXe(loaiXe);
+
+    list.push({
+      rowNum: r + 1,
+      hoTen,
+      sdt,
+      bienSoXe,
+      idDriver,
+      loaiXe,
+      dinhMucKg,
+      vendor,
+      nhomXe,
+      gioHoacChuyen: gioCot,
+      diemLay,
+      socName,
+      rawSoc,
+      nguon,
+      ghiChu: [bienSoXe, hoTen, sdt, vendor, nguon].filter(Boolean).join(' | ')
+    });
+  }
+  return list;
+}
+
+function normPlateKey(s) { return String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); }
+function normNameKey(s) {
+  return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/\s+/g, ' ').trim();
+}
+
+// So sánh Bảng S (hiện hành) với Bảng A để phát hiện xe bị thay / đổi thông tin / xe mới thêm / xe bị hủy
+function soSanhBangSVoiBangA(listS, listA) {
+  const matchedS = new Set();
+  const matchedA = new Set();
+  const results = [];
+
+  const diffFields = (s, a) => {
+    const notes = [];
+    if (normPlateKey(s.bienSoXe) !== normPlateKey(a.bienSoXe)) notes.push(`Đổi biển số: ${s.bienSoXe || '—'} → ${a.bienSoXe || '—'}`);
+    if (normNameKey(s.hoTen) !== normNameKey(a.hoTen)) notes.push(`Đổi tài xế: ${s.hoTen || '—'} → ${a.hoTen || '—'}`);
+    if (s.idDriver && a.idDriver && s.idDriver !== a.idDriver) notes.push(`Đổi ID: ${s.idDriver} → ${a.idDriver}`);
+    if (String(s.loaiXe).toUpperCase() !== String(a.loaiXe).toUpperCase()) notes.push(`Đổi tải trọng: ${s.loaiXe || '—'} → ${a.loaiXe || '—'}`);
+    if (s.gioHoacChuyen !== a.gioHoacChuyen) notes.push(`Đổi giờ COT: ${s.gioHoacChuyen || '—'} → ${a.gioHoacChuyen || '—'}`);
+    if (s.socName !== a.socName) notes.push(`Đổi SOC: ${s.socName} → ${a.socName}`);
+    return notes;
+  };
+
+  // Pass 1: Khớp theo Biển số xe
+  listS.forEach((s, iS) => {
+    const pS = normPlateKey(s.bienSoXe);
+    if (!pS) return;
+    const iA = listA.findIndex((a, idx) => !matchedA.has(idx) && normPlateKey(a.bienSoXe) === pS);
+    if (iA !== -1) {
+      matchedS.add(iS);
+      matchedA.add(iA);
+      const a = listA[iA];
+      const notes = diffFields(s, a);
+      results.push({
+        type: notes.length > 0 ? 'CHANGED' : 'MATCHED',
+        xeS: s,
+        xeA: a,
+        note: notes.length > 0 ? notes.join(' • ') : 'Khớp hoàn toàn giữa Bảng S và Bảng A'
+      });
+    }
+  });
+
+  // Pass 2: Khớp theo ID Driver hoặc Họ tên (xe bị thay biển số)
+  listS.forEach((s, iS) => {
+    if (matchedS.has(iS)) return;
+    const iA = listA.findIndex((a, idx) => {
+      if (matchedA.has(idx)) return false;
+      const sameId = s.idDriver && a.idDriver && s.idDriver === a.idDriver;
+      const sameName = normNameKey(s.hoTen) && normNameKey(s.hoTen) === normNameKey(a.hoTen);
+      return sameId || sameName;
+    });
+    if (iA !== -1) {
+      matchedS.add(iS);
+      matchedA.add(iA);
+      const a = listA[iA];
+      const notes = diffFields(s, a);
+      results.push({
+        type: 'REPLACED',
+        xeS: s,
+        xeA: a,
+        note: notes.length > 0 ? notes.join(' • ') : 'Thay đổi thông tin xe'
+      });
+    }
+  });
+
+  // Pass 3: Khớp theo slot (Luồng SOC + Giờ COT + Tải trọng) cho xe bị thay thế 1-1
+  listS.forEach((s, iS) => {
+    if (matchedS.has(iS)) return;
+    const iA = listA.findIndex((a, idx) =>
+      !matchedA.has(idx) &&
+      a.socName === s.socName &&
+      a.gioHoacChuyen === s.gioHoacChuyen &&
+      String(a.loaiXe).toUpperCase() === String(s.loaiXe).toUpperCase()
+    );
+    if (iA !== -1) {
+      matchedS.add(iS);
+      matchedA.add(iA);
+      const a = listA[iA];
+      results.push({
+        type: 'REPLACED',
+        xeS: s,
+        xeA: a,
+        note: `Thay xe cùng chuyến (${s.socName} • ${s.gioHoacChuyen} • ${s.loaiXe}): [${s.bienSoXe} - ${s.hoTen}] → [${a.bienSoXe} - ${a.hoTen}]`
+      });
+    }
+  });
+
+  // Pass 4: Xe mới thêm vô ở Bảng A
+  listA.forEach((a, iA) => {
+    if (matchedA.has(iA)) return;
+    results.push({
+      type: 'NEW_IN_A',
+      xeS: null,
+      xeA: a,
+      note: `Xe mới thêm ở Bảng A (${a.socName} • ${a.gioHoacChuyen} • ${a.loaiXe} • ${a.bienSoXe})`
+    });
+  });
+
+  // Pass 5: Xe có ở Bảng S nhưng bị gỡ / không còn ở Bảng A
+  listS.forEach((s, iS) => {
+    if (matchedS.has(iS)) return;
+    results.push({
+      type: 'REMOVED_IN_A',
+      xeS: s,
+      xeA: null,
+      note: `Xe ở Bảng S không còn trong Bảng A (${s.socName} • ${s.gioHoacChuyen} • ${s.bienSoXe})`
+    });
+  });
+
+  return {
+    totalS: listS.length,
+    totalA: listA.length,
+    matchedCount: results.filter(r => r.type === 'MATCHED').length,
+    replacedOrChangedCount: results.filter(r => r.type === 'REPLACED' || r.type === 'CHANGED').length,
+    newInACount: results.filter(r => r.type === 'NEW_IN_A').length,
+    removedInACount: results.filter(r => r.type === 'REMOVED_IN_A').length,
+    items: results
+  };
+}
+
 app.get('/api/lich-xe/data', async (req, res) => {
   try {
-    const [metaLogic, metaData] = await Promise.all([
-      sheets.spreadsheets.get({ spreadsheetId: SPREADSHEET_ID, fields: 'sheets.properties(title,sheetId)' }),
-      sheets.spreadsheets.get({ spreadsheetId: SPREADSHEET_DOI_DES_ID, fields: 'sheets.properties(title,sheetId)' })
-    ]);
+    const meta = await sheets.spreadsheets.get({
+      spreadsheetId: SPREADSHEET_DOI_DES_ID,
+      fields: 'sheets.properties(title,sheetId)'
+    });
+    const allTabs = meta.data.sheets || [];
+    const tabData = allTabs.find(s => s.properties.sheetId === GID_LICH_XE_DATA)?.properties?.title || 'DATA OUTBOUND';
+    const tabXeOutbound = allTabs.find(s => (s.properties.title || '').trim().toUpperCase() === 'DATA XE OUTBOUND')?.properties?.title || 'DATA XE OUTBOUND';
 
-    const tabLogic = (metaLogic.data.sheets || []).find(s => s.properties.sheetId === GID_LICH_XE_LOGIC)?.properties?.title || 'LỊCH XE';
-    const tabData = (metaData.data.sheets || []).find(s => s.properties.sheetId === GID_LICH_XE_DATA)?.properties?.title || 'DATA LICH XE';
+    const batchRes = await sheets.spreadsheets.values.batchGet({
+      spreadsheetId: SPREADSHEET_DOI_DES_ID,
+      ranges: [
+        `'${tabXeOutbound}'!A1:AC500`,
+        `'${tabData}'!A1:AZ50000`
+      ]
+    });
 
-    const [resLogic, resData] = await Promise.all([
-      sheets.spreadsheets.values.get({ spreadsheetId: SPREADSHEET_ID, range: `'${tabLogic}'!A1:Z300` }),
-      sheets.spreadsheets.values.get({ spreadsheetId: SPREADSHEET_DOI_DES_ID, range: `'${tabData}'!A1:AZ50000` })
-    ]);
+    const xeOutboundRows = batchRes.data.valueRanges?.[0]?.values || [];
+    const dataRows = batchRes.data.valueRanges?.[1]?.values || [];
 
-    const logicRows = resLogic.data.values || [];
-    const dataRows = resData.data.values || [];
+    // 1. Đọc danh sách xe từ CỘT S (S:AC) và Bảng A (A:K) của sheet DATA XE OUTBOUND
+    const tripsS = parseBangXeOutbound(xeOutboundRows, 18); // Cột S = index 18
+    const tripsA = parseBangXeOutbound(xeOutboundRows, 0);  // Cột A = index 0
+    const recheckReport = soSanhBangSVoiBangA(tripsS, tripsA);
 
-    // 1. Đọc danh sách chuyến xe & tải trọng xe đã có trên tab LỊCH XE (gid=1521674286)
-    const trips = [];
-    const xeCoTheoSoc = { 'HCM Mega SOC': { count: 0, kg: 0 }, 'BD B Mega SOC': { count: 0, kg: 0 }, 'SW SOC': { count: 0, kg: 0 } };
-    for (let r = 1; r < logicRows.length; r++) {
-      const row = logicRows[r] || [];
-      const rowJoined = row.join(' ').trim();
-      if (!rowJoined) continue;
-      const hasXeType = row.some(c => /\b(van|1t25|1\.25t|1t9|1\.9t|2t5|2\.5t|3t5|5t|8t|10t)\b/i.test(String(c || '')));
-      if (!hasXeType) continue;
+    const xeCoTheoSoc = {
+      'HCM Mega SOC': { count: 0, kg: 0 },
+      'BD B Mega SOC': { count: 0, kg: 0 },
+      'SW SOC': { count: 0, kg: 0 }
+    };
+    tripsS.forEach(t => {
+      if (xeCoTheoSoc[t.socName]) {
+        xeCoTheoSoc[t.socName].count += 1;
+        xeCoTheoSoc[t.socName].kg += t.dinhMucKg;
+      }
+    });
 
-      const loaiXeCell = row.find(c => /\b(van|1t25|1\.25t|1t9|1\.9t|2t5|2\.5t|3t5|5t|8t|10t)\b/i.test(String(c || ''))) || '';
-      const socCell = row.find(c => /(hcm|bd\s*b|sw\s*soc|mega|miền tây)/i.test(String(c || ''))) || rowJoined;
-      const socName = phanLoaiSocTheoChuoi(socCell);
-      const dinhMucKg = dinhMucKgTheoLoaiXe(loaiXeCell);
-
-      trips.push({
-        gioHoacChuyen: (row[0] || row[1] || '').toString().trim(),
-        socName,
-        loaiXe: loaiXeCell.toString().trim(),
-        dinhMucKg,
-        ghiChu: row.slice(2).filter(Boolean).join(' | ')
-      });
-      xeCoTheoSoc[socName].count += 1;
-      xeCoTheoSoc[socName].kg += dinhMucKg;
-    }
-
-    // 2. Đọc đơn hàng từ gid=252177175 (7 trạng thái & cột Input Weight(Kg))
+    // 2. Đọc đơn hàng từ DATA OUTBOUND (gid=252177175)
     const headers = (dataRows[0] || []).map(h => (h || '').toString().trim().toLowerCase());
     const idxOrder = headers.findIndex(h => ['order id', 'spx tracking number', 'tracking number', 'shipment_id'].includes(h));
     const idxStatus = headers.findIndex(h => ['status', 'order status', 'current status'].includes(h));
-    const idxWeight = headers.findIndex(h => h.includes('input weight') || h === 'weight(kg)' || h === 'weight');
+    const idxWeight = headers.findIndex(h => h.includes('input weight') || h === 'weight(kg)' || h === 'weight (kg)' || h === 'weight');
     const idxHv = headers.findIndex(h => h === 'hv' || h.includes('high value') || h.includes('is_hv'));
-    const idxDest = headers.findIndex(h => ['destination station', 'next station', 'sort code name', 'sort code'].includes(h));
+    // Ưu tiên cột công thức SOC (nếu sheet có cột công thức chia luồng SOC bên phải)
+    const idxSocFormula = headers.findIndex(h => h === 'soc' || h.includes('luồng') || h.includes('soc đích') || h.includes('soc giao') || h.includes('tuyến soc'));
+    const idxDest = headers.findIndex(h => ['next station', 'destination station', 'sort code name', 'sort code'].includes(h));
 
     const colOrder = idxOrder !== -1 ? idxOrder : 0;
     const colStatus = idxStatus !== -1 ? idxStatus : 16;
-    const colWeight = idxWeight !== -1 ? idxWeight : 10;
-    const colHv = idxHv !== -1 ? idxHv : -1;
+    const colWeight = idxWeight; // Không fallback nhầm sang cột ngày giờ index 10!
+    const colHv = idxHv;
     const colDest = idxDest !== -1 ? idxDest : 3;
 
     const laneStats = {
@@ -4774,24 +5050,28 @@ app.get('/api/lich-xe/data', async (req, res) => {
       const statusRaw = (r[colStatus] || '').toString().trim();
       if (!LICH_XE_7_STATUSES.includes(statusRaw.toLowerCase())) continue;
 
-      const weightKg = parseFloat(String(r[colWeight] || '0').replace(',', '.')) || 0;
+      const weightKg = colWeight !== -1 ? parseWeightKgSafe(r[colWeight]) : 0;
       const isHv = colHv !== -1 ? ['yes', '1', 'true', 'y'].includes((r[colHv] || '').toString().trim().toLowerCase()) : false;
+      const socFormulaVal = idxSocFormula !== -1 ? (r[idxSocFormula] || '').toString().trim() : '';
       const destInfo = (r[colDest] || '').toString().trim();
-      const socName = phanLoaiSocTheoChuoi(destInfo);
+      const socName = phanLoaiSocTheoChuoi(socFormulaVal || destInfo);
 
       laneStats[socName].soDon += 1;
       laneStats[socName].tongKg += weightKg;
       if (isHv) laneStats[socName].soDonHv += 1;
 
-      orders.push({ trackingNumber: tid, status: statusRaw, socName, destInfo, weightKg, isHv });
+      orders.push({ trackingNumber: tid, status: statusRaw, socName, destInfo: socFormulaVal || destInfo, weightKg, isHv });
     }
 
     return res.json({
       success: true,
       lastUpdate: new Date().toLocaleTimeString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }),
+      tabXeOutbound,
       totalOrders: orders.length,
       lanes: Object.values(laneStats),
-      trips,
+      trips: tripsS,
+      tripsA,
+      recheckReport,
       orders
     });
   } catch (err) {
@@ -4806,27 +5086,42 @@ app.post('/api/lich-xe/upload-spx', async (req, res) => {
       return res.status(400).json({ success: false, message: 'Không có dòng dữ liệu hợp lệ!' });
     }
     const metaData = await sheets.spreadsheets.get({ spreadsheetId: SPREADSHEET_DOI_DES_ID, fields: 'sheets.properties(title,sheetId)' });
-    const tabData = (metaData.data.sheets || []).find(s => s.properties.sheetId === GID_LICH_XE_DATA)?.properties?.title || 'DATA LICH XE';
+    const tabData = (metaData.data.sheets || []).find(s => s.properties.sheetId === GID_LICH_XE_DATA)?.properties?.title || 'DATA OUTBOUND';
 
-    let maxColCount = 34;
-    if (Array.isArray(headers) && headers.length > maxColCount) maxColCount = headers.length;
-    rows.forEach(r => { if (Array.isArray(r) && r.length > maxColCount) maxColCount = r.length; });
-    const endColLetter = toColLetter(maxColCount - 1);
+    // CHỈ lấy đúng số cột thực tế của file tải lên (KHÔNG xóa cột công thức nằm bên phải!)
+    let cleanHeaders = Array.isArray(headers) ? headers.map(v => String(v ?? '').trim()) : [];
+    while (cleanHeaders.length > 0 && cleanHeaders[cleanHeaders.length - 1] === '') cleanHeaders.pop();
+
+    let fileColCount = cleanHeaders.length;
+    if (fileColCount === 0) {
+      rows.forEach(r => { if (Array.isArray(r) && r.length > fileColCount) fileColCount = r.length; });
+    }
+    if (fileColCount === 0) {
+      return res.status(400).json({ success: false, message: 'Không xác định được số cột của file!' });
+    }
+    const endColLetter = toColLetter(fileColCount - 1);
 
     const cleanRows = rows.map(r => {
-      const arr = Array.isArray(r) ? r.map(v => (v === undefined || v === null) ? '' : String(v).trim()) : [];
-      while (arr.length < maxColCount) arr.push('');
+      const arr = [];
+      for (let c = 0; c < fileColCount; c++) {
+        const rawVal = Array.isArray(r) ? r[c] : '';
+        arr.push(chuanHoaOUpSheetOutbound(rawVal, cleanHeaders[c] || ''));
+      }
       return arr;
     });
 
     if (mode !== 'APPEND') {
-      await sheets.spreadsheets.values.clear({ spreadsheetId: SPREADSHEET_DOI_DES_ID, range: `'${tabData}'!A2:AZ50000` });
-      if (Array.isArray(headers) && headers.length > 0) {
+      // Chỉ xóa đúng các cột thuộc file (A2 -> endColLetter), giữ nguyên 100% cột công thức phía sau
+      await sheets.spreadsheets.values.clear({
+        spreadsheetId: SPREADSHEET_DOI_DES_ID,
+        range: `'${tabData}'!A2:${endColLetter}50000`
+      });
+      if (cleanHeaders.length > 0) {
         await sheets.spreadsheets.values.update({
           spreadsheetId: SPREADSHEET_DOI_DES_ID,
           range: `'${tabData}'!A1:${endColLetter}1`,
           valueInputOption: 'USER_ENTERED',
-          requestBody: { values: [headers.map(v => String(v ?? '').trim())] }
+          requestBody: { values: [cleanHeaders] }
         });
       }
       for (let i = 0; i < cleanRows.length; i += 2000) {
@@ -4848,11 +5143,15 @@ app.post('/api/lich-xe/upload-spx', async (req, res) => {
       });
     }
 
-    res.json({ success: true, message: `Đã đẩy ${cleanRows.length.toLocaleString('vi-VN')} đơn lên sheet ${tabData} (gid=252177175)!` });
+    res.json({
+      success: true,
+      message: `Đã đẩy ${cleanRows.length.toLocaleString('vi-VN')} đơn (đúng cột A → ${endColLetter}, giữ nguyên cột công thức) lên sheet ${tabData}!`
+    });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
   }
 });
+
 
 // ================= API CHI TIẾT RIDER (OFF THÁNG + OFF ĐỘT XUẤT 2 ĐIỀU KIỆN + PERFORMANCE + BSX + SĐT) =================
 app.get('/api/rider-detail-stats', async (req, res) => {
