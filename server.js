@@ -4244,9 +4244,11 @@ app.get('/api/doi-des/download-extension', (req, res) => {
     '    if (msg.type === "KV2_SPX_START" && sender.tab) {',
     '      const oldJob = await getJob();',
     '      if (oldJob && oldJob.spxWinId) chrome.windows.remove(oldJob.spxWinId).catch(() => {});',
-    '      const newJob = {',
+        '      const newJob = {',
     '        webappTabId: sender.tab.id,',
+    '        jobType: msg.jobType || "DOI_DES",',
     '        spxWinId: null,',
+
     '        spxTabId: null,',
     '        statuses: msg.statuses || ["FMHub_Pickup_Done", "LMHub_Received", "FMHub_Pickup_Handedover", "LMHub_LHUnloaded", "FMhub_Pickup_Handedover_to_Station"],',
     '        startedAt: Date.now(),',
