@@ -288,7 +288,7 @@ function khoiTaoGiaoDienLichXeDOM() {
                     <th>Trạng Thái</th>
                     <th>Luồng SOC</th>
                     <th class="text-start">Trạm Đích / Sort Code</th>
-                    <th class="text-end">Input Weight (Kg)</th>
+                    <th class="text-end">Chargeable Weight (AV)</th>
                     <th>HV</th>
                   </tr>
                 </thead>
@@ -909,7 +909,7 @@ window.renderModalDonLichXe = function() {
       <td><span class="badge bg-light text-dark border font-monospace">${o.status}</span></td>
       <td class="fw-semibold">${o.socName}</td>
       <td class="text-start small text-muted">${o.destInfo || '—'}</td>
-      <td class="text-end font-monospace fw-bold">${(o.weightKg || 0).toFixed(2)}</td>
+      <td class="text-end font-monospace fw-bold">${Number(o.weightKg || 0).toLocaleString('vi-VN', { maximumFractionDigits: 3 })}</td>
       <td>${o.isHv ? '<span class="badge bg-danger">HV</span>' : 'No'}</td>
     </tr>
   `).join('');

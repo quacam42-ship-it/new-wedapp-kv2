@@ -5038,16 +5038,24 @@ app.get('/api/lich-xe/data', async (req, res) => {
     const tabData = allTabs.find(s => s.properties.sheetId === GID_LICH_XE_DATA)?.properties?.title || 'DATA OUTBOUND';
     const tabXeOutbound = allTabs.find(s => (s.properties.title || '').trim().toUpperCase() === 'DATA XE OUTBOUND')?.properties?.title || 'DATA XE OUTBOUND';
 
-    const batchRes = await sheets.spreadsheets.values.batchGet({
-      spreadsheetId: SPREADSHEET_DOI_DES_ID,
-      ranges: [
-        `'${tabXeOutbound}'!A1:AC500`,
-        `'${tabData}'!A1:AZ50000`
-      ]
-    });
+    // Đọc song song:
+    // - DATA XE OUTBOUND dùng FORMATTED_VALUE để giữ nguyên giờ "22:00" & SĐT có số 0 đầu
+    // - DATA OUTBOUND đọc tới cột BF và dùng UNFORMATTED_VALUE để lấy ĐÚNG số thực (VD: 0.432 dù ô đang hiển thị 0)
+    const [resXeOutbound, resData] = await Promise.all([
+      sheets.spreadsheets.values.get({
+        spreadsheetId: SPREADSHEET_DOI_DES_ID,
+        range: `'${tabXeOutbound}'!A1:AC500`,
+        valueRenderOption: 'FORMATTED_VALUE'
+      }),
+      sheets.spreadsheets.values.get({
+        spreadsheetId: SPREADSHEET_DOI_DES_ID,
+        range: `'${tabData}'!A1:BF50000`,
+        valueRenderOption: 'UNFORMATTED_VALUE'
+      })
+    ]);
 
-    const xeOutboundRows = batchRes.data.valueRanges?.[0]?.values || [];
-    const dataRows = batchRes.data.valueRanges?.[1]?.values || [];
+    const xeOutboundRows = resXeOutbound.data.values || [];
+    const dataRows = resData.data.values || [];
 
     // 1. Đọc danh sách xe từ CỘT S (S:AC) và Bảng A (A:K) của sheet DATA XE OUTBOUND
     const tripsS = parseBangXeOutbound(xeOutboundRows, 18); // Cột S = index 18
@@ -5066,19 +5074,19 @@ app.get('/api/lich-xe/data', async (req, res) => {
       }
     });
 
-    // 2. Đọc đơn hàng từ DATA OUTBOUND (gid=252177175)
-    const headers = (dataRows[0] || []).map(h => (h || '').toString().trim().toLowerCase());
+    // 2. Đọc đơn hàng từ DATA OUTBOUND: CHỐT số kg = cột AV (Chargeable Weight) & luồng xe = cột BA (LUỒNG XE)
+    const headers = (dataRows[0] || []).map(h => String(h ?? '').trim().toLowerCase());
     const idxOrder = headers.findIndex(h => ['order id', 'spx tracking number', 'tracking number', 'shipment_id'].includes(h));
     const idxStatus = headers.findIndex(h => ['status', 'order status', 'current status'].includes(h));
-    const idxWeight = headers.findIndex(h => h.includes('input weight') || h === 'weight(kg)' || h === 'weight (kg)' || h === 'weight');
     const idxHv = headers.findIndex(h => h === 'hv' || h.includes('high value') || h.includes('is_hv'));
-    // Ưu tiên cột công thức SOC (nếu sheet có cột công thức chia luồng SOC bên phải)
-    const idxSocFormula = headers.findIndex(h => h === 'soc' || h.includes('luồng') || h.includes('soc đích') || h.includes('soc giao') || h.includes('tuyến soc'));
-    const idxDest = headers.findIndex(h => ['next station', 'destination station', 'sort code name', 'sort code'].includes(h));
+    const idxChargeableWeight = headers.findIndex(h => h.includes('chargeable weight'));
+    const idxLuongXe = headers.findIndex(h => h === 'luồng xe' || h === 'luong xe' || h.includes('luồng xe'));
+    const idxDest = headers.findIndex(h => ['deli sortcode', 'sort code name', 'sort code', 'next station', 'destination station'].includes(h));
 
     const colOrder = idxOrder !== -1 ? idxOrder : 0;
     const colStatus = idxStatus !== -1 ? idxStatus : 16;
-    const colWeight = idxWeight; // Không fallback nhầm sang cột ngày giờ index 10!
+    const colWeight = idxChargeableWeight !== -1 ? idxChargeableWeight : 47; // Chốt cột AV (index 47)
+    const colLuongXe = idxLuongXe !== -1 ? idxLuongXe : 52;                 // Chốt cột BA (index 52)
     const colHv = idxHv;
     const colDest = idxDest !== -1 ? idxDest : 3;
 
@@ -5091,22 +5099,29 @@ app.get('/api/lich-xe/data', async (req, res) => {
     const orders = [];
     for (let i = 1; i < dataRows.length; i++) {
       const r = dataRows[i] || [];
-      const tid = (r[colOrder] || '').toString().trim();
+      const tid = String(r[colOrder] ?? '').trim();
       if (!tid) continue;
-      const statusRaw = (r[colStatus] || '').toString().trim();
+      const statusRaw = String(r[colStatus] ?? '').trim();
       if (!LICH_XE_7_STATUSES.includes(statusRaw.toLowerCase())) continue;
 
-      const weightKg = colWeight !== -1 ? parseWeightKgSafe(r[colWeight]) : 0;
-      const isHv = colHv !== -1 ? ['yes', '1', 'true', 'y'].includes((r[colHv] || '').toString().trim().toLowerCase()) : false;
-      const socFormulaVal = idxSocFormula !== -1 ? (r[idxSocFormula] || '').toString().trim() : '';
-      const destInfo = (r[colDest] || '').toString().trim();
-      const socName = phanLoaiSocTheoChuoi(socFormulaVal || destInfo);
+      const weightKg = parseWeightKgSafe(r[colWeight]);
+      const isHv = colHv !== -1 ? ['yes', '1', 'true', 'y'].includes(String(r[colHv] ?? '').trim().toLowerCase()) : false;
+      const luongXeRaw = String(r[colLuongXe] ?? '').trim();
+      const destInfo = String(r[colDest] ?? '').trim();
+      const socName = phanLoaiSocTheoChuoi(luongXeRaw || destInfo);
 
       laneStats[socName].soDon += 1;
       laneStats[socName].tongKg += weightKg;
       if (isHv) laneStats[socName].soDonHv += 1;
 
-      orders.push({ trackingNumber: tid, status: statusRaw, socName, destInfo: socFormulaVal || destInfo, weightKg, isHv });
+      orders.push({
+        trackingNumber: tid,
+        status: statusRaw,
+        socName,
+        destInfo: luongXeRaw || destInfo,
+        weightKg,
+        isHv
+      });
     }
 
     return res.json({
@@ -5131,10 +5146,15 @@ app.post('/api/lich-xe/upload-spx', async (req, res) => {
     if (!Array.isArray(rows) || rows.length === 0) {
       return res.status(400).json({ success: false, message: 'Không có dòng dữ liệu hợp lệ!' });
     }
-    const metaData = await sheets.spreadsheets.get({ spreadsheetId: SPREADSHEET_DOI_DES_ID, fields: 'sheets.properties(title,sheetId)' });
-    const tabData = (metaData.data.sheets || []).find(s => s.properties.sheetId === GID_LICH_XE_DATA)?.properties?.title || 'DATA OUTBOUND';
+    const metaData = await sheets.spreadsheets.get({
+      spreadsheetId: SPREADSHEET_DOI_DES_ID,
+      fields: 'sheets.properties(title,sheetId)'
+    });
+    const tabObj = (metaData.data.sheets || []).find(s => s.properties.sheetId === GID_LICH_XE_DATA);
+    const tabData = tabObj?.properties?.title || 'DATA OUTBOUND';
+    const targetSheetId = tabObj?.properties?.sheetId ?? GID_LICH_XE_DATA;
 
-    // CHỈ lấy đúng số cột thực tế của file tải lên (KHÔNG xóa cột công thức nằm bên phải!)
+    // CHỈ lấy đúng số cột thực tế của file tải lên (KHÔNG xóa cột công thức AZ, BA phía sau)
     let cleanHeaders = Array.isArray(headers) ? headers.map(v => String(v ?? '').trim()) : [];
     while (cleanHeaders.length > 0 && cleanHeaders[cleanHeaders.length - 1] === '') cleanHeaders.pop();
 
@@ -5157,7 +5177,6 @@ app.post('/api/lich-xe/upload-spx', async (req, res) => {
     });
 
     if (mode !== 'APPEND') {
-      // Chỉ xóa đúng các cột thuộc file (A2 -> endColLetter), giữ nguyên 100% cột công thức phía sau
       await sheets.spreadsheets.values.clear({
         spreadsheetId: SPREADSHEET_DOI_DES_ID,
         range: `'${tabData}'!A2:${endColLetter}50000`
@@ -5189,14 +5208,46 @@ app.post('/api/lich-xe/upload-spx', async (req, res) => {
       });
     }
 
+    // Tự động ép chuẩn Number Format cho cột cân nặng (0.###) và cột thời gian (yyyy-mm-dd hh:mm:ss)
+    // Tránh triệt để lỗi ô 0,432 bị hiển thị thành 0 hoặc giờ bị hiển thị thành số 46.369
+    const formatRequests = [];
+    const endRowFmt = Math.max(cleanRows.length + 1, 2);
+    for (let c = 0; c < cleanHeaders.length; c++) {
+      const hLower = cleanHeaders[c].toLowerCase();
+      if (/(weight|kg|length|width|height|volume|cbm)/i.test(hLower)) {
+        formatRequests.push({
+          repeatCell: {
+            range: { sheetId: targetSheetId, startRowIndex: 1, endRowIndex: endRowFmt, startColumnIndex: c, endColumnIndex: c + 1 },
+            cell: { userEnteredFormat: { numberFormat: { type: 'NUMBER', pattern: '#,##0.###' } } },
+            fields: 'userEnteredFormat.numberFormat'
+          }
+        });
+      } else if (/(time|date|ngày|giờ)/i.test(hLower)) {
+        formatRequests.push({
+          repeatCell: {
+            range: { sheetId: targetSheetId, startRowIndex: 1, endRowIndex: endRowFmt, startColumnIndex: c, endColumnIndex: c + 1 },
+            cell: { userEnteredFormat: { numberFormat: { type: 'DATE_TIME', pattern: 'yyyy-mm-dd hh:mm:ss' } } },
+            fields: 'userEnteredFormat.numberFormat'
+          }
+        });
+      }
+    }
+    if (formatRequests.length > 0) {
+      await sheets.spreadsheets.batchUpdate({
+        spreadsheetId: SPREADSHEET_DOI_DES_ID,
+        requestBody: { requests: formatRequests }
+      }).catch(e => console.warn('Cảnh báo format cột DATA OUTBOUND:', e.message));
+    }
+
     res.json({
       success: true,
-      message: `Đã đẩy ${cleanRows.length.toLocaleString('vi-VN')} đơn (đúng cột A → ${endColLetter}, giữ nguyên cột công thức) lên sheet ${tabData}!`
+      message: `Đã đẩy ${cleanRows.length.toLocaleString('vi-VN')} đơn (đúng cột A → ${endColLetter}, giữ nguyên cột công thức AZ/BA & chuẩn hóa định dạng số/giờ) lên sheet ${tabData}!`
     });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
   }
 });
+
 
 
 // ================= API CHI TIẾT RIDER (OFF THÁNG + OFF ĐỘT XUẤT 2 ĐIỀU KIỆN + PERFORMANCE + BSX + SĐT) =================
