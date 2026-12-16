@@ -7,6 +7,22 @@ if (typeof API_BASE === 'undefined') {
 let sessionDraftMap = {};
 let cachedPayloadNewOff = null;
 const backupOptions = ['Quận 2', 'Quận 4', 'Quận 7', 'Quận 9', 'BÌNH THẠNH'];
+window.activeBkGroupFilter = { COT1: 'ALL', COT2: 'ALL' };
+
+function laRiderBackupChung(rd) {
+  return (rd?.quanDeli || '').toUpperCase().includes('BK');
+}
+
+function laRiderBackupBinhThanh(rd) {
+  const q = (rd?.quanDeli || '').toLowerCase();
+  const p = (rd?.phuongDeli || '').toUpperCase();
+  const z = (rd?.zoneDeli || rd?.nhom || '').toUpperCase();
+  return q.includes('bình thạnh') && (Boolean(rd?.isBackup) || p.includes('BACKUP') || z.includes('BACKUP'));
+}
+
+function laRiderBackupBatKy(rd) {
+  return laRiderBackupChung(rd) || laRiderBackupBinhThanh(rd);
+}
 
 // HÀM KIỂM TRA NGÀY ĐẶC BIỆT
 function kiemTraNgayDacBiet(dateStr, thuStr) {
@@ -113,7 +129,7 @@ function xemTongHopCa(ngay, caFilter, title) {
   if (!ngay || !ridersData) return;
 
   let listOff = ridersData.filter(rd => {
-    const isBK = (rd.quanDeli || '').toUpperCase().includes('BK');
+    const isBK = laRiderBackupBatKy(rd);
     if (isBK) return false; 
     const c = (rd.ca || '').toLowerCase();
     const sched = (rd.dailySchedule && rd.dailySchedule[ngay]) ? rd.dailySchedule[ngay].toLowerCase().trim() : '';
@@ -122,7 +138,7 @@ function xemTongHopCa(ngay, caFilter, title) {
   });
 
   let listBk = ridersData.filter(rd => {
-    const isBK = (rd.quanDeli || '').toUpperCase().includes('BK');
+    const isBK = laRiderBackupBatKy(rd);
     const c = (rd.ca || '').toLowerCase();
     const sched = (rd.dailySchedule && rd.dailySchedule[ngay]) ? rd.dailySchedule[ngay].toLowerCase().trim() : '';
     const matchCa = caFilter === '' || c.includes(caFilter.toLowerCase());
@@ -498,7 +514,7 @@ function xemDanhSachOffTuan(quanFilter, caFilter, title) {
   let filteredList = [];
   
   ridersData.forEach(rd => {
-    const isBK = (rd.quanDeli || '').toUpperCase().includes('BK');
+    const isBK = laRiderBackupBatKy(rd);
     if (isBK) return;
     
     const q = (rd.quanDeli || '').toLowerCase();
@@ -621,7 +637,7 @@ function renderMaTranOff() {
         const q = (rd.quanDeli || '').toLowerCase();
         const c = (rd.ca || '').toLowerCase();
         const sched = (rd.dailySchedule && rd.dailySchedule[dh.date]) ? rd.dailySchedule[dh.date].toLowerCase() : '';
-        const isBK = (rd.quanDeli || '').toUpperCase().includes('BK');
+        const isBK = laRiderBackupBatKy(rd);
         return !isBK && q.includes(cat.quan) && c.includes(cat.ca) && sched.includes('off');
       }).length;
       
@@ -649,7 +665,7 @@ function renderMaTranOff() {
     let globalSum = 0;
     weekDates.forEach(dh => {
       globalSum += ridersData.filter(rd => {
-        const isBK = (rd.quanDeli || '').toUpperCase().includes('BK');
+        const isBK = laRiderBackupBatKy(rd);
         const sched = (rd.dailySchedule && rd.dailySchedule[dh.date]) ? rd.dailySchedule[dh.date].toLowerCase() : '';
         return !isBK && sched.includes('off');
       }).length;
@@ -658,7 +674,7 @@ function renderMaTranOff() {
   } else {
     weekDates.forEach(dh => {
       const totalOffDay = ridersData.filter(rd => {
-        const isBK = (rd.quanDeli || '').toUpperCase().includes('BK');
+        const isBK = laRiderBackupBatKy(rd);
         const sched = (rd.dailySchedule && rd.dailySchedule[dh.date]) ? rd.dailySchedule[dh.date].toLowerCase() : '';
         return !isBK && sched.includes('off');
       }).length;
@@ -735,7 +751,7 @@ function capNhatTongQuanOffTheoQuan(ngayXem, thuXem) {
 
   const demOff = (quanKeyword, caKeyword) => {
     return ridersData.filter(rd => {
-      const isBK = (rd.quanDeli || '').toUpperCase().includes('BK');
+      const isBK = laRiderBackupBatKy(rd);
       if (isBK) return false;
       const q = (rd.quanDeli || '').toLowerCase();
       const c = (rd.ca || '').toLowerCase();
@@ -780,7 +796,8 @@ function capNhatTongQuanOffTheoQuan(ngayXem, thuXem) {
     window.dataBackupDeliCot1 = []; window.dataBackupDeliCot2 = [];
 
     ridersData.forEach(rd => {
-      const isBK = (rd.quanDeli || '').toUpperCase().includes('BK');
+      const isBK = laRiderBackupBatKy(rd);
+
       
       const isPick = (rd.tuyenPick && rd.tuyenPick.trim() !== '') || 
                      (rd.quanPick && rd.quanPick.trim() !== '') || 
@@ -971,7 +988,8 @@ function renderNoiDungCaAccordion(containerId, listOff, loaiBackup, caFilter) {
   const ngayXem = document.getElementById('selectNgayTongQuanOff')?.value || '';
 
   const listDiLamDeli = ridersData.filter(rd => {
-    const isBK = (rd.quanDeli || '').toUpperCase().includes('BK');
+    const isBK = laRiderBackupBatKy(rd);
+
     const isPick = (rd.tuyenPick && rd.tuyenPick.trim() !== '') || 
                    (rd.quanPick && rd.quanPick.trim() !== '') || 
                    (rd.quanDeli || '').toLowerCase().includes('pick') || 
@@ -990,7 +1008,8 @@ function renderNoiDungCaAccordion(containerId, listOff, loaiBackup, caFilter) {
   };
 
   const listBkDiLam = ridersData.filter(rd => {
-    const isBK = (rd.quanDeli || '').toUpperCase().includes('BK');
+    const isBK = laRiderBackupBatKy(rd);
+
     const isCa = rd.ca.includes(caFilter === 'COT1' ? '1' : '2');
     const sched = (rd.dailySchedule && rd.dailySchedule[ngayXem]) ? rd.dailySchedule[ngayXem].toLowerCase() : '';
     if (!isCa || sched.includes('off')) return false;
@@ -1127,6 +1146,10 @@ function renderNoiDungCaAccordion(containerId, listOff, loaiBackup, caFilter) {
   }
   htmlOff += `</tbody></table></div></div></div>`;
 
+    const countBkChung = listBkDiLam.filter(rd => !laRiderBackupBinhThanh(rd)).length;
+  const countBkBT = listBkDiLam.filter(rd => laRiderBackupBinhThanh(rd)).length;
+  const curBkGroup = window.activeBkGroupFilter?.[caFilter] || 'ALL';
+
   let htmlBk = `
       <div class="col-12 col-lg-5">
         <div class="card border-0 shadow-sm border-success h-100">
@@ -1134,6 +1157,19 @@ function renderNoiDungCaAccordion(containerId, listOff, loaiBackup, caFilter) {
             <span class="text-nowrap">🟢 ${loaiBackup === 'DELI' ? 'BACKUP SẴN SÀNG' : 'TẤT CẢ RIDER (ĐỂ GÁNH PICK)'}</span>
             <span class="badge bg-success ms-auto" id="countBkReady_${caFilter}">Khả dụng: ${listBkDiLam.length}</span>
             <div id="vungExitIsolation_${caFilter}"></div>
+            ${loaiBackup === 'DELI' ? `
+              <div class="w-100 d-flex gap-1 mt-1">
+                <div class="btn-group btn-group-sm w-100 shadow-sm" role="group">
+                  <input type="radio" class="btn-check" name="bkGrp_${caFilter}" id="btnBkAll_${caFilter}" ${curBkGroup === 'ALL' ? 'checked' : ''} onchange="window.toggleRightBkGroup('ALL', '${caFilter}')">
+                  <label class="btn btn-outline-success py-0 px-2 fw-bold" for="btnBkAll_${caFilter}" style="font-size:11px;">Tất cả (${listBkDiLam.length})</label>
+
+                  <input type="radio" class="btn-check" name="bkGrp_${caFilter}" id="btnBkChung_${caFilter}" ${curBkGroup === 'CHUNG' ? 'checked' : ''} onchange="window.toggleRightBkGroup('CHUNG', '${caFilter}')">
+                  <label class="btn btn-outline-dark py-0 px-2 fw-bold" for="btnBkChung_${caFilter}" style="font-size:11px;">BK Chung (${countBkChung})</label>
+
+                  <input type="radio" class="btn-check" name="bkGrp_${caFilter}" id="btnBkBT_${caFilter}" ${curBkGroup === 'BT' ? 'checked' : ''} onchange="window.toggleRightBkGroup('BT', '${caFilter}')">
+                  <label class="btn btn-outline-danger py-0 px-2 fw-bold" for="btnBkBT_${caFilter}" style="font-size:11px;">📍 BK Bình Thạnh (${countBkBT})</label>
+                </div>
+              </div>` : ''}
             <div class="w-100 mt-1">
                <input type="text" id="searchRight_${caFilter}" class="form-control form-control-sm border-success shadow-sm" placeholder="🔍 Tìm ID, Tên người đi gánh..." oninput="filterRightList(this.value, '${caFilter}')" style="font-size:11px; height:26px;">
             </div>
@@ -1141,22 +1177,28 @@ function renderNoiDungCaAccordion(containerId, listOff, loaiBackup, caFilter) {
           <div class="table-responsive" style="max-height: 55vh;">
             <table class="table table-hover align-middle mb-0" style="font-size:12px;">
               <tbody id="tbody_${caFilter}_BK">`;
-    
+
   if (listBkDiLam.length === 0) {
     htmlBk += `<tr><td class="text-center py-3 text-muted">Không có người khả dụng!</td></tr>`;
   } else {
     listBkDiLam.forEach(rd => {
       const safeName = (rd.name || '').replace(/'/g, "\\'");
-      const roleBadge = rd.isBackup ? '<span class="badge bg-success ms-1">BK</span>' : '';
-      const tuyenHienTai = loaiBackup === 'DELI' ? rd.quanDeli : `${rd.quanPick || ''} ${rd.tuyenPick ? '(' + rd.tuyenPick + ')' : ''}`;
-      const searchTxt = `${rd.name} ${rd.id} ${tuyenHienTai}`.toLowerCase();
+      const isBkBT = laRiderBackupBinhThanh(rd);
+      const bkGroupKey = isBkBT ? 'BT' : 'CHUNG';
+      const roleBadge = isBkBT
+        ? '<span class="badge bg-warning text-dark border border-warning-subtle ms-1">BK Bình Thạnh</span>'
+        : (rd.isBackup ? '<span class="badge bg-success ms-1">BK</span>' : '');
+      const tuyenHienTai = loaiBackup === 'DELI'
+        ? (isBkBT ? 'Bình Thạnh (BACKUP OFF)' : rd.quanDeli)
+        : `${rd.quanPick || ''} ${rd.tuyenPick ? '(' + rd.tuyenPick + ')' : ''}`;
+      const searchTxt = `${rd.name} ${rd.id} ${tuyenHienTai} ${isBkBT ? 'bk binh thanh' : 'bk chung'}`.toLowerCase();
 
       htmlBk += `
-        <tr id="tr_bk_${rd.id}" class="tr-bk-item" data-search="${searchTxt}" style="cursor:pointer;" onclick="chonRiderGhep('${rd.id}', '${safeName}', '', 'BK', '${caFilter}')">
+        <tr id="tr_bk_${rd.id}" class="tr-bk-item" data-bk-group="${bkGroupKey}" data-search="${searchTxt}" style="cursor:pointer;" onclick="chonRiderGhep('${rd.id}', '${safeName}', '', 'BK', '${caFilter}')">
           <td class="px-2 py-2 border-bottom">
             <div class="d-flex justify-content-between align-items-center">
               <div>
-                <div class="fw-bold text-success">${rd.name} ${roleBadge} <span class="bk-route-count-badge"></span></div>
+                <div class="fw-bold ${isBkBT ? 'text-danger' : 'text-success'}">${rd.name} ${roleBadge} <span class="bk-route-count-badge"></span></div>
                 <div class="small text-muted font-monospace">${rd.id} - <span class="text-dark fw-semibold">${tuyenHienTai || ''}</span></div>
                 <div class="bk-assigned-routes-detail small mt-1"></div>
               </div>
@@ -1168,23 +1210,38 @@ function renderNoiDungCaAccordion(containerId, listOff, loaiBackup, caFilter) {
   }
   htmlBk += `</tbody></table></div></div></div>`;
   container.innerHTML = htmlOff + htmlBk;
+
 }
 
+window.toggleRightBkGroup = function(groupType, caFilter) {
+  window.activeBkGroupFilter = window.activeBkGroupFilter || { COT1: 'ALL', COT2: 'ALL' };
+  window.activeBkGroupFilter[caFilter] = groupType;
+  window.capNhatTrangThaiCotPhai(caFilter);
+};
+
 window.filterRightList = function(val, caFilter) {
-  const kw = val.toLowerCase().trim();
+  const kw = (val || '').toLowerCase().trim();
+  const activeGrp = window.activeBkGroupFilter?.[caFilter] || 'ALL';
   document.querySelectorAll(`#tbody_${caFilter}_BK .tr-bk-item`).forEach(tr => {
     const rdId = tr.id.replace('tr_bk_', '');
     const isDangChon = String(rdId) === String(window.activeBkId);
-    if (window.isIsolationMode && !isDangChon) return; 
-    
-    const txt = tr.getAttribute('data-search') || '';
-    if (kw === '' || txt.includes(kw)) {
-      tr.classList.remove('d-none');
-    } else {
+        const activeGrp = window.activeBkGroupFilter?.[caFilter] || 'ALL';
+    const trGrp = tr.getAttribute('data-bk-group') || 'CHUNG';
+
+    if (window.isIsolationMode) {
+      if (isDangChon) tr.classList.remove('d-none');
+      else tr.classList.add('d-none');
+    } else if (window.loaiBackupHienTai === 'DELI' && activeGrp !== 'ALL' && trGrp !== activeGrp && !isDangChon) {
       tr.classList.add('d-none');
+    } else if (window.loaiBackupHienTai === 'DELI' && !isDangChon && routesInCart.length > 0 && (!window.pendingLeftRoutes || window.pendingLeftRoutes.length === 0)) {
+      tr.classList.add('d-none');
+    } else {
+      tr.classList.remove('d-none');
+      visibleCount++;
     }
-  });
+
 };
+
 
 window.toggleLeftList = function(type, ca) {
   document.querySelectorAll(`.tr-left-OFF-${ca}, .tr-left-WORK-${ca}, .tr-left-WARD-${ca}`).forEach(el => {
@@ -1986,7 +2043,8 @@ function xemDanhSachOff(ngay, quanFilter, caFilter, title, isBKDiLam = false) {
 
   // Lọc danh sách Rider thuộc Quận đang chọn (không tính BK dự phòng chung)
   const districtRiders = ridersData.filter(rd => {
-    const isBK = (rd.quanDeli || '').toUpperCase().includes('BK');
+    const isBK = laRiderBackupBatKy(rd);
+
     if (isBKDiLam) return isBK;
     if (isBK) return false;
     const q = normQ(rd.quanDeli);
@@ -2244,6 +2302,7 @@ function renderGiaoDienHaiTheCotOff() {
 
 let sheetReadOffSession = {};
 let newOffSyncSession = {};
+let expandedExtraDaysMap = {};
 
 function luuNgamHaiPhienOff() {
   try {
@@ -2252,20 +2311,21 @@ function luuNgamHaiPhienOff() {
   } catch (e) {}
 }
 
-function khoiTaoHaiPhienTheoTuan() {
+// Quét TOÀN BỘ các ngày trên Sheet (tất cả các tuần) và CHỈ reset phiên chọn mới khi mở bảng lần đầu hoặc sau khi lưu
+function khoiTaoHaiPhienTheoTuan(resetNewDraft = false) {
   sheetReadOffSession = {};
-  newOffSyncSession = {};
-  sessionDraftMap = {};
+  if (resetNewDraft) {
+    newOffSyncSession = {};
+    sessionDraftMap = {};
+    expandedExtraDaysMap = {};
+  }
 
-  const selWeek = document.getElementById("selWeekNewOff");
-  const startIdx = parseInt(selWeek ? selWeek.value : 0, 10);
-  const weekDates = (dateHeadersGlobal || []).slice(startIdx, startIdx + 7);
-
+  const allDates = dateHeadersGlobal || [];
   (ridersData || []).forEach(r => {
     const existingOff = [];
     const loaiTheoNgay = {};
 
-    weekDates.forEach(dh => {
+    allDates.forEach(dh => {
       const dateStr = String(dh && dh.date ? dh.date : dh);
       const sched = (r.dailySchedule && r.dailySchedule[dateStr]) ? r.dailySchedule[dateStr].toString().trim() : '';
       if (sched.toLowerCase().includes('off')) {
@@ -2295,7 +2355,7 @@ function moBangDangKyAllRider() {
     let optionsTuanHtml = '';
     let startIdx = dateHeadersGlobal.findIndex(d => (d.thu || '').includes('Thứ 2') || (d.thu || '').includes('T2'));
     if (startIdx === -1) startIdx = 0;
-    
+
     let today = new Date();
     let todayStr = `${String(today.getDate()).padStart(2, '0')}/${String(today.getMonth() + 1).padStart(2, '0')}`;
     let selectedIndexToSet = startIdx;
@@ -2303,12 +2363,10 @@ function moBangDangKyAllRider() {
     for (let i = startIdx; i < dateHeadersGlobal.length; i += 7) {
       const start = dateHeadersGlobal[i];
       const end = dateHeadersGlobal[Math.min(i + 6, dateHeadersGlobal.length - 1)];
-      
       const weekSlice = dateHeadersGlobal.slice(i, i + 7);
       if (weekSlice.some(d => d.date.includes(todayStr))) {
         selectedIndexToSet = i;
       }
-
       optionsTuanHtml += `<option value="${i}" data-name="Tuần ${weekCount}: ${start.date} ➔ ${end.date}">Tuần ${weekCount}: ${start.date} ➔ ${end.date}</option>`;
       weekCount++;
     }
@@ -2316,21 +2374,43 @@ function moBangDangKyAllRider() {
     selWeek.value = selectedIndexToSet;
   }
 
-  khoiTaoHaiPhienTheoTuan();
+  // Mở bảng mới -> nạp lại toàn bộ ngày từ Sheet và khởi tạo phiên làm việc mới
+  khoiTaoHaiPhienTheoTuan(true);
   renderTableNewOff(true);
   bootstrap.Modal.getOrCreateInstance(document.getElementById('modalDangKyAllRider')).show();
 }
 
+// Chuyển filter tuần khác: GIỮ NGUYÊN toàn bộ ngày đã tích ở các tuần trước!
 function doiTuanNewOff() {
-  khoiTaoHaiPhienTheoTuan();
+  const visibleRows = document.querySelectorAll("#riderTableBodyNewOff tr[id^='row_']");
+  visibleRows.forEach(row => luuThongTinOff(row.id.replace("row_", ""), true));
+  expandedExtraDaysMap = {};
   renderTableNewOff(true);
 }
+
+window.moRongNgaySauBangOff = function(riderId) {
+  luuThongTinOff(riderId, true);
+  expandedExtraDaysMap[riderId] = (expandedExtraDaysMap[riderId] || 0) + 7;
+  const wrap = document.querySelector('#modalDangKyAllRider .table-responsive');
+  const prevScroll = wrap ? wrap.scrollTop : 0;
+  renderTableNewOff(true);
+  if (wrap) wrap.scrollTop = prevScroll;
+};
+
+window.thuGonNgaySauBangOff = function(riderId) {
+  luuThongTinOff(riderId, true);
+  delete expandedExtraDaysMap[riderId];
+  const wrap = document.querySelector('#modalDangKyAllRider .table-responsive');
+  const prevScroll = wrap ? wrap.scrollTop : 0;
+  renderTableNewOff(true);
+  if (wrap) wrap.scrollTop = prevScroll;
+};
 
 function renderTableNewOff(skipSaveCurrent) {
   if (!skipSaveCurrent) {
     const visibleRows = document.querySelectorAll("#riderTableBodyNewOff tr[id^='row_']");
     visibleRows.forEach(row => luuThongTinOff(row.id.replace("row_", ""), true));
-    capNhatDemOFF(); 
+    capNhatDemOFF();
   }
 
   const ca = document.getElementById("selCaNewOff")?.value || "Tất cả";
@@ -2341,20 +2421,17 @@ function renderTableNewOff(skipSaveCurrent) {
 
   const selWeek = document.getElementById("selWeekNewOff");
   const startIdx = parseInt(selWeek ? selWeek.value : 0, 10);
-  const weekDates = dateHeadersGlobal.slice(startIdx, startIdx + 7);
-  
+  const baseWeekDates = dateHeadersGlobal.slice(startIdx, startIdx + 7);
+  const baseDateSet = new Set(baseWeekDates.map(d => String(d && d.date ? d.date : d)));
+
   const filtered = ridersData.filter(r => {
     const matchCa = (ca === "Tất cả" || r.ca.includes(ca));
     let matchQuan = false;
     const qDeli = (r.quanDeli || "").toUpperCase().trim();
 
-    if (quan === "Tất cả") {
-      matchQuan = true;
-    } else if (quan === "BK") {
-      matchQuan = r.isBackup;
-    } else {
-      matchQuan = qDeli.includes(quan.toUpperCase());
-    }
+    if (quan === "Tất cả") matchQuan = true;
+    else if (quan === "BK") matchQuan = laRiderBackupBatKy(r);
+    else matchQuan = qDeli.includes(quan.toUpperCase());
 
     const matchSearch = !searchKeyword || (r.id + " " + r.name + " " + r.quanPick + " " + r.ca).toLowerCase().includes(searchKeyword);
     return matchCa && matchQuan && matchSearch;
@@ -2369,30 +2446,45 @@ function renderTableNewOff(skipSaveCurrent) {
     return;
   }
 
-  let html = ''; 
+  let html = '';
 
   filtered.forEach(r => {
-    let trClass = r.isBackup ? "bk-highlight" : "";
+    const isAnyBk = laRiderBackupBatKy(r);
+    let trClass = isAnyBk ? "bk-highlight" : "";
     const caBadgeClass = r.ca.includes("1") ? "badge-cot1" : "badge-cot2";
 
     const sheetRead = sheetReadOffSession[r.id] || { dates: [] };
     const newDraft = newOffSyncSession[r.id] || { addedDates: [], removedDates: [], loaiOff: "OFF", tuyenBK: "", backup: "", note: "" };
 
     const activeSheetDates = sheetRead.dates.filter(d => !newDraft.removedDates.includes(d));
-    const hasAnyOff = activeSheetDates.length > 0 || newDraft.addedDates.length > 0;
+    const hasOffInCurrentWeek = activeSheetDates.some(d => baseDateSet.has(d)) || newDraft.addedDates.some(d => baseDateSet.has(d));
     const hasNewChange = newDraft.addedDates.length > 0 || newDraft.removedDates.length > 0;
 
-    if (hasAnyOff) trClass += " has-off-highlight";
+    if (hasOffInCurrentWeek) trClass += " has-off-highlight";
     if (hasNewChange) trClass += " border-start border-primary border-3";
 
-    let dateTogglesHtml = '<div class="d-flex flex-wrap gap-1">';
-    weekDates.forEach(dh => {
+    const extraCount = expandedExtraDaysMap[r.id] || 0;
+    const displayDates = dateHeadersGlobal.slice(startIdx, startIdx + 7 + extraCount);
+    const hasMoreAfter = (startIdx + 7 + extraCount) < dateHeadersGlobal.length;
+    const displayedSet = new Set(displayDates.map(d => String(d && d.date ? d.date : d)));
+
+    // Hiển thị nhãn nhắc nếu Rider đang có ngày mới chọn ở tuần khác (chứng minh không bị mất khi đổi filter tuần)
+    const otherWeekAdded = newDraft.addedDates.filter(d => !displayedSet.has(d));
+    const otherWeekBadge = otherWeekAdded.length > 0
+      ? `<div class="mt-1"><span class="badge bg-primary-subtle text-primary border border-primary-subtle" style="font-size:10px;">📌 Đã chọn tuần khác: ${otherWeekAdded.map(d => d.substring(0, 5)).join(', ')}</span></div>`
+      : '';
+
+    let dateTogglesHtml = '<div class="d-flex flex-wrap align-items-center gap-1">';
+    displayDates.forEach((dh, dIdx) => {
+      if (dIdx > 0 && dIdx % 7 === 0) {
+        dateTogglesHtml += `<span class="text-primary fw-bold px-1" style="font-size:12px;" title="Các ngày tuần kế tiếp">|</span>`;
+      }
       const dateStr = String(dh && dh.date ? dh.date : dh);
       const thuVal = (dh && dh.thu) ? dh.thu : '';
       const isFromSheet = activeSheetDates.includes(dateStr);
       const isNewAdded = newDraft.addedDates.includes(dateStr);
 
-      let btnClass = 'btn-outline-secondary bg-light text-dark';
+      let btnClass = dIdx >= 7 ? 'btn-outline-primary bg-white text-dark' : 'btn-outline-secondary bg-light text-dark';
       let titleHint = 'Chưa đăng ký OFF';
       if (isNewAdded) {
         btnClass = 'btn-danger text-white border-primary border-2 shadow-sm';
@@ -2402,23 +2494,38 @@ function renderTableNewOff(skipSaveCurrent) {
         titleHint = 'Đã điền OFF trước đó trên Sheet';
       }
 
-      const thuGoc = (thuVal || '').replace('Thứ ', 'T').replace('Chủ nhật', 'CN');
-      const ngayNgan = String(dateStr || '').substring(0, 5); 
-      
+      const thuGoc = (thuVal || '').replace('Thứ ', 'T').replace('Chủ nhật', 'CN').replace('Chủ Nhật', 'CN');
+      const ngayNgan = String(dateStr || '').substring(0, 5);
+
       dateTogglesHtml += `
-        <button type="button" class="btn ${btnClass} p-1 text-center" 
-                style="font-size: 11px; min-width: 38px; line-height: 1.2;" 
+        <button type="button" class="btn ${btnClass} p-1 text-center"
+                style="font-size: 11px; min-width: 38px; line-height: 1.2;"
                 title="${titleHint}"
                 onclick="toggleDayOffBtn('${r.id}', '${dateStr}', '${thuVal}', this)">
           ${thuGoc}<br><span class="fw-bold">${ngayNgan}${isNewAdded ? ' *' : ''}</span>
         </button>`;
     });
+
+    if (hasMoreAfter) {
+      dateTogglesHtml += `
+        <button type="button" class="btn btn-outline-primary p-1 fw-bold"
+                style="font-size: 12px; min-width: 32px; height: 34px; line-height: 1;"
+                title="Bấm để hiện thêm 7 ngày sau của tuần này"
+                onclick="window.moRongNgaySauBangOff('${r.id}')">...</button>`;
+    }
+    if (extraCount > 0) {
+      dateTogglesHtml += `
+        <button type="button" class="btn btn-outline-secondary p-1"
+                style="font-size: 11px; min-width: 26px; height: 34px; line-height: 1;"
+                title="Thu gọn lại 7 ngày của tuần đang lọc"
+                onclick="window.thuGonNgaySauBangOff('${r.id}')">«</button>`;
+    }
     dateTogglesHtml += '</div>';
 
     html += `
     <tr id="row_${r.id}" class="${trClass}">
       <td class="fw-bold text-secondary font-monospace">${r.id}</td>
-      <td class="fw-bold">${r.name}${r.isBackup ? '<span class="badge bg-success ms-1" style="font-size: 10px;">BK</span>' : ''}</td>
+      <td class="fw-bold">${r.name}${isAnyBk ? `<span class="badge ${laRiderBackupBinhThanh(r) ? 'bg-warning text-dark' : 'bg-success'} ms-1" style="font-size: 10px;">${laRiderBackupBinhThanh(r) ? 'BK BT' : 'BK'}</span>` : ''}${otherWeekBadge}</td>
       <td class="text-center"><span class="badge ${caBadgeClass}">${r.ca}</span></td>
       <td class="small fw-semibold text-primary">${r.quanDeli} (P.${r.phuongDeli || '-'})</td>
       <td>${dateTogglesHtml}</td>
@@ -2449,7 +2556,7 @@ function toggleDayOffBtn(id, dateStr, thuStr, btnEl) {
   const isRemovedFromSheet = newDraft.removedDates.includes(dateStr);
   const isNewlyAdded = newDraft.addedDates.includes(dateStr);
 
-  const thuGoc = (thuStr || '').replace('Thứ ', 'T').replace('Chủ nhật', 'CN');
+  const thuGoc = (thuStr || '').replace('Thứ ', 'T').replace('Chủ nhật', 'CN').replace('Chủ Nhật', 'CN');
   const ngayNgan = String(dateStr || '').substring(0, 5);
 
   if (isOriginallyOnSheet && !isRemovedFromSheet) {
@@ -2484,16 +2591,20 @@ function luuThongTinOff(id, skipUpdateUI = false) {
     newOffSyncSession[id] = { addedDates: [], removedDates: [], loaiOff: "OFF", tuyenBK: "", backup: "", note: "" };
   }
   const newDraft = newOffSyncSession[id];
-  newDraft.loaiOff = document.getElementById("loai_" + id)?.value || "OFF";
-  newDraft.tuyenBK = document.getElementById("tuyenBK_" + id)?.value || "";
-  newDraft.backup = document.getElementById("bk_" + id)?.value || "";
-  newDraft.note = document.getElementById("note_" + id)?.value || "";
+  const elLoai = document.getElementById("loai_" + id);
+  const elNote = document.getElementById("note_" + id);
+  if (elLoai) newDraft.loaiOff = elLoai.value || "OFF";
+  if (elNote) newDraft.note = elNote.value || "";
 
   luuNgamHaiPhienOff();
   if (!skipUpdateUI) capNhatDemOFF();
 }
 
 function capNhatDemOFF() {
+  const selWeek = document.getElementById("selWeekNewOff");
+  const startIdx = parseInt(selWeek ? selWeek.value : 0, 10);
+  const baseDateSet = new Set((dateHeadersGlobal || []).slice(startIdx, startIdx + 7).map(d => String(d && d.date ? d.date : d)));
+
   let demTongDaCoOff = 0;
   let demPhienMoi = 0;
 
@@ -2503,19 +2614,18 @@ function capNhatDemOFF() {
     const newDraft = newOffSyncSession[id] || { addedDates: [], removedDates: [] };
 
     const activeSheetDates = sheetRead.dates.filter(d => !newDraft.removedDates.includes(d));
-    const hasAnyOff = activeSheetDates.length > 0 || newDraft.addedDates.length > 0;
+    const hasOffInSelectedWeek = activeSheetDates.some(d => baseDateSet.has(d)) || newDraft.addedDates.some(d => baseDateSet.has(d));
     const hasNewAction = newDraft.addedDates.length > 0 || newDraft.removedDates.length > 0;
 
-    if (hasAnyOff) demTongDaCoOff++;
+    if (hasOffInSelectedWeek) demTongDaCoOff++;
     if (hasNewAction) demPhienMoi++;
 
     const row = document.getElementById("row_" + id);
     if (row) {
-      if (hasAnyOff) row.classList.add("has-off-highlight");
-      else row.classList.remove("has-off-highlight");
-
-      if (hasNewAction) row.classList.add("border-start", "border-primary", "border-3");
-      else row.classList.remove("border-start", "border-primary", "border-3");
+      row.classList.toggle("has-off-highlight", hasOffInSelectedWeek);
+      row.classList.toggle("border-start", hasNewAction);
+      row.classList.toggle("border-primary", hasNewAction);
+      row.classList.toggle("border-3", hasNewAction);
     }
   });
 
@@ -2525,35 +2635,34 @@ function capNhatDemOFF() {
   if (btnOffCount) btnOffCount.textContent = demPhienMoi;
 }
 
-function layTenNguoiThaoTac() {
-  let nguoiThaoTac = 'FTE / Admin';
-  try {
-    let foundUser = null;
-    const keys = ['KV2_LOGGED_USER', 'user', 'currentUser', 'account'];
-    for (let k of keys) {
-      let raw = localStorage.getItem(k) || sessionStorage.getItem(k);
-      if (raw) { try { foundUser = JSON.parse(raw); break; } catch(e){} }
+// Tìm đúng các khối 7 ngày của những tuần có thay đổi để chế độ REPLACE không xóa nhầm tuần khác
+function layCacNgayTrongTuanBiThayDoi(changedDatesArr) {
+  let firstMonIdx = (dateHeadersGlobal || []).findIndex(d => (d.thu || '').includes('Thứ 2') || (d.thu || '').includes('T2'));
+  if (firstMonIdx === -1) firstMonIdx = 0;
+
+  const touchedWeekStarts = new Set();
+  (changedDatesArr || []).forEach(dStr => {
+    const idx = (dateHeadersGlobal || []).findIndex(dh => String(dh.date) === String(dStr));
+    if (idx >= firstMonIdx) {
+      const wStart = firstMonIdx + Math.floor((idx - firstMonIdx) / 7) * 7;
+      touchedWeekStarts.add(wStart);
     }
-    if (!foundUser && window.currentUser) foundUser = window.currentUser;
-    if (foundUser && (foundUser.name || foundUser.username)) {
-      nguoiThaoTac = `${foundUser.role || 'FTE'}: ${foundUser.name || foundUser.username}`;
-    } else {
-      const badgeText = document.getElementById('userDisplayBadge')?.innerText || '';
-      if (badgeText && !badgeText.includes('Chưa đăng nhập')) nguoiThaoTac = badgeText.trim();
-    }
-  } catch (e) {}
-  return nguoiThaoTac;
+  });
+
+  const resDates = [];
+  touchedWeekStarts.forEach(wStart => {
+    (dateHeadersGlobal || []).slice(wStart, wStart + 7).forEach(dh => resDates.push(String(dh.date)));
+  });
+  return [...new Set(resDates)];
 }
 
 function moPopupXacNhanNewOff() {
-if (typeof window.kiemTraQuyenSua === 'function' && !window.kiemTraQuyenSua('lichOff')) return;
+  if (typeof window.kiemTraQuyenSua === 'function' && !window.kiemTraQuyenSua('lichOff')) return;
   const visibleRows = document.querySelectorAll("#riderTableBodyNewOff tr[id^='row_']");
   visibleRows.forEach(row => luuThongTinOff(row.id.replace("row_", ""), true));
 
   const selWeek = document.getElementById("selWeekNewOff");
-  const weekName = selWeek.options[selWeek.selectedIndex]?.getAttribute('data-name') || "Tuần làm việc";
-  const startIdx = parseInt(selWeek ? selWeek.value : 0, 10);
-  const weekDates = dateHeadersGlobal.slice(startIdx, startIdx + 7).map(d => d.date);
+  const weekName = selWeek.options[selWeek.selectedIndex]?.getAttribute('data-name') || "Nhiều tuần";
 
   const danhSachGui = [];
   let html = '<ul class="list-group list-group-flush">';
@@ -2568,10 +2677,7 @@ if (typeof window.kiemTraQuyenSua === 'function' && !window.kiemTraQuyenSua('lic
 
     const addedDates = newDraft.addedDates || [];
     const removedDates = newDraft.removedDates || [];
-    const hasBackupChange = r.isBackup && newDraft.tuyenBK && newDraft.tuyenBK !== "";
-
-    if (addedDates.length === 0 && removedDates.length === 0 && !hasBackupChange) continue;
-
+    if (addedDates.length === 0 && removedDates.length === 0) continue;
     if (removedDates.length > 0) coXoaNgayCu = true;
 
     if (addedDates.length > 0) {
@@ -2580,11 +2686,7 @@ if (typeof window.kiemTraQuyenSua === 'function' && !window.kiemTraQuyenSua('lic
       for (let d of addedDates) {
         let dh = dateHeadersGlobal.find(x => x.date === d);
         let dacBiet = kiemTraNgayDacBiet(d, dh ? dh.thu : '');
-        if (dacBiet) {
-          needNote = true;
-          specialLabel = dacBiet.label;
-          break;
-        }
+        if (dacBiet) { needNote = true; specialLabel = dacBiet.label; break; }
       }
       if (needNote && (!newDraft.note || newDraft.note.trim() === '')) {
         alert(`❌ LỖI THIẾU GHI CHÚ:\nRider ${r.id} - ${r.name} xin OFF mới vào ngày đặc biệt (${specialLabel}).\nVui lòng điền rõ lý do vào ô "Ghi chú" trên bảng trước khi Lưu!`);
@@ -2595,11 +2697,16 @@ if (typeof window.kiemTraQuyenSua === 'function' && !window.kiemTraQuyenSua('lic
 
     const formatNgayMoTa = (arrDates) => arrDates.map(d => {
       let dh = dateHeadersGlobal.find(x => x.date === d);
-      let thuStr = dh && dh.thu ? dh.thu.replace('Thứ ', 'T').replace('Chủ nhật', 'CN') + ' ' : '';
+      let thuStr = dh && dh.thu ? dh.thu.replace('Thứ ', 'T').replace('Chủ nhật', 'CN').replace('Chủ Nhật', 'CN') + ' ' : '';
       return `${thuStr}(${d.substring(0, 5)})`;
     }).join(", ");
 
-    const finalDatesForReplace = sheetRead.dates.filter(d => !removedDates.includes(d)).concat(addedDates);
+    const touchedWeekDates = layCacNgayTrongTuanBiThayDoi([...addedDates, ...removedDates]);
+    const touchedSet = new Set(touchedWeekDates);
+    const finalDatesForReplace = sheetRead.dates
+      .filter(d => touchedSet.has(d) && !removedDates.includes(d))
+      .concat(addedDates);
+
     const diaBanTuyen = r.quanDeli ? `${r.quanDeli} (P.${r.phuongDeli || '-'})` : (r.quanPick || '—');
 
     danhSachGui.push({
@@ -2608,29 +2715,22 @@ if (typeof window.kiemTraQuyenSua === 'function' && !window.kiemTraQuyenSua('lic
       ca: r.ca || '—',
       diaBan: diaBanTuyen,
       tuanLamViec: weekName,
-      addedDates: addedDates,
-      removedDates: removedDates,
-      finalDates: finalDatesForReplace,
+      addedDates,
+      removedDates,
+      finalDates: [...new Set(finalDatesForReplace)],
       dates: addedDates,
-      chiTietNgayOff: addedDates.length > 0 
-        ? `${newDraft.loaiOff} (${addedDates.map(d => d.substring(0, 5)).join(', ')})` 
+      chiTietNgayOff: addedDates.length > 0
+        ? `${newDraft.loaiOff} (${addedDates.map(d => d.substring(0, 5)).join(', ')})`
         : `Xóa OFF (${removedDates.map(d => d.substring(0, 5)).join(', ')})`,
       tongNgayOff: addedDates.length,
-      weekDates: weekDates,
+      weekDates: touchedWeekDates,
       loaiOff: newDraft.loaiOff,
       ghiChu: newDraft.note || ''
     });
 
     let dongMoTaHtml = '';
-    if (addedDates.length > 0) {
-      dongMoTaHtml += `<div style="font-size: 12px;" class="text-danger fw-bold">➕ Đăng ký mới: ${formatNgayMoTa(addedDates)} — Loại: ${newDraft.loaiOff}</div>`;
-    }
-    if (removedDates.length > 0) {
-      dongMoTaHtml += `<div style="font-size: 12px;" class="text-secondary">❌ Gỡ ngày OFF cũ: <b>${formatNgayMoTa(removedDates)}</b></div>`;
-    }
-    if (sheetRead.dates.length > 0) {
-      dongMoTaHtml += `<div style="font-size: 11px;" class="text-muted"><i class="bi bi-check2-circle me-1"></i>Đã có trên Sheet trước đó: ${sheetRead.dates.map(d => d.substring(0, 5)).join(', ')}</div>`;
-    }
+    if (addedDates.length > 0) dongMoTaHtml += `<div style="font-size: 12px;" class="text-danger fw-bold">➕ Đăng ký mới: ${formatNgayMoTa(addedDates)} — Loại: ${newDraft.loaiOff}</div>`;
+    if (removedDates.length > 0) dongMoTaHtml += `<div style="font-size: 12px;" class="text-secondary">❌ Gỡ ngày OFF cũ: <b>${formatNgayMoTa(removedDates)}</b></div>`;
 
     html += `<li class="list-group-item d-flex justify-content-between align-items-center py-2 px-2">
                <div>
@@ -2645,14 +2745,13 @@ if (typeof window.kiemTraQuyenSua === 'function' && !window.kiemTraQuyenSua('lic
   html += '</ul>';
 
   if (hasValidationError) return;
-
   if (danhSachGui.length === 0) {
     alert("⚠️ Chưa có lượt đăng ký OFF mới nào trong phiên này để đồng bộ!\n(Các ô tô đỏ sẵn là lịch đã có trên Sheet từ trước).");
     return;
   }
 
   const promptEl = document.getElementById('modalPromptTextNewOff');
-  if (promptEl) promptEl.innerText = `📋 Xác nhận đồng bộ ${danhSachGui.length} Rider mới thay đổi (${weekName}):`;
+  if (promptEl) promptEl.innerText = `📋 Xác nhận đồng bộ ${danhSachGui.length} Rider mới thay đổi:`;
   const listEl = document.getElementById('modalRiderListNewOff');
   if (listEl) listEl.innerHTML = html;
 
@@ -2661,8 +2760,8 @@ if (typeof window.kiemTraQuyenSua === 'function' && !window.kiemTraQuyenSua('lic
   if (coXoaNgayCu && radReplace) radReplace.checked = true;
   else if (radNew) radNew.checked = true;
 
-  cachedPayloadNewOff = { 
-    ridersData: danhSachGui, 
+  cachedPayloadNewOff = {
+    ridersData: danhSachGui,
     userRole: window.currentUser?.role || 'FTE',
     nguoiGan: layTenNguoiThaoTac(),
     tuanLamViec: weekName,
@@ -2673,7 +2772,7 @@ if (typeof window.kiemTraQuyenSua === 'function' && !window.kiemTraQuyenSua('lic
 }
 
 async function thucHienLuuDongBoNewOff() {
-if (typeof window.kiemTraQuyenSua === 'function' && !window.kiemTraQuyenSua('lichOff')) return;
+  if (typeof window.kiemTraQuyenSua === 'function' && !window.kiemTraQuyenSua('lichOff')) return;
   if (!cachedPayloadNewOff) return;
 
   const isReplace = document.getElementById('radThayThe')?.checked || false;
@@ -2683,8 +2782,8 @@ if (typeof window.kiemTraQuyenSua === 'function' && !window.kiemTraQuyenSua('lic
   cachedPayloadNewOff.ridersData.forEach(item => {
     if (isReplace) {
       item.dates = item.finalDates;
-      item.chiTietNgayOff = item.finalDates.length > 0 
-        ? `${item.loaiOff} (${item.finalDates.map(d => d.substring(0, 5)).join(', ')})` 
+      item.chiTietNgayOff = item.finalDates.length > 0
+        ? `${item.loaiOff} (${item.finalDates.map(d => d.substring(0, 5)).join(', ')})`
         : `Xóa lịch OFF tuần`;
       item.tongNgayOff = item.finalDates.length;
     } else {
@@ -2695,7 +2794,7 @@ if (typeof window.kiemTraQuyenSua === 'function' && !window.kiemTraQuyenSua('lic
   });
 
   const btnConfirm = document.getElementById("btnConfirmActionNewOff");
-  btnConfirm.disabled = true; 
+  btnConfirm.disabled = true;
   btnConfirm.innerHTML = "⏳ Đang đồng bộ 2 Sheet...";
 
   try {
@@ -2705,12 +2804,13 @@ if (typeof window.kiemTraQuyenSua === 'function' && !window.kiemTraQuyenSua('lic
       body: JSON.stringify(cachedPayloadNewOff)
     });
     const data = await res.json();
-    
+
     if (res.ok && data.success) {
       alert("✅ " + data.message);
       bootstrap.Modal.getInstance(document.getElementById('modalConfirmNewOff')).hide();
       bootstrap.Modal.getInstance(document.getElementById('modalDangKyAllRider')).hide();
       newOffSyncSession = {};
+      expandedExtraDaysMap = {};
       luuNgamHaiPhienOff();
       lamMoiDuLieu();
     } else {
@@ -2723,6 +2823,7 @@ if (typeof window.kiemTraQuyenSua === 'function' && !window.kiemTraQuyenSua('lic
     btnConfirm.innerHTML = "✅ Xác nhận & Lưu ngay";
   }
 }
+
 
 
 

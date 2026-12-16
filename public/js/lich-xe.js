@@ -3,7 +3,7 @@ if (typeof API_BASE === 'undefined') {
   window.API_BASE = '/api';
 }
 
-const LICH_XE_EXT_VER = '1.5.2';
+const LICH_XE_EXT_VER = '1.5.4';
 const LICH_XE_CURRENT_STATION = '52-HCM SDD-01 Hub';
 const LICH_XE_TARGET_STATUSES = [
   'FMHub_Received',
@@ -253,7 +253,7 @@ function khoiTaoGiaoDienLichXeDOM() {
                 <th>Biển Số Xe</th>
                 <th class="text-start">Tài Xế (ID • SĐT)</th>
                 <th>Vendor / Nhóm</th>
-                <th class="text-start">Điểm Lấy / Nguồn</th>
+                <th class="text-start">Hành Trình Xe</th>
                 <th class="text-start">Note Recheck (So Bảng A)</th>
               </tr>
             </thead>
@@ -773,33 +773,30 @@ window.renderBangCanDoiLichXe = function() {
     </tr>`;
 };
 
-function phanTichHanhTrinhXeOutbound(diemLayStr) {
-  const raw = String(diemLayStr || '').trim();
+function phanTichHanhTrinhXeOutbound(hanhTrinhStr, diemLayFallback = '') {
+  const raw = String(hanhTrinhStr || diemLayFallback || '').trim();
   if (!raw) return { isGhep: false, soDiem: 1, nhan: 'Đi thẳng' };
 
   const hasArrow = /(?:->|→|=>)/.test(raw);
-  const slashCount = (raw.match(/\//g) || []).length;
-  const hasMultiSep = /[+,;]/.test(raw);
-
-  let stops = [];
   if (hasArrow) {
-    stops = raw.split(/\s*(?:->|→|=>)\s*/).map(s => s.trim()).filter(Boolean);
-  } else if (slashCount >= 1 || hasMultiSep) {
-    stops = raw.split(/\s*(?:\/|\+|,|;)\s*/).map(s => s.trim()).filter(Boolean);
-  } else {
-    stops = [raw];
+    let stops = raw.split(/\s*(?:->|→|=>)\s*/).map(s => s.trim()).filter(Boolean);
+    // Nếu cột AD có kèm SOC đích ở cuối (VD: "SDD-01 -> BD B Mega SOC") thì loại bỏ điểm đích SOC để đếm đúng điểm lấy hàng
+    if (stops.length >= 2 && /(mega\s*soc|sw\s*soc|\bsoc\b)/i.test(stops[stops.length - 1])) {
+      stops = stops.slice(0, -1);
+    }
+    const uniqueStops = [...new Set(stops.map(s => s.toLowerCase()))];
+    const soDiem = Math.max(1, uniqueStops.length);
+    return { isGhep: soDiem >= 2, soDiem, nhan: soDiem >= 2 ? `Xe ghép (${soDiem} điểm)` : 'Đi thẳng' };
   }
 
+  const slashCount = (raw.match(/\//g) || []).length;
+  const stops = raw.split(/\s*(?:\/|\+|,|;)\s*/).map(s => s.trim()).filter(Boolean);
   const uniqueStops = [...new Set(stops.map(s => s.toLowerCase()))];
-  const isGhep = hasArrow ? stops.length >= 2 : (slashCount >= 2 || uniqueStops.length >= 2);
+  const isGhep = slashCount >= 2 || uniqueStops.length >= 2;
   const soDiem = Math.max(1, uniqueStops.length);
-
-  return {
-    isGhep,
-    soDiem,
-    nhan: isGhep ? `Xe ghép (${soDiem} điểm)` : 'Đi thẳng'
-  };
+  return { isGhep, soDiem, nhan: isGhep ? `Xe ghép (${soDiem} điểm)` : 'Đi thẳng' };
 }
+
 
 window.renderDanhSachChuyenXe = function() {
   const tbody = document.getElementById('tbodyDanhSachChuyenXe');
@@ -841,7 +838,9 @@ window.renderDanhSachChuyenXe = function() {
       }
     }
 
-    const hanhTrinh = phanTichHanhTrinhXeOutbound(t.diemLay);
+    const hanhTrinhText = t.hanhTrinh || t.diemLay || '—';
+const hanhTrinh = phanTichHanhTrinhXeOutbound(t.hanhTrinh, t.diemLay);
+
     const hinhThucBadge = hanhTrinh.isGhep
       ? `<span class="badge bg-warning-subtle text-dark border border-warning mt-1" style="font-size:0.68rem;">🔀 ${hanhTrinh.nhan}</span>`
       : `<span class="badge bg-success-subtle text-success border border-success-subtle mt-1" style="font-size:0.68rem;">➡️ Đi thẳng</span>`;
@@ -868,7 +867,7 @@ window.renderDanhSachChuyenXe = function() {
           <div class="small text-muted font-monospace">${t.idDriver ? `ID: ${t.idDriver}` : ''} ${t.sdt ? `• ${t.sdt}` : ''}</div>
         </td>
         <td class="small">${t.vendor || '—'}${t.nhomXe ? `<br><span class="text-muted">${t.nhomXe}</span>` : ''}</td>
-        <td class="text-start small text-muted">${t.diemLay || '—'}${t.nguon ? `<br><span class="badge bg-light text-secondary border">${t.nguon}</span>` : ''}</td>
+        <td class="text-start small text-dark fw-medium">${hanhTrinhText.replace(/\s*->\s*/g, ' → ')}</td>
         <td class="text-start small">${noteHtml}</td>
       </tr>`;
   }).join('');
