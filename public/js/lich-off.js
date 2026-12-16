@@ -8,6 +8,17 @@ let sessionDraftMap = {};
 let cachedPayloadNewOff = null;
 const backupOptions = ['Quận 2', 'Quận 4', 'Quận 7', 'Quận 9', 'BÌNH THẠNH'];
 window.activeBkGroupFilter = { COT1: 'ALL', COT2: 'ALL' };
+window.activeLeftQuanFilter = { COT1: 'ALL', COT2: 'ALL' };
+
+function chuanHoaQuanFilterBk(rawQuan) {
+  const q = (rawQuan || '').toLowerCase().trim();
+  if (q.includes('quận 2') || q === 'q2') return 'Quận 2';
+  if (q.includes('quận 4') || q === 'q4') return 'Quận 4';
+  if (q.includes('quận 7') || q === 'q7') return 'Quận 7';
+  if (q.includes('quận 9') || q === 'q9') return 'Quận 9';
+  if (q.includes('bình thạnh') || q === 'bt') return 'Bình Thạnh';
+  return 'Khác';
+}
 
 function laRiderBackupChung(rd) {
   return (rd?.quanDeli || '').toUpperCase().includes('BK');
@@ -903,6 +914,7 @@ async function moModalBackup(loaiBackup) {
   phucHoiSessionGioGanNgam(loaiBackup);
   
   window.activeBkId = null;
+  window.activeLeftQuanFilter = { COT1: 'ALL', COT2: 'ALL' };
   window.isIsolationMode = false;
   window.danhSachBkDaGanGlobal = [];
   window.lichSuGanGlobal = [];
@@ -1017,12 +1029,29 @@ function renderNoiDungCaAccordion(containerId, listOff, loaiBackup, caFilter) {
     return true; 
   });
 
+    const curLeftQuan = window.activeLeftQuanFilter?.[caFilter] || 'ALL';
+  const leftQuanButtonsHtml = `
+    <div id="wrapQuanFilterLeft_${caFilter}" class="w-100 d-flex flex-wrap gap-1 mt-1">
+      ${[
+        { key: 'ALL', code: 'ALL', label: 'Tất cả' },
+        { key: 'Quận 2', code: 'Q2', label: 'Q2' },
+        { key: 'Quận 4', code: 'Q4', label: 'Q4' },
+        { key: 'Quận 7', code: 'Q7', label: 'Q7' },
+        { key: 'Quận 9', code: 'Q9', label: 'Q9' },
+        { key: 'Bình Thạnh', code: 'BT', label: 'Bình Thạnh' }
+      ].map(qItem => {
+        const isActive = curLeftQuan === qItem.key;
+        const btnCls = isActive ? 'btn-danger text-white' : 'btn-outline-danger bg-white';
+        return `<button type="button" class="btn btn-xs ${btnCls} py-0 px-2 fw-bold btn-quan-left-${caFilter}" data-quan-key="${qItem.key}" style="font-size:11px;" onclick="window.chonQuanFilterLeft('${qItem.key}', '${caFilter}')">${qItem.label} (<span id="cntQuanLeft_${caFilter}_${qItem.code}">0</span>)</button>`;
+      }).join('')}
+    </div>`;
+
   let htmlOff = `
     <div class="col-12 col-lg-7">
       <div class="card border-0 shadow-sm border-danger h-100">
         <div class="card-header bg-danger-subtle text-danger py-1 fw-bold d-flex flex-wrap justify-content-between align-items-center gap-2" style="font-size:12px;">
           <span class="text-nowrap">🔴 ${loaiBackup === 'DELI' ? 'RIDER CẦN BACKUP' : 'RIDER PICK CẦN BACKUP (CHỌN TRÁI HOẶC PHẢI TRƯỚC ĐỀU ĐƯỢC)'}</span>`;
-          
+
   if (loaiBackup === 'DELI') {
     htmlOff += `
           <div class="btn-group btn-group-sm shadow-sm" role="group">
@@ -1033,16 +1062,18 @@ function renderNoiDungCaAccordion(containerId, listOff, loaiBackup, caFilter) {
             <input type="radio" class="btn-check" name="btnradio_${caFilter}" id="btnWard_${caFilter}" onchange="toggleLeftList('WARD', '${caFilter}')">
             <label class="btn btn-outline-secondary py-0 px-2 fw-bold" for="btnWard_${caFilter}" style="font-size:11px;">QUẬN/PHƯỜNG</label>
           </div>
+          ${leftQuanButtonsHtml}
           <div class="w-100 mt-1">
              <input type="text" id="searchLeft_${caFilter}" class="form-control form-control-sm border-danger shadow-sm" placeholder="🔍 Tìm tên, ID, tuyến..." oninput="filterLeftList(this.value, '${caFilter}')" style="font-size:11px; height:26px;">
           </div>`;
   } else {
     htmlOff += `
+          ${leftQuanButtonsHtml}
           <div class="w-100 mt-1">
              <input type="text" id="searchLeft_${caFilter}" class="form-control form-control-sm border-danger shadow-sm" placeholder="🔍 Tìm tên, ID, tuyến Pick..." oninput="filterLeftList(this.value, '${caFilter}')" style="font-size:11px; height:26px;">
           </div>`;
   }
-  
+
   htmlOff += `
         </div>
         <div class="table-responsive" style="max-height: 55vh;">
@@ -1054,6 +1085,7 @@ function renderNoiDungCaAccordion(containerId, listOff, loaiBackup, caFilter) {
   } else {
     listOff.forEach(rd => {
       const labelHienThi = loaiBackup === 'DELI' ? `${rd.quanDeli} (P.${rd.phuongDeli || '-'})` : `${rd.quanPick || 'Chưa phân Quận'} - ${rd.tuyenPick || 'Chưa phân Tuyến'}`;
+      const quanKey = chuanHoaQuanFilterBk(loaiBackup === 'DELI' ? rd.quanDeli : (rd.quanPick || rd.quanDeli));
       const safeName = (rd.name || '').replace(/'/g, "\\'");
       const routeChuan = loaiBackup === 'DELI' ? labelHienThi : (rd.tuyenPick || 'Chưa phân Tuyến');
       const safeRoute = routeChuan.replace(/'/g, "\\'");
@@ -1062,7 +1094,7 @@ function renderNoiDungCaAccordion(containerId, listOff, loaiBackup, caFilter) {
       const lockedClass = isLocked ? 'locked-route d-none' : '';
 
       htmlOff += `
-        <tr id="tr_left_${rd.id}" class="tr-left-OFF-${caFilter} search-row ${lockedClass}" data-search="${searchTxt}" style="cursor:pointer;" onclick="chonRiderGhep('${rd.id}', '${safeName}', '${safeRoute}', 'OFF', '${caFilter}')">
+        <tr id="tr_left_${rd.id}" class="tr-left-OFF-${caFilter} search-row ${lockedClass}" data-quan="${quanKey}" data-search="${searchTxt}" style="cursor:pointer;" onclick="chonRiderGhep('${rd.id}', '${safeName}', '${safeRoute}', 'OFF', '${caFilter}')">
           <td class="px-2 py-2 border-bottom">
             <div class="d-flex justify-content-between align-items-center">
               <div>
@@ -1080,13 +1112,14 @@ function renderNoiDungCaAccordion(containerId, listOff, loaiBackup, caFilter) {
   if (loaiBackup === 'DELI') {
     listDiLamDeli.forEach(rd => {
       const labelDeli = `${rd.quanDeli} (P.${rd.phuongDeli || '-'})`;
+      const quanKey = chuanHoaQuanFilterBk(rd.quanDeli);
       const safeName = (rd.name || '').replace(/'/g, "\\'");
       const safeRoute = (labelDeli || '').replace(/'/g, "\\'");
       const searchTxt = `${rd.name} ${rd.id} ${labelDeli}`.toLowerCase();
       const lockedClass = 'd-none';
 
       htmlOff += `
-        <tr id="tr_left_${rd.id}" class="tr-left-WORK-${caFilter} search-row ${lockedClass}" data-search="${searchTxt}" style="cursor:pointer;" onclick="chonRiderGhep('${rd.id}', '${safeName}', '${safeRoute}', 'WORK', '${caFilter}')">
+        <tr id="tr_left_${rd.id}" class="tr-left-WORK-${caFilter} search-row ${lockedClass}" data-quan="${quanKey}" data-search="${searchTxt}" style="cursor:pointer;" onclick="chonRiderGhep('${rd.id}', '${safeName}', '${safeRoute}', 'WORK', '${caFilter}')">
           <td class="px-2 py-2 border-bottom">
             <div class="d-flex justify-content-between align-items-center">
               <div>
@@ -1099,6 +1132,7 @@ function renderNoiDungCaAccordion(containerId, listOff, loaiBackup, caFilter) {
           </td>
         </tr>`;
     });
+
 
     Object.keys(predefinedWards).forEach(quanName => {
       const wards = predefinedWards[quanName];
@@ -1241,37 +1275,87 @@ window.filterRightList = function(val, caFilter) {
 
 
 
-window.toggleLeftList = function(type, ca) {
-  document.querySelectorAll(`.tr-left-OFF-${ca}, .tr-left-WORK-${ca}, .tr-left-WARD-${ca}`).forEach(el => {
-    el.classList.add('d-none');
+window.chonQuanFilterLeft = function(quanKey, ca) {
+  window.activeLeftQuanFilter = window.activeLeftQuanFilter || { COT1: 'ALL', COT2: 'ALL' };
+  window.activeLeftQuanFilter[ca] = quanKey;
+  document.querySelectorAll(`.btn-quan-left-${ca}`).forEach(btn => {
+    const isAct = btn.getAttribute('data-quan-key') === quanKey;
+    btn.className = `btn btn-xs py-0 px-2 fw-bold btn-quan-left-${ca} ${isAct ? 'btn-danger text-white' : 'btn-outline-danger bg-white'}`;
   });
-  const searchInput = document.getElementById(`searchLeft_${ca}`);
-  if (searchInput) searchInput.value = ''; 
-  document.querySelectorAll(`.tr-left-${type}-${ca}:not(.locked-route):not(.temp-hidden)`).forEach(el => el.classList.remove('d-none'));
+  window.apDungBoLocCotTrai(ca);
 };
 
-window.filterLeftList = function(val, ca) {
-  const kw = val.toLowerCase().trim();
+window.apDungBoLocCotTrai = function(ca) {
   let activeType = 'OFF';
   if (window.loaiBackupHienTai !== 'PICK') {
     if (document.getElementById(`btnWork_${ca}`)?.checked) activeType = 'WORK';
     else if (document.getElementById(`btnWard_${ca}`)?.checked) activeType = 'WARD';
   }
 
-  if (kw === '') {
-    document.querySelectorAll(`.tr-left-${activeType}-${ca}:not(.locked-route):not(.temp-hidden)`).forEach(tr => {
-      tr.classList.remove('d-none');
-      if (activeType === 'WARD' && !tr.hasAttribute('data-bs-toggle')) tr.classList.remove('show'); 
-    });
+  document.querySelectorAll(`.tr-left-OFF-${ca}, .tr-left-WORK-${ca}, .tr-left-WARD-${ca}`).forEach(el => {
+    el.classList.add('d-none');
+  });
+
+  const wrapQuan = document.getElementById(`wrapQuanFilterLeft_${ca}`);
+  if (wrapQuan) {
+    wrapQuan.classList.toggle('d-none', activeType === 'WARD');
+  }
+
+  const kw = (document.getElementById(`searchLeft_${ca}`)?.value || '').toLowerCase().trim();
+  const selectedQuan = window.activeLeftQuanFilter?.[ca] || 'ALL';
+
+  if (activeType === 'WARD') {
+    if (kw === '') {
+      document.querySelectorAll(`.tr-left-WARD-${ca}:not(.locked-route):not(.temp-hidden)`).forEach(tr => {
+        tr.classList.remove('d-none');
+        if (!tr.hasAttribute('data-bs-toggle')) tr.classList.remove('show');
+      });
+    } else {
+      document.querySelectorAll(`.tr-left-WARD-${ca}:not(.locked-route):not(.temp-hidden)`).forEach(tr => {
+        if (tr.hasAttribute('data-bs-toggle')) { tr.classList.add('d-none'); return; }
+        const txt = tr.getAttribute('data-search') || '';
+        if (txt.includes(kw)) { tr.classList.remove('d-none'); tr.classList.add('show'); }
+        else tr.classList.add('d-none');
+      });
+    }
     return;
   }
-  document.querySelectorAll(`.tr-left-${activeType}-${ca}:not(.locked-route):not(.temp-hidden)`).forEach(tr => {
-    if (tr.hasAttribute('data-bs-toggle')) { tr.classList.add('d-none'); return; }
+
+  const counts = { ALL: 0, 'Quận 2': 0, 'Quận 4': 0, 'Quận 7': 0, 'Quận 9': 0, 'Bình Thạnh': 0 };
+  const rows = document.querySelectorAll(`.tr-left-${activeType}-${ca}:not(.locked-route):not(.temp-hidden)`);
+  rows.forEach(tr => {
+    const isRealRider = tr.id && tr.id.startsWith('tr_left_');
+    const qRow = tr.getAttribute('data-quan') || '';
+    if (isRealRider) {
+      counts.ALL++;
+      if (counts[qRow] !== undefined) counts[qRow]++;
+    }
+
+    const matchQuan = !isRealRider ? (selectedQuan === 'ALL' && kw === '') : (selectedQuan === 'ALL' || qRow === selectedQuan);
     const txt = tr.getAttribute('data-search') || '';
-    if (txt.includes(kw)) { tr.classList.remove('d-none'); if (activeType === 'WARD') tr.classList.add('show'); } 
+    const matchKw = kw === '' || txt.includes(kw);
+
+    if (matchQuan && matchKw) tr.classList.remove('d-none');
     else tr.classList.add('d-none');
   });
+
+  const mapCode = { ALL: 'ALL', 'Quận 2': 'Q2', 'Quận 4': 'Q4', 'Quận 7': 'Q7', 'Quận 9': 'Q9', 'Bình Thạnh': 'BT' };
+  Object.keys(mapCode).forEach(k => {
+    const elCnt = document.getElementById(`cntQuanLeft_${ca}_${mapCode[k]}`);
+    if (elCnt) elCnt.innerText = counts[k] || 0;
+  });
 };
+
+window.toggleLeftList = function(type, ca) {
+  const searchInput = document.getElementById(`searchLeft_${ca}`);
+  if (searchInput) searchInput.value = '';
+  window.apDungBoLocCotTrai(ca);
+};
+
+window.filterLeftList = function(val, ca) {
+  window.apDungBoLocCotTrai(ca);
+};
+
 
 // ================= HÀM CHỌN GHÉP TUYẾN (HỖ TRỢ NHIỀU BK CÙNG GÁNH RD ĐI LÀM / PHƯỜNG) =================
 function chonRiderGhep(id, name, route, type, caFilter) {
@@ -1546,15 +1630,8 @@ window.capNhatTrangThaiCotTrai = function(caFilter) {
     }
   }
 
-  const searchInput = document.getElementById(`searchLeft_${caFilter}`);
-  if (searchInput && searchInput.value.trim() !== '') {
-    window.filterLeftList(searchInput.value, caFilter);
-  } else {
-    let activeType = 'OFF';
-    if (window.loaiBackupHienTai !== 'PICK') {
-      if (document.getElementById(`btnWork_${caFilter}`)?.checked) activeType = 'WORK';
-      else if (document.getElementById(`btnWard_${caFilter}`)?.checked) activeType = 'WARD';
-    }
+    window.apDungBoLocCotTrai(caFilter);
+
     window.toggleLeftList(activeType, caFilter);
   }
 };

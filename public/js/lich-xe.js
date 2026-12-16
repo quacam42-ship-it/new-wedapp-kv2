@@ -3,7 +3,7 @@ if (typeof API_BASE === 'undefined') {
   window.API_BASE = '/api';
 }
 
-const LICH_XE_EXT_VER = '1.5.4';
+const LICH_XE_EXT_VER = '1.5.5';
 const LICH_XE_CURRENT_STATION = '52-HCM SDD-01 Hub';
 const LICH_XE_TARGET_STATUSES = [
   'FMHub_Received',

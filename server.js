@@ -4038,7 +4038,7 @@ app.get('/api/doi-des/download-extension', (req, res) => {
   const manifestJson = JSON.stringify({
     manifest_version: 3,
     name: 'KV2 SPX Auto Bridge',
-    version: '1.5.4',
+    version: '1.5.5',
     description: 'Tự động tải file SPX lên HCA HCB LH và tự động Preview AWB Print cho đơn cần nhập kho PDA',
     permissions: ['tabs', 'windows', 'downloads', 'scripting', 'storage'],
     host_permissions: ['https://*/*', 'http://localhost:5000/*'],
@@ -4059,7 +4059,7 @@ app.get('/api/doi-des/download-extension', (req, res) => {
 
   const contentWebappJs = [
     'document.documentElement.dataset.kv2SpxExt = "1";',
-    'document.documentElement.dataset.kv2SpxExtVer = "1.5.4";',
+    'document.documentElement.dataset.kv2SpxExtVer = "1.5.5";',
     'window.addEventListener("message", (ev) => {',
     '  if (!ev.data || ev.data.source !== "KV2_WEBAPP") return;',
     '  if (ev.data.type === "KV2_SPX_START") {',
@@ -4835,17 +4835,46 @@ app.get('/api/doi-des/download-extension', (req, res) => {
     '  });',
     '}',
     '',
+        'function findVisibleExportFilteredItem(btnExport) {',
+    '  const isVisible = (el) => {',
+    '    if (!el || (btnExport && btnExport.contains(el))) return false;',
+    '    const r = el.getBoundingClientRect();',
+    '    if (r.width < 20 || r.height < 10) return false;',
+    '    const st = window.getComputedStyle(el);',
+    '    return st.display !== "none" && st.visibility !== "hidden" && st.opacity !== "0";',
+    '  };',
+    '  const allNodes = Array.from(document.querySelectorAll("li, a, button, span, div"));',
+    '  const exactMatches = allNodes.filter(el => {',
+    '    if (!isVisible(el)) return false;',
+    '    const txt = (el.innerText || el.textContent || "").replace(/\\s+/g, " ").trim().toLowerCase();',
+    '    return txt === "export filtered orders";',
+    '  });',
+    '  if (exactMatches.length === 0) return null;',
+    '  exactMatches.sort((a, b) => {',
+    '    if (a.children.length !== b.children.length) return a.children.length - b.children.length;',
+    '    return a.getBoundingClientRect().height - b.getBoundingClientRect().height;',
+    '  });',
+    '  return exactMatches[0];',
+    '}',
+    '',
     'async function exportAndDownloadCurrentSearch(batchLabel, pctBase) {',
     '  const prevTask = getTopExportTaskInfo();',
     '  const prevTopTimestamp = prevTask ? prevTask.timestamp : "";',
     '  const exportStartMs = Date.now();',
-    '  const btnExport = Array.from(document.querySelectorAll("button, .ssc-button, .ant-btn")).find(b => (b.innerText || "").trim().toLowerCase().startsWith("export"));',
+    '  const btnExport = Array.from(document.querySelectorAll("button, .ssc-button, .ant-btn")).find(b => (b.innerText || "").replace(/\\s+/g, " ").trim().toLowerCase().startsWith("export"));',
     '  if (!btnExport) throw new Error("Không tìm thấy nút Export trên SPX!");',
-    '  btnExport.click();',
-    '  await sleep(550);',
-    '  const menuItems = Array.from(document.querySelectorAll(".ssc-dropdown-item, .ant-dropdown-menu-item, li[role=menuitem], [class*=dropdown] li, [class*=dropdown] div"));',
-    '  const forwardItem = menuItems.find(el => (el.innerText || "").trim().toLowerCase() === "export forward order") || menuItems.find(el => (el.innerText || "").toLowerCase().includes("export forward")) || menuItems.find(el => (el.innerText || "").toLowerCase().includes("export"));',
-    '  if (forwardItem) clickDropdownOptionSafe(forwardItem);',
+    '  let filteredItem = null;',
+    '  for (let attempt = 0; attempt < 3 && !filteredItem; attempt++) {',
+    '    btnExport.click();',
+    '    const tWait = Date.now();',
+    '    while (Date.now() - tWait < 2000) {',
+    '      filteredItem = findVisibleExportFilteredItem(btnExport);',
+    '      if (filteredItem) break;',
+    '      await sleep(200);',
+    '    }',
+    '  }',
+    '  if (!filteredItem) throw new Error("Không tìm thấy mục Export Filtered Orders trong menu Export!");',
+    '  clickDropdownOptionSafe(filteredItem);',
     '  await sleep(1600);',
     '  const maxWaitMs = 180000;',
     '  const start = Date.now();',
@@ -4879,6 +4908,7 @@ app.get('/api/doi-des/download-extension', (req, res) => {
     '  throw new Error("Quá thời gian chờ SPX tạo file lượt [" + batchLabel + "]!");',
     '}',
     '',
+
     'chrome.runtime.onMessage.addListener((msg) => {',
     '  if (!msg || !msg.type) return;',
     '  if (msg.type === "SPX_BATCH_CAPTURED") {',
@@ -4955,7 +4985,7 @@ app.get('/api/doi-des/download-extension', (req, res) => {
   ]);
 
   res.setHeader('Content-Type', 'application/zip');
-  res.setHeader('Content-Disposition', 'attachment; filename="KV2_SPX_Auto_Bridge_v1.5.4.zip"');
+  res.setHeader('Content-Disposition', 'attachment; filename="KV2_SPX_Auto_Bridge_v1.5.5.zip"');
   res.send(zipBuf);
 });
 
@@ -5107,7 +5137,7 @@ const hanhTrinh = String(slice[cHanhTrinh] || '').trim();
       socName,
       rawSoc,
       nguon,
-      hanhtrinh,
+      hanhTrinh,
       ghiChu: [bienSoXe, hoTen, sdt, vendor, nguon].filter(Boolean).join(' | ')
     });
   }
