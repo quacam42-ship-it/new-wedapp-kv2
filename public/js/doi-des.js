@@ -3,7 +3,7 @@ if (typeof API_BASE === 'undefined') {
   window.API_BASE = '/api';
 }
 
-const REQUIRED_SPX_EXT_VER = '1.5.5';
+const REQUIRED_SPX_EXT_VER = '1.5.6';
 const DOI_DES_TARGET_STATUSES = [
   'FMHub_Pickup_Done',
   'LMHub_Received',
@@ -416,6 +416,10 @@ function khoiTaoGiaoDienDoiDesDOM() {
 }
 
 // 2. THANH TIẾN TRÌNH & TRẠNG THÁI EXTENSION
+let _doiDesProgStartMs = 0;
+let _doiDesProgTimer = null;
+let _doiDesLastPct = 0;
+
 function capNhatTienTrinhDoiDes(pct, text, barColor = 'bg-primary', done = false) {
   const box = document.getElementById('doiDesAutoProgressBox');
   const txt = document.getElementById('doiDesProgressText');
@@ -424,19 +428,38 @@ function capNhatTienTrinhDoiDes(pct, text, barColor = 'bg-primary', done = false
   if (!box || !bar) return;
 
   box.style.display = 'block';
-  const safePct = Math.max(0, Math.min(100, Number(pct) || 0));
+  const rawPct = Math.max(0, Math.min(100, Number(pct) || 0));
+  const safePct = (rawPct <= 10 || done) ? rawPct : Math.max(_doiDesLastPct, rawPct);
+  _doiDesLastPct = done ? 0 : safePct;
+
+  if (!done && !_doiDesProgStartMs) {
+    _doiDesProgStartMs = Date.now();
+    clearInterval(_doiDesProgTimer);
+    _doiDesProgTimer = setInterval(() => {
+      const elSec = document.getElementById('doiDesProgElapsed');
+      if (elSec && _doiDesProgStartMs) elSec.innerText = `${Math.floor((Date.now() - _doiDesProgStartMs) / 1000)}s`;
+    }, 1000);
+  }
+  const elapsedSec = _doiDesProgStartMs ? Math.floor((Date.now() - _doiDesProgStartMs) / 1000) : 0;
+  if (done) {
+    clearInterval(_doiDesProgTimer);
+    _doiDesProgTimer = null;
+    _doiDesProgStartMs = 0;
+  }
+
   bar.style.width = `${safePct}%`;
   bar.className = `progress-bar ${done ? '' : 'progress-bar-striped progress-bar-animated'} ${barColor}`;
   if (pctEl) {
-    pctEl.innerText = `${safePct}%`;
+    pctEl.innerHTML = `${safePct}% <span class="opacity-75 ms-1">• <span id="doiDesProgElapsed">${elapsedSec}s</span></span>`;
     pctEl.className = `badge font-monospace ${barColor}`;
   }
   if (txt) {
     txt.innerHTML = done
-      ? text
+      ? `${text} <span class="text-muted fw-normal">(${elapsedSec}s)</span>`
       : `<span class="spinner-border spinner-border-sm text-primary me-1"></span>${text}`;
   }
 }
+
 
 window.moModalHuongDanExtensionSpx = function() {
   khoiTaoGiaoDienDoiDesDOM();
@@ -472,7 +495,7 @@ window.batDauTuDongDownDataSpx = function() {
   const btn = document.getElementById('btnAutoDownDataSpx');
   if (btn) btn.disabled = true;
 
-  capNhatTienTrinhDoiDes(10, 'Đang mở cửa sổ đăng nhập SPX Order Tracking...', 'bg-primary', false);
+  capNhatTienTrinhDoiDes(5, 'Đang khởi chạy đồng bộ ngầm SPX Order Tracking...', 'bg-primary', false);
   window.postMessage({
     source: 'KV2_WEBAPP',
     type: 'KV2_SPX_START',
@@ -625,10 +648,11 @@ if (msg.jobType === 'LICH_XE') return;
         throw new Error('Không tìm thấy dòng nào khớp trạng thái chuẩn trong file vừa tải!');
       }
 
-      capNhatTienTrinhDoiDes(90, `Đang đẩy ${parsedSpxUploadRows.length.toLocaleString('vi-VN')} đơn lên Google Sheet HCA HCB LH...`, 'bg-warning text-dark', false);
+            capNhatTienTrinhDoiDes(85, `Đã chuẩn hóa ${parsedSpxUploadRows.length.toLocaleString('vi-VN')} đơn — Bắt đầu đẩy lên Sheet HCA HCB LH...`, 'bg-warning text-dark', false);
       await window.dayFileSpxLenSheetHca(true);
 
-      capNhatTienTrinhDoiDes(100, `✅ Hoàn tất! Đã tự động tải & cập nhật ${parsedSpxUploadRows.length.toLocaleString('vi-VN')} đơn lên HCA HCB LH.`, 'bg-success', true);
+      capNhatTienTrinhDoiDes(100, `✅ Hoàn tất! Đã tự động tải ngầm & cập nhật ${parsedSpxUploadRows.length.toLocaleString('vi-VN')} đơn lên HCA HCB LH.`, 'bg-success', true);
+
     } catch (err) {
       capNhatTienTrinhDoiDes(100, `❌ Lỗi xử lý file: ${err.message}`, 'bg-danger', true);
     } finally {
@@ -821,22 +845,44 @@ window.dayFileSpxLenSheetHca = async function(isAutoMode = false) {
   }
 
   try {
-    const res = await fetch(`${window.API_BASE}/doi-des/upload-hca`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        headers: parsedSpxUploadHeaders,
-        rows: parsedSpxUploadRows,
-        mode
-      })
-    });
-    const data = await res.json();
-    if (!res.ok || !data.success) throw new Error(data.message || `HTTP ${res.status}`);
+        const CHUNK = 2500;
+    const totalRows = parsedSpxUploadRows.length;
+    const totalChunks = Math.max(1, Math.ceil(totalRows / CHUNK));
+    let lastData = null;
 
-    if (lbl) {
-      lbl.innerHTML = `<span class="text-success fw-bold"><i class="bi bi-cloud-check-fill me-1"></i>${data.message} (${data.updatedAt})</span>`;
+    for (let cIdx = 0; cIdx < totalChunks; cIdx++) {
+      const sliceRows = parsedSpxUploadRows.slice(cIdx * CHUNK, (cIdx + 1) * CHUNK);
+      const isFirst = cIdx === 0;
+      const chunkMode = (isFirst && mode !== 'APPEND') ? 'REPLACE' : 'APPEND';
+      const chunkStartRow = mode !== 'APPEND' ? (2 + cIdx * CHUNK) : undefined;
+
+      if (isAutoMode) {
+        const pctChunk = 86 + Math.round(((cIdx + 1) / totalChunks) * 10);
+        const doneSoFar = Math.min(totalRows, (cIdx + 1) * CHUNK);
+        capNhatTienTrinhDoiDes(pctChunk, `Đang đẩy lên HCA HCB LH gói ${cIdx + 1}/${totalChunks} (${doneSoFar.toLocaleString('vi-VN')}/${totalRows.toLocaleString('vi-VN')} đơn)...`, 'bg-warning text-dark', false);
+      }
+
+      const res = await fetch(`${window.API_BASE}/doi-des/upload-hca`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          headers: isFirst ? parsedSpxUploadHeaders : [],
+          rows: sliceRows,
+          mode: chunkMode,
+          startRow: chunkStartRow,
+          totalRows
+        })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.message || `HTTP ${res.status}`);
+      lastData = data;
     }
-    if (!isAutoMode) alert(`✅ ${data.message}`);
+
+    if (lbl && lastData) {
+      lbl.innerHTML = `<span class="text-success fw-bold"><i class="bi bi-cloud-check-fill me-1"></i>Đã đẩy đủ ${totalRows.toLocaleString('vi-VN')} đơn (${lastData.updatedAt})</span>`;
+    }
+    if (isAutoMode) capNhatTienTrinhDoiDes(98, 'Đang nạp lại dữ liệu mới nhất từ Google Sheet...', 'bg-info', false);
+    if (!isAutoMode) alert(`✅ Đã đẩy thành công ${totalRows.toLocaleString('vi-VN')} đơn lên sheet HCA HCB LH!`);
     await window.loadDoiDesData(true);
   } catch (err) {
     if (isAutoMode) throw err;
@@ -847,6 +893,8 @@ window.dayFileSpxLenSheetHca = async function(isAutoMode = false) {
       btn.innerHTML = '<i class="bi bi-cloud-upload-fill me-1"></i>Up lên HCA HCB LH';
     }
   }
+
+
 };
 
 // 5. TRA CỨU MÃ ĐƠN -> ZONE ID -> DATA SA SDD -> HUB NAME (CỘT D) & SORT CODE + CHECK NHẬP KHO

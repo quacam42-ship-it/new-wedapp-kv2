@@ -3863,7 +3863,7 @@ async function damBaoDuDongSheet(spreadsheetId, sheetId, minRowsNeeded) {
 // 2. API Up dữ liệu file SPX (giữ nguyên đầy đủ các cột gốc A -> AH+) lên tab "HCA HCB LH"
 app.post('/api/doi-des/upload-hca', async (req, res) => {
   try {
-    const { rows, headers, mode } = req.body;
+    const { rows, headers, mode, startRow, totalRows } = req.body;
     if (!Array.isArray(rows) || rows.length === 0) {
       return res.status(400).json({ success: false, message: 'File không có dòng dữ liệu hợp lệ nào để tải lên!' });
     }
@@ -3895,10 +3895,10 @@ app.post('/api/doi-des/upload-hca', async (req, res) => {
     });
 
     if (mode !== 'APPEND') {
-      await damBaoDuDongSheet(SPREADSHEET_DOI_DES_ID, GID_DOI_DES_HCA, cleanRows.length + 5);
+      await damBaoDuDongSheet(SPREADSHEET_DOI_DES_ID, GID_DOI_DES_HCA, (Number(totalRows) || cleanRows.length) + 5);
       await sheets.spreadsheets.values.clear({
         spreadsheetId: SPREADSHEET_DOI_DES_ID,
-        range: `'${titleHca}'!A2:AZ50000`
+        range: `'${titleHca}'!A2:AZ100000`
       });
 
       // Cập nhật lại dòng tiêu đề nếu file tải lên có header
@@ -3923,14 +3923,23 @@ app.post('/api/doi-des/upload-hca', async (req, res) => {
           requestBody: { values: chunk }
         });
       }
-    } else {
-      await sheets.spreadsheets.values.append({
-        spreadsheetId: SPREADSHEET_DOI_DES_ID,
-        range: `'${titleHca}'!A:${endColLetter}`,
-        valueInputOption: 'USER_ENTERED',
-        requestBody: { values: cleanRows }
-      });
-    }
+    } else if (Number(startRow) >= 2) {
+  const rStart = Number(startRow);
+  await sheets.spreadsheets.values.update({
+    spreadsheetId: SPREADSHEET_DOI_DES_ID,
+    range: `'${titleHca}'!A${rStart}:${endColLetter}${rStart + cleanRows.length - 1}`,
+    valueInputOption: 'USER_ENTERED',
+    requestBody: { values: cleanRows }
+  });
+} else {
+  await sheets.spreadsheets.values.append({
+    spreadsheetId: SPREADSHEET_DOI_DES_ID,
+    range: `'${titleHca}'!A:${endColLetter}`,
+    valueInputOption: 'USER_ENTERED',
+    requestBody: { values: cleanRows }
+  });
+}
+
 
     lastUploadHcaTimeStr = `Cập nhật lúc: ${nowStr}`;
     cacheDoiDesData = { ts: 0, data: null };
@@ -4038,7 +4047,7 @@ app.get('/api/doi-des/download-extension', (req, res) => {
   const manifestJson = JSON.stringify({
     manifest_version: 3,
     name: 'KV2 SPX Auto Bridge',
-    version: '1.5.5',
+    version: '1.5.6',
     description: 'Tự động tải file SPX lên HCA HCB LH và tự động Preview AWB Print cho đơn cần nhập kho PDA',
     permissions: ['tabs', 'windows', 'downloads', 'scripting', 'storage'],
     host_permissions: ['https://*/*', 'http://localhost:5000/*'],
@@ -4059,7 +4068,7 @@ app.get('/api/doi-des/download-extension', (req, res) => {
 
   const contentWebappJs = [
     'document.documentElement.dataset.kv2SpxExt = "1";',
-    'document.documentElement.dataset.kv2SpxExtVer = "1.5.5";',
+    'document.documentElement.dataset.kv2SpxExtVer = "1.5.6";',
     'window.addEventListener("message", (ev) => {',
     '  if (!ev.data || ev.data.source !== "KV2_WEBAPP") return;',
     '  if (ev.data.type === "KV2_SPX_START") {',
@@ -4303,6 +4312,7 @@ app.get('/api/doi-des/download-extension', (req, res) => {
     '    }',
     '',
     '    // === LUỒNG 2: AUTO EXPORT ĐA LƯỢT (KHÔNG GIỚI HẠN 10K ĐƠN) ===',
+        '    // === LUỒNG 2: AUTO EXPORT CHẠY NGẦM PHÍA SAU WEBAPP (KHÔNG BỊ ĐÓNG BĂNG) ===',
     '    if (msg.type === "KV2_SPX_START" && sender.tab) {',
     '      const oldJob = await getJob();',
     '      if (oldJob) {',
@@ -4310,48 +4320,79 @@ app.get('/api/doi-des/download-extension', (req, res) => {
     '        if (oldJob.spxWinId) chrome.windows.remove(oldJob.spxWinId).catch(() => {});',
     '      }',
     '      const startedAt = Date.now();',
+    '      const webappWinId = sender.tab.windowId;',
     '      jobChunksMem.set(startedAt, []);',
     '      const newJob = {',
     '        webappTabId: sender.tab.id,',
+    '        webappWinId,',
     '        jobType: msg.jobType || "DOI_DES",',
     '        currentStation: msg.currentStation || "",',
     '        spxWinId: null,',
     '        spxTabId: null,',
     '        statuses: msg.statuses || ["FMHub_Pickup_Done", "LMHub_Received", "FMHub_Pickup_Handedover", "LMHub_LHUnloaded", "FMhub_Pickup_Handedover_to_Station"],',
     '        startedAt,',
-    '        loggedIn: false',
+    '        loggedIn: false,',
+    '        loginShown: false',
     '      };',
     '      await setJob(newJob);',
-    '      sendToWebApp(newJob, { type: "KV2_SPX_PROGRESS", pct: 12, text: "Đang mở cửa sổ đăng nhập SPX Order Tracking..." });',
-    '      const win = await chrome.windows.create({ url: "https://spx.shopee.vn/#/orderTracking", type: "popup", width: 1280, height: 840, focused: true });',
+    '      sendToWebApp(newJob, { type: "KV2_SPX_PROGRESS", pct: 8, text: "Đang mở phiên SPX chạy ngầm phía sau..." });',
+    '      const webWin = webappWinId ? await chrome.windows.get(webappWinId).catch(() => null) : null;',
+    '      const popW = webWin && webWin.width ? Math.min(1260, Math.max(960, webWin.width - 80)) : 1220;',
+    '      const popH = webWin && webWin.height ? Math.min(820, Math.max(660, webWin.height - 80)) : 780;',
+    '      const popLeft = webWin && typeof webWin.left === "number" ? Math.max(0, webWin.left + 40) : 40;',
+    '      const popTop = webWin && typeof webWin.top === "number" ? Math.max(0, webWin.top + 40) : 40;',
+    '      const win = await chrome.windows.create({',
+    '        url: "https://spx.shopee.vn/#/orderTracking",',
+    '        type: "popup",',
+    '        width: popW,',
+    '        height: popH,',
+    '        left: popLeft,',
+    '        top: popTop,',
+    '        focused: false',
+    '      });',
     '      if (win) {',
     '        newJob.spxWinId = win.id;',
     '        newJob.spxTabId = win.tabs && win.tabs[0] ? win.tabs[0].id : null;',
     '        await setJob(newJob);',
     '      }',
+    '      if (webappWinId) {',
+    '        chrome.windows.update(webappWinId, { focused: true }).catch(() => {});',
+    '        setTimeout(() => { chrome.windows.update(webappWinId, { focused: true }).catch(() => {}); }, 250);',
+    '      }',
+    '      sendToWebApp(newJob, { type: "KV2_SPX_PROGRESS", pct: 14, text: "Đang nạp trang SPX Order Tracking (đang chạy ngầm)..." });',
     '      return;',
     '    }',
     '',
     '    const job = await getJob();',
-       '    if (msg.type === "SPX_KEEP_ALIVE") return;',
+    '    if (msg.type === "SPX_KEEP_ALIVE") return;',
     '    if (!job) return;',
     '    const isJobTab = (sender.tab?.id === job.spxTabId) || (job.spxWinId && sender.tab?.windowId === job.spxWinId);',
     '    if (!isJobTab) return;',
     '    if (!job.spxTabId && sender.tab?.id) { job.spxTabId = sender.tab.id; await setJob(job); }',
     '    if (msg.type === "SPX_WAITING_LOGIN") {',
-
-    '      sendToWebApp(job, { type: "KV2_SPX_PROGRESS", pct: 18, text: "Vui lòng đăng nhập tài khoản SPX trên cửa sổ vừa mở...", color: "bg-warning text-dark" });',
+    '      if (!job.loggedIn && (Date.now() - job.startedAt > 5000)) {',
+    '        if (!job.loginShown && job.spxWinId) {',
+    '          job.loginShown = true;',
+    '          await setJob(job);',
+    '          chrome.windows.update(job.spxWinId, { state: "normal", focused: true }).catch(() => {});',
+    '        }',
+    '        sendToWebApp(job, { type: "KV2_SPX_PROGRESS", pct: 18, text: "Chưa đăng nhập SPX! Vui lòng đăng nhập trên cửa sổ vừa hiện (xong sẽ tự ẩn chạy ngầm)...", color: "bg-warning text-dark" });',
+    '      } else {',
+    '        sendToWebApp(job, { type: "KV2_SPX_PROGRESS", pct: 16, text: "Đang kiểm tra phiên đăng nhập SPX (chạy ngầm)..." });',
+    '      }',
     '      return;',
     '    }',
-        '    if (msg.type === "SPX_LOGGED_IN" && !job.loggedIn) {',
+    '    if (msg.type === "SPX_LOGGED_IN" && !job.loggedIn) {',
     '      job.loggedIn = true;',
     '      await setJob(job);',
-    '      sendToWebApp(job, { type: "KV2_SPX_PROGRESS", pct: 25, text: "Đã vào SPX! Đang tự động lọc & xuất file (giữ nguyên cửa sổ SPX, sẽ tự đóng khi xong)..." });',
+    '      if (job.webappWinId) {',
+    '        chrome.windows.update(job.webappWinId, { focused: true }).catch(() => {});',
+    '      }',
+    '      sendToWebApp(job, { type: "KV2_SPX_PROGRESS", pct: 22, text: "Đã kết nối SPX & ẩn cửa sổ chạy ngầm! Bắt đầu thiết lập bộ lọc..." });',
     '      await armMainWorldInterceptor(job.spxTabId, 300000);',
     '      chrome.tabs.sendMessage(job.spxTabId, { type: "RUN_SPX_FILTER_EXPORT", statuses: job.statuses, currentStation: job.currentStation || "" }).catch(() => {});',
     '      return;',
     '    }',
-
     '    if (msg.type === "SPX_ARM_INTERCEPTOR") {',
     '      await armMainWorldInterceptor(job.spxTabId, 90000);',
     '      return;',
@@ -4373,12 +4414,13 @@ app.get('/api/doi-des/download-extension', (req, res) => {
     '        sendToWebApp(job, { type: "KV2_SPX_ERROR", message: "Không tải được file dữ liệu nào từ SPX!" });',
     '        return;',
     '      }',
-    '      sendToWebApp(job, { type: "KV2_SPX_PROGRESS", pct: 78, text: "Đang gộp " + chunks.length + " file & lọc trùng mã đơn..." });',
+    '      sendToWebApp(job, { type: "KV2_SPX_PROGRESS", pct: 78, text: "Đang gộp " + chunks.length + " file tải về & lọc trùng mã đơn..." });',
     '      const merged = mergeDownloadedChunks(chunks);',
     '      if (!merged) {',
     '        sendToWebApp(job, { type: "KV2_SPX_ERROR", message: "Lỗi khi gộp các file CSV từ SPX!" });',
     '        return;',
     '      }',
+    '      sendToWebApp(job, { type: "KV2_SPX_PROGRESS", pct: 80, text: "Đã đóng phiên SPX chạy ngầm — Đang chuyển file sang Web App..." });',
     '      sendToWebApp(job, { type: "KV2_SPX_FILE_DATA", fileName: merged.fileName, base64: merged.base64 });',
     '      return;',
     '    }',
@@ -4389,14 +4431,16 @@ app.get('/api/doi-des/download-extension', (req, res) => {
     '    if (msg.type === "SPX_NEED_MANUAL_DOWNLOAD") {',
     '      await armMainWorldInterceptor(job.spxTabId, 120000);',
     '      if (job.spxWinId) chrome.windows.update(job.spxWinId, { state: "normal", focused: true }).catch(() => {});',
-    '      sendToWebApp(job, { type: "KV2_SPX_PROGRESS", pct: 70, text: msg.text || "Hãy bấm Download trong Latest Task — hệ thống sẽ tự bắt file.", color: "bg-info" });',
+    '      sendToWebApp(job, { type: "KV2_SPX_PROGRESS", pct: 72, text: msg.text || "Hãy bấm Download trong Latest Task — hệ thống sẽ tự bắt file.", color: "bg-info" });',
     '      return;',
     '    }',
     '    if (msg.type === "SPX_STEP_ERROR") {',
+    '      if (job.spxWinId) chrome.windows.remove(job.spxWinId).catch(() => {});',
     '      sendToWebApp(job, { type: "KV2_SPX_ERROR", message: msg.message });',
     '      jobChunksMem.delete(job.startedAt);',
     '      await setJob(null);',
     '    }',
+
     '  })();',
     '});',
     '',
@@ -4673,40 +4717,44 @@ app.get('/api/doi-des/download-extension', (req, res) => {
     '  return null;',
     '}',
     '',
-        'async function selectStatusesOnSpx(statuses) {',
+            'async function selectStatusesOnSpx(statuses, pctStart, pctEnd) {',
     '  const selectBox = findOrderStatusSelectContainer();',
     '  if (!selectBox) throw new Error("Không tìm thấy ô bộ lọc Order Status trên trang SPX!");',
-    '  // Xóa sạch toàn bộ tag trạng thái cũ (quét lại DOM sau mỗi lần xóa)',
     '  for (let i = 0; i < 20; i++) {',
     '    const rm = selectBox.querySelector(".ssc-tag-close, .ant-select-selection-item-remove, [class*=tag-close], [class*=clear]");',
     '    if (!rm) break;',
     '    rm.click();',
-    '    await sleep(120);',
+    '    await sleep(100);',
     '  }',
-    '  selectBox.click();',
-    '  await sleep(350);',
-    '  for (const st of statuses) {',
+    '  clickDropdownOptionSafe(selectBox);',
+    '  await sleep(320);',
+    '  for (let idx = 0; idx < statuses.length; idx++) {',
+    '    const st = statuses[idx];',
+    '    if (typeof pctStart === "number" && typeof pctEnd === "number") {',
+    '      const stepPct = Math.round(pctStart + ((idx + 1) / Math.max(1, statuses.length)) * (pctEnd - pctStart));',
+    '      chrome.runtime.sendMessage({ type: "SPX_STEP_PROGRESS", pct: stepPct, text: "Đang chọn trạng thái (" + (idx + 1) + "/" + statuses.length + "): " + st + "..." });',
+    '    }',
     '    const searchInput = selectBox.querySelector("input:not([type=hidden])") || document.activeElement;',
     '    if (searchInput && searchInput.tagName === "INPUT") {',
     '      searchInput.focus();',
     '      setNativeInputValue(searchInput, "");',
-    '      await sleep(120);',
+    '      await sleep(110);',
     '      setNativeInputValue(searchInput, st);',
-    '      await sleep(400);',
+    '      await sleep(380);',
     '    }',
     '    const options = Array.from(document.querySelectorAll(".ssc-option, .ant-select-item-option, li[role=option], [class*=select-option], [class*=option-item]"));',
-    '    const targetOpt = options.find(opt => (opt.innerText || "").trim().toLowerCase() === st.toLowerCase());',
+    '    const targetOpt = options.find(opt => (opt.innerText || opt.textContent || "").trim().toLowerCase() === st.toLowerCase());',
     '    if (targetOpt) {',
-    '      const isSelected = targetOpt.getAttribute("aria-selected") === "true" || targetOpt.className.includes("selected");',
-    '      if (!isSelected) { clickDropdownOptionSafe(targetOpt); await sleep(280); }',
+    '      const isSelected = targetOpt.getAttribute("aria-selected") === "true" || (targetOpt.className || "").includes("selected");',
+    '      if (!isSelected) { clickDropdownOptionSafe(targetOpt); await sleep(260); }',
     '    }',
     '    if (searchInput && searchInput.tagName === "INPUT") {',
     '      setNativeInputValue(searchInput, "");',
-    '      await sleep(120);',
+    '      await sleep(100);',
     '    }',
     '  }',
     '  document.body.click();',
-    '  await sleep(250);',
+    '  await sleep(220);',
     '}',
     '',
     'function getTotalRecordsOnSpx() {',
@@ -4720,15 +4768,15 @@ app.get('/api/doi-des/download-extension', (req, res) => {
     'async function clickSearchAndWaitTotal() {',
     '  const btnSearch = findButtonByText("Search");',
     '  if (!btnSearch) throw new Error("Không tìm thấy nút Search trên SPX!");',
-    '  btnSearch.click();',
-    '  await sleep(1200);',
+    '  clickDropdownOptionSafe(btnSearch);',
+    '  await sleep(1000);',
     '  const t0 = Date.now();',
     '  while (Date.now() - t0 < 12000) {',
     '    const spinning = document.querySelector(".ssc-spin-spinning, .ant-spin-spinning, .ssc-table-loading");',
     '    if (!spinning) break;',
-    '    await sleep(300);',
+    '    await sleep(280);',
     '  }',
-    '  await sleep(900);',
+    '  await sleep(800);',
     '  return getTotalRecordsOnSpx();',
     '}',
     '',
@@ -4749,12 +4797,12 @@ app.get('/api/doi-des/download-extension', (req, res) => {
     '  const box = findCreatedTimeInputs();',
     '  if (!box) return false;',
     '  const clearBtn = box.wrap.querySelector("[class*=clear], [class*=close]");',
-    '  if (clearBtn) { clearBtn.click(); await sleep(200); }',
+    '  if (clearBtn) { clearBtn.click(); await sleep(180); }',
     '  if (!rangeArr) {',
     '    setNativeInputValue(box.startInput, "");',
     '    setNativeInputValue(box.endInput, "");',
     '    document.body.click();',
-    '    await sleep(200);',
+    '    await sleep(180);',
     '    return true;',
     '  }',
     '  const [sVal, eVal] = rangeArr;',
@@ -4762,14 +4810,14 @@ app.get('/api/doi-des/download-extension', (req, res) => {
     '  clickDropdownOptionSafe(box.startInput);',
     '  setNativeInputValue(box.startInput, sVal);',
     '  box.startInput.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "Enter", keyCode: 13 }));',
-    '  await sleep(250);',
+    '  await sleep(220);',
     '  box.endInput.focus();',
     '  clickDropdownOptionSafe(box.endInput);',
     '  setNativeInputValue(box.endInput, eVal);',
     '  box.endInput.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "Enter", keyCode: 13 }));',
-    '  await sleep(250);',
+    '  await sleep(220);',
     '  document.body.click();',
-    '  await sleep(250);',
+    '  await sleep(220);',
     '  return true;',
     '}',
     '',
@@ -4835,51 +4883,103 @@ app.get('/api/doi-des/download-extension', (req, res) => {
     '  });',
     '}',
     '',
-        'function findVisibleExportFilteredItem(btnExport) {',
-    '  const isVisible = (el) => {',
+    'function triggerHoverEvents(el) {',
+    '  if (!el) return;',
+    '  ["pointerenter", "pointerover", "mouseenter", "mouseover"].forEach(evtName => {',
+    '    try { el.dispatchEvent(new MouseEvent(evtName, { bubbles: true, cancelable: true, view: window })); } catch (e) {}',
+    '  });',
+    '}',
+    '',
+    'function findExportFilteredItem(btnExport) {',
+    '  const isRendered = (el) => {',
     '    if (!el || (btnExport && btnExport.contains(el))) return false;',
-    '    const r = el.getBoundingClientRect();',
-    '    if (r.width < 20 || r.height < 10) return false;',
     '    const st = window.getComputedStyle(el);',
-    '    return st.display !== "none" && st.visibility !== "hidden" && st.opacity !== "0";',
+    '    if (st.display === "none" || st.visibility === "hidden") return false;',
+    '    const r = el.getBoundingClientRect();',
+    '    return r.width > 10 && r.height > 8;',
     '  };',
-    '  const allNodes = Array.from(document.querySelectorAll("li, a, button, span, div"));',
-    '  const exactMatches = allNodes.filter(el => {',
-    '    if (!isVisible(el)) return false;',
-    '    const txt = (el.innerText || el.textContent || "").replace(/\\s+/g, " ").trim().toLowerCase();',
+    '  const candidates = Array.from(document.querySelectorAll(".ssc-dropdown-item, .ant-dropdown-menu-item, li[role=menuitem], [role=menuitem], [class*=dropdown] li, [class*=dropdown] a, [class*=dropdown] div, [class*=popper] li, [class*=popper] div, li, button, span, div"));',
+    '  const exact = candidates.filter(el => {',
+    '    if (!isRendered(el)) return false;',
+    '    const txt = (el.textContent || el.innerText || "").replace(/\\s+/g, " ").trim().toLowerCase();',
     '    return txt === "export filtered orders";',
     '  });',
-    '  if (exactMatches.length === 0) return null;',
-    '  exactMatches.sort((a, b) => {',
+    '  const pool = exact.length > 0 ? exact : candidates.filter(el => {',
+    '    if (!isRendered(el)) return false;',
+    '    const txt = (el.textContent || el.innerText || "").replace(/\\s+/g, " ").trim().toLowerCase();',
+    '    return txt.includes("filtered orders") && !txt.includes("forward order") && !txt.includes("return order") && !txt.includes("batch");',
+    '  });',
+    '  if (pool.length === 0) return null;',
+    '  pool.sort((a, b) => {',
+    '    const aMenu = a.matches("li, [role=menuitem], .ssc-dropdown-item, .ant-dropdown-menu-item") ? 0 : 1;',
+    '    const bMenu = b.matches("li, [role=menuitem], .ssc-dropdown-item, .ant-dropdown-menu-item") ? 0 : 1;',
+    '    if (aMenu !== bMenu) return aMenu - bMenu;',
     '    if (a.children.length !== b.children.length) return a.children.length - b.children.length;',
     '    return a.getBoundingClientRect().height - b.getBoundingClientRect().height;',
     '  });',
-    '  return exactMatches[0];',
+    '  return pool[0];',
     '}',
     '',
-    'async function exportAndDownloadCurrentSearch(batchLabel, pctBase) {',
+    'async function openExportMenuAndPickFiltered(btnExport) {',
+    '  try { btnExport.scrollIntoView({ block: "center" }); } catch (e) {}',
+    '  const dropdownWrap = btnExport.closest(".ssc-dropdown, .ant-dropdown-trigger, [class*=dropdown]") || btnExport.parentElement;',
+    '  const waitItem = async (ms) => {',
+    '    const t0 = Date.now();',
+    '    while (Date.now() - t0 < ms) {',
+    '      const hit = findExportFilteredItem(btnExport);',
+    '      if (hit) return hit;',
+    '      await sleep(150);',
+    '    }',
+    '    return null;',
+    '  };',
+    '  // Bước 1: Kích hoạt Hover (chuẩn SSC Dropdown)',
+    '  triggerHoverEvents(dropdownWrap);',
+    '  triggerHoverEvents(btnExport);',
+    '  let item = await waitItem(900);',
+    '  if (item) return item;',
+    '  // Bước 2: Kích hoạt Click thật lên nút Export',
+    '  clickDropdownOptionSafe(btnExport);',
+    '  item = await waitItem(1400);',
+    '  if (item) return item;',
+    '  // Bước 3: Dự phòng click vào wrapper dropdown / mũi tên mở rộng',
+    '  if (dropdownWrap && dropdownWrap !== btnExport) {',
+    '    triggerHoverEvents(dropdownWrap);',
+    '    clickDropdownOptionSafe(dropdownWrap);',
+    '    item = await waitItem(1400);',
+    '  }',
+    '  return item;',
+    '}',
+    '',
+    'async function exportAndDownloadCurrentSearch(batchLabel, pctStart, pctEnd) {',
+    '  const span = Math.max(4, pctEnd - pctStart);',
+    '  const emitPct = (ratio, text) => {',
+    '    const p = Math.min(pctEnd, Math.max(pctStart, Math.round(pctStart + span * ratio)));',
+    '    chrome.runtime.sendMessage({ type: "SPX_STEP_PROGRESS", pct: p, text });',
+    '  };',
     '  const prevTask = getTopExportTaskInfo();',
     '  const prevTopTimestamp = prevTask ? prevTask.timestamp : "";',
     '  const exportStartMs = Date.now();',
-    '  const btnExport = Array.from(document.querySelectorAll("button, .ssc-button, .ant-btn")).find(b => (b.innerText || "").replace(/\\s+/g, " ").trim().toLowerCase().startsWith("export"));',
+    '  const btnExport = Array.from(document.querySelectorAll("button, .ssc-button, .ant-btn")).find(b => {',
+    '    const r = b.getBoundingClientRect();',
+    '    const t = (b.innerText || b.textContent || "").replace(/\\s+/g, " ").trim().toLowerCase();',
+    '    return r.width > 20 && r.height > 10 && (t === "export" || t.startsWith("export "));',
+    '  }) || Array.from(document.querySelectorAll("button, .ssc-button, .ant-btn")).find(b => (b.innerText || "").trim().toLowerCase().startsWith("export"));',
     '  if (!btnExport) throw new Error("Không tìm thấy nút Export trên SPX!");',
-    '  let filteredItem = null;',
-    '  for (let attempt = 0; attempt < 3 && !filteredItem; attempt++) {',
-    '    btnExport.click();',
-    '    const tWait = Date.now();',
-    '    while (Date.now() - tWait < 2000) {',
-    '      filteredItem = findVisibleExportFilteredItem(btnExport);',
-    '      if (filteredItem) break;',
-    '      await sleep(200);',
-    '    }',
-    '  }',
+    '  emitPct(0.05, "Đang mở menu Export → Export Filtered Orders [" + batchLabel + "]...");',
+    '  const filteredItem = await openExportMenuAndPickFiltered(btnExport);',
     '  if (!filteredItem) throw new Error("Không tìm thấy mục Export Filtered Orders trong menu Export!");',
+    '  await sleep(150);',
     '  clickDropdownOptionSafe(filteredItem);',
-    '  await sleep(1600);',
+    '  const menuParent = filteredItem.closest("li, [role=menuitem], .ssc-dropdown-item, .ant-dropdown-menu-item");',
+    '  if (menuParent && menuParent !== filteredItem) { await sleep(80); clickDropdownOptionSafe(menuParent); }',
+    '  emitPct(0.14, "Đã gửi lệnh Export [" + batchLabel + "], đang chờ SPX tạo file...");',
+    '  await sleep(1400);',
     '  const maxWaitMs = 180000;',
     '  const start = Date.now();',
     '  let sawNewTask = false;',
+    '  let pseudoRatio = 0.16;',
     '  while (Date.now() - start < maxWaitMs) {',
+    '    const sec = Math.floor((Date.now() - start) / 1000);',
     '    const info = getTopExportTaskInfo();',
     '    if (info) {',
     '      const tsMs = parseSpxTimestampMs(info.timestamp);',
@@ -4888,8 +4988,9 @@ app.get('/api/doi-des/download-extension', (req, res) => {
     '      if (sawNewTask) {',
     '        if (info.isFailed) throw new Error("SPX báo Failed ở lượt [" + batchLabel + "]!");',
     '        if (info.isSucceed && info.btnDownload) {',
+    '          emitPct(0.86, "SPX xuất xong 100%! Đang tải luồng file [" + batchLabel + "]...");',
     '          chrome.runtime.sendMessage({ type: "SPX_ARM_INTERCEPTOR" });',
-    '          await sleep(250);',
+    '          await sleep(220);',
     '          const waitPromise = waitForBatchCapturedFromBg(35000);',
     '          triggerRealClick(info.btnDownload);',
     '          const ok = await waitPromise;',
@@ -4897,18 +4998,26 @@ app.get('/api/doi-des/download-extension', (req, res) => {
     '            chrome.runtime.sendMessage({ type: "SPX_NEED_MANUAL_DOWNLOAD", text: "Hãy bấm Download lượt [" + batchLabel + "] trên cửa sổ SPX..." });',
     '            await waitForBatchCapturedFromBg(60000);',
     '          }',
+    '          emitPct(1.0, "Đã nhận xong file [" + batchLabel + "]!");',
     '          return true;',
     '        }',
-    '        const spxPctText = info.pct !== null ? " (" + info.pct + "%)" : "";',
-    '        chrome.runtime.sendMessage({ type: "SPX_STEP_PROGRESS", pct: pctBase, text: "SPX đang xuất [" + batchLabel + "]" + spxPctText + "..." });',
+    '        if (info.pct !== null && !isNaN(info.pct)) {',
+    '          const mappedRatio = 0.18 + (Math.min(100, Math.max(0, info.pct)) / 100) * 0.65;',
+    '          emitPct(mappedRatio, "SPX đang xuất [" + batchLabel + "] — " + info.pct + "% (" + sec + "s)...");',
+    '        } else {',
+    '          pseudoRatio = Math.min(0.75, pseudoRatio + 0.03);',
+    '          emitPct(pseudoRatio, "SPX đang xử lý file [" + batchLabel + "] (" + sec + "s)...");',
+    '        }',
     '      }',
+    '    } else {',
+    '      pseudoRatio = Math.min(0.65, pseudoRatio + 0.025);',
+    '      emitPct(pseudoRatio, "Đang chờ SPX khởi tạo tác vụ Export [" + batchLabel + "] (" + sec + "s)...");',
     '    }',
-    '    await sleep(1600);',
+    '    await sleep(1400);',
     '  }',
     '  throw new Error("Quá thời gian chờ SPX tạo file lượt [" + batchLabel + "]!");',
     '}',
     '',
-
     'chrome.runtime.onMessage.addListener((msg) => {',
     '  if (!msg || !msg.type) return;',
     '  if (msg.type === "SPX_BATCH_CAPTURED") {',
@@ -4924,57 +5033,72 @@ app.get('/api/doi-des/download-extension', (req, res) => {
     '  isRunningExport = true;',
     '  clearInterval(pageWatcher);',
     '  const keepAliveTimer = setInterval(() => { chrome.runtime.sendMessage({ type: "SPX_KEEP_ALIVE" }).catch(() => {}); }, 15000);',
-
     '  (async () => {',
     '    try {',
     '      if (msg.currentStation) {',
-    '        chrome.runtime.sendMessage({ type: "SPX_STEP_PROGRESS", pct: 28, text: "Đang chọn Current Station: " + msg.currentStation + "..." });',
+    '        chrome.runtime.sendMessage({ type: "SPX_STEP_PROGRESS", pct: 25, text: "Đang chọn Current Station: " + msg.currentStation + "..." });',
     '        await selectCurrentStationOnSpx(msg.currentStation);',
+    '        chrome.runtime.sendMessage({ type: "SPX_STEP_PROGRESS", pct: 28, text: "Đã chọn xong trạm " + msg.currentStation + "!" });',
     '      }',
     '      const allStatuses = msg.statuses || ["FMHub_Pickup_Done", "LMHub_Received", "FMHub_Pickup_Handedover", "LMHub_LHUnloaded", "FMhub_Pickup_Handedover_to_Station"];',
-    '      const queue = [{ statuses: allStatuses, createdRange: null, label: "Tổng hợp (" + allStatuses.length + " trạng thái)" }];',
+    '      const queue = [{ statuses: allStatuses, createdRange: null, label: "Tổng hợp (" + allStatuses.length + " trạng thái)", isInitial: true }];',
     '      let doneFiles = 0;',
-    '      let stepCount = 0;',
+    '      let totalExportBatches = 1;',
+    '      let processedBatches = 0;',
     '      while (queue.length > 0) {',
     '        const batch = queue.shift();',
-    '        stepCount++;',
-    '        const pctNow = Math.min(74, 30 + stepCount * 6);',
-    '        chrome.runtime.sendMessage({ type: "SPX_STEP_PROGRESS", pct: pctNow, text: "Đang lọc [" + batch.label + "]..." });',
+    '        if (batch.isInitial) {',
+    '          await selectStatusesOnSpx(batch.statuses, 28, 37);',
+    '          await setCreatedTimeRangeOnSpx(batch.createdRange);',
+    '          chrome.runtime.sendMessage({ type: "SPX_STEP_PROGRESS", pct: 39, text: "Đang bấm Search & đếm tổng số đơn trên SPX..." });',
+    '          const totalFound = await clickSearchAndWaitTotal();',
+    '          if (totalFound === 0) continue;',
+    '          if (totalFound > 9800 && batch.statuses.length > 1) {',
+    '            chrome.runtime.sendMessage({ type: "SPX_STEP_PROGRESS", pct: 41, text: "Phát hiện " + totalFound.toLocaleString("vi-VN") + " đơn (>10.000)! Tự tách " + batch.statuses.length + " lượt để lấy đủ 100%...", color: "bg-warning text-dark" });',
+    '            const splitJobs = batch.statuses.map(st => ({ statuses: [st], createdRange: null, label: st, isInitial: false }));',
+    '            totalExportBatches = splitJobs.length;',
+    '            queue.unshift(...splitJobs);',
+    '            continue;',
+    '          }',
+    '          chrome.runtime.sendMessage({ type: "SPX_STEP_PROGRESS", pct: 42, text: "Tìm thấy " + (totalFound > 0 ? totalFound.toLocaleString("vi-VN") + " đơn" : "dữ liệu") + " — Bắt đầu Export..." });',
+    '          await exportAndDownloadCurrentSearch(batch.label, 42, 76);',
+    '          doneFiles++;',
+    '          continue;',
+    '        }',
+    '        const slotStart = 42 + Math.floor((processedBatches / Math.max(1, totalExportBatches)) * 34);',
+    '        const slotEnd = 42 + Math.floor(((processedBatches + 1) / Math.max(1, totalExportBatches)) * 34);',
+    '        chrome.runtime.sendMessage({ type: "SPX_STEP_PROGRESS", pct: slotStart, text: "Lượt " + (processedBatches + 1) + "/" + totalExportBatches + ": Đang lọc [" + batch.label + "]..." });',
     '        await selectStatusesOnSpx(batch.statuses);',
     '        await setCreatedTimeRangeOnSpx(batch.createdRange);',
     '        const totalFound = await clickSearchAndWaitTotal();',
     '        if (totalFound === 0) {',
-    '          chrome.runtime.sendMessage({ type: "SPX_STEP_PROGRESS", pct: pctNow, text: "Bỏ qua [" + batch.label + "] (0 đơn)..." });',
-    '          continue;',
-    '        }',
-    '        if (totalFound > 9800 && batch.statuses.length > 1) {',
-    '          chrome.runtime.sendMessage({ type: "SPX_STEP_PROGRESS", pct: 34, text: "Phát hiện " + totalFound.toLocaleString("vi-VN") + " đơn (>10.000)! Tự động tách xuất từng trạng thái để không thiếu đơn...", color: "bg-warning text-dark" });',
-    '          const splitJobs = batch.statuses.map(st => ({ statuses: [st], createdRange: null, label: st }));',
-    '          queue.unshift(...splitJobs);',
+    '          processedBatches++;',
+    '          chrome.runtime.sendMessage({ type: "SPX_STEP_PROGRESS", pct: slotEnd, text: "Bỏ qua [" + batch.label + "] (0 đơn)..." });',
     '          continue;',
     '        }',
     '        if (totalFound > 9800 && batch.statuses.length === 1 && !batch.createdRange) {',
-    '          chrome.runtime.sendMessage({ type: "SPX_STEP_PROGRESS", pct: pctNow, text: "Trạng thái [" + batch.label + "] có " + totalFound.toLocaleString("vi-VN") + " đơn (>10.000)! Đang chia thêm theo Created Time...", color: "bg-warning text-dark" });',
-    '          const dateSplits = buildCreatedDateChunks().map(dc => ({ statuses: batch.statuses, createdRange: dc.range, label: batch.label + " • " + dc.label }));',
+    '          const dateSplits = buildCreatedDateChunks().map(dc => ({ statuses: batch.statuses, createdRange: dc.range, label: batch.label + " • " + dc.label, isInitial: false }));',
+    '          totalExportBatches += (dateSplits.length - 1);',
+    '          chrome.runtime.sendMessage({ type: "SPX_STEP_PROGRESS", pct: slotStart, text: "Trạng thái [" + batch.label + "] có " + totalFound.toLocaleString("vi-VN") + " đơn! Đang chia thêm theo Created Time...", color: "bg-warning text-dark" });',
     '          queue.unshift(...dateSplits);',
     '          continue;',
     '        }',
-    '        chrome.runtime.sendMessage({ type: "SPX_STEP_PROGRESS", pct: pctNow, text: "Đang Export [" + batch.label + "] (" + (totalFound > 0 ? totalFound.toLocaleString("vi-VN") + " đơn" : "đang tải") + ")..." });',
-    '        await exportAndDownloadCurrentSearch(batch.label, pctNow);',
+    '        await exportAndDownloadCurrentSearch(batch.label + " • " + (totalFound > 0 ? totalFound.toLocaleString("vi-VN") + " đơn" : ""), slotStart, slotEnd);',
     '        doneFiles++;',
-    '        await sleep(1200);',
+    '        processedBatches++;',
+    '        await sleep(900);',
     '      }',
     '      if (doneFiles === 0) throw new Error("Tất cả trạng thái đều có 0 đơn!");',
     '      chrome.runtime.sendMessage({ type: "SPX_ALL_BATCHES_DONE", doneFiles });',
-        '    } catch (err) {',
+    '    } catch (err) {',
     '      chrome.runtime.sendMessage({ type: "SPX_STEP_ERROR", message: err.message });',
     '    } finally {',
     '      clearInterval(keepAliveTimer);',
     '    }',
-
     '  })();',
     '});'
   ].join('\n');
+
 
 
   const zipBuf = buildZipBuffer([
@@ -4985,7 +5109,7 @@ app.get('/api/doi-des/download-extension', (req, res) => {
   ]);
 
   res.setHeader('Content-Type', 'application/zip');
-  res.setHeader('Content-Disposition', 'attachment; filename="KV2_SPX_Auto_Bridge_v1.5.5.zip"');
+  res.setHeader('Content-Disposition', 'attachment; filename="KV2_SPX_Auto_Bridge_v1.5.6.zip"');
   res.send(zipBuf);
 });
 
@@ -5377,7 +5501,7 @@ app.get('/api/lich-xe/data', async (req, res) => {
 
 app.post('/api/lich-xe/upload-spx', async (req, res) => {
   try {
-    const { rows, headers, mode } = req.body;
+    const { rows, headers, mode, startRow, totalRows, isLastChunk } = req.body;
     if (!Array.isArray(rows) || rows.length === 0) {
       return res.status(400).json({ success: false, message: 'Không có dòng dữ liệu hợp lệ!' });
     }
@@ -5412,10 +5536,10 @@ app.post('/api/lich-xe/upload-spx', async (req, res) => {
     });
 
     if (mode !== 'APPEND') {
-      await damBaoDuDongSheet(SPREADSHEET_DOI_DES_ID, targetSheetId, cleanRows.length + 5);
+      await damBaoDuDongSheet(SPREADSHEET_DOI_DES_ID, targetSheetId, (Number(totalRows) || cleanRows.length) + 5);
       await sheets.spreadsheets.values.clear({
         spreadsheetId: SPREADSHEET_DOI_DES_ID,
-        range: `'${tabData}'!A2:${endColLetter}50000`
+        range: `'${tabData}'!A2:${endColLetter}100000`
       });
       if (cleanHeaders.length > 0) {
         await sheets.spreadsheets.values.update({
@@ -5435,6 +5559,14 @@ app.post('/api/lich-xe/upload-spx', async (req, res) => {
           requestBody: { values: chunk }
         });
       }
+        } else if (Number(startRow) >= 2) {
+      const rStart = Number(startRow);
+      await sheets.spreadsheets.values.update({
+        spreadsheetId: SPREADSHEET_DOI_DES_ID,
+        range: `'${tabData}'!A${rStart}:${endColLetter}${rStart + cleanRows.length - 1}`,
+        valueInputOption: 'USER_ENTERED',
+        requestBody: { values: cleanRows }
+      });
     } else {
       await sheets.spreadsheets.values.append({
         spreadsheetId: SPREADSHEET_DOI_DES_ID,
@@ -5444,10 +5576,11 @@ app.post('/api/lich-xe/upload-spx', async (req, res) => {
       });
     }
 
+
     // Tự động ép chuẩn Number Format cho cột cân nặng (0.###) và cột thời gian (yyyy-mm-dd hh:mm:ss)
     // Tránh triệt để lỗi ô 0,432 bị hiển thị thành 0 hoặc giờ bị hiển thị thành số 46.369
     const formatRequests = [];
-    const endRowFmt = Math.max(cleanRows.length + 1, 2);
+    const endRowFmt = Math.max((Number(totalRows) || cleanRows.length) + 1, 2);
     for (let c = 0; c < cleanHeaders.length; c++) {
       const hLower = cleanHeaders[c].toLowerCase();
       if (/(weight|kg|length|width|height|volume|cbm)/i.test(hLower)) {

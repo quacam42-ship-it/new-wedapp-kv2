@@ -3,7 +3,7 @@ if (typeof API_BASE === 'undefined') {
   window.API_BASE = '/api';
 }
 
-const LICH_XE_EXT_VER = '1.5.5';
+const LICH_XE_EXT_VER = '1.5.6';
 const LICH_XE_CURRENT_STATION = '52-HCM SDD-01 Hub';
 const LICH_XE_TARGET_STATUSES = [
   'FMHub_Received',
@@ -302,6 +302,10 @@ function khoiTaoGiaoDienLichXeDOM() {
   `;
 }
 
+let _lxProgStartMs = 0;
+let _lxProgTimer = null;
+let _lxLastPct = 0;
+
 function capNhatTienTrinhLichXe(pct, text, barColor = 'bg-primary', done = false) {
   const box = document.getElementById('lichXeAutoProgressBox');
   const txt = document.getElementById('lichXeProgressText');
@@ -310,17 +314,38 @@ function capNhatTienTrinhLichXe(pct, text, barColor = 'bg-primary', done = false
   if (!box || !bar) return;
 
   box.style.display = 'block';
-  const safePct = Math.max(0, Math.min(100, Number(pct) || 0));
+  const rawPct = Math.max(0, Math.min(100, Number(pct) || 0));
+  const safePct = (rawPct <= 10 || done) ? rawPct : Math.max(_lxLastPct, rawPct);
+  _lxLastPct = done ? 0 : safePct;
+
+  if (!done && !_lxProgStartMs) {
+    _lxProgStartMs = Date.now();
+    clearInterval(_lxProgTimer);
+    _lxProgTimer = setInterval(() => {
+      const elSec = document.getElementById('lxProgElapsed');
+      if (elSec && _lxProgStartMs) elSec.innerText = `${Math.floor((Date.now() - _lxProgStartMs) / 1000)}s`;
+    }, 1000);
+  }
+  const elapsedSec = _lxProgStartMs ? Math.floor((Date.now() - _lxProgStartMs) / 1000) : 0;
+  if (done) {
+    clearInterval(_lxProgTimer);
+    _lxProgTimer = null;
+    _lxProgStartMs = 0;
+  }
+
   bar.style.width = `${safePct}%`;
   bar.className = `progress-bar ${done ? '' : 'progress-bar-striped progress-bar-animated'} ${barColor}`;
   if (pctEl) {
-    pctEl.innerText = `${safePct}%`;
+    pctEl.innerHTML = `${safePct}% <span class="opacity-75 ms-1">• <span id="lxProgElapsed">${elapsedSec}s</span></span>`;
     pctEl.className = `badge font-monospace ${barColor}`;
   }
   if (txt) {
-    txt.innerHTML = done ? text : `<span class="spinner-border spinner-border-sm text-primary me-1"></span>${text}`;
+    txt.innerHTML = done
+      ? `${text} <span class="text-muted fw-normal">(${elapsedSec}s)</span>`
+      : `<span class="spinner-border spinner-border-sm text-primary me-1"></span>${text}`;
   }
 }
+
 
 window.copyChromeExtUrlLichXe = function(btnEl) {
   navigator.clipboard.writeText('chrome://extensions').then(() => {
@@ -428,7 +453,7 @@ window.batDauTuDongDownDataLichXe = function() {
   const btn = document.getElementById('btnAutoDownDataLichXe');
   if (btn) btn.disabled = true;
 
-  capNhatTienTrinhLichXe(10, `Đang mở SPX Order Tracking (Station: ${LICH_XE_CURRENT_STATION})...`, 'bg-primary', false);
+  capNhatTienTrinhLichXe(5, `Đang khởi chạy đồng bộ ngầm SPX (Station: ${LICH_XE_CURRENT_STATION})...`, 'bg-primary', false);
   window.postMessage({
     source: 'KV2_WEBAPP',
     type: 'KV2_SPX_START',
@@ -476,7 +501,7 @@ window.addEventListener('message', async (ev) => {
         throw new Error('Không tìm thấy dòng nào khớp 7 trạng thái Lịch Xe trong file vừa tải!');
       }
 
-      capNhatTienTrinhLichXe(90, `Đang đẩy ${parsedLichXeRows.length.toLocaleString('vi-VN')} đơn (đúng ${parsedLichXeHeaders.length} cột) lên Sheet DATA OUTBOUND...`, 'bg-warning text-dark', false);
+      capNhatTienTrinhLichXe(85, `Đang đẩy ${parsedLichXeRows.length.toLocaleString('vi-VN')} đơn (đúng ${parsedLichXeHeaders.length} cột) lên Sheet DATA OUTBOUND...`, 'bg-warning text-dark', false);
       await window.dayFileSpxLenSheetLichXe(true);
 
       capNhatTienTrinhLichXe(100, `✅ Hoàn tất! Đã cập nhật ${parsedLichXeRows.length.toLocaleString('vi-VN')} đơn (giữ nguyên cột công thức).`, 'bg-success', true);
@@ -572,16 +597,45 @@ window.dayFileSpxLenSheetLichXe = async function(isAutoMode = false) {
   if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Đang đẩy...'; }
 
   try {
-    const res = await fetch(`${window.API_BASE}/lich-xe/upload-spx`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ headers: parsedLichXeHeaders, rows: parsedLichXeRows, mode })
-    });
-    const data = await res.json();
-    if (!res.ok || !data.success) throw new Error(data.message || `HTTP ${res.status}`);
-    if (!isAutoMode) alert(`✅ ${data.message}`);
+        const CHUNK = 2500;
+    const totalRows = parsedLichXeRows.length;
+    const totalChunks = Math.max(1, Math.ceil(totalRows / CHUNK));
+
+    for (let cIdx = 0; cIdx < totalChunks; cIdx++) {
+      const sliceRows = parsedLichXeRows.slice(cIdx * CHUNK, (cIdx + 1) * CHUNK);
+      const isFirst = cIdx === 0;
+      const isLastChunk = cIdx === totalChunks - 1;
+      const chunkMode = (isFirst && mode !== 'APPEND') ? 'REPLACE' : 'APPEND';
+      const chunkStartRow = mode !== 'APPEND' ? (2 + cIdx * CHUNK) : undefined;
+
+      if (isAutoMode) {
+        const pctChunk = 86 + Math.round(((cIdx + 1) / totalChunks) * 10);
+        const doneSoFar = Math.min(totalRows, (cIdx + 1) * CHUNK);
+        capNhatTienTrinhLichXe(pctChunk, `Đang đẩy lên DATA OUTBOUND gói ${cIdx + 1}/${totalChunks} (${doneSoFar.toLocaleString('vi-VN')}/${totalRows.toLocaleString('vi-VN')} đơn)...`, 'bg-warning text-dark', false);
+      }
+
+      const res = await fetch(`${window.API_BASE}/lich-xe/upload-spx`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          headers: parsedLichXeHeaders,
+          rows: sliceRows,
+          mode: chunkMode,
+          startRow: chunkStartRow,
+          totalRows,
+          isLastChunk
+        })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.message || `HTTP ${res.status}`);
+    }
+
+    if (isAutoMode) capNhatTienTrinhLichXe(98, 'Đang tính lại tải trọng & danh sách xe từ Sheet...', 'bg-info', false);
+    if (!isAutoMode) alert(`✅ Đã đẩy đủ ${totalRows.toLocaleString('vi-VN')} đơn lên Sheet DATA OUTBOUND (giữ nguyên cột công thức)!`);
+  
+
     await window.loadLichXeData(true);
-  } catch (err) {
+} catch (err) {
     if (isAutoMode) throw err;
     alert('❌ Lỗi đẩy lên Sheet DATA OUTBOUND: ' + err.message);
   } finally {
@@ -590,6 +644,7 @@ window.dayFileSpxLenSheetLichXe = async function(isAutoMode = false) {
       btn.innerHTML = '<i class="bi bi-cloud-upload-fill me-1"></i>Đẩy lên Sheet DATA OUTBOUND';
     }
   }
+
 };
 
 window.loadLichXeData = async function(force = false) {
