@@ -1225,22 +1225,20 @@ window.filterRightList = function(val, caFilter) {
   document.querySelectorAll(`#tbody_${caFilter}_BK .tr-bk-item`).forEach(tr => {
     const rdId = tr.id.replace('tr_bk_', '');
     const isDangChon = String(rdId) === String(window.activeBkId);
-        const activeGrp = window.activeBkGroupFilter?.[caFilter] || 'ALL';
-    const trGrp = tr.getAttribute('data-bk-group') || 'CHUNG';
+    if (window.isIsolationMode && !isDangChon) return;
 
-    if (window.isIsolationMode) {
-      if (isDangChon) tr.classList.remove('d-none');
-      else tr.classList.add('d-none');
-    } else if (window.loaiBackupHienTai === 'DELI' && activeGrp !== 'ALL' && trGrp !== activeGrp && !isDangChon) {
+    const trGrp = tr.getAttribute('data-bk-group') || 'CHUNG';
+    if (window.loaiBackupHienTai === 'DELI' && activeGrp !== 'ALL' && trGrp !== activeGrp && !isDangChon) {
       tr.classList.add('d-none');
-    } else if (window.loaiBackupHienTai === 'DELI' && !isDangChon && routesInCart.length > 0 && (!window.pendingLeftRoutes || window.pendingLeftRoutes.length === 0)) {
-      tr.classList.add('d-none');
-    } else {
-      tr.classList.remove('d-none');
-      visibleCount++;
+      return;
     }
 
+    const txt = tr.getAttribute('data-search') || '';
+    if (kw === '' || txt.includes(kw)) tr.classList.remove('d-none');
+    else tr.classList.add('d-none');
+  });
 };
+
 
 
 window.toggleLeftList = function(type, ca) {
@@ -1415,17 +1413,21 @@ window.capNhatTrangThaiCotPhai = function(caFilter) {
       detailEl.innerHTML = detailHtml;
     }
 
+        const activeGrp = window.activeBkGroupFilter?.[caFilter] || 'ALL';
+    const trGrp = tr.getAttribute('data-bk-group') || 'CHUNG';
+
     if (window.isIsolationMode) {
       if (isDangChon) tr.classList.remove('d-none');
       else tr.classList.add('d-none');
+    } else if (window.loaiBackupHienTai === 'DELI' && activeGrp !== 'ALL' && trGrp !== activeGrp && !isDangChon) {
+      tr.classList.add('d-none');
+    } else if (window.loaiBackupHienTai === 'DELI' && !isDangChon && routesInCart.length > 0 && (!window.pendingLeftRoutes || window.pendingLeftRoutes.length === 0)) {
+      tr.classList.add('d-none');
     } else {
-      if (window.loaiBackupHienTai === 'DELI' && !isDangChon && routesInCart.length > 0 && (!window.pendingLeftRoutes || window.pendingLeftRoutes.length === 0)) {
-        tr.classList.add('d-none');
-      } else {
-        tr.classList.remove('d-none');
-        visibleCount++; 
-      }
+      tr.classList.remove('d-none');
+      visibleCount++;
     }
+
 
     if (isDangChon) {
       tr.classList.add('table-success');
@@ -2655,6 +2657,27 @@ function layCacNgayTrongTuanBiThayDoi(changedDatesArr) {
   });
   return [...new Set(resDates)];
 }
+
+function layTenNguoiThaoTac() {
+  let nguoiThaoTac = 'FTE / Admin';
+  try {
+    let foundUser = null;
+    const keys = ['KV2_LOGGED_USER', 'user', 'currentUser', 'account'];
+    for (let k of keys) {
+      let raw = localStorage.getItem(k) || sessionStorage.getItem(k);
+      if (raw) { try { foundUser = JSON.parse(raw); break; } catch (e) {} }
+    }
+    if (!foundUser && window.currentUser) foundUser = window.currentUser;
+    if (foundUser && (foundUser.name || foundUser.username)) {
+      nguoiThaoTac = `${foundUser.role || 'FTE'}: ${foundUser.name || foundUser.username}`;
+    } else {
+      const badgeText = document.getElementById('userDisplayBadge')?.innerText || '';
+      if (badgeText && !badgeText.includes('Chưa đăng nhập')) nguoiThaoTac = badgeText.trim();
+    }
+  } catch (e) {}
+  return nguoiThaoTac;
+}
+
 
 function moPopupXacNhanNewOff() {
   if (typeof window.kiemTraQuyenSua === 'function' && !window.kiemTraQuyenSua('lichOff')) return;

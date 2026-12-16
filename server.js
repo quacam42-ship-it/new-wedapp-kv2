@@ -4338,6 +4338,7 @@ app.get('/api/doi-des/download-extension', (req, res) => {
     '    const isJobTab = (sender.tab?.id === job.spxTabId) || (job.spxWinId && sender.tab?.windowId === job.spxWinId);',
     '    if (!isJobTab) return;',
     '    if (!job.spxTabId && sender.tab?.id) { job.spxTabId = sender.tab.id; await setJob(job); }',
+    '    if (msg.type === "SPX_WAITING_LOGIN") {',
 
     '      sendToWebApp(job, { type: "KV2_SPX_PROGRESS", pct: 18, text: "Vui lòng đăng nhập tài khoản SPX trên cửa sổ vừa mở...", color: "bg-warning text-dark" });',
     '      return;',
@@ -4935,9 +4936,12 @@ app.get('/api/doi-des/download-extension', (req, res) => {
     '      }',
     '      if (doneFiles === 0) throw new Error("Tất cả trạng thái đều có 0 đơn!");',
     '      chrome.runtime.sendMessage({ type: "SPX_ALL_BATCHES_DONE", doneFiles });',
-    '    } catch (err) {',
+        '    } catch (err) {',
     '      chrome.runtime.sendMessage({ type: "SPX_STEP_ERROR", message: err.message });',
+    '    } finally {',
+    '      clearInterval(keepAliveTimer);',
     '    }',
+
     '  })();',
     '});'
   ].join('\n');
@@ -5069,7 +5073,7 @@ const cHanhTrinh = findCol(['hành trình', 'hanh trinh', 'route'], 11);
   const list = [];
   for (let r = 1; r < rows.length; r++) {
     const fullRow = rows[r] || [];
-    const slice = fullRow.slice(startColOffset, startColOffset + 11);
+    const slice = fullRow.slice(startColOffset, startColOffset + 12);
     const hoTen = String(slice[cTen] || '').trim();
     const sdt = String(slice[cSdt] || '').trim();
     const bienSoXe = String(slice[cBsx] || '').trim().toUpperCase();
@@ -5103,6 +5107,7 @@ const hanhTrinh = String(slice[cHanhTrinh] || '').trim();
       socName,
       rawSoc,
       nguon,
+      hanhtrinh,
       ghiChu: [bienSoXe, hoTen, sdt, vendor, nguon].filter(Boolean).join(' | ')
     });
   }
