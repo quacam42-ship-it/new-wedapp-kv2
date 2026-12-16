@@ -3,7 +3,7 @@ if (typeof API_BASE === 'undefined') {
   window.API_BASE = '/api';
 }
 
-const REQUIRED_SPX_EXT_VER = '1.5.6';
+const REQUIRED_SPX_EXT_VER = '1.5.7';
 const DOI_DES_TARGET_STATUSES = [
   'FMHub_Pickup_Done',
   'LMHub_Received',
@@ -592,6 +592,45 @@ window.copyMaDonCanNhapKho = function() {
     .catch(() => {});
 };
 
+function parseCsvFastDoiDes(text) {
+  const rows = [];
+  let row = [];
+  let field = '';
+  let inQuotes = false;
+  const len = text.length;
+  for (let i = 0; i < len; i++) {
+    const ch = text[i];
+    if (inQuotes) {
+      if (ch === '"') {
+        if (i + 1 < len && text[i + 1] === '"') { field += '"'; i++; }
+        else inQuotes = false;
+      } else {
+        field += ch;
+      }
+    } else if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === ',') {
+      row.push(field);
+      field = '';
+    } else if (ch === '\r') {
+      continue;
+    } else if (ch === '\n') {
+      row.push(field);
+      if (row.length > 1 || row[0] !== '') rows.push(row);
+      row = [];
+      field = '';
+    } else {
+      field += ch;
+    }
+  }
+  if (field !== '' || row.length > 0) {
+    row.push(field);
+    rows.push(row);
+  }
+  return rows;
+}
+
+
 // Nhận tiến trình & kết quả trả về từ Chrome Extension
 window.addEventListener('message', async (ev) => {
   if (!ev.data || ev.data.source !== 'KV2_SPX_EXT') return;
@@ -629,13 +668,16 @@ if (msg.jobType === 'LICH_XE') return;
 
       const isZipXlsx = bytes.length >= 2 && bytes[0] === 0x50 && bytes[1] === 0x4b;
       const isOldXls = bytes.length >= 2 && bytes[0] === 0xd0 && bytes[1] === 0xcf;
-      let wb;
+            let rawRows;
       if (isZipXlsx || isOldXls) {
-        wb = XLSX.read(bytes, { type: 'array' });
+        if (typeof XLSX === 'undefined') throw new Error('Thiếu thư viện đọc Excel SheetJS!');
+        const wb = XLSX.read(bytes, { type: 'array' });
+        rawRows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: '' });
       } else {
         const csvText = new TextDecoder('utf-8').decode(bytes).replace(/^\uFEFF/, '');
-        wb = XLSX.read(csvText, { type: 'string' });
+        rawRows = parseCsvFastDoiDes(csvText);
       }
+
 
       const firstSheet = wb.Sheets[wb.SheetNames[0]];
       const rawRows = XLSX.utils.sheet_to_json(firstSheet, { header: 1, defval: '' });
@@ -845,7 +887,7 @@ window.dayFileSpxLenSheetHca = async function(isAutoMode = false) {
   }
 
   try {
-        const CHUNK = 2500;
+        const CHUNK = 5000;
     const totalRows = parsedSpxUploadRows.length;
     const totalChunks = Math.max(1, Math.ceil(totalRows / CHUNK));
     let lastData = null;
