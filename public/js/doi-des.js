@@ -668,7 +668,7 @@ if (msg.jobType === 'LICH_XE') return;
 
       const isZipXlsx = bytes.length >= 2 && bytes[0] === 0x50 && bytes[1] === 0x4b;
       const isOldXls = bytes.length >= 2 && bytes[0] === 0xd0 && bytes[1] === 0xcf;
-            let rawRows;
+                  let rawRows;
       if (isZipXlsx || isOldXls) {
         if (typeof XLSX === 'undefined') throw new Error('Thiếu thư viện đọc Excel SheetJS!');
         const wb = XLSX.read(bytes, { type: 'array' });
@@ -678,10 +678,8 @@ if (msg.jobType === 'LICH_XE') return;
         rawRows = parseCsvFastDoiDes(csvText);
       }
 
-
-      const firstSheet = wb.Sheets[wb.SheetNames[0]];
-      const rawRows = XLSX.utils.sheet_to_json(firstSheet, { header: 1, defval: '' });
       if (!rawRows || rawRows.length < 2) throw new Error('File tải từ SPX không có dữ liệu!');
+
 
       _lastRawSpxSheetRows = rawRows;
       window.reprocessLastUploadedFileDoiDes();

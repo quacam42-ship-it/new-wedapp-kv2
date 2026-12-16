@@ -597,7 +597,7 @@ window.dayFileSpxLenSheetLichXe = async function(isAutoMode = false) {
   if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Đang đẩy...'; }
 
   try {
-        const CHUNK = 2500;
+        const CHUNK = 5000;
     const totalRows = parsedLichXeRows.length;
     const totalChunks = Math.max(1, Math.ceil(totalRows / CHUNK));
 
