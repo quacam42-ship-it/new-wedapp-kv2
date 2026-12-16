@@ -1631,9 +1631,6 @@ window.capNhatTrangThaiCotTrai = function(caFilter) {
   }
 
     window.apDungBoLocCotTrai(caFilter);
-
-    window.toggleLeftList(activeType, caFilter);
-  }
 };
 
 window.xoaKhoiGioGhep = function(bkId, e) {
