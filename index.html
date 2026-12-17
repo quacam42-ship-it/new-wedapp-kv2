@@ -1430,6 +1430,27 @@
 
     <!-- ==================== 5. ĐIỂM DANH ==================== -->
     <div id="section-diemDanh" class="content-section">
+      <!-- THANH ĐIỀU KHIỂN NHANH KHÓA HẲN / MỞ MÃ QR CẢ 2 CA -->
+      <div id="barDieuKhienNhanhQR" class="card shadow-sm border-0 mb-2 bg-white px-3 py-2">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+          <div class="d-flex align-items-center gap-2">
+            <span class="badge bg-dark px-2 py-1"><i class="bi bi-shield-lock-fill text-warning me-1"></i>ĐIỀU KHIỂN NHANH MÃ QR</span>
+            <span class="small text-muted d-none d-md-inline">Chế độ <b>Khóa hẳn QR</b> sẽ khóa cứng mã, không tự động mở lại kể cả khi tới khung giờ.</span>
+          </div>
+          <div class="d-flex flex-wrap gap-2">
+            <button type="button" class="btn btn-sm btn-danger fw-bold px-3 shadow-sm" onclick="datCheDoCongDiemDanh('ALL', 'DONG')">
+              <i class="bi bi-shield-lock-fill me-1"></i>Khóa hẳn cả 2 QR
+            </button>
+            <button type="button" class="btn btn-sm btn-outline-primary fw-bold px-3" onclick="datCheDoCongDiemDanh('ALL', 'MO')">
+              <i class="bi bi-clock-fill me-1"></i>Theo khung giờ (2 ca)
+            </button>
+            <button type="button" class="btn btn-sm btn-outline-success fw-bold px-3" onclick="datCheDoCongDiemDanh('ALL', 'EP_MO')">
+              <i class="bi bi-unlock-fill me-1"></i>Mở tự do (2 ca)
+            </button>
+          </div>
+        </div>
+      </div>
+
       <div class="row g-2 mb-2">
         <!-- KHUNG CA COT 1 -->
         <div class="col-12 col-md-6 col-lg-4">
@@ -1443,20 +1464,32 @@
               Khung giờ: 11h40 - 12h15
             </div>
                 
-            <div class="my-2 p-2 border rounded bg-light" style="min-height: 175px; display:flex; align-items:center; justify-content:center;">
+                        <div class="my-2 p-2 border rounded bg-light" style="min-height: 175px; display:flex; align-items:center; justify-content:center;">
               <div id="boxQrCOT1">
                 <img id="qrImageCOT1" src="" alt="Mã QR COT 1" style="width: 155px; height: 155px; object-fit: contain;">
               </div>
               <div id="boxKhoaCOT1" style="display:none;" class="text-danger py-3">
-                <i class="bi bi-lock-fill" style="font-size: 3rem;"></i>
-                <div class="fw-bold small mt-1">CỔNG COT 1 ĐANG KHÓA</div>
+                <i id="iconKhoaCOT1" class="bi bi-lock-fill" style="font-size: 3rem;"></i>
+                <div id="tieuDeKhoaCOT1" class="fw-bold small mt-1">CỔNG COT 1 ĐANG KHÓA</div>
                 <div class="text-muted" style="font-size: 0.75rem;" id="lyDoKhoaCOT1">Ngoài khung giờ quy định</div>
               </div>
             </div>
 
-            <button id="btnToggleCOT1" class="btn btn-sm btn-danger w-100 py-1 fw-bold mb-2" onclick="toggleKhoaCaThuCong('COT1')">
-              <i class="bi bi-power me-1"></i>KHÓA CỔNG COT 1
-            </button>
+            <!-- BỘ 3 NÚT CHẾ ĐỘ ĐỘC LẬP COT 1 -->
+            <div id="btnToggleCOT1" class="mb-2">
+              <div class="btn-group w-100 shadow-sm" role="group">
+                <button type="button" id="btnModeCOT1_DONG" class="btn btn-sm btn-outline-danger fw-bold py-1 px-1" style="font-size:0.74rem;" onclick="datCheDoCongDiemDanh('COT1', 'DONG')" title="Khóa hẳn mã QR, không tự mở theo khung giờ">
+                  <i class="bi bi-shield-lock-fill me-1"></i>Khóa hẳn
+                </button>
+                <button type="button" id="btnModeCOT1_MO" class="btn btn-sm btn-primary fw-bold py-1 px-1" style="font-size:0.74rem;" onclick="datCheDoCongDiemDanh('COT1', 'MO')" title="Tự động đóng/mở theo khung giờ bên dưới">
+                  <i class="bi bi-clock-fill me-1"></i>Theo giờ
+                </button>
+                <button type="button" id="btnModeCOT1_EP_MO" class="btn btn-sm btn-outline-success fw-bold py-1 px-1" style="font-size:0.74rem;" onclick="datCheDoCongDiemDanh('COT1', 'EP_MO')" title="Mở ngay mã QR bất kể đang ngoài khung giờ">
+                  <i class="bi bi-unlock-fill me-1"></i>Mở tự do
+                </button>
+              </div>
+            </div>
+
 
             <!-- KÉO & NHẬP SỐ COT 1 -->
             <div class="p-2 border rounded bg-light text-start" style="font-size: 0.75rem;">
@@ -1513,20 +1546,32 @@
               Khung giờ: 15h30 - 16h15
             </div>
             
-            <div class="my-2 p-2 border rounded bg-light" style="min-height: 175px; display:flex; align-items:center; justify-content:center;">
+                        <div class="my-2 p-2 border rounded bg-light" style="min-height: 175px; display:flex; align-items:center; justify-content:center;">
               <div id="boxQrCOT2">
                 <img id="qrImageCOT2" src="" alt="Mã QR COT 2" style="width: 155px; height: 155px; object-fit: contain;">
               </div>
               <div id="boxKhoaCOT2" style="display:none;" class="text-danger py-3">
-                <i class="bi bi-lock-fill" style="font-size: 3rem;"></i>
-                <div class="fw-bold small mt-1">CỔNG COT 2 ĐANG KHÓA</div>
+                <i id="iconKhoaCOT2" class="bi bi-lock-fill" style="font-size: 3rem;"></i>
+                <div id="tieuDeKhoaCOT2" class="fw-bold small mt-1">CỔNG COT 2 ĐANG KHÓA</div>
                 <div class="text-muted" style="font-size: 0.75rem;" id="lyDoKhoaCOT2">Ngoài khung giờ quy định</div>
               </div>
             </div>
 
-            <button id="btnToggleCOT2" class="btn btn-sm btn-danger w-100 py-1 fw-bold mb-2" onclick="toggleKhoaCaThuCong('COT2')">
-              <i class="bi bi-power me-1"></i>KHÓA CỔNG COT 2
-            </button>
+            <!-- BỘ 3 NÚT CHẾ ĐỘ ĐỘC LẬP COT 2 -->
+            <div id="btnToggleCOT2" class="mb-2">
+              <div class="btn-group w-100 shadow-sm" role="group">
+                <button type="button" id="btnModeCOT2_DONG" class="btn btn-sm btn-outline-danger fw-bold py-1 px-1" style="font-size:0.74rem;" onclick="datCheDoCongDiemDanh('COT2', 'DONG')" title="Khóa hẳn mã QR, không tự mở theo khung giờ">
+                  <i class="bi bi-shield-lock-fill me-1"></i>Khóa hẳn
+                </button>
+                <button type="button" id="btnModeCOT2_MO" class="btn btn-sm btn-primary fw-bold py-1 px-1" style="font-size:0.74rem;" onclick="datCheDoCongDiemDanh('COT2', 'MO')" title="Tự động đóng/mở theo khung giờ bên dưới">
+                  <i class="bi bi-clock-fill me-1"></i>Theo giờ
+                </button>
+                <button type="button" id="btnModeCOT2_EP_MO" class="btn btn-sm btn-outline-success fw-bold py-1 px-1" style="font-size:0.74rem;" onclick="datCheDoCongDiemDanh('COT2', 'EP_MO')" title="Mở ngay mã QR bất kể đang ngoài khung giờ">
+                  <i class="bi bi-unlock-fill me-1"></i>Mở tự do
+                </button>
+              </div>
+            </div>
+
 
             <!-- KÉO & NHẬP SỐ COT 2 -->
             <div class="p-2 border rounded bg-light text-start" style="font-size: 0.75rem;">
@@ -4235,50 +4280,148 @@ let currentModalAllOrders = [];
       try { const res = await fetch(`${API_BASE}/cau-hinh-diem-danh`); cauHinh2CaHienTai = await res.json(); capNhatGiaoDien2Ca(cauHinh2CaHienTai); } 
       catch (e) { console.error("Lỗi nạp cấu hình:", e); }
     }
-    function capNhatGiaoDien2Ca(cfg) {
+        function capNhatGiaoDien2Ca(cfg) {
       if (!cfg) return;
+
+      const isRiderRole = (window.currentUser?.role || currentUser?.role || '').toUpperCase() === 'RIDER';
+      const quickBar = document.getElementById('barDieuKhienNhanhQR');
+      if (quickBar) quickBar.style.display = isRiderRole ? 'none' : 'block';
+
       ['COT1', 'COT2'].forEach(caKey => {
-        if (cfg[caKey]) {
-          const c = cfg[caKey]; setInputValues(caKey, c.gioMo, c.gioDong);
-          const badge = document.getElementById(`badgeTrangThai${caKey}`), boxQr = document.getElementById(`boxQr${caKey}`), boxKh = document.getElementById(`boxKhoa${caKey}`), btnTog = document.getElementById(`btnToggle${caKey}`);
-          if (c.dangMoThucTe) {
-            if (badge) { badge.className = 'badge bg-success'; badge.innerText = 'ĐANG MỞ'; }
-            if (boxQr) boxQr.style.display = 'block'; if (boxKh) boxKh.style.display = 'none';
-            if (btnTog) { btnTog.className = `btn btn-sm btn-danger w-100 py-1 fw-bold mb-2`; btnTog.innerHTML = `<i class="bi bi-power me-1"></i>KHÓA CỔNG ${caKey === 'COT2'?'COT 2':'COT 1'}`; }
-          } else {
-            if (badge) { badge.className = 'badge bg-danger'; badge.innerText = 'ĐANG KHÓA'; }
-            if (boxQr) boxQr.style.display = 'none'; if (boxKh) boxKh.style.display = 'block';
-            const txtLyDo = document.getElementById(`lyDoKhoa${caKey}`); if (txtLyDo) txtLyDo.innerText = c.thongBao;
-            if (btnTog) { btnTog.className = `btn btn-sm btn-success w-100 py-1 fw-bold mb-2`; btnTog.innerHTML = `<i class="bi bi-unlock-fill me-1"></i>MỞ LẠI ${caKey === 'COT2'?'COT 2':'COT 1'}`; }
+        if (!cfg[caKey]) return;
+        const c = cfg[caKey];
+        const tenCa = caKey === 'COT2' ? 'COT 2' : 'COT 1';
+        setInputValues(caKey, c.gioMo, c.gioDong);
+
+        const isKhoaHan = Boolean(c.khoaHan || c.trangThaiThuCong === 'DONG' || c.trangThaiThuCong === 'KHOA_HAN');
+        const isMoTuDo = Boolean(c.moTuDo || c.trangThaiThuCong === 'EP_MO');
+        const activeMode = isKhoaHan ? 'DONG' : (isMoTuDo ? 'EP_MO' : 'MO');
+
+        const badge = document.getElementById(`badgeTrangThai${caKey}`);
+        const boxQr = document.getElementById(`boxQr${caKey}`);
+        const boxKh = document.getElementById(`boxKhoa${caKey}`);
+        const iconKh = document.getElementById(`iconKhoa${caKey}`);
+        const tieuDeKh = document.getElementById(`tieuDeKhoa${caKey}`);
+        const txtLyDo = document.getElementById(`lyDoKhoa${caKey}`);
+
+        if (c.dangMoThucTe) {
+          if (badge) {
+            badge.className = isMoTuDo ? 'badge bg-success' : 'badge bg-primary';
+            badge.innerText = isMoTuDo ? '🔓 MỞ TỰ DO' : '⏰ ĐANG MỞ (THEO GIỜ)';
           }
+          if (boxQr) boxQr.style.display = 'block';
+          if (boxKh) boxKh.style.display = 'none';
+        } else {
+          if (badge) {
+            badge.className = isKhoaHan ? 'badge bg-danger' : 'badge bg-secondary';
+            badge.innerText = isKhoaHan ? '🔒 KHÓA HẲN QR' : '⏰ NGOÀI KHUNG GIỜ';
+          }
+          if (boxQr) boxQr.style.display = 'none';
+          if (boxKh) boxKh.style.display = 'block';
+          if (iconKh) iconKh.className = isKhoaHan ? 'bi bi-shield-lock-fill text-danger' : 'bi bi-lock-fill text-secondary';
+          if (tieuDeKh) {
+            tieuDeKh.className = isKhoaHan ? 'fw-bold small mt-1 text-danger' : 'fw-bold small mt-1 text-secondary';
+            tieuDeKh.innerText = isKhoaHan ? `MÃ QR ${tenCa} ĐÃ KHÓA HẲN` : `CỔNG ${tenCa} ĐANG KHÓA (NGOÀI GIỜ)`;
+          }
+          if (txtLyDo) txtLyDo.innerText = c.thongBao || 'Ngoài khung giờ quy định';
         }
+
+        // Tô nổi đúng nút chế độ đang kích hoạt
+        const btnDong = document.getElementById(`btnMode${caKey}_DONG`);
+        const btnMo = document.getElementById(`btnMode${caKey}_MO`);
+        const btnEpMo = document.getElementById(`btnMode${caKey}_EP_MO`);
+        if (btnDong) btnDong.className = `btn btn-sm fw-bold py-1 px-1 ${activeMode === 'DONG' ? 'btn-danger text-white' : 'btn-outline-danger'}`;
+        if (btnMo) btnMo.className = `btn btn-sm fw-bold py-1 px-1 ${activeMode === 'MO' ? 'btn-primary text-white' : 'btn-outline-primary'}`;
+        if (btnEpMo) btnEpMo.className = `btn btn-sm fw-bold py-1 px-1 ${activeMode === 'EP_MO' ? 'btn-success text-white' : 'btn-outline-success'}`;
       });
     }
-    async function toggleKhoaCaThuCong(caKey) {
+
+    async function datCheDoCongDiemDanh(caKey, cheDoMoi) {
       if (!window.kiemTraQuyenSua('diemDanh')) return;
 
-      if (!cauHinh2CaHienTai) cauHinh2CaHienTai = { COT1: { dangMoThucTe: true, gioMo: '11:40', gioDong: '12:15' }, COT2: { dangMoThucTe: true, gioMo: '15:30', gioDong: '16:15' } };
-      const caObj = cauHinh2CaHienTai[caKey] || { dangMoThucTe: true };
-      const dangMo = caObj.dangMoThucTe, trangThaiMoi = dangMo ? 'DONG' : 'EP_MO', tenCa = caKey === 'COT2' ? 'COT 2' : 'COT 1';
-      if (!confirm(`Xác nhận ${dangMo ? 'KHÓA' : 'MỞ LẠI'} cổng điểm danh của ${tenCa}?`)) return;
-      caObj.dangMoThucTe = !dangMo; caObj.thongBao = dangMo ? `Điều phối đã KHÓA cổng điểm danh của ${tenCa}!` : 'Đang mở'; capNhatGiaoDien2Ca(cauHinh2CaHienTai);
+      const labelTarget = caKey === 'ALL' ? 'CẢ 2 CA (COT 1 & COT 2)' : (caKey === 'COT2' ? 'CA COT 2' : 'CA COT 1');
+      let msgConfirm = '';
+      if (cheDoMoi === 'DONG') {
+        msgConfirm = `🔒 Xác nhận KHÓA HẲN mã QR của ${labelTarget}?\n(Mã QR sẽ bị khóa cứng và KHÔNG tự mở lại kể cả khi tới khung giờ!)`;
+      } else if (cheDoMoi === 'EP_MO') {
+        msgConfirm = `🔓 Xác nhận MỞ TỰ DO mã QR của ${labelTarget}?\n(Mã QR sẽ mở ngay lập tức, bỏ qua giới hạn khung giờ!)`;
+      } else {
+        msgConfirm = `⏰ Xác nhận chuyển ${labelTarget} về chế độ TỰ ĐỘNG THEO KHUNG GIỜ đã cài đặt?`;
+      }
+      if (!confirm(msgConfirm)) return;
+
       try {
-        const res = await fetch(`${API_BASE}/cap-nhat-cau-hinh-ca`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ caKey, trangThaiThuCong: trangThaiMoi }) });
-        const data = await res.json(); if (data && data.cauHinhMoi) { cauHinh2CaHienTai = data.cauHinhMoi; capNhatGiaoDien2Ca(cauHinh2CaHienTai); }
-      } catch (e) { loadCauHinhDiemDanh(); }
+        const res = await fetch(`${API_BASE}/cap-nhat-cau-hinh-ca`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            caKey,
+            trangThaiThuCong: cheDoMoi,
+            userRole: window.currentUser?.role || currentUser?.role || 'FTE'
+          })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+          alert('❌ ' + (data.message || 'Không thể cập nhật trạng thái cổng điểm danh!'));
+          return;
+        }
+        if (data.cauHinhMoi) {
+          cauHinh2CaHienTai = data.cauHinhMoi;
+          capNhatGiaoDien2Ca(cauHinh2CaHienTai);
+        }
+      } catch (e) {
+        alert('❌ Lỗi kết nối máy chủ khi cập nhật chế độ mã QR!');
+        loadCauHinhDiemDanh();
+      }
     }
+
+    // Giữ tương thích ngược nếu nơi khác gọi hàm cũ
+    function toggleKhoaCaThuCong(caKey) {
+      const caObj = cauHinh2CaHienTai?.[caKey];
+      const nextMode = caObj && (caObj.khoaHan || caObj.trangThaiThuCong === 'DONG') ? 'EP_MO' : 'DONG';
+      datCheDoCongDiemDanh(caKey, nextMode);
+    }
+
     async function luuGioSlider(caKey) {
       if (!window.kiemTraQuyenSua('diemDanh')) return;
 
-      const gMoEl = document.getElementById(`rangeMoGio${caKey}`), pMoEl = document.getElementById(`rangeMoPhut${caKey}`), gDongEl = document.getElementById(`rangeDongGio${caKey}`), pDongEl = document.getElementById(`rangeDongPhut${caKey}`);
+      const gMoEl = document.getElementById(`rangeMoGio${caKey}`);
+      const pMoEl = document.getElementById(`rangeMoPhut${caKey}`);
+      const gDongEl = document.getElementById(`rangeDongGio${caKey}`);
+      const pDongEl = document.getElementById(`rangeDongPhut${caKey}`);
       if (!gMoEl || !pMoEl || !gDongEl || !pDongEl) return;
-      const strMo = `${String(gMoEl.value).padStart(2, '0')}:${String(pMoEl.value).padStart(2, '0')}`, strDong = `${String(gDongEl.value).padStart(2, '0')}:${String(pDongEl.value).padStart(2, '0')}`;
+
+      const strMo = `${String(gMoEl.value).padStart(2, '0')}:${String(pMoEl.value).padStart(2, '0')}`;
+      const strDong = `${String(gDongEl.value).padStart(2, '0')}:${String(pDongEl.value).padStart(2, '0')}`;
+      const tenCa = caKey === 'COT2' ? 'COT 2' : 'COT 1';
+
       try {
-        await fetch(`${API_BASE}/cap-nhat-cau-hinh-ca`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ caKey, gioMo: strMo, gioDong: strDong, trangThaiThuCong: 'MO' }) });
-        alert(`Đã lưu khung giờ cho ${caKey === 'COT2' ? 'COT 2' : 'COT 1'}: ${formatTextHienThi(gMoEl.value, pMoEl.value)} đến ${formatTextHienThi(gDongEl.value, pDongEl.value)}!`);
-        loadCauHinhDiemDanh();
-      } catch (e) { alert("Lỗi lưu khung giờ!"); }
+        // Chỉ lưu khung giờ, KHÔNG tự phá trạng thái "Khóa hẳn" nếu đang khóa thủ công
+        const res = await fetch(`${API_BASE}/cap-nhat-cau-hinh-ca`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            caKey,
+            gioMo: strMo,
+            gioDong: strDong,
+            userRole: window.currentUser?.role || currentUser?.role || 'FTE'
+          })
+        });
+        const data = await res.json();
+        if (data && data.cauHinhMoi) {
+          cauHinh2CaHienTai = data.cauHinhMoi;
+          capNhatGiaoDien2Ca(cauHinh2CaHienTai);
+        }
+        const dangKhoaHan = Boolean(cauHinh2CaHienTai?.[caKey]?.khoaHan);
+        const noteLock = dangKhoaHan
+          ? '\n\n⚠️ Lưu ý: Mã QR hiện vẫn đang KHÓA HẲN — bấm nút "Theo giờ" hoặc "Mở tự do" khi cần mở lại.'
+          : '';
+        alert(`✅ Đã lưu khung giờ cho ${tenCa}: ${formatTextHienThi(gMoEl.value, pMoEl.value)} đến ${formatTextHienThi(gDongEl.value, pDongEl.value)}!${noteLock}`);
+      } catch (e) {
+        alert('❌ Lỗi lưu khung giờ!');
+      }
     }
+
 
     window.onload = function() {
       // Tải dữ liệu ngầm trước
