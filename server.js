@@ -145,18 +145,21 @@ app.get(['/js/performance_rider.js', '/performance_rider.js'], (req, res) => {
 let riderDataCache = null;
 let riderDataCacheTime = 0;
 
-// Bộ nhớ đệm 15 giây giúp 100 Rider quét QR cùng lúc nhận danh sách tức thì (0.01s)
+// Bộ nhớ đệm 45 giây cho TỔNG QUAN RD + 5 phút cho ACCOUNT_RIDER chống lỗi Quota 429
 let cachedRiderDataResponse = null;
 let lastRiderDataFetchTime = 0;
+let cachedRiderExtraMap = null;
+let lastRiderExtraFetchTime = 0;
 
 // 1. API: Tuyến Rider & Lịch OFF
 app.get('/api/rider-data', async (req, res) => {
   try {
     const now = Date.now();
-    // Nếu dữ liệu vừa tải trong vòng 15 giây gần nhất -> Trả về ngay lập tức từ RAM
-    if (!req.query.force && cachedRiderDataResponse && (now - lastRiderDataFetchTime < 15000)) {
+    // Nếu dữ liệu vừa tải trong vòng 45 giây gần nhất -> Trả về ngay lập tức từ RAM
+    if (!req.query.force && cachedRiderDataResponse && (now - lastRiderDataFetchTime < 45000)) {
       return res.json(cachedRiderDataResponse);
     }
+
 
         const batchMain = await sheets.spreadsheets.values.batchGet({
       spreadsheetId: SPREADSHEET_TONG_QUAN_ID,
@@ -256,23 +259,30 @@ app.get('/api/rider-data', async (req, res) => {
     });
 
 
-    // Đọc thêm thông tin cá nhân Rider (SĐT, Quận ở, Biển số xe) từ ACCOUNT_RIDER
-    const riderExtraMap = {};
-    try {
-      const resAccExtra = await sheets.spreadsheets.values.get({
-        spreadsheetId: SPREADSHEET_ACCOUNT_ID,
-        range: "'ACCOUNT_RIDER'!A2:F5000",
-      });
-      (resAccExtra.data.values || []).forEach(ar => {
-        const aId = (ar[0] || '').toString().trim();
-        if (!aId) return;
-        riderExtraMap[aId] = {
-          phone: (ar[3] || '').toString().trim(),
-          quanO: (ar[4] || '').toString().trim(),
-          bienSoXe: (ar[5] || '').toString().trim(),
-        };
-      });
-    } catch (e) {}
+        // Đọc thêm thông tin cá nhân Rider (SĐT, Quận ở, Biển số xe) từ ACCOUNT_RIDER (cache RAM 5 phút)
+    let riderExtraMap = cachedRiderExtraMap || {};
+    if (!cachedRiderExtraMap || (Date.now() - lastRiderExtraFetchTime > 300000)) {
+      try {
+        const freshExtra = {};
+        const resAccExtra = await sheets.spreadsheets.values.get({
+          spreadsheetId: SPREADSHEET_ACCOUNT_ID,
+          range: "'ACCOUNT_RIDER'!A2:F5000",
+        });
+        (resAccExtra.data.values || []).forEach(ar => {
+          const aId = (ar[0] || '').toString().trim();
+          if (!aId) return;
+          freshExtra[aId] = {
+            phone: (ar[3] || '').toString().trim(),
+            quanO: (ar[4] || '').toString().trim(),
+            bienSoXe: (ar[5] || '').toString().trim(),
+          };
+        });
+        cachedRiderExtraMap = freshExtra;
+        lastRiderExtraFetchTime = Date.now();
+        riderExtraMap = freshExtra;
+      } catch (e) {}
+    }
+
 
     
     if (values.length < 3) {
@@ -1668,19 +1678,28 @@ function chuanHoaNgayDDMM(dStr) {
 }
 
 // HÀM TỰ ĐỘNG DÒ TỌA ĐỘ VÀ GHI/XÓA LỊCH OFF TRÊN TỔNG QUAN RD & OPS 1-2
+const sheetTitleByGidCache = {};
+
 async function capNhatLichOffVaoSheet(spreadsheetId, sheetTitleOrGid, ridersData, mode = 'NEW') {
   let sheetTitle = sheetTitleOrGid;
 
-  // Nếu truyền vào mã GID (số), tự động truy vấn tên Tab tương ứng
+  // Nếu truyền vào mã GID (số), tra cache trước để tránh gọi spreadsheets.get lặp lại
   if (typeof sheetTitleOrGid === 'number') {
-    const meta = await sheets.spreadsheets.get({
-      spreadsheetId,
-      fields: 'sheets.properties(title,sheetId)'
-    });
-    const foundSheet = (meta.data.sheets || []).find(s => s.properties.sheetId === sheetTitleOrGid);
-    if (!foundSheet) throw new Error(`Không tìm thấy Tab có gid=${sheetTitleOrGid}`);
-    sheetTitle = foundSheet.properties.title;
+    const cacheKey = `${spreadsheetId}_${sheetTitleOrGid}`;
+    if (sheetTitleByGidCache[cacheKey]) {
+      sheetTitle = sheetTitleByGidCache[cacheKey];
+    } else {
+      const meta = await sheets.spreadsheets.get({
+        spreadsheetId,
+        fields: 'sheets.properties(title,sheetId)'
+      });
+      const foundSheet = (meta.data.sheets || []).find(s => s.properties.sheetId === sheetTitleOrGid);
+      if (!foundSheet) throw new Error(`Không tìm thấy Tab có gid=${sheetTitleOrGid}`);
+      sheetTitle = foundSheet.properties.title;
+      sheetTitleByGidCache[cacheKey] = sheetTitle;
+    }
   }
+
 
   // Mở rộng vùng đọc lên 1000 dòng để bắt trọn cả KV1 + KV2 trên sheet Ops 1-2
   const resSheet = await sheets.spreadsheets.values.get({
@@ -3431,43 +3450,75 @@ app.post('/api/admin/save-user-permissions', async (req, res) => {
 // 13. API XIN OFF CỦA RIDER & DUYỆT OFF
 const SPREADSHEET_XIN_OFF_ID = '1-dJZvM-GMHpeBK6OrsdCoVKPn-5jb5JMtSW1uEqmfJw';
 
+let cachedXinOffRows = null;
+let lastXinOffFetchTime = 0;
+let xinOffFetchInFlight = null;
+
+function xoaCacheXinOff() {
+  cachedXinOffRows = null;
+  lastXinOffFetchTime = 0;
+}
+
+async function layDuLieuSheetXinOff(forceRefresh = false) {
+  const now = Date.now();
+  if (!forceRefresh && cachedXinOffRows && (now - lastXinOffFetchTime < 25000)) {
+    return cachedXinOffRows;
+  }
+  if (xinOffFetchInFlight) return xinOffFetchInFlight;
+
+  xinOffFetchInFlight = (async () => {
+    try {
+      const response = await sheets.spreadsheets.values.get({
+        spreadsheetId: SPREADSHEET_XIN_OFF_ID,
+        range: "'Sheet1'!A2:I5000"
+      });
+      cachedXinOffRows = response.data.values || [];
+      lastXinOffFetchTime = Date.now();
+      return cachedXinOffRows;
+    } catch (err) {
+      if (cachedXinOffRows) return cachedXinOffRows; // Gặp Quota 429 tạm thời thì trả cache gần nhất
+      throw err;
+    } finally {
+      xinOffFetchInFlight = null;
+    }
+  })();
+
+  return xinOffFetchInFlight;
+}
+
 app.get('/api/xin-off/list', async (req, res) => {
   try {
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
-    const response = await sheets.spreadsheets.values.get({
-      spreadsheetId: SPREADSHEET_XIN_OFF_ID, range: "'Sheet1'!A2:I5000"
-    });
-    const rows = response.data.values || [];
+    const rows = await layDuLieuSheetXinOff(req.query.force === '1');
     const list = rows.map((r, i) => ({
       rowIndex: i + 2, timestamp: r[0] || '', riderId: r[1] || '', riderName: r[2] || '',
       ngayNghi: r[3] || '', tongNgay: r[4] || '', lyDo: r[5] || '', hopLe: r[6] || '',
       trangThai: r[7] || 'Chờ duyệt', hinhAnh: r[8] || ''
     }))
     .filter(item => (item.riderId || item.riderName) && item.trangThai.toLowerCase().includes('chờ'))
-    .reverse(); 
-    
+    .reverse();
+
     res.json({ success: true, data: list });
   } catch (error) { res.status(500).json({ success: false, message: error.message }); }
 });
-
 
 // API MỚI: Dành cho Rider xem lịch sử và thông báo của riêng mình
 app.get('/api/xin-off/my-requests', async (req, res) => {
   try {
     const { riderId } = req.query;
     if (!riderId) return res.json({ success: false, message: 'Thiếu ID' });
-    
-    const response = await sheets.spreadsheets.values.get({ spreadsheetId: SPREADSHEET_XIN_OFF_ID, range: "'Sheet1'!A2:I1000" });
-    const rows = response.data.values || [];
+
+    const rows = await layDuLieuSheetXinOff(false);
     const list = rows.map((r, i) => ({
-      rowIndex: i + 2, // Gắn kèm vị trí dòng để biết mà ghi đè
-      timestamp: r[0] || '', riderId: r[1] || '', ngayNghi: r[3] || '', 
-      tongNgay: r[4] || '', lyDo: r[5] || '', hopLe: r[6] || '', 
+      rowIndex: i + 2,
+      timestamp: r[0] || '', riderId: r[1] || '', ngayNghi: r[3] || '',
+      tongNgay: r[4] || '', lyDo: r[5] || '', hopLe: r[6] || '',
       trangThai: r[7] || 'Chờ duyệt', hinhAnh: r[8] || ''
     })).filter(r => r.riderId === riderId).reverse();
     res.json({ success: true, data: list });
   } catch (error) { res.status(500).json({ success: false, message: error.message }); }
 });
+
 
 function getTodayVNStartMs() {
   const nowVN = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Ho_Chi_Minh' }));
@@ -3550,6 +3601,7 @@ app.post('/api/xin-off/update', async (req, res) => {
       valueInputOption: 'USER_ENTERED',
       requestBody: { values: [updatedRow] }
     });
+xoaCacheXinOff();
     res.json({ success: true, message: 'Đã cập nhật đơn xin OFF thành công!' });
   } catch (error) { res.status(500).json({ success: false, message: error.message }); }
 });
@@ -3582,6 +3634,7 @@ app.post('/api/xin-off/create', async (req, res) => {
       valueInputOption: 'USER_ENTERED',
       requestBody: { values: [newRow] }
     });
+xoaCacheXinOff();
     guiThongBaoPushHaiChieu('ADMINS', '', {
       title: isFullWeek ? '💪 Đăng ký làm FULL tuần sau' : (isWeeklyNextWeek ? '📅 Đăng ký lịch OFF tuần sau mới' : '📋 Đơn xin OFF mới cần duyệt'),
       body: isFullWeek
@@ -3649,7 +3702,7 @@ app.post('/api/xin-off/update-status', async (req, res) => {
     const checkBaoTruoc = (rowData[6] || '').toString().trim();
 
     await sheets.spreadsheets.values.update({ spreadsheetId: SPREADSHEET_XIN_OFF_ID, range: `'Sheet1'!H${rowIndex}`, valueInputOption: 'USER_ENTERED', requestBody: { values: [[newStatus]] } });
-
+xoaCacheXinOff();
     let syncMessage = 'Đã cập nhật trạng thái đơn!';
         if (newStatus === 'Đã duyệt' && riderId && ngayNghiStr) {
       const isFullReq = ngayNghiStr.toUpperCase().startsWith('FULL') || lyDoGoc.toUpperCase().includes('[LÀM FULL]');
@@ -3864,7 +3917,7 @@ app.post('/api/xin-off/approve-batch', async (req, res) => {
       spreadsheetId: SPREADSHEET_XIN_OFF_ID,
       requestBody: { valueInputOption: 'USER_ENTERED', data: statusUpdates }
     });
-
+xoaCacheXinOff();
                 // 2. Đồng bộ 1 lần lên TỔNG QUAN RD + Lịch Ops 1-2 + LƯU ĐIỀN OFF
     let updatedMainCells = 0;
     if (statusTarget === 'Đã duyệt') {
@@ -6511,18 +6564,32 @@ app.post('/api/push/subscribe', async (req, res) => {
         requestBody: { values: [[userId, role || '', name || '', subStr, nowStr]] }
       });
     }
+    cachedPushSubRows = null;
+    lastPushSubFetchTime = 0;
+
     res.json({ success: true });
   } catch (e) {
     res.status(500).json({ success: false });
   }
 });
 
+let cachedPushSubRows = null;
+let lastPushSubFetchTime = 0;
+
 async function guiThongBaoPushHaiChieu(targetType, targetRiderId, payloadObj) {
   try {
     const keys = await damBaoVapidKeys();
     if (!keys || !webpushLib) return;
-    const resRows = await sheets.spreadsheets.values.get({ spreadsheetId: SPREADSHEET_ACCOUNT_ID, range: "'PUSH_SUBSCRIPTIONS'!A3:E1000" });
-    const rows = resRows.data.values || [];
+    let rows = cachedPushSubRows;
+    if (!rows || (Date.now() - lastPushSubFetchTime > 300000)) {
+      const resRows = await sheets.spreadsheets.values.get({
+        spreadsheetId: SPREADSHEET_ACCOUNT_ID,
+        range: "'PUSH_SUBSCRIPTIONS'!A3:E1000"
+      });
+      rows = resRows.data.values || [];
+      cachedPushSubRows = rows;
+      lastPushSubFetchTime = Date.now();
+    }
     for (const r of rows) {
       const uid = String(r[0] || '').trim();
       const role = String(r[1] || '').trim().toUpperCase();
@@ -6538,6 +6605,7 @@ async function guiThongBaoPushHaiChieu(targetType, targetRiderId, payloadObj) {
     }
   } catch (e) {}
 }
+
 
 
 

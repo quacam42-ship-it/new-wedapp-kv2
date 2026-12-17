@@ -696,7 +696,7 @@ if (typeof window.kiemTraQuyenSua === 'function' && !window.kiemTraQuyenSua('lic
         if (data.success) {
       if (data.message) alert("✅ " + data.message);
       await moBangDuyetOff();
-      await window.dongBoThongBaoDonChoDuyet();
+     
       if (typeof loadRiderData === 'function') loadRiderData(true);
     } else alert("Lỗi: " + data.message);
 
@@ -4391,7 +4391,7 @@ window.duyetTongNhomTuanSau = async function(gIdx, groupName, rowIndices) {
     if (res.ok && data.success) {
       alert('✅ ' + data.message);
       await window.moModalPreviewOffTuanSau(true);
-            await window.dongBoThongBaoDonChoDuyet();
+            
 
     } else {
       alert('❌ Lỗi: ' + (data.message || 'Không thể duyệt tổng!'));
@@ -4417,7 +4417,7 @@ window.xuLyDonLeTrongPreview = async function(rowIndex, newStatus) {
     if (res.ok && data.success) {
       alert('✅ ' + (data.message || 'Đã cập nhật đơn!'));
       await window.moModalPreviewOffTuanSau(true);
-            await window.dongBoThongBaoDonChoDuyet();
+            
 
     } else {
       alert('❌ Lỗi: ' + (data.message || 'Không cập nhật được!'));
@@ -4478,9 +4478,10 @@ window.dongBoThongBaoDonChoDuyet = async function(preloadedList = null) {
     }
 
     // 5. Gọi lại hàm kiểm tra trong index.html (nếu có) để đồng bộ nội dung text
-    if (typeof window.checkDonChuaDuyet === 'function') {
+        if (totalPending > 0 && typeof window.checkDonChuaDuyet === 'function') {
       window.checkDonChuaDuyet(false);
     }
+
   } catch (e) {}
 };
 
