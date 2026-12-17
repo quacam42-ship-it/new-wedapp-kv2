@@ -158,11 +158,58 @@ app.get('/api/rider-data', async (req, res) => {
       return res.json(cachedRiderDataResponse);
     }
 
-    const response = await sheets.spreadsheets.values.get({
+        const batchMain = await sheets.spreadsheets.values.batchGet({
       spreadsheetId: SPREADSHEET_TONG_QUAN_ID,
-      range: "'TỔNG QUAN RD'!M1:ZZ1000",
+      ranges: [
+        "'TỔNG QUAN RD'!M1:ZZ1000",
+        "'LƯU ĐIỀN OFF'!A2:K10000"
+      ],
     });
-// Đọc thêm thông tin cá nhân Rider (SĐT, Quận ở, Biển số xe) từ ACCOUNT_RIDER
+    const values = batchMain.data.valueRanges?.[0]?.values || [];
+    const offLogRows = batchMain.data.valueRanges?.[1]?.values || [];
+
+    // Lập từ điển tra cứu Phân loại & Lí do OFF theo [Mã ID][DD/MM] từ sheet LƯU ĐIỀN OFF
+    const offLogMap = {};
+    offLogRows.forEach(lr => {
+      const rId = (lr[2] || '').toString().trim();
+      const colG = (lr[6] || '').toString().trim();
+      if (!rId || !colG) return;
+
+      const dateMatches = colG.match(/\d{1,2}[\/\-]\d{1,2}/g);
+      if (!dateMatches || dateMatches.length === 0) return;
+
+      if (colG.toLowerCase().includes('xóa')) {
+        if (offLogMap[rId]) {
+          dateMatches.forEach(dm => {
+            const p = dm.split(/[\/\-]/);
+            const k = `${String(p[0]).padStart(2, '0')}/${String(p[1]).padStart(2, '0')}`;
+            delete offLogMap[rId][k];
+          });
+        }
+        return;
+      }
+
+      const loaiRaw = colG.split('(')[0].trim();
+      const rawLyDo = (lr[8] || '').toString().trim();
+      const lyDoClean = (!rawLyDo || rawLyDo === '—' || rawLyDo === '-' || rawLyDo === '.') ? '' : rawLyDo;
+      const nguoiDien = (lr[9] || '').toString().trim();
+      const thoiGian = (lr[0] || '').toString().trim();
+
+      if (!offLogMap[rId]) offLogMap[rId] = {};
+      dateMatches.forEach(dm => {
+        const p = dm.split(/[\/\-]/);
+        const k = `${String(p[0]).padStart(2, '0')}/${String(p[1]).padStart(2, '0')}`;
+        const prev = offLogMap[rId][k] || {};
+        offLogMap[rId][k] = {
+          loai: loaiRaw || prev.loai || 'OFF',
+          lyDo: lyDoClean || prev.lyDo || '',
+          nguoiDien: nguoiDien || prev.nguoiDien || '',
+          thoiGian: thoiGian || prev.thoiGian || ''
+        };
+      });
+    });
+
+    // Đọc thêm thông tin cá nhân Rider (SĐT, Quận ở, Biển số xe) từ ACCOUNT_RIDER
     const riderExtraMap = {};
     try {
       const resAccExtra = await sheets.spreadsheets.values.get({
@@ -179,7 +226,8 @@ app.get('/api/rider-data', async (req, res) => {
         };
       });
     } catch (e) {}
-    const values = response.data.values || [];
+
+    
     if (values.length < 3) {
       if (cachedRiderDataResponse) return res.json(cachedRiderDataResponse);
       return res.json({ riders: [], dateHeaders: [] });
@@ -260,6 +308,8 @@ app.get('/api/rider-data', async (req, res) => {
         tongOff: hasNoteCol ? (row[12] || '0') : (row[11] || '0'),
         lichOff: hasNoteCol ? (row[13] || '') : (row[12] || ''),
         dailySchedule: dailySchedule,
+        offDetails: offLogMap[rIdClean] || {},
+
       });
     }
 
@@ -4048,7 +4098,7 @@ app.get('/api/doi-des/download-extension', (req, res) => {
   const manifestJson = JSON.stringify({
     manifest_version: 3,
     name: 'KV2 SPX Auto Bridge',
-    version: '1.5.10',
+    version: '1.5.11',
     description: 'Tự động tải file SPX lên HCA HCB LH và tự động Preview AWB Print cho đơn cần nhập kho PDA',
     permissions: ['tabs', 'windows', 'downloads', 'scripting', 'storage'],
     host_permissions: ['https://*/*', 'http://localhost:5000/*'],
@@ -4069,7 +4119,7 @@ app.get('/api/doi-des/download-extension', (req, res) => {
 
   const contentWebappJs = [
     'document.documentElement.dataset.kv2SpxExt = "1";',
-    'document.documentElement.dataset.kv2SpxExtVer = "1.5.10";',
+    'document.documentElement.dataset.kv2SpxExtVer = "1.5.11";',
     'window.addEventListener("message", (ev) => {',
     '  if (!ev.data || ev.data.source !== "KV2_WEBAPP") return;',
     '  if (ev.data.type === "KV2_SPX_START") {',
@@ -4654,16 +4704,17 @@ app.get('/api/doi-des/download-extension', (req, res) => {
     '}',
 
     '',
-        'function findSelectContainerByLabel(labelText) {',
+            'function findSelectContainerByLabel(labelText) {',
     '  const target = labelText.trim().toLowerCase();',
     '  const labels = Array.from(document.querySelectorAll("label, span, div"));',
-    '  const lbl = labels.find(el => el.children.length === 0 && (el.innerText || "").replace(/[:*]/g, "").trim().toLowerCase() === target);',
-    '  if (!lbl) return null;',
-    '  let parent = lbl.parentElement;',
-    '  for (let i = 0; i < 5 && parent; i++) {',
-    '    const selectBox = parent.querySelector(".ssc-select, .ant-select, [role=combobox]");',
-    '    if (selectBox) return selectBox;',
-    '    parent = parent.parentElement;',
+    '  const matches = labels.filter(el => el.children.length === 0 && !el.closest("table, thead, tbody") && (el.innerText || "").replace(/[:*]/g, "").trim().toLowerCase() === target);',
+    '  for (const lbl of matches) {',
+    '    let parent = lbl.parentElement;',
+    '    for (let i = 0; i < 5 && parent; i++) {',
+    '      const selectBox = parent.querySelector(".ssc-select, .ant-select, [role=combobox]");',
+    '      if (selectBox) return selectBox;',
+    '      parent = parent.parentElement;',
+    '    }',
     '  }',
     '  return null;',
     '}',
@@ -4678,24 +4729,28 @@ app.get('/api/doi-des/download-extension', (req, res) => {
     '',
     'function findVisibleStationOption(stationName, selectBox) {',
     '  const targetLower = stationName.trim().toLowerCase();',
-    '  const isInsideDropdownAndVisible = (el) => {',
+    '  const shortKey = targetLower.includes("sdd-01") ? "sdd-01" : targetLower;',
+    '  const isDropdownCandidate = (el) => {',
     '    if (!el || selectBox.contains(el)) return false;',
-    '    if (el.closest("aside, nav, header, [class*=sider], [class*=sidebar]")) return false;',
-    '    const r = el.getBoundingClientRect();',
-    '    return r.width > 20 && r.height > 10;',
+    '    if (el.closest("aside, nav, header, table, [class*=sider], [class*=sidebar]")) return false;',
+    '    const cs = window.getComputedStyle(el);',
+    '    return cs.display !== "none" && cs.visibility !== "hidden";',
     '  };',
     '  const optSelectors = ".ssc-option, .ssc-select-option, .ssc-select-item, .ssc-select-dropdown-menu-item, .ssc-dropdown-item, .ant-select-item-option, li[role=option], [role=option], [class*=select-option], [class*=option-item]";',
-    '  const stdOpts = Array.from(document.querySelectorAll(optSelectors)).filter(isInsideDropdownAndVisible);',
+    '  const stdOpts = Array.from(document.querySelectorAll(optSelectors)).filter(isDropdownCandidate);',
     '  let hit = stdOpts.find(o => (o.innerText || o.textContent || "").trim().toLowerCase() === targetLower);',
     '  if (!hit) hit = stdOpts.find(o => (o.innerText || o.textContent || "").trim().toLowerCase().includes(targetLower));',
+    '  if (!hit && shortKey) hit = stdOpts.find(o => (o.innerText || o.textContent || "").trim().toLowerCase().includes(shortKey));',
     '  if (hit) return hit;',
-    '  // Dự phòng: quét trực tiếp trong các khung popper / dropdown nổi trên trang',
     '  const poppers = Array.from(document.querySelectorAll(".ssc-popper, .ssc-select-dropdown, .ssc-dropdown, .ant-select-dropdown, [role=listbox], [class*=popper], [class*=dropdown]"));',
     '  for (const pop of poppers) {',
-    '    const rPop = pop.getBoundingClientRect();',
-    '    if (rPop.width < 20 || rPop.height < 10) continue;',
-    '    const nodes = Array.from(pop.querySelectorAll("li, div, span")).filter(isInsideDropdownAndVisible);',
-    '    const exact = nodes.find(el => (el.innerText || "").trim().toLowerCase() === targetLower && el.children.length <= 2);',
+    '    const csPop = window.getComputedStyle(pop);',
+    '    if (csPop.display === "none" || csPop.visibility === "hidden") continue;',
+    '    const nodes = Array.from(pop.querySelectorAll("li, div, span")).filter(isDropdownCandidate);',
+    '    const exact = nodes.find(el => {',
+    '      const t = (el.innerText || el.textContent || "").trim().toLowerCase();',
+    '      return (t === targetLower || t.includes(shortKey)) && el.children.length <= 2;',
+    '    });',
     '    if (exact) return exact;',
     '  }',
     '  return null;',
@@ -4705,41 +4760,68 @@ app.get('/api/doi-des/download-extension', (req, res) => {
     '  if (!stationName) return;',
     '  const selectBox = findSelectContainerByLabel("Current Station");',
     '  if (!selectBox) throw new Error("Không tìm thấy ô bộ lọc Current Station trên trang SPX!");',
-    '  const oldRemoves = Array.from(selectBox.querySelectorAll(".ssc-tag-close, .ant-select-selection-item-remove, [class*=close], [class*=remove], .ssc-select-clear, .ant-select-clear"));',
-    '  for (const rm of oldRemoves) { rm.click(); await sleep(120); }',
-    '  clickDropdownOptionSafe(selectBox);',
-    '  await sleep(400);',
-    '  const searchKeywords = [stationName, "52-HCM SDD-01", "52"];',
-    '  let targetOpt = null;',
-    '  for (const kw of searchKeywords) {',
-    '    const searchInput = selectBox.querySelector("input:not([type=hidden])") || document.activeElement;',
-    '    if (searchInput && searchInput.tagName === "INPUT") {',
-    '      searchInput.focus();',
-    '      clickDropdownOptionSafe(searchInput);',
-    '      setNativeInputValue(searchInput, "");',
-    '      await sleep(150);',
-    '      setNativeInputValue(searchInput, kw);',
-    '      searchInput.dispatchEvent(new KeyboardEvent("keyup", { bubbles: true, key: kw.slice(-1) }));',
+    '  try { selectBox.scrollIntoView({ block: "center" }); } catch (e) {}',
+    '  const targetShort = stationName.toLowerCase().includes("sdd-01") ? "sdd-01" : stationName.toLowerCase();',
+    '  const isAlreadyPicked = () => (selectBox.innerText || "").toLowerCase().includes(targetShort);',
+    '  if (isAlreadyPicked()) return;',
+    '  const tryPickStationOnce = async () => {',
+    '    for (let i = 0; i < 10; i++) {',
+    '      const rm = selectBox.querySelector(".ssc-tag-close, .ant-select-selection-item-remove, [class*=tag-close], .ssc-select-clear, .ant-select-clear");',
+    '      if (!rm) break;',
+    '      try { rm.click(); } catch (e) { clickDropdownOptionSafe(rm); }',
+    '      await sleep(60);',
     '    }',
-    '    const t0 = Date.now();',
-    '    while (Date.now() - t0 < 3000) {',
-    '      targetOpt = findVisibleStationOption(stationName, selectBox);',
-    '      if (targetOpt) break;',
-    '      await sleep(250);',
+    '    try { selectBox.click(); } catch (e) {}',
+    '    clickDropdownOptionSafe(selectBox);',
+    '    await sleep(250);',
+    '    const searchKeywords = [stationName, "52-HCM SDD-01", "SDD-01"];',
+    '    for (const kw of searchKeywords) {',
+    '      const searchInput = selectBox.querySelector("input:not([type=hidden])") || document.activeElement;',
+    '      if (searchInput && searchInput.tagName === "INPUT") {',
+    '        searchInput.focus();',
+    '        setNativeInputValue(searchInput, "");',
+    '        await sleep(60);',
+    '        setNativeInputValue(searchInput, kw);',
+    '        searchInput.dispatchEvent(new KeyboardEvent("keyup", { bubbles: true, key: kw.slice(-1) }));',
+    '      }',
+    '      let targetOpt = null;',
+    '      const t0 = Date.now();',
+    '      while (Date.now() - t0 < 2400) {',
+    '        targetOpt = findVisibleStationOption(stationName, selectBox);',
+    '        if (targetOpt) break;',
+    '        await sleep(80);',
+    '      }',
+    '      if (targetOpt) {',
+    '        triggerRealClick(targetOpt);',
+    '        await sleep(160);',
+    '        if (!isAlreadyPicked()) {',
+    '          clickDropdownOptionSafe(targetOpt);',
+    '          await sleep(160);',
+    '        }',
+    '        if (!isAlreadyPicked() && targetOpt.parentElement) {',
+    '          clickDropdownOptionSafe(targetOpt.parentElement);',
+    '          await sleep(160);',
+    '        }',
+    '        document.body.click();',
+    '        await sleep(150);',
+    '        if (isAlreadyPicked()) return true;',
+    '      }',
     '    }',
-    '    if (targetOpt) break;',
+    '    return isAlreadyPicked();',
+    '  };',
+    '  let ok = await tryPickStationOnce();',
+    '  if (!ok) {',
+    '    chrome.runtime.sendMessage({ type: "SPX_BRIEF_FOCUS" });',
+    '    await sleep(280);',
+    '    try {',
+    '      ok = await tryPickStationOnce();',
+    '    } finally {',
+    '      chrome.runtime.sendMessage({ type: "SPX_HIDE_BACK" });',
+    '    }',
     '  }',
-    '  if (!targetOpt) throw new Error("Không tìm thấy trạm [" + stationName + "] trong Current Station!");',
-    '  clickDropdownOptionSafe(targetOpt);',
-    '  await sleep(450);',
-    '  if (!(selectBox.innerText || "").toLowerCase().includes("sdd-01") && targetOpt.parentElement) {',
-    '    clickDropdownOptionSafe(targetOpt.parentElement);',
-    '    await sleep(350);',
-    '  }',
-    '  document.body.click();',
-    '  await sleep(250);',
+    '  if (!ok) throw new Error("Không tìm thấy trạm [" + stationName + "] trong Current Station!");',
     '}',
-    '',
+
 
 
         'function findOrderStatusSelectContainer() {',
@@ -5263,7 +5345,7 @@ app.get('/api/doi-des/download-extension', (req, res) => {
   ]);
 
   res.setHeader('Content-Type', 'application/zip');
-  res.setHeader('Content-Disposition', 'attachment; filename="KV2_SPX_Auto_Bridge_v1.5.10.zip"');
+  res.setHeader('Content-Disposition', 'attachment; filename="KV2_SPX_Auto_Bridge_v1.5.11.zip"');
   res.send(zipBuf);
 });
 

@@ -2412,12 +2412,99 @@ function khoiTaoHaiPhienTheoTuan(resetNewDraft = false) {
 
     sheetReadOffSession[r.id] = {
       dates: existingOff,
-      loaiTheoNgay: loaiTheoNgay
+      loaiTheoNgay: loaiTheoNgay,
+      chiTietTheoNgay: r.offDetails || {}
     };
   });
 
   luuNgamHaiPhienOff();
 }
+
+function escapeHtmlOffTip(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function layChiTietTooltipOOff(riderId, dateStr) {
+  const sheetRead = sheetReadOffSession[riderId] || { dates: [], loaiTheoNgay: {}, chiTietTheoNgay: {} };
+  const newDraft = newOffSyncSession[riderId] || { addedDates: [], removedDates: [], loaiOff: 'OFF', note: '' };
+
+  const isNewAdded = newDraft.addedDates.includes(dateStr);
+  const isFromSheet = sheetRead.dates.includes(dateStr) && !newDraft.removedDates.includes(dateStr);
+  if (!isNewAdded && !isFromSheet) return null;
+
+  const { day, month } = parseMonthDayFromDateStr(dateStr);
+  const ddmmKey = (day > 0 && month > 0)
+    ? `${String(day).padStart(2, '0')}/${String(month).padStart(2, '0')}`
+    : String(dateStr || '').substring(0, 5);
+
+  if (isNewAdded) {
+    return {
+      ngay: ddmmKey,
+      trangThai: 'Mới chọn (chờ lưu)',
+      loai: newDraft.loaiOff || 'OFF',
+      lyDo: (newDraft.note || '').trim() || 'Chưa nhập lí do',
+      nguoiDien: ''
+    };
+  }
+
+  const logInfo = (sheetRead.chiTietTheoNgay && sheetRead.chiTietTheoNgay[ddmmKey]) || {};
+  const loaiSheet = (sheetRead.loaiTheoNgay && sheetRead.loaiTheoNgay[dateStr]) || '';
+  return {
+    ngay: ddmmKey,
+    trangThai: 'Đã điền OFF trên Sheet',
+    loai: loaiSheet || logInfo.loai || 'OFF',
+    lyDo: logInfo.lyDo || 'Không có lí do',
+    nguoiDien: logInfo.nguoiDien || ''
+  };
+}
+
+function damBaoKhungTooltipOff() {
+  let tip = document.getElementById('kv2OffHoverTooltip');
+  if (!tip) {
+    tip = document.createElement('div');
+    tip.id = 'kv2OffHoverTooltip';
+    tip.style.cssText = 'position:fixed; z-index:2050; pointer-events:none; display:none; max-width:290px; background:#0f172a; color:#f8fafc; padding:8px 11px; border-radius:9px; font-size:12px; line-height:1.45; box-shadow:0 8px 24px rgba(15,23,42,0.35); border:1px solid rgba(255,255,255,0.14);';
+    document.body.appendChild(tip);
+  }
+  return tip;
+}
+
+window.hienTooltipOffO = function(ev, riderId, dateStr) {
+  const info = layChiTietTooltipOOff(riderId, dateStr);
+  if (!info) { window.anTooltipOffO(); return; }
+  const tip = damBaoKhungTooltipOff();
+  tip.innerHTML = `
+    <div style="font-weight:700; color:#fbbf24; margin-bottom:2px;">📅 Ngày ${escapeHtmlOffTip(info.ngay)} • ${escapeHtmlOffTip(info.trangThai)}</div>
+    <div><span style="color:#94a3b8;">Phân loại:</span> <b style="color:#fda4af;">${escapeHtmlOffTip(info.loai)}</b></div>
+    <div><span style="color:#94a3b8;">Lí do:</span> <b>${escapeHtmlOffTip(info.lyDo)}</b></div>
+    ${info.nguoiDien ? `<div style="font-size:11px; color:#94a3b8; margin-top:2px;">👤 ${escapeHtmlOffTip(info.nguoiDien)}</div>` : ''}
+  `;
+  tip.style.display = 'block';
+  window.diChuyenTooltipOffO(ev);
+};
+
+window.diChuyenTooltipOffO = function(ev) {
+  const tip = document.getElementById('kv2OffHoverTooltip');
+  if (!tip || tip.style.display === 'none' || !ev) return;
+  const pad = 14;
+  let left = ev.clientX + pad;
+  let top = ev.clientY + pad;
+  const rect = tip.getBoundingClientRect();
+  if (left + rect.width > window.innerWidth - 10) left = Math.max(8, ev.clientX - rect.width - pad);
+  if (top + rect.height > window.innerHeight - 10) top = Math.max(8, ev.clientY - rect.height - pad);
+  tip.style.left = `${left}px`;
+  tip.style.top = `${top}px`;
+};
+
+window.anTooltipOffO = function() {
+  const tip = document.getElementById('kv2OffHoverTooltip');
+  if (tip) tip.style.display = 'none';
+};
+
 
 function moBangDangKyAllRider() {
   if (!ridersData || ridersData.length === 0) {
@@ -2580,6 +2667,7 @@ window.moPopupChonLichTuanThang = function(riderId) {
 };
 
 window.dongPopupChonLichTuanThang = function() {
+window.anTooltipOffO();
   const modalEl = document.getElementById('modalChonLichTuanThang');
   if (modalEl) bootstrap.Modal.getInstance(modalEl)?.hide();
 
@@ -2687,13 +2775,18 @@ window.renderNoiDungPopupLichOff = function() {
 
     const ngayNgan = String(dateStr || '').substring(0, 5);
     const specDot = dacBiet ? `<span class="position-absolute top-0 end-0 translate-middle-y badge rounded-pill bg-warning text-dark" style="font-size:8px; padding:1px 3px;">!</span>` : '';
-    return `
-      <button type="button" class="btn ${btnClass} position-relative w-100 py-1 px-1 fw-bold"
-              style="font-size: 11.5px; line-height: 1.25;"
-              title="${titleHint}"
-              onclick="window.toggleDayOffInPopup('${riderId}', '${dateStr}', '${thuVal}', this)">
-        ${ngayNgan}${isNewAdded ? ' *' : ''}${specDot}
-      </button>`;
+    const hoverAttrs = (isFromSheet || isNewAdded)
+  ? `onmouseenter="window.hienTooltipOffO(event, '${riderId}', '${dateStr}')" onmousemove="window.diChuyenTooltipOffO(event)" onmouseleave="window.anTooltipOffO()"`
+  : `title="${titleHint}"`;
+
+return `
+  <button type="button" class="btn ${btnClass} position-relative w-100 py-1 px-1 fw-bold"
+          style="font-size: 11.5px; line-height: 1.25;"
+          ${hoverAttrs}
+          onclick="window.anTooltipOffO(); window.toggleDayOffInPopup('${riderId}', '${dateStr}', '${thuVal}', this)">
+    ${ngayNgan}${isNewAdded ? ' *' : ''}${specDot}
+  </button>`;
+
   };
 
   let html = '';
@@ -2921,12 +3014,17 @@ function renderTableNewOff(skipSaveCurrent) {
       const ngayNgan = String(dateStr || '').substring(0, 5);
 
       dateTogglesHtml += `
-        <button type="button" class="btn ${btnClass} p-1 text-center"
-                style="font-size: 11px; min-width: 38px; line-height: 1.2;"
-                title="${titleHint}"
-                onclick="toggleDayOffBtn('${r.id}', '${dateStr}', '${thuVal}', this)">
-          ${thuGoc}<br><span class="fw-bold">${ngayNgan}${isNewAdded ? ' *' : ''}</span>
-        </button>`;
+  <button type="button" class="btn ${btnClass} p-1 text-center"
+          style="font-size: 11px; min-width: 38px; line-height: 1.2;"
+          onmouseenter="window.hienTooltipOffO(event, '${r.id}', '${dateStr}')"
+          onmousemove="window.diChuyenTooltipOffO(event)"
+          onmouseleave="window.anTooltipOffO()"
+          onclick="window.anTooltipOffO(); toggleDayOffBtn('${r.id}', '${dateStr}', '${thuVal}', this)">
+    ${thuGoc}<br><span class="fw-bold">${ngayNgan}${isNewAdded ? ' *' : ''}</span>
+  </button>`;
+```[cite: 77]
+
+
     });
 
         dateTogglesHtml += `
