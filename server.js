@@ -323,8 +323,6 @@ app.get('/api/rider-data', async (req, res) => {
         nhomOff: rawNhomColX,
         tongOff: tongOffFinal,
         lichOff: lichOffFinal,
-        tongOff: hasNoteCol ? (row[12] || '0') : (row[11] || '0'),
-        lichOff: hasNoteCol ? (row[13] || '') : (row[12] || ''),
         dailySchedule: dailySchedule,
         offDetails: offLogMap[rIdClean] || {},
 
@@ -3465,9 +3463,22 @@ app.post('/api/xin-off/update', async (req, res) => {
   } catch (error) { res.status(500).json({ success: false, message: error.message }); }
 });
 
+function kiemTraTrongKhungDangKyTuanSauVN() {
+  const nowVN = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Ho_Chi_Minh' }));
+  const dow = nowVN.getDay(); // 0=CN, 1=T2, 2=T3, 3=T4, 4=T5, 5=T6, 6=T7
+  return dow === 4 || dow === 5 || dow === 6;
+}
+
 app.post('/api/xin-off/create', async (req, res) => {
   try {
-    const { riderId, riderName, ngayBatDau, ngayKetThuc, selectedDates, tongNgay, lyDo, hinhAnhBase64 } = req.body;
+    const { riderId, riderName, ngayBatDau, ngayKetThuc, selectedDates, tongNgay, lyDo, hinhAnhBase64, isWeeklyNextWeek } = req.body;
+    if (isWeeklyNextWeek && !kiemTraTrongKhungDangKyTuanSauVN()) {
+      return res.status(403).json({
+        success: false,
+        message: 'Cổng đăng ký lịch OFF tuần sau chỉ mở từ Thứ 5 đến hết Thứ 7 hằng tuần!'
+      });
+    }
+
     const { ngayNghiHienThi, totalDaysFinal, hopLe } = buildXinOffDateInfo(ngayBatDau, ngayKetThuc, selectedDates, tongNgay);
     const timestamp = new Date().toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' });
     const newRow = [timestamp, riderId, riderName, ngayNghiHienThi, totalDaysFinal + ' ngày', lyDo, hopLe, 'Chờ duyệt', hinhAnhBase64 || ''];
@@ -3479,14 +3490,15 @@ app.post('/api/xin-off/create', async (req, res) => {
       requestBody: { values: [newRow] }
     });
     guiThongBaoPushHaiChieu('ADMINS', '', {
-      title: '📋 Đơn xin OFF mới cần duyệt',
+      title: isWeeklyNextWeek ? '📅 Đăng ký lịch OFF tuần sau mới' : '📋 Đơn xin OFF mới cần duyệt',
       body: `${riderName} (${riderId}) xin nghỉ ${ngayNghiHienThi} (${totalDaysFinal} ngày)`,
       url: '/'
     });
 
-    res.json({ success: true, message: 'Gửi đơn xin OFF thành công!' });
+    res.json({ success: true, message: isWeeklyNextWeek ? 'Đã gửi đăng ký lịch OFF tuần sau thành công!' : 'Gửi đơn xin OFF thành công!' });
   } catch (error) { res.status(500).json({ success: false, message: error.message }); }
 });
+
 
 // HÀM TÁCH CHUỖI NGÀY NGHỈ (HỖ TRỢ "14/10", "22/12, 25/12", VÀ "14/10 đến 16/10" KỂ CẢ QUA NĂM MỚI)
 function tachChuoiNgayNghi(ngayNghiStr) {

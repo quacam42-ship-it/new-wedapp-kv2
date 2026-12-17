@@ -716,13 +716,11 @@
                 <i class="bi bi-ui-checks me-1"></i> Duyệt Đơn OFF
                 <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger border border-light" id="badgePendingOff" style="display:none; font-size:10px;">0</span>
               </button>
-              <button class="btn btn-info text-dark w-100 py-1 mt-2 fw-bold shadow-sm position-relative" onclick="moModalPreviewOffTuanSau()" id="btnPreviewOffTuanSau">
+                            <button class="btn btn-info text-dark w-100 py-1 mt-2 fw-bold shadow-sm position-relative" onclick="moModalPreviewOffTuanSau()" id="btnPreviewOffTuanSau">
                 <i class="bi bi-calendar2-range-fill me-1"></i> Preview Tuần Sau
                 <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger border border-light" id="badgePendingNextWeek" style="display:none; font-size:10px;">0</span>
               </button>
 
-  <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger border border-light" id="badgePendingOff" style="display:none; font-size:10px;">0</span>
-</button>
               <small class="text-muted mt-2" style="font-size: 0.7rem;">Cập nhật lịch cho toàn bộ RD</small>
             </div>
           </div>
@@ -1754,6 +1752,23 @@
               <div id="profLichOffTuan" class="fw-bold text-dark font-monospace" style="font-size:13px;">Đang kiểm tra dữ liệu...</div>
               <div class="text-muted mt-1" style="font-size: 10px;"><i>Bấm vào để xem chi tiết lịch của Tháng và Tuần</i></div>
             </div>
+       <!-- Ô ĐĂNG KÝ LỊCH OFF TUẦN SAU (MỞ TỪ THỨ 5 ĐẾN HẾT THỨ 7 HẰNG TUẦN) -->
+       <div id="boxDangKyLichTuanSauRider"
+            class="border rounded p-2 mb-2 bg-light text-start shadow-sm border-success border-start border-4"
+            style="cursor: pointer; transition: 0.2s;"
+            onclick="window.moModalDangKyLichTuanSauRider()">
+         <div class="fw-bold text-success mb-1 d-flex justify-content-between align-items-center" style="font-size:12px;">
+           <span><i class="bi bi-calendar2-week-fill me-1"></i>ĐĂNG KÝ LỊCH OFF TUẦN SAU</span>
+           <span class="badge bg-success" id="badgeTrangThaiMoTuanSauRider" style="font-size:10px;">Đang kiểm tra...</span>
+         </div>
+         <div class="fw-bold text-dark font-monospace" id="lblNgayTuanSauProfileRider" style="font-size:12.5px;">
+           Tuần sau: --/-- ➔ --/--
+         </div>
+         <div class="text-muted mt-1" id="lblGhiChuKhungGioTuanSau" style="font-size: 10.5px;">
+           Mở đăng ký từ <b>Thứ 5</b> đến hết <b>Thứ 7</b> hằng tuần
+         </div>
+       </div>
+
             <button class="btn btn-danger btn-sm w-100 fw-bold mt-auto shadow-sm" onclick="moBangXinOff()"><i class="bi bi-envelope-paper-fill me-1"></i>Tạo Đơn Xin OFF Mới</button>
           </div>
         </div>
@@ -2413,21 +2428,35 @@
           <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
         </div>
         <div class="modal-body p-3">
-          <!-- ĐẾM SỐ NGÀY NGHỈ THÁNG NÀY & THÁNG TRƯỚC -->
-          <div class="row g-2 mb-3 text-center">
-            <div class="col-6">
-              <div class="p-2 border rounded bg-light shadow-sm">
-                <div class="small fw-bold text-muted mb-1" id="lblThangTruoc">Tháng Trước</div>
-                <div class="fs-4 fw-bold text-dark" id="offThangTruoc">0</div>
-              </div>
-            </div>
-            <div class="col-6">
-              <div class="p-2 border rounded bg-danger-subtle shadow-sm border-danger">
-                <div class="small fw-bold text-danger mb-1" id="lblThangNay">Tháng Này</div>
-                <div class="fs-4 fw-bold text-danger" id="offThangNay">0</div>
-              </div>
-            </div>
-          </div>
+               <!-- ĐẾM SỐ NGÀY NGHỈ THÁNG NÀY & THÁNG TRƯỚC (BẤM VÀO ĐỂ XEM CHI TIẾT NGÀY + LÍ DO) -->
+     <div class="row g-2 mb-2 text-center">
+       <div class="col-6">
+         <div id="cardOffThangTruocRider"
+              class="p-2 border rounded bg-light shadow-sm"
+              style="cursor: pointer; transition: 0.18s;"
+              onclick="window.xemChiTietOffTheoThangRider('PREV')"
+              title="Nhấn để xem chi tiết từng ngày OFF & lí do của tháng trước">
+           <div class="small fw-bold text-muted mb-1" id="lblThangTruoc">Tháng Trước</div>
+           <div class="fs-4 fw-bold text-dark" id="offThangTruoc">0</div>
+           <div class="text-primary" style="font-size: 10px;"><i class="bi bi-eye me-1"></i>Bấm xem ngày &amp; lí do</div>
+         </div>
+       </div>
+       <div class="col-6">
+         <div id="cardOffThangNayRider"
+              class="p-2 border rounded bg-danger-subtle shadow-sm border-danger"
+              style="cursor: pointer; transition: 0.18s;"
+              onclick="window.xemChiTietOffTheoThangRider('CURR')"
+              title="Nhấn để xem chi tiết từng ngày OFF & lí do của tháng này">
+           <div class="small fw-bold text-danger mb-1" id="lblThangNay">Tháng Này</div>
+           <div class="fs-4 fw-bold text-danger" id="offThangNay">0</div>
+           <div class="text-danger" style="font-size: 10px;"><i class="bi bi-eye me-1"></i>Bấm xem ngày &amp; lí do</div>
+         </div>
+       </div>
+     </div>
+
+     <!-- KHUNG HIỂN THỊ CHI TIẾT NGÀY OFF + LÍ DO KHI NHẤN VÀO THÁNG -->
+     <div id="boxChiTietOffThangRider" class="border rounded p-2 bg-white mb-2 shadow-sm d-none"></div>
+
           
           <!-- LỊCH TUẦN NÀY VÀ TUẦN SAU -->
           <div class="border rounded p-2 bg-light mb-2 shadow-sm">
@@ -2456,63 +2485,36 @@
             💡 Xin OFF trước <b>từ 3 ngày</b> trở lên sẽ hợp lệ. Xin OFF gấp (trong ngày) bắt buộc phải tải lên ảnh minh chứng.
           </div>
           
-          <!-- THANH CHỌN LOẠI NGHỈ -->
-          <div class="d-flex gap-3 mb-2 pb-2 border-bottom">
-            <div class="form-check">
-              <input class="form-check-input" type="radio" name="kieuNghiOff" id="nghi1Ngay" value="1" checked onchange="toggleKieuNghi()">
-              <label class="form-check-label fw-bold small text-primary" for="nghi1Ngay">Nghỉ 1 ngày</label>
-            </div>
-            <div class="form-check">
-              <input class="form-check-input" type="radio" name="kieuNghiOff" id="nghiNhieuNgay" value="n" onchange="toggleKieuNghi()">
-              <label class="form-check-label fw-bold small text-danger" for="nghiNhieuNgay">Nghỉ dài ngày</label>
-            </div>
-          </div>
+               <!-- THANH CHỌN LOẠI NGHỈ -->
+     <div class="d-flex gap-3 mb-2 pb-2 border-bottom">
+       <div class="form-check">
+         <input class="form-check-input" type="radio" name="kieuNghiOff" id="nghi1Ngay" value="1" checked onchange="toggleKieuNghi()">
+         <label class="form-check-label fw-bold small text-primary" for="nghi1Ngay">Nghỉ 1 ngày</label>
+       </div>
+       <div class="form-check">
+         <input class="form-check-input" type="radio" name="kieuNghiOff" id="nghiNhieuNgay" value="n" onchange="toggleKieuNghi()">
+         <label class="form-check-label fw-bold small text-danger" for="nghiNhieuNgay">Nghỉ dài ngày</label>
+       </div>
+     </div>
 
-                    <!-- THANH CHỌN LOẠI NGHỈ -->
-          <div class="d-flex flex-wrap gap-3 mb-2 pb-2 border-bottom">
-            <div class="form-check">
-              <input class="form-check-input" type="radio" name="kieuNghiOff" id="nghi1Ngay" value="1" checked onchange="toggleKieuNghi()">
-              <label class="form-check-label fw-bold small text-primary" for="nghi1Ngay">Nghỉ 1 ngày</label>
-            </div>
-            <div class="form-check">
-              <input class="form-check-input" type="radio" name="kieuNghiOff" id="nghiNhieuNgay" value="n" onchange="toggleKieuNghi()">
-              <label class="form-check-label fw-bold small text-danger" for="nghiNhieuNgay">Nghỉ dài ngày</label>
-            </div>
-            <div class="form-check">
-              <input class="form-check-input" type="radio" name="kieuNghiOff" id="nghiTuanSau" value="nextweek" onchange="toggleKieuNghi()">
-              <label class="form-check-label fw-bold small text-success" for="nghiTuanSau">Đăng ký lịch tuần sau</label>
-            </div>
-          </div>
+     <!-- KHUNG CHỌN NGÀY -->
+     <div class="row g-2 mb-2" id="rowChonNgayDonLe">
+       <div class="col-12" id="colNgayBatDau">
+         <label class="form-label small fw-bold text-dark" id="lblNgayXinOff">Ngày Xin OFF:</label>
+         <input type="date" id="txtNgayXinOff" class="form-control form-control-sm border-primary" onchange="kiemTraNgayXinOff()">
+       </div>
+       <div class="col-6 d-none" id="colNgayKetThuc">
+         <label class="form-label small fw-bold text-dark">Đến hết ngày:</label>
+         <input type="date" id="txtNgayKetThuc" class="form-control form-control-sm border-danger" onchange="kiemTraNgayXinOff()">
+       </div>
+     </div>
 
-          <!-- KHUNG CHỌN NGÀY (1 NGÀY / DÀI NGÀY) -->
-          <div class="row g-2 mb-2" id="rowChonNgayDonLe">
-            <div class="col-12" id="colNgayBatDau">
-              <label class="form-label small fw-bold text-dark" id="lblNgayXinOff">Ngày Xin OFF:</label>
-              <input type="date" id="txtNgayXinOff" class="form-control form-control-sm border-primary" onchange="kiemTraNgayXinOff()">
-            </div>
-            <div class="col-6 d-none" id="colNgayKetThuc">
-              <label class="form-label small fw-bold text-dark">Đến hết ngày:</label>
-              <input type="date" id="txtNgayKetThuc" class="form-control form-control-sm border-danger" onchange="kiemTraNgayXinOff()">
-            </div>
-          </div>
+     <div class="mb-2 text-end d-none" id="tongSoNgayNghiBox">
+       <span class="badge bg-danger-subtle text-danger border border-danger px-2 py-1">Tổng cộng: <strong id="tongSoNgayNghiVal" class="fs-6">0</strong> ngày</span>
+     </div>
 
-          <div class="mb-2 text-end d-none" id="tongSoNgayNghiBox">
-            <span class="badge bg-danger-subtle text-danger border border-danger px-2 py-1">Tổng cộng: <strong id="tongSoNgayNghiVal" class="fs-6">0</strong> ngày</span>
-          </div>
 
-          <!-- KHUNG CHỌN NGÀY OFF TUẦN SAU (THANH CHỌN 7 NGÀY T2 -> CN NHƯ BẢNG ĐĂNG KÝ LỊCH) -->
-          <div class="mb-2 d-none" id="khungChonTuanSauRider">
-            <div class="d-flex justify-content-between align-items-center mb-1">
-              <label class="form-label small fw-bold text-success mb-0">
-                <i class="bi bi-calendar2-week-fill me-1"></i>Lịch tuần sau (<span id="lblPhamViTuanSauRider">--/-- ➔ --/--</span>):
-              </label>
-              <span class="badge bg-danger-subtle text-danger border border-danger" id="badgeSoNgayTuanSauRider">Đã chọn: 0 ngày</span>
-            </div>
-            <div id="barNgayTuanSauRider" class="d-flex flex-wrap gap-1 p-2 bg-light border border-success-subtle rounded justify-content-between"></div>
-            <div class="small text-muted mt-1" style="font-size: 11px;">
-              💡 Bấm chọn trực tiếp các ngày muốn nghỉ trong tuần sau. Ô có dấu <span class="badge bg-warning text-dark" style="font-size:9px;">!</span> là ngày đặc biệt (bắt buộc ghi lý do).
-            </div>
-          </div>
+        
 
 
           <div class="mb-2">
