@@ -2649,7 +2649,7 @@ function damBaoKhungTooltipOff() {
   if (!tip) {
     tip = document.createElement('div');
     tip.id = 'kv2OffHoverTooltip';
-    tip.style.cssText = 'position:fixed; z-index:2050; pointer-events:none; display:none; max-width:290px; background:#0f172a; color:#f8fafc; padding:8px 11px; border-radius:9px; font-size:12px; line-height:1.45; box-shadow:0 8px 24px rgba(15,23,42,0.35); border:1px solid rgba(255,255,255,0.14);';
+    tip.style.cssText = 'position:fixed; z-index:3000; pointer-events:none; display:none; max-width:290px; background:#0f172a; color:#f8fafc; padding:8px 11px; border-radius:9px; font-size:12px; line-height:1.45; box-shadow:0 8px 24px rgba(15,23,42,0.35); border:1px solid rgba(255,255,255,0.14);';
     document.body.appendChild(tip);
   }
   return tip;
@@ -2685,6 +2685,36 @@ window.diChuyenTooltipOffO = function(ev) {
 window.anTooltipOffO = function() {
   const tip = document.getElementById('kv2OffHoverTooltip');
   if (tip) tip.style.display = 'none';
+};
+
+window._previewTooltipDataMap = {};
+let tipSeq = 0;
+
+
+window.hienTooltipPreviewTheoKey = function(ev, tipKey) {
+  const info = window._previewTooltipDataMap && window._previewTooltipDataMap[tipKey];
+  if (!info) { window.anTooltipOffO(); return; }
+  const tip = damBaoKhungTooltipOff();
+  tip.innerHTML = `
+    <div style="font-weight:700; color:${info.titleColor || '#fbbf24'}; margin-bottom:2px;">${escapeHtmlOffTip(info.title)}</div>
+    ${info.loai ? `<div><span style="color:#94a3b8;">Phân loại:</span> <b style="color:${info.loaiColor || '#fda4af'};">${escapeHtmlOffTip(info.loai)}</b></div>` : ''}
+    ${info.lyDo !== undefined ? `<div><span style="color:#94a3b8;">Lí do:</span> <b>${escapeHtmlOffTip(info.lyDo || 'Không có lí do')}</b></div>` : ''}
+    ${info.extra ? `<div style="font-size:11px; color:#94a3b8; margin-top:2px;">${escapeHtmlOffTip(info.extra)}</div>` : ''}
+    ${info.hasImg ? `<div style="font-size:11px; color:#38bdf8; margin-top:2px;">📎 Có đính kèm ảnh minh chứng</div>` : ''}
+  `;
+  tip.style.display = 'block';
+  window.diChuyenTooltipOffO(ev);
+};
+
+window.xemAnhPreviewTheoRow = function(rowIndex) {
+  const req = (window.previewNextWeekPendingCache || []).find(r => Number(r.rowIndex) === Number(rowIndex));
+  if (!req || !req.hinhAnh) return alert('Đơn này không có ảnh minh chứng!');
+  if (typeof window.xemAnhMinhChung === 'function') {
+    window.xemAnhMinhChung(req.hinhAnh);
+  } else {
+    const w = window.open('');
+    if (w) w.document.write(`<img src="${req.hinhAnh}" style="max-width:100%;">`);
+  }
 };
 
 
@@ -4032,19 +4062,33 @@ window.renderPreviewOffTuanSau = function() {
   const onlyPendingGroup = Boolean(window.previewNextWeekFilterOnlyPending);
 
   const pendingByRider = {};
-  (window.previewNextWeekPendingCache || []).forEach(req => {
-    const rId = String(req.riderId || '').trim();
+(window.previewNextWeekPendingCache || []).forEach(req => {
+  const rId = String(req.riderId || '').trim();
+  const isFullReq = String(req.ngayNghi || '').toUpperCase().startsWith('FULL') ||
+                    String(req.lyDo || '').toUpperCase().includes('[LÀM FULL]');
+
+  let inWeekDates = [];
+  if (isFullReq) {
+    const mDates = String(req.ngayNghi || '').match(/\d{1,2}[\/\-]\d{1,2}/g) || [];
+    const normM = mDates.map(s => {
+      const p = s.split(/[\/\-]/);
+      return `${String(p[0]).padStart(2, '0')}/${String(p[1]).padStart(2, '0')}`;
+    });
+    if (normM.length > 0 && !normM.some(d => weekDDMMSet.has(d))) return;
+  } else {
     const datesDDMM = parseDDMMListFromRequestStr(req.ngayNghi);
-    const inWeekDates = datesDDMM.filter(d => weekDDMMSet.has(d));
+    inWeekDates = datesDDMM.filter(d => weekDDMMSet.has(d));
     if (inWeekDates.length === 0) return;
+  }
 
-    const matchLoai = String(req.lyDo || '').match(/^\[(.*?)\]\s*(.*)$/);
-    const loaiReq = matchLoai ? matchLoai[1].trim() : 'OFF';
-    const lyDoClean = matchLoai ? matchLoai[2].trim() : String(req.lyDo || '').trim();
+  const matchLoai = String(req.lyDo || '').match(/^\[(.*?)\]\s*(.*)$/);
+  const loaiReq = isFullReq ? 'LÀM FULL' : (matchLoai ? matchLoai[1].trim() : 'OFF');
+  const lyDoClean = matchLoai ? matchLoai[2].trim() : String(req.lyDo || '').trim();
 
-    if (!pendingByRider[rId]) pendingByRider[rId] = [];
-    pendingByRider[rId].push({ ...req, inWeekDates, loaiReq, lyDoClean });
-  });
+  if (!pendingByRider[rId]) pendingByRider[rId] = [];
+  pendingByRider[rId].push({ ...req, isFullReq, inWeekDates, loaiReq, lyDoClean });
+});
+
 
   const groupsMap = {};
   const groupOrder = [];
@@ -4145,7 +4189,8 @@ window.renderPreviewOffTuanSau = function() {
             ${approveBtnHtml}
           </div>
         </div>
-        <div class="preview-group-scroll-wrap">
+                <div class="preview-group-scroll-wrap" onscroll="window.anTooltipOffO()">
+
           <table class="table table-sm table-bordered table-hover align-middle text-center mb-0 bg-white" style="font-size: 12px;">
             <thead>
               <tr>
@@ -4174,52 +4219,101 @@ window.renderPreviewOffTuanSau = function() {
             <tbody>`;
 
     sortedRiders.forEach((entry, rIdx) => {
-      const rd = entry.rd;
-      const reqs = entry.pendingReqs;
-      const hasPend = reqs.length > 0;
+          const rd = entry.rd;
+    const reqs = entry.pendingReqs;
+    const hasPend = reqs.length > 0;
+    const fullReq = reqs.find(rq => rq.isFullReq);
 
-      const dayCellsHtml = weekDays.map(wd => {
-        const sheetVal = rd.dailySchedule ? (rd.dailySchedule[wd.date] || rd.dailySchedule[wd.ddmm] || '') : '';
-        const isSheetOff = String(sheetVal).toLowerCase().includes('off');
-        const matchingReq = reqs.find(rq => rq.inWeekDates.includes(wd.ddmm));
+    const dayCellsHtml = weekDays.map(wd => {
+      const sheetVal = rd.dailySchedule ? (rd.dailySchedule[wd.date] || rd.dailySchedule[wd.ddmm] || '') : '';
+      const isSheetOff = String(sheetVal).toLowerCase().includes('off');
+      const matchingReq = reqs.find(rq => !rq.isFullReq && rq.inWeekDates.includes(wd.ddmm));
 
-        if (matchingReq) {
-          const tipTxt = escapeHtmlOffTip(`Đơn chờ duyệt (${matchingReq.loaiReq}) — Lý do: ${matchingReq.lyDoClean || '—'} — Gửi lúc: ${matchingReq.timestamp}`);
-          return `<td class="p-1 bg-warning-subtle" title="${tipTxt}">
-            <span class="badge bg-warning text-dark border border-danger fw-bold d-block" style="font-size:10.5px;">CHỜ: ${matchingReq.loaiReq}</span>
-            ${isSheetOff ? `<span class="badge bg-danger mt-1" style="font-size:9px;">Đã: ${sheetVal}</span>` : ''}
-          </td>`;
-        }
-        if (isSheetOff) {
-          const det = (rd.offDetails && rd.offDetails[wd.ddmm]) || {};
-          const tipTxt = escapeHtmlOffTip(`Đã điền: ${sheetVal}${det.lyDo ? ' — Lý do: ' + det.lyDo : ''}`);
-          return `<td class="p-1" title="${tipTxt}"><span class="badge bg-danger opacity-75" style="font-size:10.5px;">${sheetVal}</span></td>`;
-        }
-        return `<td class="text-muted small">—</td>`;
-      }).join('');
-
-      let actionHtml = '<span class="text-muted small">—</span>';
-      if (hasPend) {
-        actionHtml = reqs.map(rq => `
-          <div class="d-flex justify-content-between align-items-center gap-1 mb-1 p-1 rounded bg-light border">
-            <div class="text-start" style="font-size: 11px; line-height: 1.25;">
-              <div><b class="text-danger">${rq.ngayNghi}</b> <span class="badge bg-info-subtle text-dark border" style="font-size:9.5px;">${rq.loaiReq}</span></div>
-              <div class="text-dark">${escapeHtmlOffTip(rq.lyDoClean || '—')}</div>
-            </div>
-            <div class="btn-group btn-group-sm flex-shrink-0">
-              <button type="button" class="btn btn-xs btn-success py-0 px-1 fw-bold" title="Duyệt riêng đơn này" onclick="window.xuLyDonLeTrongPreview(${rq.rowIndex}, 'Đã duyệt')">
-                <i class="bi bi-check-lg"></i>
-              </button>
-              <button type="button" class="btn btn-xs btn-danger py-0 px-1 fw-bold" title="Từ chối đơn này" onclick="window.xuLyDonLeTrongPreview(${rq.rowIndex}, 'Từ chối')">
-                <i class="bi bi-x-lg"></i>
-              </button>
-            </div>
-          </div>`).join('');
+      if (matchingReq) {
+        const tk = `pv_${++tipSeq}`;
+        window._previewTooltipDataMap[tk] = {
+          title: `📅 Ngày ${wd.ddmm} • Đơn chờ duyệt`,
+          titleColor: '#fbbf24',
+          loai: matchingReq.loaiReq,
+          loaiColor: '#fde047',
+          lyDo: matchingReq.lyDoClean || 'Không có lí do',
+          extra: `🕒 Gửi lúc: ${matchingReq.timestamp || '—'}`,
+          hasImg: Boolean(matchingReq.hinhAnh)
+        };
+        return `<td class="p-1 bg-warning-subtle" style="cursor:pointer;"
+                    onmouseenter="window.hienTooltipPreviewTheoKey(event, '${tk}')"
+                    onmousemove="window.diChuyenTooltipOffO(event)"
+                    onmouseleave="window.anTooltipOffO()">
+          <span class="badge bg-warning text-dark border border-danger fw-bold d-block" style="font-size:10.5px;">CHỜ: ${matchingReq.loaiReq}</span>
+          ${isSheetOff ? `<span class="badge bg-danger mt-1" style="font-size:9px;">Đã: ${sheetVal}</span>` : ''}
+        </td>`;
       }
+      if (isSheetOff) {
+        const det = (rd.offDetails && rd.offDetails[wd.ddmm]) || {};
+        const tk = `pv_${++tipSeq}`;
+        window._previewTooltipDataMap[tk] = {
+          title: `📅 Ngày ${wd.ddmm} • Đã điền OFF trên Sheet`,
+          titleColor: '#fbbf24',
+          loai: sheetVal || det.loai || 'OFF',
+          loaiColor: '#fda4af',
+          lyDo: det.lyDo || 'Không có lí do',
+          extra: det.nguoiDien ? `👤 ${det.nguoiDien}` : ''
+        };
+        return `<td class="p-1" style="cursor:pointer;"
+                    onmouseenter="window.hienTooltipPreviewTheoKey(event, '${tk}')"
+                    onmousemove="window.diChuyenTooltipOffO(event)"
+                    onmouseleave="window.anTooltipOffO()">
+          <span class="badge bg-danger opacity-75" style="font-size:10.5px;">${sheetVal}</span>
+        </td>`;
+      }
+      if (fullReq) {
+        const tk = `pv_${++tipSeq}`;
+        window._previewTooltipDataMap[tk] = {
+          title: `📅 Ngày ${wd.ddmm} • Đăng ký làm FULL tuần`,
+          titleColor: '#4ade80',
+          loai: 'LÀM FULL TUẦN',
+          loaiColor: '#86efac',
+          lyDo: fullReq.lyDoClean || 'Đăng ký làm FULL tuần sau',
+          extra: `🕒 Gửi lúc: ${fullReq.timestamp || '—'}`
+        };
+        return `<td class="p-1 bg-success-subtle" style="cursor:pointer;"
+                    onmouseenter="window.hienTooltipPreviewTheoKey(event, '${tk}')"
+                    onmousemove="window.diChuyenTooltipOffO(event)"
+                    onmouseleave="window.anTooltipOffO()">
+          <span class="badge bg-success-subtle text-success border border-success-subtle" style="font-size:10px;">FULL</span>
+        </td>`;
+      }
+      return `<td class="text-muted small">—</td>`;
+    }).join('');
 
-      html += `
-        <tr class="${hasPend ? 'table-warning' : ''}">
-          <td class="text-muted small">${rIdx + 1}</td>
+    let actionHtml = '<span class="text-muted small">—</span>';
+    if (hasPend) {
+      actionHtml = reqs.map(rq => `
+        <div class="d-flex justify-content-between align-items-center gap-1 mb-1 p-1 rounded bg-light border">
+          <div class="text-start" style="font-size: 11px; line-height: 1.25;">
+            <div>
+              <b class="${rq.isFullReq ? 'text-success' : 'text-danger'}">${escapeHtmlOffTip(rq.ngayNghi)}</b>
+              <span class="badge ${rq.isFullReq ? 'bg-success text-white' : 'bg-info-subtle text-dark border'}" style="font-size:9.5px;">${escapeHtmlOffTip(rq.loaiReq)}</span>
+            </div>
+            <div class="text-dark">${escapeHtmlOffTip(rq.lyDoClean || '—')}</div>
+          </div>
+          <div class="btn-group btn-group-sm flex-shrink-0">
+            ${rq.hinhAnh ? `<button type="button" class="btn btn-xs btn-primary py-0 px-1 fw-bold" title="Xem ảnh minh chứng" onclick="window.xemAnhPreviewTheoRow(${rq.rowIndex})"><i class="bi bi-image"></i></button>` : ''}
+            <button type="button" class="btn btn-xs btn-success py-0 px-1 fw-bold" title="Duyệt riêng đơn này" onclick="window.xuLyDonLeTrongPreview(${rq.rowIndex}, 'Đã duyệt')">
+              <i class="bi bi-check-lg"></i>
+            </button>
+            <button type="button" class="btn btn-xs btn-danger py-0 px-1 fw-bold" title="Từ chối đơn này" onclick="window.xuLyDonLeTrongPreview(${rq.rowIndex}, 'Từ chối')">
+              <i class="bi bi-x-lg"></i>
+            </button>
+          </div>
+        </div>`).join('');
+    }
+
+        const rowCls = hasPend ? (fullReq && reqs.length === 1 ? 'table-success' : 'table-warning') : '';
+    html += `
+      <tr class="${rowCls}">
+        <td class="text-muted small">${rIdx + 1}</td>
+
           <td class="font-monospace fw-bold text-primary">${rd.id}</td>
           <td class="text-start fw-bold text-dark">${rd.name}</td>
           <td class="text-start small text-secondary">${rd.phuongDeli || '—'}</td>
@@ -4307,8 +4401,19 @@ window.capNhatBadgePreviewTuanSau = async function(preloadedList = null) {
       const data = await res.json();
       list = (data && data.success && Array.isArray(data.data)) ? data.data : [];
     }
-    const nextWeekSet = new Set(lay7NgayTuanSauChuan().map(d => d.dateStr));
-    const cnt = list.filter(rq => parseDDMMListFromRequestStr(rq.ngayNghi).some(d => nextWeekSet.has(d))).length;
+        const nextWeekSet = new Set(lay7NgayTuanSauChuan().map(d => d.dateStr));
+    const cnt = list.filter(rq => {
+      const rawN = String(rq.ngayNghi || '');
+      if (rawN.toUpperCase().startsWith('FULL')) {
+        const mDates = rawN.match(/\d{1,2}[\/\-]\d{1,2}/g) || [];
+        return mDates.some(s => {
+          const p = s.split(/[\/\-]/);
+          return nextWeekSet.has(`${String(p[0]).padStart(2, '0')}/${String(p[1]).padStart(2, '0')}`);
+        });
+      }
+      return parseDDMMListFromRequestStr(rawN).some(d => nextWeekSet.has(d));
+    }).length;
+
     badge.innerText = cnt;
     badge.style.display = cnt > 0 ? 'inline-block' : 'none';
   } catch (e) {}
@@ -4353,6 +4458,8 @@ window.capNhatODangKyTuanSauRider = function() {
   }
 };
 
+window.riderNextWeekMode = 'OFF'; // 'OFF' | 'FULL'
+
 function damBaoModalDangKyTuanSauRider() {
   let modalEl = document.getElementById('modalDangKyLichTuanSauRider');
   if (!modalEl) {
@@ -4363,7 +4470,7 @@ function damBaoModalDangKyTuanSauRider() {
           <div class="modal-content border-0 shadow-lg">
             <div class="modal-header bg-success text-white py-2 px-3">
               <div>
-                <h6 class="modal-title fw-bold mb-0"><i class="bi bi-calendar2-week-fill me-1"></i>ĐĂNG KÝ LỊCH OFF TUẦN SAU</h6>
+                <h6 class="modal-title fw-bold mb-0"><i class="bi bi-calendar2-week-fill me-1"></i>ĐĂNG KÝ LỊCH TUẦN SAU</h6>
                 <div class="small opacity-75" id="subModalTuanSauRider" style="font-size:11.5px;"></div>
               </div>
               <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
@@ -4371,27 +4478,58 @@ function damBaoModalDangKyTuanSauRider() {
             <div class="modal-body p-3">
               <div id="alertTrangThaiMoTuanSauModal" class="alert alert-success py-2 small mb-2"></div>
 
-              <div class="d-flex justify-content-between align-items-center mb-1">
-                <span class="small fw-bold text-dark">Chọn ngày muốn nghỉ (<span id="lblRangeModalTuanSauRider">--/-- ➔ --/--</span>):</span>
-                <span class="badge bg-danger-subtle text-danger border border-danger" id="badgeCountModalTuanSauRider">Đã chọn: 0 ngày</span>
-              </div>
-              <div id="barModalNgayTuanSauRider" class="d-flex flex-wrap gap-1 p-2 bg-light border border-success-subtle rounded justify-content-between mb-2"></div>
-              <div class="small text-muted mb-2" style="font-size: 11px;">
-                💡 Bấm trực tiếp các ngày muốn nghỉ trong tuần sau. Ô có dấu <span class="badge bg-warning text-dark" style="font-size:9px;">!</span> là ngày đặc biệt (bắt buộc nhập lý do).
-              </div>
-
-              <div class="mb-2 p-2 bg-light border rounded">
-                <label class="form-label small fw-bold text-primary mb-1">Loại Hình Nghỉ (OFF):</label>
-                <select id="selLoaiOffModalTuanSauRider" class="form-select form-select-sm border-primary fw-bold text-dark">
-                  <option value="OFF">OFF (Nghỉ cả ngày)</option>
-                  <option value="OFF PICK">OFF PICK (Chỉ nghỉ đi lấy hàng)</option>
-                  <option value="OFF DELI">OFF DELI (Chỉ nghỉ đi giao hàng)</option>
-                </select>
+              <!-- CHỌN HÌNH THỨC: ĐĂNG KÝ NGÀY OFF HOẶC ĐĂNG KÝ LÀM FULL -->
+              <div class="btn-group w-100 mb-3 shadow-sm" role="group">
+                <input type="radio" class="btn-check" name="modeDangKyTuanSauRider" id="radNextWeekOff" value="OFF" checked onchange="window.doiCheDoDangKyTuanSauRider('OFF')">
+                <label class="btn btn-outline-danger btn-sm fw-bold py-2" for="radNextWeekOff">
+                  <i class="bi bi-calendar-x-fill me-1"></i>Đăng ký ngày OFF
+                </label>
+                <input type="radio" class="btn-check" name="modeDangKyTuanSauRider" id="radNextWeekFull" value="FULL" onchange="window.doiCheDoDangKyTuanSauRider('FULL')">
+                <label class="btn btn-outline-success btn-sm fw-bold py-2" for="radNextWeekFull">
+                  <i class="bi bi-check-circle-fill me-1"></i>Đăng ký làm FULL tuần
+                </label>
               </div>
 
-              <div class="mb-3">
-                <label class="form-label small fw-bold text-dark">Ghi chú / Lý do (bắt buộc nếu chọn ngày đặc biệt):</label>
-                <textarea id="txtLyDoModalTuanSauRider" class="form-control form-control-sm" rows="2" placeholder="Nhập lý do nếu có..."></textarea>
+              <!-- KHỐI CHỌN NGÀY OFF TUẦN SAU -->
+              <div id="wrapChonNgayOffTuanSauRider">
+                <div class="d-flex justify-content-between align-items-center mb-1">
+                  <span class="small fw-bold text-dark">Chọn ngày muốn nghỉ (<span id="lblRangeModalTuanSauRider">--/-- ➔ --/--</span>):</span>
+                  <span class="badge bg-danger-subtle text-danger border border-danger" id="badgeCountModalTuanSauRider">Đã chọn: 0 ngày</span>
+                </div>
+                <div id="barModalNgayTuanSauRider" class="d-flex flex-wrap gap-1 p-2 bg-light border border-success-subtle rounded justify-content-between mb-2"></div>
+                <div class="small text-muted mb-2" style="font-size: 11px;">
+                  💡 Bấm trực tiếp các ngày muốn nghỉ. Rê chuột vào từng ô để xem chú thích. Đăng ký từ <b>2 ngày trở lên</b> hoặc ngày đặc biệt <span class="badge bg-warning text-dark" style="font-size:9px;">!</span> bắt buộc nhập rõ lý do.
+                </div>
+
+                <div class="mb-2 p-2 bg-light border rounded">
+                  <label class="form-label small fw-bold text-primary mb-1">Loại Hình Nghỉ (OFF):</label>
+                  <select id="selLoaiOffModalTuanSauRider" class="form-select form-select-sm border-primary fw-bold text-dark">
+                    <option value="OFF">OFF (Nghỉ cả ngày)</option>
+                    <option value="OFF PICK">OFF PICK (Chỉ nghỉ đi lấy hàng)</option>
+                    <option value="OFF DELI">OFF DELI (Chỉ nghỉ đi giao hàng)</option>
+                  </select>
+                </div>
+              </div>
+
+              <!-- KHỐI THÔNG BÁO KHI CHỌN LÀM FULL -->
+              <div id="wrapThongBaoLamFullTuanSau" class="alert alert-success border-success py-2 mb-2 d-none" style="font-size: 12.5px;">
+                💪 <b>Đăng ký làm FULL tuần sau (<span id="lblRangeFullTuanSauRider">--/-- ➔ --/--</span>)</b><br>
+                Bạn xác nhận đi làm đầy đủ cả 7 ngày tuần sau (0 ngày OFF).
+              </div>
+
+              <!-- KHUNG LÝ DO -->
+              <div class="mb-2">
+                <label class="form-label small fw-bold text-dark" id="lblLyDoModalTuanSauRider">Ghi chú / Lý do (bắt buộc nếu chọn ≥ 2 ngày hoặc ngày đặc biệt):</label>
+                <textarea id="txtLyDoModalTuanSauRider" class="form-control form-control-sm" rows="2" placeholder="Nhập lý do rõ ràng..."></textarea>
+              </div>
+
+              <!-- KHUNG TẢI HÌNH ẢNH MINH CHỨNG (HIỆN KHI CHỌN >= 2 NGÀY) -->
+              <div class="mb-3 p-2 rounded border border-warning bg-warning-subtle d-none" id="khungAnhMinhChungTuanSauRider">
+                <label class="form-label small fw-bold text-danger mb-1">
+                  <i class="bi bi-image-fill me-1"></i>Tải hình ảnh chứng minh (nếu có):
+                </label>
+                <input type="file" id="fileAnhMinhChungTuanSauRider" class="form-control form-control-sm border-warning" accept="image/*">
+                <div class="text-muted mt-1" style="font-size: 10.5px;">Đăng ký từ 2 ngày trở lên: bắt buộc ghi rõ lý do và đính kèm ảnh minh chứng nếu có.</div>
               </div>
 
               <button type="button" class="btn btn-success w-100 fw-bold shadow-sm" id="btnGuiLichTuanSauRider" onclick="window.guiDangKyLichTuanSauRider()">
@@ -4403,12 +4541,42 @@ function damBaoModalDangKyTuanSauRider() {
       </div>`;
     document.body.appendChild(wrap.firstElementChild);
     modalEl = document.getElementById('modalDangKyLichTuanSauRider');
+    modalEl.addEventListener('hidden.bs.modal', () => { if (typeof window.anTooltipOffO === 'function') window.anTooltipOffO(); });
   }
   return modalEl;
 }
 
+window.doiCheDoDangKyTuanSauRider = function(mode) {
+  window.riderNextWeekMode = mode === 'FULL' ? 'FULL' : 'OFF';
+  const wrapOff = document.getElementById('wrapChonNgayOffTuanSauRider');
+  const wrapFull = document.getElementById('wrapThongBaoLamFullTuanSau');
+  const boxAnh = document.getElementById('khungAnhMinhChungTuanSauRider');
+  const lblLyDo = document.getElementById('lblLyDoModalTuanSauRider');
+  const txtLyDo = document.getElementById('txtLyDoModalTuanSauRider');
+  const btnGui = document.getElementById('btnGuiLichTuanSauRider');
+  const isOpen = kiemTraTrongKhungMoTuanSauVN().isOpen;
+
+  if (window.riderNextWeekMode === 'FULL') {
+    window.riderSelectedNextWeekDates = [];
+    if (wrapOff) wrapOff.classList.add('d-none');
+    if (wrapFull) wrapFull.classList.remove('d-none');
+    if (boxAnh) boxAnh.classList.add('d-none');
+    if (lblLyDo) {
+      lblLyDo.className = 'form-label small fw-bold text-dark';
+      lblLyDo.innerText = 'Ghi chú thêm (không bắt buộc):';
+    }
+    if (txtLyDo) txtLyDo.classList.remove('border-danger');
+    if (btnGui && isOpen) btnGui.innerHTML = '<i class="bi bi-check-circle-fill me-1"></i>Gửi Đăng Ký Làm FULL Tuần Sau';
+  } else {
+    if (wrapOff) wrapOff.classList.remove('d-none');
+    if (wrapFull) wrapFull.classList.add('d-none');
+    if (btnGui && isOpen) btnGui.innerHTML = '<i class="bi bi-send-fill me-1"></i>Gửi Đăng Ký Lịch Tuần Sau';
+    window.renderThanhNgayModalTuanSauRider();
+  }
+};
+
 window.toggleNgayTrongModalTuanSauRider = function(isoDate) {
-  if (!kiemTraTrongKhungMoTuanSauVN().isOpen) return;
+  if (!kiemTraTrongKhungMoTuanSauVN().isOpen || window.riderNextWeekMode === 'FULL') return;
   const idx = window.riderSelectedNextWeekDates.indexOf(isoDate);
   if (idx > -1) window.riderSelectedNextWeekDates.splice(idx, 1);
   else {
@@ -4421,13 +4589,35 @@ window.toggleNgayTrongModalTuanSauRider = function(isoDate) {
 window.renderThanhNgayModalTuanSauRider = function() {
   const bar = document.getElementById('barModalNgayTuanSauRider');
   const lblRange = document.getElementById('lblRangeModalTuanSauRider');
+  const lblRangeFull = document.getElementById('lblRangeFullTuanSauRider');
   const badgeCnt = document.getElementById('badgeCountModalTuanSauRider');
+  const boxAnh = document.getElementById('khungAnhMinhChungTuanSauRider');
+  const lblLyDo = document.getElementById('lblLyDoModalTuanSauRider');
+  const txtLyDo = document.getElementById('txtLyDoModalTuanSauRider');
   if (!bar) return;
 
   const days = lay7NgayTuanSauChuan();
   const isOpen = kiemTraTrongKhungMoTuanSauVN().isOpen;
-  if (lblRange && days.length === 7) lblRange.innerText = `${days[0].dateStr} ➔ ${days[6].dateStr}`;
-  if (badgeCnt) badgeCnt.innerText = `Đã chọn: ${window.riderSelectedNextWeekDates.length} ngày`;
+  const pickedCount = window.riderSelectedNextWeekDates.length;
+  const rangeStr = days.length === 7 ? `${days[0].dateStr} ➔ ${days[6].dateStr}` : '--/-- ➔ --/--';
+
+  if (lblRange) lblRange.innerText = rangeStr;
+  if (lblRangeFull) lblRangeFull.innerText = rangeStr;
+  if (badgeCnt) badgeCnt.innerText = `Đã chọn: ${pickedCount} ngày`;
+
+  // Nếu chọn từ 2 ngày trở lên -> bắt buộc nhập rõ lý do + mở khung tải ảnh minh chứng (nếu có)
+  const isTwoOrMore = window.riderNextWeekMode === 'OFF' && pickedCount >= 2;
+  if (boxAnh) boxAnh.classList.toggle('d-none', !isTwoOrMore);
+  if (lblLyDo && window.riderNextWeekMode === 'OFF') {
+    if (isTwoOrMore) {
+      lblLyDo.className = 'form-label small fw-bold text-danger';
+      lblLyDo.innerHTML = '⚠️ Lý do nghỉ (BẮT BUỘC nhập rõ vì đăng ký từ 2 ngày trở lên):';
+    } else {
+      lblLyDo.className = 'form-label small fw-bold text-dark';
+      lblLyDo.innerText = 'Ghi chú / Lý do (bắt buộc nếu chọn ≥ 2 ngày hoặc ngày đặc biệt):';
+    }
+  }
+  if (txtLyDo) txtLyDo.classList.toggle('border-danger', isTwoOrMore);
 
   let user = window.currentUser;
   if (!user) { try { user = JSON.parse(localStorage.getItem('KV2_LOGGED_USER') || 'null'); } catch (e) {} }
@@ -4440,10 +4630,12 @@ window.renderThanhNgayModalTuanSauRider = function() {
     const dacBiet = kiemTraNgayDacBiet(d.dateStr, d.thu);
 
     let alreadySheetOff = false;
+    let sheetValStr = '';
     if (rdInfo && rdInfo.dailySchedule) {
       for (const k of Object.keys(rdInfo.dailySchedule)) {
         if (k.startsWith(d.dateStr) && String(rdInfo.dailySchedule[k] || '').toLowerCase().includes('off')) {
           alreadySheetOff = true;
+          sheetValStr = String(rdInfo.dailySchedule[k]).trim();
           break;
         }
       }
@@ -4458,11 +4650,25 @@ window.renderThanhNgayModalTuanSauRider = function() {
       ? `<span class="position-absolute top-0 end-0 translate-middle-y badge rounded-pill bg-warning text-dark" style="font-size:8px; padding:1px 3px;">!</span>`
       : '';
 
+    const tk = `rd_nw_${d.iso}`;
+    const det = (rdInfo && rdInfo.offDetails && rdInfo.offDetails[d.dateStr]) || {};
+    window._previewTooltipDataMap[tk] = {
+      title: `📅 ${d.thu} (${d.dateStr}) • ${isPicked ? 'Đã chọn nghỉ (chờ gửi)' : (alreadySheetOff ? 'Đã có lịch OFF trên Sheet' : 'Chưa chọn nghỉ')}`,
+      titleColor: isPicked ? '#fda4af' : (dacBiet ? '#fbbf24' : '#38bdf8'),
+      loai: alreadySheetOff ? sheetValStr : (dacBiet ? dacBiet.label : 'Ngày thường'),
+      loaiColor: dacBiet ? '#fde047' : '#e2e8f0',
+      lyDo: alreadySheetOff ? (det.lyDo || 'Đã điền trên hệ thống') : (isPicked ? 'Bấm lần nữa để bỏ chọn' : 'Bấm vào để chọn ngày OFF'),
+      extra: dacBiet ? '⚠️ Ngày hạn chế OFF — bắt buộc ghi lý do' : ''
+    };
+
     return `
       <button type="button" class="btn ${btnCls} position-relative p-1 text-center flex-fill"
               style="font-size: 11px; min-width: 52px; line-height: 1.25;"
               ${isOpen ? '' : 'disabled'}
-              onclick="window.toggleNgayTrongModalTuanSauRider('${d.iso}')">
+              onmouseenter="window.hienTooltipPreviewTheoKey(event, '${tk}')"
+              onmousemove="window.diChuyenTooltipOffO(event)"
+              onmouseleave="window.anTooltipOffO()"
+              onclick="window.anTooltipOffO(); window.toggleNgayTrongModalTuanSauRider('${d.iso}')">
         ${d.thuNgan}<br><span class="fw-bold">${d.dateStr}${isPicked ? ' *' : ''}</span>${specDot}
       </button>`;
   }).join('');
@@ -4479,15 +4685,23 @@ window.moModalDangKyLichTuanSauRider = function() {
 
   const modalEl = damBaoModalDangKyTuanSauRider();
   window.riderSelectedNextWeekDates = [];
+  window.riderNextWeekMode = 'OFF';
   window.editingOffRowIndex = null;
+
+  const radOff = document.getElementById('radNextWeekOff');
+  const radFull = document.getElementById('radNextWeekFull');
+  if (radOff) { radOff.checked = true; radOff.disabled = !st.isOpen; }
+  if (radFull) { radFull.checked = false; radFull.disabled = !st.isOpen; }
 
   const subEl = document.getElementById('subModalTuanSauRider');
   const alertEl = document.getElementById('alertTrangThaiMoTuanSauModal');
   const btnGui = document.getElementById('btnGuiLichTuanSauRider');
   const txtLyDo = document.getElementById('txtLyDoModalTuanSauRider');
+  const fileAnh = document.getElementById('fileAnhMinhChungTuanSauRider');
 
   if (subEl) subEl.innerText = `Tuần áp dụng: ${rangeTxt}`;
   if (txtLyDo) txtLyDo.value = '';
+  if (fileAnh) fileAnh.value = '';
 
   if (st.isOpen) {
     if (alertEl) {
@@ -4498,19 +4712,19 @@ window.moModalDangKyLichTuanSauRider = function() {
   } else {
     if (alertEl) {
       alertEl.className = 'alert alert-danger py-2 small mb-2';
-      alertEl.innerHTML = `🔒 <b>Đã hết / chưa tới thời gian đăng ký!</b> (Hôm nay là ${st.tenThu}). Hệ thống chỉ cho đăng ký lịch OFF tuần sau từ <b>Thứ 5 đến hết Thứ 7 hằng tuần</b>.`;
+      alertEl.innerHTML = `🔒 <b>Đã hết / chưa tới thời gian đăng ký!</b> (Hôm nay là ${st.tenThu}). Hệ thống chỉ cho đăng ký lịch tuần sau từ <b>Thứ 5 đến hết Thứ 7 hằng tuần</b>.`;
     }
     if (btnGui) { btnGui.disabled = true; btnGui.innerHTML = '<i class="bi bi-lock-fill me-1"></i>Cổng đăng ký đang đóng (Mở T5 → T7)'; }
   }
 
-  window.renderThanhNgayModalTuanSauRider();
+  window.doiCheDoDangKyTuanSauRider('OFF');
   bootstrap.Modal.getOrCreateInstance(modalEl).show();
 };
 
-window.guiDangKyLichTuanSauRider = function() {
+window.guiDangKyLichTuanSauRider = async function() {
   const st = kiemTraTrongKhungMoTuanSauVN();
   if (!st.isOpen) {
-    alert('🔒 Cổng đăng ký lịch OFF tuần sau chỉ mở từ Thứ 5 đến hết Thứ 7 hằng tuần!');
+    alert('🔒 Cổng đăng ký lịch tuần sau chỉ mở từ Thứ 5 đến hết Thứ 7 hằng tuần!');
     return;
   }
 
@@ -4518,17 +4732,64 @@ window.guiDangKyLichTuanSauRider = function() {
   if (!user) { try { user = JSON.parse(localStorage.getItem('KV2_LOGGED_USER') || 'null'); } catch (e) {} }
   if (!user) return alert('Không tìm thấy tài khoản Rider!');
 
+  const days = lay7NgayTuanSauChuan();
+  const rangeTxt = days.length === 7 ? `${days[0].dateStr} ➔ ${days[6].dateStr}` : '';
+  let lydo = (document.getElementById('txtLyDoModalTuanSauRider')?.value || '').trim();
+
+  // TRƯỜNG HỢP 1: ĐĂNG KÝ LÀM FULL TUẦN SAU
+  if (window.riderNextWeekMode === 'FULL') {
+    const lydoFinal = lydo ? `Đăng ký làm FULL tuần sau — ${lydo}` : 'Đăng ký làm FULL tuần sau';
+    pendingXinOffSubmission = {
+      endpoint: `${window.API_BASE}/xin-off/create`,
+      userId: user.id,
+      closeNextWeekModal: true,
+      bodyData: {
+        riderId: user.id,
+        riderName: user.name,
+        ngayBatDau: days[0]?.iso || '',
+        ngayKetThuc: days[6]?.iso || '',
+        selectedDates: [],
+        tongNgay: 0,
+        lyDo: `[LÀM FULL] ${lydoFinal}`,
+        hinhAnhBase64: '',
+        isWeeklyNextWeek: true,
+        isFullWeek: true
+      }
+    };
+
+    const bodyConfirm = document.getElementById('bodyXacNhanGuiXinOff');
+    if (bodyConfirm) {
+      bodyConfirm.innerHTML = `
+        <table class="table table-sm table-bordered mb-0" style="font-size:13px;">
+          <tbody>
+            <tr><th class="bg-light text-start" style="width:36%;">Mã Rider / Họ Tên:</th><td class="text-start fw-bold text-primary">${user.id} — ${user.name}</td></tr>
+            <tr><th class="bg-light text-start">Hình thức:</th><td class="text-start"><span class="badge bg-success">💪 Đăng ký làm FULL tuần sau</span></td></tr>
+            <tr><th class="bg-light text-start">Tuần áp dụng:</th><td class="text-start fw-bold text-success">${rangeTxt} (0 ngày OFF)</td></tr>
+            <tr><th class="bg-light text-start">Ghi chú:</th><td class="text-start">${escapeHtmlOffTip(lydoFinal)}</td></tr>
+          </tbody>
+        </table>`;
+    }
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('modalXacNhanGuiXinOff')).show();
+    return;
+  }
+
+  // TRƯỜNG HỢP 2: ĐĂNG KÝ NGÀY OFF TUẦN SAU
   const pickedIsos = [...(window.riderSelectedNextWeekDates || [])].sort();
   if (pickedIsos.length === 0) {
-    alert('Vui lòng bấm chọn ít nhất 1 ngày muốn OFF trong tuần sau!');
+    alert('Vui lòng bấm chọn ít nhất 1 ngày muốn OFF hoặc chuyển sang mục "Đăng ký làm FULL tuần"!');
+    return;
+  }
+
+  // Bắt buộc nhập rõ lý do nếu đăng ký từ 2 ngày trở lên
+  if (pickedIsos.length >= 2 && lydo.length < 3) {
+    alert('⚠️ Bạn đăng ký từ 2 ngày OFF trở lên, bắt buộc phải nhập rõ lý do trước khi gửi!');
+    document.getElementById('txtLyDoModalTuanSauRider')?.focus();
     return;
   }
 
   const loaiOffRider = document.getElementById('selLoaiOffModalTuanSauRider')?.value || 'OFF';
-  let lydo = (document.getElementById('txtLyDoModalTuanSauRider')?.value || '').trim();
-
   const nextWeekMap = {};
-  lay7NgayTuanSauChuan().forEach(d => { nextWeekMap[d.iso] = d; });
+  days.forEach(d => { nextWeekMap[d.iso] = d; });
   const specialHits = pickedIsos
     .map(iso => nextWeekMap[iso])
     .filter(Boolean)
@@ -4537,9 +4798,35 @@ window.guiDangKyLichTuanSauRider = function() {
 
   if (specialHits.length > 0 && !lydo) {
     alert(`⚠️ Ngày ${specialHits[0].d.dateStr} là ngày đặc biệt (${specialHits[0].spec.label}). Vui lòng nhập rõ lý do trước khi gửi!`);
+    document.getElementById('txtLyDoModalTuanSauRider')?.focus();
     return;
   }
   if (!lydo) lydo = 'Đăng ký lịch OFF tuần sau';
+
+  // Đọc & nén ảnh minh chứng nếu Rider có tải lên (khi chọn >= 2 ngày)
+  let base64Img = '';
+  const fileInput = document.getElementById('fileAnhMinhChungTuanSauRider');
+  const file = (pickedIsos.length >= 2 && fileInput && fileInput.files) ? fileInput.files[0] : null;
+  if (file) {
+    base64Img = await new Promise((resolve) => {
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        const img = new Image();
+        img.onload = function() {
+          const canvas = document.createElement('canvas');
+          let width = img.width, height = img.height;
+          const MAX_SIZE = 400;
+          if (width > height) { if (width > MAX_SIZE) { height *= MAX_SIZE / width; width = MAX_SIZE; } }
+          else { if (height > MAX_SIZE) { width *= MAX_SIZE / height; height = MAX_SIZE; } }
+          canvas.width = width; canvas.height = height;
+          canvas.getContext('2d').drawImage(img, 0, 0, width, height);
+          resolve(canvas.toDataURL('image/jpeg', 0.4));
+        };
+        img.src = e.target.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
 
   const ngayHienThi = pickedIsos.map(iso => {
     const info = nextWeekMap[iso];
@@ -4558,8 +4845,9 @@ window.guiDangKyLichTuanSauRider = function() {
       selectedDates: pickedIsos,
       tongNgay: pickedIsos.length,
       lyDo: `[${loaiOffRider}] ${lydo}`,
-      hinhAnhBase64: '',
-      isWeeklyNextWeek: true
+      hinhAnhBase64: base64Img,
+      isWeeklyNextWeek: true,
+      isFullWeek: false
     }
   };
 
@@ -4572,11 +4860,13 @@ window.guiDangKyLichTuanSauRider = function() {
           <tr><th class="bg-light text-start">Hình thức:</th><td class="text-start"><span class="badge bg-success">Đăng ký lịch OFF tuần sau</span> <span class="badge bg-danger ms-1">${loaiOffRider}</span></td></tr>
           <tr><th class="bg-light text-start">Ngày đã chọn:</th><td class="text-start fw-bold text-danger">${ngayHienThi} (${pickedIsos.length} ngày)</td></tr>
           <tr><th class="bg-light text-start">Lý do nghỉ:</th><td class="text-start">${escapeHtmlOffTip(lydo)}</td></tr>
+          <tr><th class="bg-light text-start">Ảnh minh chứng:</th><td class="text-start">${base64Img ? '<span class="text-success fw-bold">✅ Đã đính kèm ảnh</span>' : '<span class="text-muted">Không có</span>'}</td></tr>
         </tbody>
       </table>`;
   }
   bootstrap.Modal.getOrCreateInstance(document.getElementById('modalXacNhanGuiXinOff')).show();
 };
+
 
 // Tự động cập nhật ngày tuần sau & trạng thái Mở/Đóng trên Hồ sơ Rider
 document.addEventListener('DOMContentLoaded', () => {
