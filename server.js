@@ -3736,10 +3736,12 @@ xoaCacheXinOff();
         const todayDDMM = `${String(nowVN.getDate()).padStart(2, '0')}/${String(nowVN.getMonth() + 1).padStart(2, '0')}`;
         const isOffTrongNgay = checkBaoTruoc.toLowerCase().includes('gấp') || checkBaoTruoc.toLowerCase().includes('trong ngày') || datesList.includes(todayDDMM) || (datesList[0] && thoiGianGui.includes(datesList[0]));
 
-        let giaTriOffCanDien = loaiOffTuyChon;
-        if (isOffTrongNgay) {
+                const isOffPhep = loaiOffTuyChon.toUpperCase().includes('PHÉP') || loaiOffTuyChon.toUpperCase().includes('PHEP');
+        let giaTriOffCanDien = isOffPhep ? 'OFF' : loaiOffTuyChon;
+        if (!isOffPhep && isOffTrongNgay) {
           giaTriOffCanDien = loaiOffTuyChon === 'OFF' ? 'OFF đột xuất' : `${loaiOffTuyChon} (ĐX)`;
         }
+
 
         let caRider = '—', diaBanRider = '—', tuanLamViecStr = 'Tuần hiện tại';
         try {
@@ -3764,7 +3766,9 @@ xoaCacheXinOff();
         syncMessage = `Đã tự động điền [${giaTriOffCanDien}] cho ${riderName} vào cả 2 Sheet!`;
 
         const timestamp = new Date().toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' });
-        const logRow = [[timestamp, tuanLamViecStr, riderId, riderName, caRider, diaBanRider, `${giaTriOffCanDien} (${datesList.join(', ')})`, datesList.length, lyDoThucSu || '—', fteName, 'Duyệt đơn xin OFF']];
+                const loaiGhiLog = isOffPhep ? 'OFF PHÉP' : giaTriOffCanDien;
+        const logRow = [[timestamp, tuanLamViecStr, riderId, riderName, caRider, diaBanRider, `${loaiGhiLog} (${datesList.join(', ')})`, datesList.length, lyDoThucSu || '—', fteName, 'Duyệt đơn xin OFF']];
+
                 await sheets.spreadsheets.values.append({ spreadsheetId: SPREADSHEET_TONG_QUAN_ID, range: "'LƯU ĐIỀN OFF'!A:K", valueInputOption: 'USER_ENTERED', requestBody: { values: logRow } }).catch(() => {});
 
 
@@ -3872,9 +3876,13 @@ app.post('/api/xin-off/approve-batch', async (req, res) => {
         }
 
         const isOffTrongNgay = checkBaoTruoc.toLowerCase().includes('gấp') || checkBaoTruoc.toLowerCase().includes('trong ngày') || datesList.includes(todayDDMM) || (datesList[0] && thoiGianGui.includes(datesList[0]));
-        const giaTriOffCanDien = isOffTrongNgay
-          ? (loaiOffTuyChon === 'OFF' ? 'OFF đột xuất' : `${loaiOffTuyChon} (ĐX)`)
-          : loaiOffTuyChon;
+                const isOffPhep = loaiOffTuyChon.toUpperCase().includes('PHÉP') || loaiOffTuyChon.toUpperCase().includes('PHEP');
+        const giaTriOffCanDien = isOffPhep
+          ? 'OFF'
+          : (isOffTrongNgay
+              ? (loaiOffTuyChon === 'OFF' ? 'OFF đột xuất' : `${loaiOffTuyChon} (ĐX)`)
+              : loaiOffTuyChon);
+
 
         let tuanLamViecStr = 'Tuần sau';
         if (datesList[0]) {
@@ -3899,7 +3907,8 @@ app.post('/api/xin-off/approve-batch', async (req, res) => {
           riderName,
           infoRd.ca,
           infoRd.diaBan,
-          `${giaTriOffCanDien} (${datesList.join(', ')})`,
+                    `${isOffPhep ? 'OFF PHÉP' : giaTriOffCanDien} (${datesList.join(', ')})`,
+
           datesList.length,
           lyDoThucSu || '—',
           fteName,

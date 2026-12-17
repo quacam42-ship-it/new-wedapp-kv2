@@ -332,10 +332,14 @@ function moBangXinOff() {
   if (typeof window.toggleKieuNghi === 'function') window.toggleKieuNghi();
   document.getElementById('txtNgayXinOff').value = '';
   document.getElementById('txtLyDoXinOff').value = '';
+    const selLoai = document.getElementById('selLoaiNghiOffRider');
+  if (selLoai) selLoai.value = 'OFF';
   document.getElementById('khungTaiAnhMinhChung').classList.add('d-none');
   document.getElementById('fileAnhMinhChung').value = '';
+  if (typeof window.xuLyChonLoaiOffRider === 'function') window.xuLyChonLoaiOffRider(false);
 
   bootstrap.Modal.getOrCreateInstance(modalEl).show();
+
 }
 
 window.toggleKieuNghi = function() {
@@ -377,16 +381,67 @@ window.toggleKieuNghi = function() {
   kiemTraNgayXinOff();
 };
 
+window.xuLyChonLoaiOffRider = function(showAlert = false) {
+  const sel = document.getElementById('selLoaiNghiOffRider');
+  const isOffPhep = (sel?.value || '') === 'OFF PHÉP';
+  const khungAnh = document.getElementById('khungTaiAnhMinhChung');
+  const txtLyDo = document.getElementById('txtLyDoXinOff');
+
+  if (sel) {
+    let noteBox = document.getElementById('alertOffPhepRider');
+    if (!noteBox) {
+      noteBox = document.createElement('div');
+      noteBox.id = 'alertOffPhepRider';
+      noteBox.className = 'alert alert-danger py-2 px-2 mt-2 mb-0 small fw-semibold d-none';
+      noteBox.innerHTML = '⚠️ <b>OFF PHÉP (Phép năm):</b> Bắt buộc chụp ảnh màn hình App đã đăng ký phép tải lên và ghi rõ lí do!';
+      sel.insertAdjacentElement('afterend', noteBox);
+    }
+    noteBox.classList.toggle('d-none', !isOffPhep);
+  }
+
+  if (khungAnh) {
+    const lblAnh = khungAnh.querySelector('label');
+    if (lblAnh) {
+      if (!lblAnh.dataset.origHtml) lblAnh.dataset.origHtml = lblAnh.innerHTML;
+      lblAnh.innerHTML = isOffPhep
+        ? '<i class="bi bi-camera-fill me-1"></i>Ảnh chụp màn hình App đã đăng ký phép (BẮT BUỘC):'
+        : lblAnh.dataset.origHtml;
+    }
+  }
+
+  if (txtLyDo) {
+    txtLyDo.classList.toggle('border-danger', isOffPhep);
+    txtLyDo.placeholder = isOffPhep
+      ? 'Ghi rõ lí do nghỉ phép năm (bắt buộc)...'
+      : 'Nhập lý do xin nghỉ...';
+  }
+
+  kiemTraNgayXinOff();
+
+  if (isOffPhep && showAlert) {
+    alert('⚠️ Nghỉ OFF PHÉP (Phép năm):\nBắt buộc chụp ảnh màn hình App đã đăng ký phép tải lên và ghi rõ lí do!');
+  }
+};
+
+document.addEventListener('DOMContentLoaded', () => {
+  const selLoai = document.getElementById('selLoaiNghiOffRider');
+  if (selLoai) {
+    selLoai.addEventListener('change', () => window.xuLyChonLoaiOffRider(true));
+  }
+});
+
 function kiemTraNgayXinOff() {
   const startDateVal = document.getElementById('txtNgayXinOff').value;
   const endDateVal = document.getElementById('txtNgayKetThuc').value;
   const isNhieuNgay = document.getElementById('nghiNhieuNgay').checked;
+  const isOffPhep = (document.getElementById('selLoaiNghiOffRider')?.value || '') === 'OFF PHÉP';
 
   const khungAnh = document.getElementById('khungTaiAnhMinhChung');
   const tongSoNgayEl = document.getElementById('tongSoNgayNghiVal');
 
   if (!startDateVal) {
-    khungAnh.classList.add('d-none');
+    if (isOffPhep) khungAnh.classList.remove('d-none');
+    else khungAnh.classList.add('d-none');
     if (tongSoNgayEl) tongSoNgayEl.innerText = '0';
     return;
   }
@@ -395,7 +450,7 @@ function kiemTraNgayXinOff() {
   const startDate = new Date(startDateVal); startDate.setHours(0, 0, 0, 0);
   const diffDaysStart = Math.ceil((startDate - today) / (1000 * 60 * 60 * 24));
 
-  if (diffDaysStart <= 0) khungAnh.classList.remove('d-none');
+  if (diffDaysStart <= 0 || isOffPhep) khungAnh.classList.remove('d-none');
   else khungAnh.classList.add('d-none');
 
   let totalDays = 1;
@@ -409,6 +464,7 @@ function kiemTraNgayXinOff() {
   }
   if (tongSoNgayEl) tongSoNgayEl.innerText = totalDays;
 }
+
 
 let pendingXinOffSubmission = null;
 
@@ -491,7 +547,13 @@ async function guiDonXinOff() {
   const tongSoNgayEl = document.getElementById('tongSoNgayNghiVal');
   const totalDays = tongSoNgayEl ? parseInt(tongSoNgayEl.innerText) : 1;
 
+    const isOffPhep = loaiOffRider === 'OFF PHÉP';
   if (!ngayBatDau || !lydo) { alert("Vui lòng nhập Ngày và Lý do!"); return; }
+  if (isOffPhep && lydo.length < 3) {
+    alert("⚠️ Nghỉ OFF PHÉP (Phép năm): Bắt buộc ghi rõ lí do trước khi gửi!");
+    document.getElementById('txtLyDoXinOff')?.focus();
+    return;
+  }
   if (isNhieuNgay) {
     if (!ngayKetThuc) { alert("Vui lòng chọn ngày kết thúc!"); return; }
     if (totalDays <= 0) { alert("Ngày kết thúc phải bằng hoặc sau ngày bắt đầu!"); return; }
@@ -499,9 +561,15 @@ async function guiDonXinOff() {
 
   const khungAnh = document.getElementById('khungTaiAnhMinhChung');
   let base64Img = '';
-  if (!khungAnh.classList.contains('d-none')) {
+  if (!khungAnh.classList.contains('d-none') || isOffPhep) {
     const file = document.getElementById('fileAnhMinhChung').files[0];
-    if (!file && !window.editingOffRowIndex) { alert("Bạn xin OFF gấp, bắt buộc phải chọn tải lên Ảnh minh chứng!"); return; }
+    if (!file && !window.editingOffRowIndex) {
+      alert(isOffPhep
+        ? "⚠️ Nghỉ OFF PHÉP (Phép năm): Bắt buộc chụp và tải lên Ảnh màn hình App đã đăng ký phép!"
+        : "Bạn xin OFF gấp, bắt buộc phải chọn tải lên Ảnh minh chứng!");
+      return;
+    }
+
     if (file) {
       base64Img = await new Promise((resolve) => {
         const reader = new FileReader();
@@ -4601,11 +4669,16 @@ function damBaoModalDangKyTuanSauRider() {
 
                 <div class="mb-2 p-2 bg-light border rounded">
                   <label class="form-label small fw-bold text-primary mb-1">Loại Hình Nghỉ (OFF):</label>
-                  <select id="selLoaiOffModalTuanSauRider" class="form-select form-select-sm border-primary fw-bold text-dark">
+                                    <select id="selLoaiOffModalTuanSauRider" class="form-select form-select-sm border-primary fw-bold text-dark" onchange="window.xuLyChonLoaiOffTuanSauRider()">
                     <option value="OFF">OFF (Nghỉ cả ngày)</option>
                     <option value="OFF PICK">OFF PICK (Chỉ nghỉ đi lấy hàng)</option>
                     <option value="OFF DELI">OFF DELI (Chỉ nghỉ đi giao hàng)</option>
+                    <option value="OFF PHÉP">OFF PHÉP (Phép năm)</option>
                   </select>
+                  <div id="alertOffPhepTuanSauRider" class="alert alert-danger py-1 px-2 mt-2 mb-0 small fw-semibold d-none">
+                    ⚠️ <b>OFF PHÉP (Phép năm):</b> Bắt buộc chụp ảnh màn hình App đã đăng ký phép và ghi rõ lí do!
+                  </div>
+
                 </div>
               </div>
 
@@ -4683,6 +4756,13 @@ window.toggleNgayTrongModalTuanSauRider = function(isoDate) {
   }
   window.renderThanhNgayModalTuanSauRider();
 };
+window.xuLyChonLoaiOffTuanSauRider = function() {
+  const isOffPhep = (document.getElementById('selLoaiOffModalTuanSauRider')?.value || '') === 'OFF PHÉP';
+  window.renderThanhNgayModalTuanSauRider();
+  if (isOffPhep) {
+    alert('⚠️ Nghỉ OFF PHÉP (Phép năm):\nBắt buộc chụp ảnh màn hình App đã đăng ký phép tải lên và ghi rõ lí do!');
+  }
+};
 
 window.renderThanhNgayModalTuanSauRider = function() {
   const bar = document.getElementById('barModalNgayTuanSauRider');
@@ -4703,11 +4783,27 @@ window.renderThanhNgayModalTuanSauRider = function() {
   if (lblRangeFull) lblRangeFull.innerText = rangeStr;
   if (badgeCnt) badgeCnt.innerText = `Đã chọn: ${pickedCount} ngày`;
 
-  // Nếu chọn từ 2 ngày trở lên -> bắt buộc nhập rõ lý do + mở khung tải ảnh minh chứng (nếu có)
+    const isOffPhep = window.riderNextWeekMode === 'OFF' && (document.getElementById('selLoaiOffModalTuanSauRider')?.value || '') === 'OFF PHÉP';
   const isTwoOrMore = window.riderNextWeekMode === 'OFF' && pickedCount >= 2;
-  if (boxAnh) boxAnh.classList.toggle('d-none', !isTwoOrMore);
+  const needProof = isTwoOrMore || isOffPhep;
+
+  const alertPhepNW = document.getElementById('alertOffPhepTuanSauRider');
+  if (alertPhepNW) alertPhepNW.classList.toggle('d-none', !isOffPhep);
+
+  if (boxAnh) {
+    boxAnh.classList.toggle('d-none', !needProof);
+    const lblAnhNW = boxAnh.querySelector('label');
+    if (lblAnhNW) {
+      lblAnhNW.innerHTML = isOffPhep
+        ? '<i class="bi bi-camera-fill me-1"></i>Ảnh chụp màn hình App đã đăng ký phép (BẮT BUỘC):'
+        : '<i class="bi bi-image-fill me-1"></i>Tải hình ảnh chứng minh (nếu có):';
+    }
+  }
   if (lblLyDo && window.riderNextWeekMode === 'OFF') {
-    if (isTwoOrMore) {
+    if (isOffPhep) {
+      lblLyDo.className = 'form-label small fw-bold text-danger';
+      lblLyDo.innerHTML = '⚠️ Lý do nghỉ OFF PHÉP (BẮT BUỘC ghi rõ + đính kèm ảnh màn hình App đã đăng ký phép):';
+    } else if (isTwoOrMore) {
       lblLyDo.className = 'form-label small fw-bold text-danger';
       lblLyDo.innerHTML = '⚠️ Lý do nghỉ (BẮT BUỘC nhập rõ vì đăng ký từ 2 ngày trở lên):';
     } else {
@@ -4715,7 +4811,8 @@ window.renderThanhNgayModalTuanSauRider = function() {
       lblLyDo.innerText = 'Ghi chú / Lý do (bắt buộc nếu chọn ≥ 2 ngày hoặc ngày đặc biệt):';
     }
   }
-  if (txtLyDo) txtLyDo.classList.toggle('border-danger', isTwoOrMore);
+  if (txtLyDo) txtLyDo.classList.toggle('border-danger', needProof);
+
 
   let user = window.currentUser;
   if (!user) { try { user = JSON.parse(localStorage.getItem('KV2_LOGGED_USER') || 'null'); } catch (e) {} }
@@ -4800,6 +4897,8 @@ window.moModalDangKyLichTuanSauRider = function() {
   if (subEl) subEl.innerText = `Tuần áp dụng: ${rangeTxt}`;
   if (txtLyDo) txtLyDo.value = '';
   if (fileAnh) fileAnh.value = '';
+  const selLoaiNW = document.getElementById('selLoaiOffModalTuanSauRider');
+  if (selLoaiNW) selLoaiNW.value = 'OFF';
 
   if (st.isOpen) {
     if (alertEl) {
@@ -4879,13 +4978,20 @@ window.guiDangKyLichTuanSauRider = async function() {
   }
 
   // Bắt buộc nhập rõ lý do nếu đăng ký từ 2 ngày trở lên
+    const loaiOffRider = document.getElementById('selLoaiOffModalTuanSauRider')?.value || 'OFF';
+  const isOffPhep = loaiOffRider === 'OFF PHÉP';
+
+  if (isOffPhep && lydo.length < 3) {
+    alert('⚠️ Nghỉ OFF PHÉP (Phép năm): Bắt buộc ghi rõ lí do trước khi gửi!');
+    document.getElementById('txtLyDoModalTuanSauRider')?.focus();
+    return;
+  }
   if (pickedIsos.length >= 2 && lydo.length < 3) {
     alert('⚠️ Bạn đăng ký từ 2 ngày OFF trở lên, bắt buộc phải nhập rõ lý do trước khi gửi!');
     document.getElementById('txtLyDoModalTuanSauRider')?.focus();
     return;
   }
 
-  const loaiOffRider = document.getElementById('selLoaiOffModalTuanSauRider')?.value || 'OFF';
   const nextWeekMap = {};
   days.forEach(d => { nextWeekMap[d.iso] = d; });
   const specialHits = pickedIsos
@@ -4901,10 +5007,15 @@ window.guiDangKyLichTuanSauRider = async function() {
   }
   if (!lydo) lydo = 'Đăng ký lịch OFF tuần sau';
 
-  // Đọc & nén ảnh minh chứng nếu Rider có tải lên (khi chọn >= 2 ngày)
+  // Đọc & nén ảnh minh chứng (bắt buộc nếu chọn OFF PHÉP, hoặc đính kèm nếu chọn >= 2 ngày)
   let base64Img = '';
   const fileInput = document.getElementById('fileAnhMinhChungTuanSauRider');
-  const file = (pickedIsos.length >= 2 && fileInput && fileInput.files) ? fileInput.files[0] : null;
+  const file = ((pickedIsos.length >= 2 || isOffPhep) && fileInput && fileInput.files) ? fileInput.files[0] : null;
+  if (isOffPhep && !file) {
+    alert('⚠️ Nghỉ OFF PHÉP (Phép năm): Bắt buộc chụp và tải lên Ảnh màn hình App đã đăng ký phép!');
+    return;
+  }
+
   if (file) {
     base64Img = await new Promise((resolve) => {
       const reader = new FileReader();
