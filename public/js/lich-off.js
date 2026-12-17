@@ -3756,12 +3756,14 @@ function damBaoModalPreviewOffTuanSau() {
               </div>
             </div>
 
-            <!-- CHÚ THÍCH MÀU -->
+                        <!-- CHÚ THÍCH MÀU -->
             <div class="px-3 py-1 bg-light border-bottom d-flex flex-wrap align-items-center gap-3" style="font-size: 11.5px;">
-              <span><span class="badge bg-danger">OFF</span> Đã duyệt / có sẵn trên Sheet</span>
+              <span><span class="badge bg-danger">OFF</span> Đã duyệt OFF</span>
+              <span><span class="badge bg-success">FULL</span> Đã duyệt làm FULL</span>
               <span><span class="badge bg-warning text-dark border border-danger">CHỜ DUYỆT</span> Đơn Rider gửi (từ DUYỆT OFF RIDER KV2)</span>
               <span class="text-muted ms-auto">💡 Bấm <b>Duyệt tổng nhóm</b> trên từng thẻ nhóm để duyệt nhanh toàn bộ đơn của nhóm đó.</span>
             </div>
+
 
             <div class="modal-body p-3 bg-light" id="bodyModalPreviewOffTuanSau" style="max-height: 72vh;">
               <div class="text-center py-5 text-muted">
@@ -4218,102 +4220,129 @@ window.renderPreviewOffTuanSau = function() {
             </thead>
             <tbody>`;
 
-    sortedRiders.forEach((entry, rIdx) => {
-          const rd = entry.rd;
-    const reqs = entry.pendingReqs;
-    const hasPend = reqs.length > 0;
-    const fullReq = reqs.find(rq => rq.isFullReq);
+        sortedRiders.forEach((entry, rIdx) => {
+      const rd = entry.rd;
+      const reqs = entry.pendingReqs;
+      const hasPend = reqs.length > 0;
+      const fullReq = reqs.find(rq => rq.isFullReq);
 
-    const dayCellsHtml = weekDays.map(wd => {
-      const sheetVal = rd.dailySchedule ? (rd.dailySchedule[wd.date] || rd.dailySchedule[wd.ddmm] || '') : '';
-      const isSheetOff = String(sheetVal).toLowerCase().includes('off');
-      const matchingReq = reqs.find(rq => !rq.isFullReq && rq.inWeekDates.includes(wd.ddmm));
+      // Nếu tuần này Rider có bất kỳ 1 ngày OFF nào trên Sheet -> không hiển thị FULL nữa
+      const hasAnySheetOffInWeek = weekDays.some(wd => {
+        const sv = rd.dailySchedule ? (rd.dailySchedule[wd.date] || rd.dailySchedule[wd.ddmm] || '') : '';
+        return String(sv).toLowerCase().includes('off');
+      });
+      const hasApprovedFullInWeek = !hasAnySheetOffInWeek &&
+        weekDays.some(wd => rd.approvedFullDays && rd.approvedFullDays[wd.ddmm]);
 
-      if (matchingReq) {
-        const tk = `pv_${++tipSeq}`;
-        window._previewTooltipDataMap[tk] = {
-          title: `📅 Ngày ${wd.ddmm} • Đơn chờ duyệt`,
-          titleColor: '#fbbf24',
-          loai: matchingReq.loaiReq,
-          loaiColor: '#fde047',
-          lyDo: matchingReq.lyDoClean || 'Không có lí do',
-          extra: `🕒 Gửi lúc: ${matchingReq.timestamp || '—'}`,
-          hasImg: Boolean(matchingReq.hinhAnh)
-        };
-        return `<td class="p-1 bg-warning-subtle" style="cursor:pointer;"
-                    onmouseenter="window.hienTooltipPreviewTheoKey(event, '${tk}')"
-                    onmousemove="window.diChuyenTooltipOffO(event)"
-                    onmouseleave="window.anTooltipOffO()">
-          <span class="badge bg-warning text-dark border border-danger fw-bold d-block" style="font-size:10.5px;">CHỜ: ${matchingReq.loaiReq}</span>
-          ${isSheetOff ? `<span class="badge bg-danger mt-1" style="font-size:9px;">Đã: ${sheetVal}</span>` : ''}
-        </td>`;
-      }
-      if (isSheetOff) {
-        const det = (rd.offDetails && rd.offDetails[wd.ddmm]) || {};
-        const tk = `pv_${++tipSeq}`;
-        window._previewTooltipDataMap[tk] = {
-          title: `📅 Ngày ${wd.ddmm} • Đã điền OFF trên Sheet`,
-          titleColor: '#fbbf24',
-          loai: sheetVal || det.loai || 'OFF',
-          loaiColor: '#fda4af',
-          lyDo: det.lyDo || 'Không có lí do',
-          extra: det.nguoiDien ? `👤 ${det.nguoiDien}` : ''
-        };
-        return `<td class="p-1" style="cursor:pointer;"
-                    onmouseenter="window.hienTooltipPreviewTheoKey(event, '${tk}')"
-                    onmousemove="window.diChuyenTooltipOffO(event)"
-                    onmouseleave="window.anTooltipOffO()">
-          <span class="badge bg-danger opacity-75" style="font-size:10.5px;">${sheetVal}</span>
-        </td>`;
-      }
-      if (fullReq) {
-        const tk = `pv_${++tipSeq}`;
-        window._previewTooltipDataMap[tk] = {
-          title: `📅 Ngày ${wd.ddmm} • Đăng ký làm FULL tuần`,
-          titleColor: '#4ade80',
-          loai: 'LÀM FULL TUẦN',
-          loaiColor: '#86efac',
-          lyDo: fullReq.lyDoClean || 'Đăng ký làm FULL tuần sau',
-          extra: `🕒 Gửi lúc: ${fullReq.timestamp || '—'}`
-        };
-        return `<td class="p-1 bg-success-subtle" style="cursor:pointer;"
-                    onmouseenter="window.hienTooltipPreviewTheoKey(event, '${tk}')"
-                    onmousemove="window.diChuyenTooltipOffO(event)"
-                    onmouseleave="window.anTooltipOffO()">
-          <span class="badge bg-success-subtle text-success border border-success-subtle" style="font-size:10px;">FULL</span>
-        </td>`;
-      }
-      return `<td class="text-muted small">—</td>`;
-    }).join('');
+      const dayCellsHtml = weekDays.map(wd => {
+        const sheetVal = rd.dailySchedule ? (rd.dailySchedule[wd.date] || rd.dailySchedule[wd.ddmm] || '') : '';
+        const isSheetOff = String(sheetVal).toLowerCase().includes('off');
+        const matchingReq = reqs.find(rq => !rq.isFullReq && rq.inWeekDates.includes(wd.ddmm));
+        const approvedFullInfo = !hasAnySheetOffInWeek && rd.approvedFullDays ? rd.approvedFullDays[wd.ddmm] : null;
 
-    let actionHtml = '<span class="text-muted small">—</span>';
-    if (hasPend) {
-      actionHtml = reqs.map(rq => `
-        <div class="d-flex justify-content-between align-items-center gap-1 mb-1 p-1 rounded bg-light border">
-          <div class="text-start" style="font-size: 11px; line-height: 1.25;">
-            <div>
-              <b class="${rq.isFullReq ? 'text-success' : 'text-danger'}">${escapeHtmlOffTip(rq.ngayNghi)}</b>
-              <span class="badge ${rq.isFullReq ? 'bg-success text-white' : 'bg-info-subtle text-dark border'}" style="font-size:9.5px;">${escapeHtmlOffTip(rq.loaiReq)}</span>
+        if (matchingReq) {
+          const tk = `pv_${++tipSeq}`;
+          window._previewTooltipDataMap[tk] = {
+            title: `📅 Ngày ${wd.ddmm} • Đơn chờ duyệt`,
+            titleColor: '#fbbf24',
+            loai: matchingReq.loaiReq,
+            loaiColor: '#fde047',
+            lyDo: matchingReq.lyDoClean || 'Không có lí do',
+            extra: `🕒 Gửi lúc: ${matchingReq.timestamp || '—'}`,
+            hasImg: Boolean(matchingReq.hinhAnh)
+          };
+          return `<td class="p-1 bg-warning-subtle" style="cursor:pointer;"
+                      onmouseenter="window.hienTooltipPreviewTheoKey(event, '${tk}')"
+                      onmousemove="window.diChuyenTooltipOffO(event)"
+                      onmouseleave="window.anTooltipOffO()">
+            <span class="badge bg-warning text-dark border border-danger fw-bold d-block" style="font-size:10.5px;">CHỜ: ${matchingReq.loaiReq}</span>
+            ${isSheetOff ? `<span class="badge bg-danger mt-1" style="font-size:9px;">Đã: ${sheetVal}</span>` : ''}
+          </td>`;
+        }
+        if (isSheetOff) {
+          const det = (rd.offDetails && rd.offDetails[wd.ddmm]) || {};
+          const tk = `pv_${++tipSeq}`;
+          window._previewTooltipDataMap[tk] = {
+            title: `📅 Ngày ${wd.ddmm} • Đã điền OFF trên Sheet`,
+            titleColor: '#fbbf24',
+            loai: sheetVal || det.loai || 'OFF',
+            loaiColor: '#fda4af',
+            lyDo: det.lyDo || 'Không có lí do',
+            extra: det.nguoiDien ? `👤 ${det.nguoiDien}` : ''
+          };
+          return `<td class="p-1" style="cursor:pointer;"
+                      onmouseenter="window.hienTooltipPreviewTheoKey(event, '${tk}')"
+                      onmousemove="window.diChuyenTooltipOffO(event)"
+                      onmouseleave="window.anTooltipOffO()">
+            <span class="badge bg-danger opacity-75" style="font-size:10.5px;">${sheetVal}</span>
+          </td>`;
+        }
+        if (fullReq) {
+          const tk = `pv_${++tipSeq}`;
+          window._previewTooltipDataMap[tk] = {
+            title: `📅 Ngày ${wd.ddmm} • Chờ duyệt làm FULL tuần`,
+            titleColor: '#fde047',
+            loai: 'CHỜ DUYỆT LÀM FULL',
+            loaiColor: '#86efac',
+            lyDo: fullReq.lyDoClean || 'Đăng ký làm FULL tuần sau',
+            extra: `🕒 Gửi lúc: ${fullReq.timestamp || '—'}`
+          };
+          return `<td class="p-1 bg-warning-subtle" style="cursor:pointer;"
+                      onmouseenter="window.hienTooltipPreviewTheoKey(event, '${tk}')"
+                      onmousemove="window.diChuyenTooltipOffO(event)"
+                      onmouseleave="window.anTooltipOffO()">
+            <span class="badge bg-warning text-dark border border-success fw-bold" style="font-size:10px;">CHỜ: FULL</span>
+          </td>`;
+        }
+        if (approvedFullInfo) {
+          const tk = `pv_${++tipSeq}`;
+          window._previewTooltipDataMap[tk] = {
+            title: `📅 Ngày ${wd.ddmm} • Đã duyệt làm FULL tuần`,
+            titleColor: '#4ade80',
+            loai: 'LÀM FULL TUẦN (ĐÃ DUYỆT)',
+            loaiColor: '#86efac',
+            lyDo: approvedFullInfo.lyDo || 'Đăng ký làm FULL tuần',
+            extra: approvedFullInfo.nguoiDuyet ? `👤 Duyệt bởi: ${approvedFullInfo.nguoiDuyet}` : ''
+          };
+          return `<td class="p-1 bg-success-subtle" style="cursor:pointer;"
+                      onmouseenter="window.hienTooltipPreviewTheoKey(event, '${tk}')"
+                      onmousemove="window.diChuyenTooltipOffO(event)"
+                      onmouseleave="window.anTooltipOffO()">
+            <span class="badge bg-success text-white fw-bold" style="font-size:10px;">FULL</span>
+          </td>`;
+        }
+        return `<td class="text-muted small">—</td>`;
+      }).join('');
+
+      let actionHtml = '<span class="text-muted small">—</span>';
+      if (hasPend) {
+        actionHtml = reqs.map(rq => `
+          <div class="d-flex justify-content-between align-items-center gap-1 mb-1 p-1 rounded bg-light border">
+            <div class="text-start" style="font-size: 11px; line-height: 1.25;">
+              <div>
+                <b class="${rq.isFullReq ? 'text-success' : 'text-danger'}">${escapeHtmlOffTip(rq.ngayNghi)}</b>
+                <span class="badge ${rq.isFullReq ? 'bg-success text-white' : 'bg-info-subtle text-dark border'}" style="font-size:9.5px;">${escapeHtmlOffTip(rq.loaiReq)}</span>
+              </div>
+              <div class="text-dark">${escapeHtmlOffTip(rq.lyDoClean || '—')}</div>
             </div>
-            <div class="text-dark">${escapeHtmlOffTip(rq.lyDoClean || '—')}</div>
-          </div>
-          <div class="btn-group btn-group-sm flex-shrink-0">
-            ${rq.hinhAnh ? `<button type="button" class="btn btn-xs btn-primary py-0 px-1 fw-bold" title="Xem ảnh minh chứng" onclick="window.xemAnhPreviewTheoRow(${rq.rowIndex})"><i class="bi bi-image"></i></button>` : ''}
-            <button type="button" class="btn btn-xs btn-success py-0 px-1 fw-bold" title="Duyệt riêng đơn này" onclick="window.xuLyDonLeTrongPreview(${rq.rowIndex}, 'Đã duyệt')">
-              <i class="bi bi-check-lg"></i>
-            </button>
-            <button type="button" class="btn btn-xs btn-danger py-0 px-1 fw-bold" title="Từ chối đơn này" onclick="window.xuLyDonLeTrongPreview(${rq.rowIndex}, 'Từ chối')">
-              <i class="bi bi-x-lg"></i>
-            </button>
-          </div>
-        </div>`).join('');
-    }
+            <div class="btn-group btn-group-sm flex-shrink-0">
+              ${rq.hinhAnh ? `<button type="button" class="btn btn-xs btn-primary py-0 px-1 fw-bold" title="Xem ảnh minh chứng" onclick="window.xemAnhPreviewTheoRow(${rq.rowIndex})"><i class="bi bi-image"></i></button>` : ''}
+              <button type="button" class="btn btn-xs btn-success py-0 px-1 fw-bold" title="Duyệt riêng đơn này" onclick="window.xuLyDonLeTrongPreview(${rq.rowIndex}, 'Đã duyệt')">
+                <i class="bi bi-check-lg"></i>
+              </button>
+              <button type="button" class="btn btn-xs btn-danger py-0 px-1 fw-bold" title="Từ chối đơn này" onclick="window.xuLyDonLeTrongPreview(${rq.rowIndex}, 'Từ chối')">
+                <i class="bi bi-x-lg"></i>
+              </button>
+            </div>
+          </div>`).join('');
+      } else if (hasApprovedFullInWeek) {
+        actionHtml = '<span class="badge bg-success-subtle text-success border border-success-subtle fw-semibold"><i class="bi bi-check-circle-fill me-1"></i>Đã duyệt làm FULL</span>';
+      }
 
-        const rowCls = hasPend ? (fullReq && reqs.length === 1 ? 'table-success' : 'table-warning') : '';
-    html += `
-      <tr class="${rowCls}">
-        <td class="text-muted small">${rIdx + 1}</td>
-
+      const rowCls = hasPend ? 'table-warning' : '';
+      html += `
+        <tr class="${rowCls}">
+          <td class="text-muted small">${rIdx + 1}</td>
           <td class="font-monospace fw-bold text-primary">${rd.id}</td>
           <td class="text-start fw-bold text-dark">${rd.name}</td>
           <td class="text-start small text-secondary">${rd.phuongDeli || '—'}</td>
@@ -4321,6 +4350,7 @@ window.renderPreviewOffTuanSau = function() {
           <td class="text-start p-1">${actionHtml}</td>
         </tr>`;
     });
+
 
     html += `</tbody></table></div></div>`;
   });
