@@ -503,13 +503,12 @@
         const caKey = caDiemDanhHienTai === 'COT 2' ? 'COT2' : 'COT1';
         const cfgCa = cfgAll[caKey];
 
-        if (!cfgCa.dangMoThucTe) {
+                if (!cfgCa.dangMoThucTe) {
           document.getElementById('formDiemDanh').style.display = 'none';
           const box = document.getElementById('boxDaDiemDanh');
           box.style.display = 'block';
           box.className = 'alert alert-danger border-danger text-center p-4';
 
-          // Chuyển đổi định dạng giờ gọn: 15h, 15h30, 5h30... (không chú thích)
           function formatGon(t) {
             if (!t) return '';
             const p = t.split(':');
@@ -518,20 +517,34 @@
             return m > 0 ? `${h}h${m < 10 ? '0' + m : m}` : `${h}h`;
           }
 
+          const isKhoaHan = Boolean(cfgCa.khoaHan || cfgCa.trangThaiThuCong === 'DONG');
           const gioMoTxt = formatGon(cfgCa.gioMo);
           const gioDongTxt = formatGon(cfgCa.gioDong);
 
-          box.innerHTML = `
-            <i class="bi bi-lock-fill fs-1 text-danger d-block mb-2"></i>
-            <h5 class="fw-bold text-danger mb-1">CỔNG ĐIỂM DANH ${caDiemDanhHienTai} ĐANG KHÓA!</h5>
-            <div class="small text-muted mb-3">${cfgCa.thongBao}</div>
-            <div class="badge bg-dark py-2 px-3 font-monospace" style="font-size:0.9rem;">
-              Khung giờ mở: ${gioMoTxt} - ${gioDongTxt}
-            </div>
-            <div class="small text-secondary mt-3">Vui lòng liên hệ FTE khu vực nếu cần mở cổng bổ sung.</div>
-          `;
+          if (isKhoaHan) {
+            box.innerHTML = `
+              <i class="bi bi-shield-lock-fill fs-1 text-danger d-block mb-2"></i>
+              <h5 class="fw-bold text-danger mb-1">MÃ QR ${caDiemDanhHienTai} ĐÃ BỊ KHÓA HẲN!</h5>
+              <div class="small text-muted mb-3">${cfgCa.thongBao || 'Điều phối đã khóa thủ công cổng điểm danh này.'}</div>
+              <div class="badge bg-danger py-2 px-3" style="font-size:0.85rem;">
+                Khóa thủ công — Không tự mở theo khung giờ
+              </div>
+              <div class="small text-secondary mt-3">Vui lòng liên hệ FTE khu vực khi cần mở lại mã QR.</div>
+            `;
+          } else {
+            box.innerHTML = `
+              <i class="bi bi-lock-fill fs-1 text-danger d-block mb-2"></i>
+              <h5 class="fw-bold text-danger mb-1">CỔNG ĐIỂM DANH ${caDiemDanhHienTai} ĐANG KHÓA!</h5>
+              <div class="small text-muted mb-3">${cfgCa.thongBao}</div>
+              <div class="badge bg-dark py-2 px-3 font-monospace" style="font-size:0.9rem;">
+                Khung giờ mở: ${gioMoTxt} - ${gioDongTxt}
+              </div>
+              <div class="small text-secondary mt-3">Vui lòng liên hệ FTE khu vực nếu cần mở cổng bổ sung.</div>
+            `;
+          }
           return;
         }
+
       } catch(e) {
         console.warn("Không kiểm tra được cổng:", e);
       }

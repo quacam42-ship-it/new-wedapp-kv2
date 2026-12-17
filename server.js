@@ -1855,34 +1855,87 @@ app.get('/api/danh-sach-bk-da-gan', async (req, res) => {
 });
 
 // 5. Cấu hình đóng/mở cổng điểm danh
+// trangThaiThuCong: 'DONG' (Khóa hẳn QR, bỏ qua giờ) | 'MO' (Theo khung giờ) | 'EP_MO' (Mở tự do, bỏ qua giờ)
 let cauHinhHaiCa = {
   COT1: { trangThaiThuCong: 'MO', gioMo: '11:40', gioDong: '12:15' },
   COT2: { trangThaiThuCong: 'MO', gioMo: '15:30', gioDong: '16:15' },
 };
 
+function chuanHoaHHMM(str) {
+  if (!str) return '';
+  const p = String(str).trim().split(':');
+  if (p.length < 2) return String(str).trim();
+  return `${String(parseInt(p[0], 10) || 0).padStart(2, '0')}:${String(parseInt(p[1], 10) || 0).padStart(2, '0')}`;
+}
+
 function kiemTraCaDangMo(caKey) {
   const ca = caKey === 'COT2' ? 'COT2' : 'COT1';
+  const labelCa = ca === 'COT2' ? 'COT 2' : 'COT 1';
   const cfg = cauHinhHaiCa[ca];
-  if (cfg.trangThaiThuCong === 'DONG') {
-    return { dangMo: false, lyDo: `Điều phối đã KHÓA cổng điểm danh của ${ca === 'COT2' ? 'COT 2' : 'COT 1'}!` };
+
+  if (cfg.trangThaiThuCong === 'DONG' || cfg.trangThaiThuCong === 'KHOA_HAN') {
+    return {
+      dangMo: false,
+      khoaHan: true,
+      moTuDo: false,
+      lyDo: `Điều phối đã KHÓA HẲN mã QR điểm danh ${labelCa} (không tự mở theo giờ)!`
+    };
   }
-  if (cfg.trangThaiThuCong === 'EP_MO') return { dangMo: true };
+  if (cfg.trangThaiThuCong === 'EP_MO') {
+    return {
+      dangMo: true,
+      khoaHan: false,
+      moTuDo: true,
+      lyDo: `Đang mở tự do ${labelCa} (không giới hạn khung giờ)`
+    };
+  }
 
   const now = new Date();
-  const gioHienTai = now.toLocaleTimeString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour12: false, hour: '2-digit', minute: '2-digit' });
-  if (gioHienTai < cfg.gioMo || gioHienTai > cfg.gioDong) {
-    return { dangMo: false, lyDo: `Hết giờ điểm danh ${ca === 'COT2' ? 'COT 2' : 'COT 1'} (Khung giờ: ${cfg.gioMo} - ${cfg.gioDong})!` };
+  const gioHienTai = chuanHoaHHMM(
+    now.toLocaleTimeString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour12: false, hour: '2-digit', minute: '2-digit' })
+  );
+  const gioMoChuan = chuanHoaHHMM(cfg.gioMo);
+  const gioDongChuan = chuanHoaHHMM(cfg.gioDong);
+
+  if (gioHienTai < gioMoChuan || gioHienTai > gioDongChuan) {
+    return {
+      dangMo: false,
+      khoaHan: false,
+      moTuDo: false,
+      lyDo: `Ngoài khung giờ điểm danh ${labelCa} (${gioMoChuan} - ${gioDongChuan})!`
+    };
   }
-  return { dangMo: true };
+  return {
+    dangMo: true,
+    khoaHan: false,
+    moTuDo: false,
+    lyDo: `Đang mở theo khung giờ (${gioMoChuan} - ${gioDongChuan})`
+  };
+}
+
+function dongGoiCauHinhHaiCa() {
+  const check1 = kiemTraCaDangMo('COT1');
+  const check2 = kiemTraCaDangMo('COT2');
+  return {
+    COT1: {
+      ...cauHinhHaiCa.COT1,
+      dangMoThucTe: check1.dangMo,
+      khoaHan: check1.khoaHan,
+      moTuDo: check1.moTuDo,
+      thongBao: check1.lyDo
+    },
+    COT2: {
+      ...cauHinhHaiCa.COT2,
+      dangMoThucTe: check2.dangMo,
+      khoaHan: check2.khoaHan,
+      moTuDo: check2.moTuDo,
+      thongBao: check2.lyDo
+    },
+  };
 }
 
 app.get('/api/cau-hinh-diem-danh', (req, res) => {
-  const check1 = kiemTraCaDangMo('COT1');
-  const check2 = kiemTraCaDangMo('COT2');
-  res.json({
-    COT1: { ...cauHinhHaiCa.COT1, dangMoThucTe: check1.dangMo, thongBao: check1.lyDo || 'Đang mở' },
-    COT2: { ...cauHinhHaiCa.COT2, dangMoThucTe: check2.dangMo, thongBao: check2.lyDo || 'Đang mở' },
-  });
+  res.json(dongGoiCauHinhHaiCa());
 });
 
 app.post('/api/cap-nhat-cau-hinh-ca', (req, res) => {
@@ -1892,19 +1945,30 @@ app.post('/api/cap-nhat-cau-hinh-ca', (req, res) => {
   }
 
   const { caKey, trangThaiThuCong, gioMo, gioDong } = req.body;
-  const ca = caKey === 'COT2' ? 'COT2' : 'COT1';
-  if (trangThaiThuCong) cauHinhHaiCa[ca].trangThaiThuCong = trangThaiThuCong;
-  if (gioMo) cauHinhHaiCa[ca].gioMo = gioMo;
-  if (gioDong) cauHinhHaiCa[ca].gioDong = gioDong;
-  const check1 = kiemTraCaDangMo('COT1');
-  const check2 = kiemTraCaDangMo('COT2');
+  const targets = caKey === 'ALL' ? ['COT1', 'COT2'] : [caKey === 'COT2' ? 'COT2' : 'COT1'];
+
+  targets.forEach((ca) => {
+    if (trangThaiThuCong) {
+      cauHinhHaiCa[ca].trangThaiThuCong = trangThaiThuCong === 'KHOA_HAN' ? 'DONG' : trangThaiThuCong;
+    }
+    if (gioMo) cauHinhHaiCa[ca].gioMo = chuanHoaHHMM(gioMo);
+    if (gioDong) cauHinhHaiCa[ca].gioDong = chuanHoaHHMM(gioDong);
+  });
+
+  const labelTarget = caKey === 'ALL' ? 'cả 2 ca (COT 1 & COT 2)' : (caKey === 'COT2' ? 'COT 2' : 'COT 1');
+  let actionMsg = `Đã cập nhật cấu hình cho ${labelTarget}!`;
+  if (trangThaiThuCong === 'DONG' || trangThaiThuCong === 'KHOA_HAN') {
+    actionMsg = `🔒 Đã KHÓA HẲN mã QR điểm danh ${labelTarget}!`;
+  } else if (trangThaiThuCong === 'EP_MO') {
+    actionMsg = `🔓 Đã MỞ TỰ DO mã QR điểm danh ${labelTarget} (bỏ qua khung giờ)!`;
+  } else if (trangThaiThuCong === 'MO') {
+    actionMsg = `⏰ Đã chuyển ${labelTarget} về chế độ tự động theo khung giờ!`;
+  }
+
   res.json({
     success: true,
-    message: `Đã cập nhật cấu hình cho ${ca === 'COT2' ? 'COT 2' : 'COT 1'}!`,
-    cauHinhMoi: {
-      COT1: { ...cauHinhHaiCa.COT1, dangMoThucTe: check1.dangMo, thongBao: check1.lyDo || 'Đang mở' },
-      COT2: { ...cauHinhHaiCa.COT2, dangMoThucTe: check2.dangMo, thongBao: check2.lyDo || 'Đang mở' },
-    },
+    message: actionMsg,
+    cauHinhMoi: dongGoiCauHinhHaiCa(),
   });
 });
 
