@@ -3433,8 +3433,9 @@ const SPREADSHEET_XIN_OFF_ID = '1-dJZvM-GMHpeBK6OrsdCoVKPn-5jb5JMtSW1uEqmfJw';
 
 app.get('/api/xin-off/list', async (req, res) => {
   try {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
     const response = await sheets.spreadsheets.values.get({
-      spreadsheetId: SPREADSHEET_XIN_OFF_ID, range: "'Sheet1'!A2:I1000"
+      spreadsheetId: SPREADSHEET_XIN_OFF_ID, range: "'Sheet1'!A2:I5000"
     });
     const rows = response.data.values || [];
     const list = rows.map((r, i) => ({
@@ -3442,13 +3443,13 @@ app.get('/api/xin-off/list', async (req, res) => {
       ngayNghi: r[3] || '', tongNgay: r[4] || '', lyDo: r[5] || '', hopLe: r[6] || '',
       trangThai: r[7] || 'Chờ duyệt', hinhAnh: r[8] || ''
     }))
-    // CHỈNH SỬA: Lọc triệt để, chỉ ném về web những đơn nào có chứa chữ "chờ duyệt"
-    .filter(item => item.trangThai.toLowerCase().includes('chờ'))
+    .filter(item => (item.riderId || item.riderName) && item.trangThai.toLowerCase().includes('chờ'))
     .reverse(); 
     
     res.json({ success: true, data: list });
   } catch (error) { res.status(500).json({ success: false, message: error.message }); }
 });
+
 
 // API MỚI: Dành cho Rider xem lịch sử và thông báo của riêng mình
 app.get('/api/xin-off/my-requests', async (req, res) => {

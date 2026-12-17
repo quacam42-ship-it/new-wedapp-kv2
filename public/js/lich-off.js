@@ -607,7 +607,8 @@ async function moBangDuyetOff() {
     : (window.ridersData || []);
 
   try {
-    const res = await fetch(`${API_BASE}/xin-off/list`);
+        const res = await fetch(`${API_BASE}/xin-off/list?_t=${Date.now()}`, { cache: 'no-store' });
+
     const data = await res.json();
     if (data.success && data.data.length > 0) {
       let html = '';
@@ -661,16 +662,19 @@ async function moBangDuyetOff() {
       });
       tbody.innerHTML = html;
 
-      const badge = document.getElementById('badgePendingOff');
+            const badge = document.getElementById('badgePendingOff');
       if (badge) {
         badge.innerText = pendingCount;
         badge.style.display = pendingCount > 0 ? 'inline-block' : 'none';
       }
+      window.dongBoThongBaoDonChoDuyet(data.data || []);
     } else {
       tbody.innerHTML = '<tr><td colspan="12" class="text-center py-4 text-muted">Tuyệt vời! Không còn đơn nào chờ duyệt.</td></tr>';
       const badge = document.getElementById('badgePendingOff');
       if (badge) badge.style.display = 'none';
+      window.dongBoThongBaoDonChoDuyet([]);
     }
+
   } catch (e) {
     tbody.innerHTML = '<tr><td colspan="12" class="text-danger py-4">Lỗi kết nối máy chủ!</td></tr>';
   }
@@ -689,11 +693,13 @@ if (typeof window.kiemTraQuyenSua === 'function' && !window.kiemTraQuyenSua('lic
       body: JSON.stringify({ rowIndex: rowIndex, newStatus: trangThaiMoi, nguoiDuyet: nguoiDuyet })
     });
     const data = await res.json();
-    if (data.success) {
+        if (data.success) {
       if (data.message) alert("✅ " + data.message);
-      moBangDuyetOff(); 
-      if (typeof loadRiderData === 'function') loadRiderData();
+      await moBangDuyetOff();
+      await window.dongBoThongBaoDonChoDuyet();
+      if (typeof loadRiderData === 'function') loadRiderData(true);
     } else alert("Lỗi: " + data.message);
+
   } catch(e) { alert("Lỗi kết nối mạng!"); }
 }
 
@@ -4035,7 +4041,8 @@ window.moModalPreviewOffTuanSau = async function(isRefreshOnly = false) {
 
     window.capNhatDropdownNhomPreview();
     window.renderPreviewOffTuanSau();
-    window.capNhatBadgePreviewTuanSau(window.previewNextWeekPendingCache);
+        window.dongBoThongBaoDonChoDuyet(window.previewNextWeekPendingCache);
+
   } catch (err) {
     if (bodyEl) bodyEl.innerHTML = `<div class="alert alert-danger m-3">❌ Lỗi tải dữ liệu Preview: ${err.message}</div>`;
   }
@@ -4384,7 +4391,8 @@ window.duyetTongNhomTuanSau = async function(gIdx, groupName, rowIndices) {
     if (res.ok && data.success) {
       alert('✅ ' + data.message);
       await window.moModalPreviewOffTuanSau(true);
-      if (typeof window.checkDonChuaDuyet === 'function') window.checkDonChuaDuyet(false);
+            await window.dongBoThongBaoDonChoDuyet();
+
     } else {
       alert('❌ Lỗi: ' + (data.message || 'Không thể duyệt tổng!'));
       if (btn) { btn.disabled = false; btn.innerHTML = `<i class="bi bi-check-all me-1"></i>Duyệt tổng nhóm (${rowIndices.length} đơn)`; }
@@ -4409,7 +4417,8 @@ window.xuLyDonLeTrongPreview = async function(rowIndex, newStatus) {
     if (res.ok && data.success) {
       alert('✅ ' + (data.message || 'Đã cập nhật đơn!'));
       await window.moModalPreviewOffTuanSau(true);
-      if (typeof window.checkDonChuaDuyet === 'function') window.checkDonChuaDuyet(false);
+            await window.dongBoThongBaoDonChoDuyet();
+
     } else {
       alert('❌ Lỗi: ' + (data.message || 'Không cập nhật được!'));
     }
@@ -4417,6 +4426,64 @@ window.xuLyDonLeTrongPreview = async function(rowIndex, newStatus) {
     alert('❌ Lỗi kết nối mạng!');
   }
 };
+
+window.dongBoThongBaoDonChoDuyet = async function(preloadedList = null) {
+  try {
+    let list = preloadedList;
+    if (!Array.isArray(list)) {
+      const res = await fetch(`${API_BASE}/xin-off/list?_t=${Date.now()}`, { cache: 'no-store' });
+      const data = await res.json();
+      list = (data && data.success && Array.isArray(data.data)) ? data.data : [];
+    }
+    const totalPending = list.length;
+
+    // 1. Cập nhật badge nút "Duyệt Đơn OFF"
+    const badgeBtnOff = document.getElementById('badgePendingOff');
+    if (badgeBtnOff) {
+      badgeBtnOff.innerText = totalPending;
+      badgeBtnOff.style.display = totalPending > 0 ? 'inline-block' : 'none';
+    }
+
+    // 2. Cập nhật badge nút "Preview Tuần Sau"
+    if (typeof window.capNhatBadgePreviewTuanSau === 'function') {
+      window.capNhatBadgePreviewTuanSau(list);
+    }
+
+    // 3. Cập nhật chấm đỏ trên tab "Lịch OFF" ở thanh menu trên cùng
+    document.querySelectorAll('nav a, nav button, .nav-link, .navbar a, .navbar button').forEach(el => {
+      if ((el.textContent || '').includes('Lịch OFF')) {
+        el.querySelectorAll('.badge').forEach(b => {
+          b.innerText = totalPending;
+          b.style.display = totalPending > 0 ? 'inline-block' : 'none';
+        });
+      }
+    });
+
+    // 4. Cập nhật / ẩn thanh thông báo vàng "Có X đơn xin OFF đang chờ duyệt"
+    const bannerBtn = Array.from(document.querySelectorAll('button, a')).find(btn =>
+      (btn.textContent || '').trim().toLowerCase().includes('duyệt ngay')
+    );
+    const bannerBox = bannerBtn
+      ? (bannerBtn.closest('.alert, [id*="banner" i], [id*="thongBao" i], [id*="Banner"], [id*="Alert"]') || bannerBtn.parentElement)
+      : null;
+
+    if (bannerBox) {
+      if (totalPending === 0) {
+        bannerBox.classList.add('d-none');
+        bannerBox.style.display = 'none';
+      } else {
+        bannerBox.classList.remove('d-none');
+        bannerBox.style.display = '';
+      }
+    }
+
+    // 5. Gọi lại hàm kiểm tra trong index.html (nếu có) để đồng bộ nội dung text
+    if (typeof window.checkDonChuaDuyet === 'function') {
+      window.checkDonChuaDuyet(false);
+    }
+  } catch (e) {}
+};
+
 
 let _lastFetchNextWeekBadgeMs = 0;
 window.capNhatBadgePreviewTuanSau = async function(preloadedList = null) {
