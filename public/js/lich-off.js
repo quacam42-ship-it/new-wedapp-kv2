@@ -2464,22 +2464,369 @@ function doiTuanNewOff() {
   renderTableNewOff(true);
 }
 
+window.activePopupOffRiderId = null;
+window.activePopupOffMode = 'WEEK';   // 'WEEK' | 'MONTH'
+window.activePopupOffMonth = 'ALL';   // 'ALL' | '11' | '12' | ...
+
+function parseMonthDayFromDateStr(dateStr) {
+  const parts = String(dateStr || '').split(/[\/\-]/);
+  if (parts.length < 2) return { day: 0, month: 0 };
+  if (parts[0].length === 4) {
+    return { month: parseInt(parts[1], 10) || 0, day: parseInt(parts[2], 10) || 0 };
+  }
+  return { day: parseInt(parts[0], 10) || 0, month: parseInt(parts[1], 10) || 0 };
+}
+
+function getWeekdayColIdx(thuStr) {
+  const s = String(thuStr || '').toLowerCase().trim();
+  if (s.includes('2')) return 0;
+  if (s.includes('3')) return 1;
+  if (s.includes('4')) return 2;
+  if (s.includes('5')) return 3;
+  if (s.includes('6')) return 4;
+  if (s.includes('7')) return 5;
+  if (s.includes('cn') || s.includes('chủ nhật') || s.includes('chu nhat')) return 6;
+  return -1;
+}
+
+function damBaoModalChonLichTuanThang() {
+  let modalEl = document.getElementById('modalChonLichTuanThang');
+  if (!modalEl) {
+    const wrap = document.createElement('div');
+    wrap.innerHTML = `
+      <div class="modal fade" id="modalChonLichTuanThang" tabindex="-1" style="z-index: 1085; background: rgba(15,23,42,0.55);">
+        <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+          <div class="modal-content border-0 shadow-lg" style="border-radius: 14px;">
+            <div class="modal-header bg-primary text-white py-2 px-3">
+              <div>
+                <h6 class="modal-title fw-bold mb-0" id="titlePopupLichTuanThang">
+                  <i class="bi bi-calendar3 me-1"></i>CHỌN LỊCH OFF THEO TUẦN / THÁNG
+                </h6>
+                <div class="small opacity-75" id="subPopupLichTuanThang" style="font-size: 11.5px;"></div>
+              </div>
+              <button type="button" class="btn-close btn-close-white" onclick="window.dongPopupChonLichTuanThang()"></button>
+            </div>
+
+            <div class="px-3 py-2 bg-white border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2">
+              <div class="btn-group btn-group-sm shadow-sm" role="group">
+                <button type="button" id="btnModePopupWeek" class="btn btn-primary fw-bold" onclick="window.doiCheDoPopupLichOff('WEEK')">
+                  <i class="bi bi-calendar-week me-1"></i>Xếp theo Tuần
+                </button>
+                <button type="button" id="btnModePopupMonth" class="btn btn-outline-primary fw-bold" onclick="window.doiCheDoPopupLichOff('MONTH')">
+                  <i class="bi bi-calendar-month me-1"></i>Xếp theo Tháng
+                </button>
+              </div>
+              <div id="wrapFilterMonthPopupOff" class="d-flex flex-wrap gap-1"></div>
+            </div>
+
+            <div class="px-3 py-2 bg-light border-bottom d-flex flex-wrap align-items-center gap-2" style="font-size: 11.5px;">
+              <span><span class="badge bg-danger opacity-75">&nbsp;</span> Đã OFF trên Sheet</span>
+              <span><span class="badge bg-danger border border-primary border-2">*</span> Mới chọn (chờ lưu)</span>
+              <span><span class="badge bg-warning text-dark">!</span> Ngày đặc biệt (cần ghi chú)</span>
+              <div class="ms-auto d-flex align-items-center gap-2">
+                <select id="selPopupLoaiOff" class="form-select form-select-sm fw-bold" style="width: 135px; font-size: 12px;" onchange="window.dongBoLoaiNoteTuPopup()">
+                  <option value="OFF">OFF</option>
+                  <option value="OFF PICK">OFF PICK</option>
+                  <option value="OFF DELI">OFF DELI</option>
+                  <option value="OFF đột xuất">OFF đột xuất</option>
+                </select>
+                <input type="text" id="txtPopupNoteOff" class="form-control form-control-sm" style="width: 185px; font-size: 12px;" placeholder="Ghi chú lý do..." oninput="window.dongBoLoaiNoteTuPopup()">
+              </div>
+            </div>
+
+            <div class="modal-body p-3 bg-light" id="bodyPopupLichTuanThang" style="max-height: 62vh;"></div>
+
+            <div class="modal-footer bg-white border-top py-2 px-3 d-flex justify-content-between align-items-center">
+              <div class="small fw-semibold text-dark" id="footerInfoPopupLichOff"></div>
+              <button type="button" class="btn btn-sm btn-primary fw-bold px-4" onclick="window.dongPopupChonLichTuanThang()">
+                <i class="bi bi-check-lg me-1"></i>Xong — Quay lại bảng
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>`;
+    document.body.appendChild(wrap.firstElementChild);
+    modalEl = document.getElementById('modalChonLichTuanThang');
+  }
+  return modalEl;
+}
+
 window.moRongNgaySauBangOff = function(riderId) {
-  luuThongTinOff(riderId, true);
-  expandedExtraDaysMap[riderId] = (expandedExtraDaysMap[riderId] || 0) + 7;
-  const wrap = document.querySelector('#modalDangKyAllRider .table-responsive');
-  const prevScroll = wrap ? wrap.scrollTop : 0;
-  renderTableNewOff(true);
-  if (wrap) wrap.scrollTop = prevScroll;
+  window.moPopupChonLichTuanThang(riderId);
 };
 
-window.thuGonNgaySauBangOff = function(riderId) {
+window.moPopupChonLichTuanThang = function(riderId) {
   luuThongTinOff(riderId, true);
-  delete expandedExtraDaysMap[riderId];
+  window.activePopupOffRiderId = riderId;
+  window.activePopupOffMonth = 'ALL';
+
+  const rd = (ridersData || []).find(x => String(x.id) === String(riderId));
+  if (!rd) return;
+
+  const modalEl = damBaoModalChonLichTuanThang();
+  const titleEl = document.getElementById('titlePopupLichTuanThang');
+  const subEl = document.getElementById('subPopupLichTuanThang');
+  if (titleEl) titleEl.innerHTML = `<i class="bi bi-calendar3 me-1"></i>${rd.name} (${rd.id})`;
+  if (subEl) subEl.innerText = `${rd.ca || ''} • ${rd.quanDeli || ''} (P.${rd.phuongDeli || '-'})`;
+
+  const draft = newOffSyncSession[riderId] || { addedDates: [], removedDates: [], loaiOff: 'OFF', note: '' };
+  const selLoai = document.getElementById('selPopupLoaiOff');
+  const txtNote = document.getElementById('txtPopupNoteOff');
+  if (selLoai) selLoai.value = draft.loaiOff || 'OFF';
+  if (txtNote) txtNote.value = draft.note || '';
+
+  window.renderNoiDungPopupLichOff();
+  bootstrap.Modal.getOrCreateInstance(modalEl, { backdrop: false }).show();
+};
+
+window.dongPopupChonLichTuanThang = function() {
+  const modalEl = document.getElementById('modalChonLichTuanThang');
+  if (modalEl) bootstrap.Modal.getInstance(modalEl)?.hide();
+
   const wrap = document.querySelector('#modalDangKyAllRider .table-responsive');
   const prevScroll = wrap ? wrap.scrollTop : 0;
   renderTableNewOff(true);
   if (wrap) wrap.scrollTop = prevScroll;
+
+  if (document.getElementById('modalDangKyAllRider')?.classList.contains('show')) {
+    setTimeout(() => document.body.classList.add('modal-open'), 150);
+  }
+};
+
+window.doiCheDoPopupLichOff = function(mode) {
+  window.activePopupOffMode = mode;
+  window.renderNoiDungPopupLichOff();
+};
+
+window.chonThangPopupLichOff = function(mKey) {
+  window.activePopupOffMonth = mKey;
+  window.renderNoiDungPopupLichOff();
+};
+
+window.dongBoLoaiNoteTuPopup = function() {
+  const id = window.activePopupOffRiderId;
+  if (!id) return;
+  if (!newOffSyncSession[id]) {
+    newOffSyncSession[id] = { addedDates: [], removedDates: [], loaiOff: 'OFF', tuyenBK: '', backup: '', note: '' };
+  }
+  const selLoai = document.getElementById('selPopupLoaiOff');
+  const txtNote = document.getElementById('txtPopupNoteOff');
+  if (selLoai) newOffSyncSession[id].loaiOff = selLoai.value || 'OFF';
+  if (txtNote) newOffSyncSession[id].note = txtNote.value || '';
+
+  const mainLoai = document.getElementById('loai_' + id);
+  const mainNote = document.getElementById('note_' + id);
+  if (mainLoai && selLoai) mainLoai.value = selLoai.value;
+  if (mainNote && txtNote) mainNote.value = txtNote.value;
+  luuNgamHaiPhienOff();
+};
+
+window.toggleDayOffInPopup = function(riderId, dateStr, thuStr, btnEl) {
+  toggleDayOffBtn(riderId, dateStr, thuStr, btnEl);
+  window.renderNoiDungPopupLichOff();
+};
+
+window.renderNoiDungPopupLichOff = function() {
+  const riderId = window.activePopupOffRiderId;
+  const bodyEl = document.getElementById('bodyPopupLichTuanThang');
+  const wrapFilter = document.getElementById('wrapFilterMonthPopupOff');
+  const footerInfo = document.getElementById('footerInfoPopupLichOff');
+  if (!riderId || !bodyEl) return;
+
+  const btnW = document.getElementById('btnModePopupWeek');
+  const btnM = document.getElementById('btnModePopupMonth');
+  if (btnW && btnM) {
+    btnW.className = window.activePopupOffMode === 'WEEK' ? 'btn btn-primary fw-bold' : 'btn btn-outline-primary fw-bold';
+    btnM.className = window.activePopupOffMode === 'MONTH' ? 'btn btn-primary fw-bold' : 'btn btn-outline-primary fw-bold';
+  }
+
+  const allDates = dateHeadersGlobal || [];
+  const sheetRead = sheetReadOffSession[riderId] || { dates: [] };
+  const newDraft = newOffSyncSession[riderId] || { addedDates: [], removedDates: [], loaiOff: 'OFF', note: '' };
+  const activeSheetDates = sheetRead.dates.filter(d => !newDraft.removedDates.includes(d));
+
+  // Lấy danh sách các tháng có trong dữ liệu
+  const monthsOrdered = [];
+  allDates.forEach(dh => {
+    const { month } = parseMonthDayFromDateStr(dh.date);
+    if (month > 0 && !monthsOrdered.includes(month)) monthsOrdered.push(month);
+  });
+
+  if (wrapFilter) {
+    wrapFilter.innerHTML = [
+      { key: 'ALL', label: 'Tất cả tháng' },
+      ...monthsOrdered.map(m => ({ key: String(m), label: `Tháng ${String(m).padStart(2, '0')}` }))
+    ].map(it => {
+      const act = String(window.activePopupOffMonth) === it.key;
+      return `<button type="button" class="btn btn-xs py-0 px-2 fw-bold ${act ? 'btn-dark text-white' : 'btn-outline-secondary bg-white'}" style="font-size:11.5px;" onclick="window.chonThangPopupLichOff('${it.key}')">${it.label}</button>`;
+    }).join('');
+  }
+
+  const selWeekMain = document.getElementById('selWeekNewOff');
+  const currentMainStartIdx = parseInt(selWeekMain ? selWeekMain.value : 0, 10);
+
+  const renderDayCellBtn = (dh) => {
+    const dateStr = String(dh && dh.date ? dh.date : dh);
+    const thuVal = (dh && dh.thu) ? dh.thu : '';
+    const isFromSheet = activeSheetDates.includes(dateStr);
+    const isNewAdded = newDraft.addedDates.includes(dateStr);
+    const dacBiet = kiemTraNgayDacBiet(dateStr, thuVal);
+
+    let btnClass = 'btn-outline-secondary bg-white text-dark';
+    let titleHint = 'Chưa đăng ký OFF';
+    if (isNewAdded) {
+      btnClass = 'btn-danger text-white border-primary border-2 shadow-sm';
+      titleHint = 'Mới chọn trong phiên này (Sẵn sàng đồng bộ)';
+    } else if (isFromSheet) {
+      btnClass = 'btn-danger text-white opacity-75';
+      titleHint = 'Đã có lịch OFF trên Sheet (Bấm để gỡ)';
+    } else if (dacBiet) {
+      btnClass = 'btn-outline-warning text-dark bg-warning-subtle';
+      titleHint = dacBiet.label;
+    }
+
+    const ngayNgan = String(dateStr || '').substring(0, 5);
+    const specDot = dacBiet ? `<span class="position-absolute top-0 end-0 translate-middle-y badge rounded-pill bg-warning text-dark" style="font-size:8px; padding:1px 3px;">!</span>` : '';
+    return `
+      <button type="button" class="btn ${btnClass} position-relative w-100 py-1 px-1 fw-bold"
+              style="font-size: 11.5px; line-height: 1.25;"
+              title="${titleHint}"
+              onclick="window.toggleDayOffInPopup('${riderId}', '${dateStr}', '${thuVal}', this)">
+        ${ngayNgan}${isNewAdded ? ' *' : ''}${specDot}
+      </button>`;
+  };
+
+  let html = '';
+
+  if (window.activePopupOffMode === 'WEEK') {
+    // XẾP TỪ TRÊN XUỐNG THEO TỪNG TUẦN (NHÓM THEO THÁNG)
+    let firstMonIdx = allDates.findIndex(d => (d.thu || '').includes('Thứ 2') || (d.thu || '').includes('T2'));
+    if (firstMonIdx === -1) firstMonIdx = 0;
+
+    const weeksByMonth = {};
+    const monthOrderKeys = [];
+    let weekNo = 1;
+
+    for (let i = firstMonIdx; i < allDates.length; i += 7) {
+      const slice = allDates.slice(i, i + 7);
+      if (slice.length === 0) continue;
+      const midDay = slice[Math.min(3, slice.length - 1)] || slice[0];
+      const { month } = parseMonthDayFromDateStr(midDay.date);
+      const mKey = String(month || 0);
+
+      if (window.activePopupOffMonth === 'ALL' || window.activePopupOffMonth === mKey) {
+        if (!weeksByMonth[mKey]) {
+          weeksByMonth[mKey] = [];
+          monthOrderKeys.push(mKey);
+        }
+        weeksByMonth[mKey].push({
+          weekNo,
+          startIdx: i,
+          isCurrentMain: i === currentMainStartIdx,
+          startLabel: slice[0].date.substring(0, 5),
+          endLabel: slice[slice.length - 1].date.substring(0, 5),
+          days: slice
+        });
+      }
+      weekNo++;
+    }
+
+    monthOrderKeys.forEach(mKey => {
+      const mLabel = mKey !== '0' ? `THÁNG ${String(mKey).padStart(2, '0')}` : 'LỊCH TUẦN';
+      html += `
+        <div class="card border-0 shadow-sm mb-3 overflow-hidden">
+          <div class="card-header bg-dark text-white py-1 px-3 fw-bold d-flex justify-content-between align-items-center" style="font-size: 12px;">
+            <span><i class="bi bi-calendar-range text-warning me-1"></i>${mLabel}</span>
+            <span class="badge bg-secondary">${weeksByMonth[mKey].length} tuần</span>
+          </div>
+          <div class="table-responsive">
+            <table class="table table-sm table-bordered align-middle text-center mb-0 bg-white" style="font-size: 12px;">
+              <thead class="table-light">
+                <tr>
+                  <th class="text-start ps-2" style="width: 145px;">Tuần</th>
+                  <th>T2</th><th>T3</th><th>T4</th><th>T5</th><th>T6</th><th>T7</th><th class="text-danger">CN</th>
+                </tr>
+              </thead>
+              <tbody>`;
+
+      weeksByMonth[mKey].forEach(wk => {
+        const slots = Array(7).fill(null);
+        wk.days.forEach((dh, idx) => {
+          const cIdx = getWeekdayColIdx(dh.thu);
+          slots[cIdx !== -1 ? cIdx : idx] = dh;
+        });
+
+        html += `
+          <tr class="${wk.isCurrentMain ? 'table-primary' : ''}">
+            <td class="text-start ps-2 fw-bold text-nowrap" style="font-size: 11.5px;">
+              <div class="${wk.isCurrentMain ? 'text-primary' : 'text-dark'}">Tuần ${wk.weekNo} ${wk.isCurrentMain ? '<span class="badge bg-primary" style="font-size:9px;">Đang xem</span>' : ''}</div>
+              <div class="text-muted fw-normal" style="font-size: 10.5px;">${wk.startLabel} ➔ ${wk.endLabel}</div>
+            </td>
+            ${slots.map(dh => `<td class="p-1">${dh ? renderDayCellBtn(dh) : '<span class="text-muted small">—</span>'}</td>`).join('')}
+          </tr>`;
+      });
+
+      html += `</tbody></table></div></div>`;
+    });
+  } else {
+    // XẾP TỪ TRÊN XUỐNG THEO TỪNG THÁNG (DẠNG LỊCH THÁNG 7 CỘT T2 -> CN)
+    const targetMonths = window.activePopupOffMonth === 'ALL'
+      ? monthsOrdered
+      : monthsOrdered.filter(m => String(m) === String(window.activePopupOffMonth));
+
+    targetMonths.forEach(mNum => {
+      const daysInMonth = allDates.filter(dh => parseMonthDayFromDateStr(dh.date).month === mNum);
+      if (daysInMonth.length === 0) return;
+
+      const gridRows = [];
+      let curRow = Array(7).fill(null);
+      daysInMonth.forEach(dh => {
+        const col = getWeekdayColIdx(dh.thu);
+        const safeCol = col !== -1 ? col : curRow.findIndex(x => x === null);
+        if (safeCol === 0 && curRow.some(x => x !== null)) {
+          gridRows.push(curRow);
+          curRow = Array(7).fill(null);
+        }
+        curRow[safeCol !== -1 ? safeCol : 0] = dh;
+        if (safeCol === 6) {
+          gridRows.push(curRow);
+          curRow = Array(7).fill(null);
+        }
+      });
+      if (curRow.some(x => x !== null)) gridRows.push(curRow);
+
+      const offInMonth = daysInMonth.filter(dh => activeSheetDates.includes(dh.date) || newDraft.addedDates.includes(dh.date)).length;
+
+      html += `
+        <div class="card border-0 shadow-sm mb-3 overflow-hidden">
+          <div class="card-header bg-primary-subtle text-primary py-2 px-3 fw-bold d-flex justify-content-between align-items-center" style="font-size: 12.5px;">
+            <span><i class="bi bi-calendar-month-fill me-1"></i>THÁNG ${String(mNum).padStart(2, '0')}</span>
+            <span class="badge ${offInMonth > 0 ? 'bg-danger' : 'bg-secondary'}">Đã chọn: ${offInMonth} ngày</span>
+          </div>
+          <div class="table-responsive">
+            <table class="table table-sm table-bordered align-middle text-center mb-0 bg-white">
+              <thead class="table-light" style="font-size: 11.5px;">
+                <tr><th>T2</th><th>T3</th><th>T4</th><th>T5</th><th>T6</th><th>T7</th><th class="text-danger">CN</th></tr>
+              </thead>
+              <tbody>
+                ${gridRows.map(rowArr => `
+                  <tr>
+                    ${rowArr.map(dh => `<td class="p-1" style="width: 14.28%;">${dh ? renderDayCellBtn(dh) : ''}</td>`).join('')}
+                  </tr>`).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>`;
+    });
+  }
+
+  bodyEl.innerHTML = html || '<div class="text-center py-4 text-muted">Không có dữ liệu ngày phù hợp.</div>';
+
+  if (footerInfo) {
+    const addTxt = newDraft.addedDates.length > 0 ? `<span class="text-danger">+${newDraft.addedDates.length} ngày mới</span>` : '<span class="text-muted">0 ngày mới</span>';
+    const remTxt = newDraft.removedDates.length > 0 ? ` • <span class="text-secondary">Gỡ ${newDraft.removedDates.length} ngày cũ</span>` : '';
+    footerInfo.innerHTML = `Phiên hiện tại: ${addTxt}${remTxt}`;
+  }
 };
 
 function renderTableNewOff(skipSaveCurrent) {
@@ -2540,7 +2887,7 @@ function renderTableNewOff(skipSaveCurrent) {
     if (hasNewChange) trClass += " border-start border-primary border-3";
 
     const extraCount = expandedExtraDaysMap[r.id] || 0;
-    const displayDates = dateHeadersGlobal.slice(startIdx, startIdx + 7 + extraCount);
+    const displayDates = baseWeekDates;
     const hasMoreAfter = (startIdx + 7 + extraCount) < dateHeadersGlobal.length;
     const displayedSet = new Set(displayDates.map(d => String(d && d.date ? d.date : d)));
 
@@ -2582,20 +2929,12 @@ function renderTableNewOff(skipSaveCurrent) {
         </button>`;
     });
 
-    if (hasMoreAfter) {
-      dateTogglesHtml += `
-        <button type="button" class="btn btn-outline-primary p-1 fw-bold"
-                style="font-size: 12px; min-width: 32px; height: 34px; line-height: 1;"
-                title="Bấm để hiện thêm 7 ngày sau của tuần này"
-                onclick="window.moRongNgaySauBangOff('${r.id}')">...</button>`;
-    }
-    if (extraCount > 0) {
-      dateTogglesHtml += `
-        <button type="button" class="btn btn-outline-secondary p-1"
-                style="font-size: 11px; min-width: 26px; height: 34px; line-height: 1;"
-                title="Thu gọn lại 7 ngày của tuần đang lọc"
-                onclick="window.thuGonNgaySauBangOff('${r.id}')">«</button>`;
-    }
+        dateTogglesHtml += `
+      <button type="button" class="btn btn-outline-primary p-1 fw-bold"
+              style="font-size: 12px; min-width: 32px; height: 34px; line-height: 1;"
+              title="Mở bảng chọn lịch OFF xếp dọc theo Tuần / Tháng"
+              onclick="window.moPopupChonLichTuanThang('${r.id}')">...</button>`;
+
     dateTogglesHtml += '</div>';
 
     html += `
