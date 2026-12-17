@@ -3022,7 +3022,6 @@ function renderTableNewOff(skipSaveCurrent) {
           onclick="window.anTooltipOffO(); toggleDayOffBtn('${r.id}', '${dateStr}', '${thuVal}', this)">
     ${thuGoc}<br><span class="fw-bold">${ngayNgan}${isNewAdded ? ' *' : ''}</span>
   </button>`;
-```[cite: 77]
 
 
     });
