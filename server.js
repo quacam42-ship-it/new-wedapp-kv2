@@ -4048,7 +4048,7 @@ app.get('/api/doi-des/download-extension', (req, res) => {
   const manifestJson = JSON.stringify({
     manifest_version: 3,
     name: 'KV2 SPX Auto Bridge',
-    version: '1.5.7',
+    version: '1.5.8',
     description: 'Tự động tải file SPX lên HCA HCB LH và tự động Preview AWB Print cho đơn cần nhập kho PDA',
     permissions: ['tabs', 'windows', 'downloads', 'scripting', 'storage'],
     host_permissions: ['https://*/*', 'http://localhost:5000/*'],
@@ -4069,7 +4069,7 @@ app.get('/api/doi-des/download-extension', (req, res) => {
 
   const contentWebappJs = [
     'document.documentElement.dataset.kv2SpxExt = "1";',
-    'document.documentElement.dataset.kv2SpxExtVer = "1.5.7";',
+    'document.documentElement.dataset.kv2SpxExtVer = "1.5.8";',
     'window.addEventListener("message", (ev) => {',
     '  if (!ev.data || ev.data.source !== "KV2_WEBAPP") return;',
     '  if (ev.data.type === "KV2_SPX_START") {',
@@ -4794,20 +4794,21 @@ app.get('/api/doi-des/download-extension', (req, res) => {
     '  return isNaN(num) ? -1 : num;',
     '}',
     '',
-    'async function clickSearchAndWaitTotal() {',
+        'async function clickSearchAndWaitTotal() {',
     '  const btnSearch = findButtonByText("Search");',
     '  if (!btnSearch) throw new Error("Không tìm thấy nút Search trên SPX!");',
     '  clickDropdownOptionSafe(btnSearch);',
-    '  await sleep(300);',
+    '  await sleep(600);',
     '  const t0 = Date.now();',
-    '  while (Date.now() - t0 < 12000) {',
+    '  while (Date.now() - t0 < 18000) {',
     '    const spinning = document.querySelector(".ssc-spin-spinning, .ant-spin-spinning, .ssc-table-loading");',
     '    if (!spinning) break;',
     '    await sleep(120);',
     '  }',
-    '  await sleep(250);',
+    '  await sleep(400);',
     '  return getTotalRecordsOnSpx();',
     '}',
+
     '',
     'function findCreatedTimeInputs() {',
     '  const labels = Array.from(document.querySelectorAll("label, span, div"));',
@@ -4952,8 +4953,14 @@ app.get('/api/doi-des/download-extension', (req, res) => {
     '  return pool[0];',
     '}',
     '',
-    'async function openExportMenuAndPickFiltered(btnExport) {',
+        'async function openExportMenuAndPickFiltered(btnExport) {',
     '  try { btnExport.scrollIntoView({ block: "center" }); } catch (e) {}',
+    '  const tDis = Date.now();',
+    '  while (Date.now() - tDis < 5000) {',
+    '    const isDis = btnExport.disabled || btnExport.getAttribute("disabled") !== null || /disabled/i.test(btnExport.className || "");',
+    '    if (!isDis) break;',
+    '    await sleep(100);',
+    '  }',
     '  const dropdownWrap = btnExport.closest(".ssc-dropdown, .ant-dropdown-trigger, [class*=dropdown]") || btnExport.parentElement;',
     '  const waitItem = async (ms) => {',
     '    const t0 = Date.now();',
@@ -4964,18 +4971,26 @@ app.get('/api/doi-des/download-extension', (req, res) => {
     '    }',
     '    return null;',
     '  };',
+    '  // Bước 1: Chỉ Hover trước (chuẩn SSC Dropdown — không bấm ngay để tránh đóng ngược menu)',
     '  triggerHoverEvents(dropdownWrap);',
     '  triggerHoverEvents(btnExport);',
-    '  clickDropdownOptionSafe(btnExport);',
-    '  let item = await waitItem(1000);',
+    '  let item = await waitItem(1200);',
     '  if (item) return item;',
+    '  // Bước 2: Nếu Hover chưa bung menu thì mới bấm Click lên nút Export',
+    '  clickDropdownOptionSafe(btnExport);',
+    '  item = await waitItem(1200);',
+    '  if (item) return item;',
+    '  // Bước 3: Dự phòng thao tác lên wrapper dropdown',
     '  if (dropdownWrap && dropdownWrap !== btnExport) {',
     '    triggerHoverEvents(dropdownWrap);',
+    '    item = await waitItem(800);',
+    '    if (item) return item;',
     '    clickDropdownOptionSafe(dropdownWrap);',
-    '    item = await waitItem(1000);',
+    '    item = await waitItem(1200);',
     '  }',
     '  return item;',
     '}',
+
     '',
     'async function exportAndDownloadCurrentSearch(batchLabel, pctStart, pctEnd) {',
     '  const span = Math.max(4, pctEnd - pctStart);',
@@ -5141,7 +5156,7 @@ app.get('/api/doi-des/download-extension', (req, res) => {
   ]);
 
   res.setHeader('Content-Type', 'application/zip');
-  res.setHeader('Content-Disposition', 'attachment; filename="KV2_SPX_Auto_Bridge_v1.5.7.zip"');
+  res.setHeader('Content-Disposition', 'attachment; filename="KV2_SPX_Auto_Bridge_v1.5.8.zip"');
   res.send(zipBuf);
 });
 
