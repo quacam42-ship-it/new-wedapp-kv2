@@ -3800,6 +3800,148 @@ function layDanhSachTuanChoPreview() {
   return { weeks, defaultIdx };
 }
 
+function chuanHoaTenNhomPreview(rd) {
+  let nhomRaw = (rd.nhomOff || '').toString().trim();
+  const caStr = (rd.ca || '').toString().trim().toUpperCase();
+  if (!nhomRaw) {
+    return `${rd.quanDeli || 'Chưa phân nhóm'} - ${rd.ca || ''}`.trim();
+  }
+  // Tự đồng bộ nhãn COT theo cột O nếu cột X trên Sheet bị copy nhầm COT 1 <-> COT 2
+  if (caStr.includes('COT 2') && /COT\s*1/i.test(nhomRaw)) {
+    nhomRaw = nhomRaw.replace(/COT\s*1/gi, 'COT 2');
+  } else if (caStr.includes('COT 1') && /COT\s*2/i.test(nhomRaw)) {
+    nhomRaw = nhomRaw.replace(/COT\s*2/gi, 'COT 1');
+  }
+  return nhomRaw;
+}
+
+function khopQuanPreview(rd, quanFilter) {
+  if (!quanFilter || quanFilter === 'ALL') return true;
+  if (quanFilter === 'BK') return laRiderBackupBatKy(rd);
+  const qLower = quanFilter.toLowerCase();
+  return (rd.quanDeli || '').toLowerCase().includes(qLower) ||
+         (rd.nhomOff || '').toLowerCase().includes(qLower);
+}
+
+function boDauTiengVietPreview(str) {
+  return String(str || '')
+    .normalize('NFC')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+const THU_TU_PHUONG_CHU_PREVIEW = {
+  'quan 2': [
+    'an khanh',
+    'an loi dong',
+    'an phu',
+    'thao dien',
+    'thu thiem',
+    'binh trung dong',
+    'binh trung tay',
+    'thanh my loi',
+    'cat lai'
+  ],
+  'quan 9': [
+    'phuoc binh',
+    'phuoc long a',
+    'phuoc long b'
+  ],
+  'quan 7': [
+    'phu thuan',
+    'phu my',
+    'tan hung',
+    'tan kieng',
+    'tan phong',
+    'tan quy',
+    'tan phu',
+    'binh thuan',
+    'tan thuan dong',
+    'tan thuan tay'
+  ]
+};
+
+function layKhoaSortPhuongPreview(rd) {
+  const rawPhuong = (rd?.phuongDeli || '').toString().trim();
+  const normP = boDauTiengVietPreview(rawPhuong);
+  const normQ = boDauTiengVietPreview(rd?.quanDeli || rd?.nhomOff || '');
+
+  // Đẩy trống hoặc BACKUP OFF xuống cuối bảng
+  if (!normP || normP === '-' || normP === '—' || normP.includes('backup') || normP === 'bk') {
+    return { kind: 3, seq: [9999], raw: normP };
+  }
+
+  const tokens = normP
+    .split(/[,;/|]+/)
+    .map(t => t.replace(/^(?:phuong|p\.?|f\.?)\s*/i, '').trim())
+    .filter(Boolean);
+
+  // 1. Phường số: sắp xếp theo giá trị số tăng dần (VD: 1,2,3 -> 4,6 -> 8,9,10 -> 13,14)
+  const nums = tokens
+    .map(t => (/^\d+$/.test(t) ? parseInt(t, 10) : NaN))
+    .filter(n => !isNaN(n))
+    .sort((a, b) => a - b);
+
+  if (nums.length > 0 && nums.length === tokens.length) {
+    return { kind: 0, seq: nums, raw: normP };
+  }
+
+  // 2. Phường chữ: sắp xếp theo đúng thứ tự Quận 2 / Quận 9 / Quận 7
+  let orderList = null;
+  if (normQ.includes('quan 2') || normQ === 'q2') orderList = THU_TU_PHUONG_CHU_PREVIEW['quan 2'];
+  else if (normQ.includes('quan 9') || normQ === 'q9') orderList = THU_TU_PHUONG_CHU_PREVIEW['quan 9'];
+  else if (normQ.includes('quan 7') || normQ === 'q7') orderList = THU_TU_PHUONG_CHU_PREVIEW['quan 7'];
+
+  const findWardIdx = (tok) => {
+    if (orderList) {
+      let idx = orderList.indexOf(tok);
+      if (idx !== -1) return idx;
+      idx = orderList.findIndex(w => tok.includes(w) || w.includes(tok));
+      if (idx !== -1) return idx;
+    }
+    const allLists = [
+      ...THU_TU_PHUONG_CHU_PREVIEW['quan 2'],
+      ...THU_TU_PHUONG_CHU_PREVIEW['quan 9'],
+      ...THU_TU_PHUONG_CHU_PREVIEW['quan 7']
+    ];
+    return allLists.indexOf(tok);
+  };
+
+  const matchedIndices = tokens
+    .map(findWardIdx)
+    .filter(idx => idx !== -1)
+    .sort((a, b) => a - b);
+
+  if (matchedIndices.length > 0) {
+    return { kind: 1, seq: matchedIndices, raw: normP };
+  }
+
+  const anyNums = (normP.match(/\d+/g) || []).map(Number).sort((a, b) => a - b);
+  if (anyNums.length > 0) {
+    return { kind: 0, seq: anyNums, raw: normP };
+  }
+
+  return { kind: 2, seq: [9999], raw: normP };
+}
+
+function soSanhPhuongPreview(rdA, rdB) {
+  const kA = layKhoaSortPhuongPreview(rdA);
+  const kB = layKhoaSortPhuongPreview(rdB);
+  if (kA.kind !== kB.kind) return kA.kind - kB.kind;
+
+  const maxLen = Math.max(kA.seq.length, kB.seq.length);
+  for (let i = 0; i < maxLen; i++) {
+    const vA = kA.seq[i] !== undefined ? kA.seq[i] : -1;
+    const vB = kB.seq[i] !== undefined ? kB.seq[i] : -1;
+    if (vA !== vB) return vA - vB;
+  }
+  return kA.raw.localeCompare(kB.raw, 'vi');
+}
+
 window.capNhatDropdownNhomPreview = function() {
   const selNhom = document.getElementById('selNhomPreviewNext');
   if (!selNhom) return;
@@ -3813,14 +3955,9 @@ window.capNhatDropdownNhomPreview = function() {
 
   (ridersData || []).forEach(rd => {
     if (caFilter !== 'ALL' && !(rd.ca || '').includes(caFilter)) return;
-    if (quanFilter !== 'ALL') {
-      if (quanFilter === 'BK') {
-        if (!laRiderBackupBatKy(rd)) return;
-      } else if (!(rd.quanDeli || '').toLowerCase().includes(quanFilter.toLowerCase())) {
-        return;
-      }
-    }
-    const gKey = (rd.nhomOff || '').toString().trim() || `${rd.quanDeli || 'Chưa phân nhóm'} - ${rd.ca || ''}`.trim();
+    if (!khopQuanPreview(rd, quanFilter)) return;
+
+    const gKey = chuanHoaTenNhomPreview(rd);
     if (!groupCountMap[gKey]) {
       groupCountMap[gKey] = 0;
       groupNamesOrdered.push(gKey);
@@ -3914,16 +4051,9 @@ window.renderPreviewOffTuanSau = function() {
 
   (ridersData || []).forEach(rd => {
     if (caFilter !== 'ALL' && !(rd.ca || '').includes(caFilter)) return;
-    if (quanFilter !== 'ALL') {
-      if (quanFilter === 'BK') {
-        if (!laRiderBackupBatKy(rd)) return;
-      } else if (!(rd.quanDeli || '').toLowerCase().includes(quanFilter.toLowerCase())) {
-        return;
-      }
-    }
+    if (!khopQuanPreview(rd, quanFilter)) return;
 
-    const nhomRaw = (rd.nhomOff || '').toString().trim();
-    const groupKey = nhomRaw || `${rd.quanDeli || 'Chưa phân nhóm'} - ${rd.ca || ''}`.trim();
+    const groupKey = chuanHoaTenNhomPreview(rd);
     if (nhomFilter !== 'ALL' && groupKey !== nhomFilter) return;
 
     if (kw) {
@@ -3993,7 +4123,10 @@ window.renderPreviewOffTuanSau = function() {
          </button>`
       : `<span class="badge bg-secondary">Không có đơn chờ</span>`;
 
+    // Sắp xếp Rider theo đúng thứ tự Phường (Phường số tăng dần / Phường chữ theo danh sách Q2-Q9-Q7)
     const sortedRiders = [...grp.riders].sort((a, b) => {
+      const cmpWard = soSanhPhuongPreview(a.rd, b.rd);
+      if (cmpWard !== 0) return cmpWard;
       if (b.pendingReqs.length !== a.pendingReqs.length) return b.pendingReqs.length - a.pendingReqs.length;
       return (a.rd.name || '').localeCompare(b.rd.name || '', 'vi');
     });
@@ -4100,6 +4233,7 @@ window.renderPreviewOffTuanSau = function() {
 
   bodyEl.innerHTML = html;
 };
+
 
 window.duyetTongNhomTuanSau = async function(gIdx, groupName, rowIndices) {
   if (typeof window.kiemTraQuyenSua === 'function' && !window.kiemTraQuyenSua('lichOff')) return;
