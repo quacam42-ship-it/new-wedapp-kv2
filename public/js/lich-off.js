@@ -465,6 +465,73 @@ function kiemTraNgayXinOff() {
   if (tongSoNgayEl) tongSoNgayEl.innerText = totalDays;
 }
 
+async function nenAnhMinhChungSacNet(file) {
+  if (!file) return '';
+  return new Promise((resolve) => {
+    const reader = new FileReader();
+    reader.onerror = () => resolve('');
+    reader.onload = function(e) {
+      const img = new Image();
+      img.onerror = () => resolve('');
+      img.onload = function() {
+        const MAX_CELL_CHARS = 47000; // Giữ an toàn dưới mốc 50.000 ký tự/ô của Google Sheets
+        const testCanvas = document.createElement('canvas');
+        testCanvas.width = 1;
+        testCanvas.height = 1;
+        const supportsWebP = testCanvas.toDataURL('image/webp').startsWith('data:image/webp');
+        const mimeType = supportsWebP ? 'image/webp' : 'image/jpeg';
+
+        const encodeAt = (maxDim, quality) => {
+          let w = img.width;
+          let h = img.height;
+          if (w > maxDim || h > maxDim) {
+            if (w >= h) {
+              h = Math.round(h * (maxDim / w));
+              w = maxDim;
+            } else {
+              w = Math.round(w * (maxDim / h));
+              h = maxDim;
+            }
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.max(1, w);
+          canvas.height = Math.max(1, h);
+          const ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          ctx.imageSmoothingEnabled = true;
+          ctx.imageSmoothingQuality = 'high';
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          return canvas.toDataURL(mimeType, quality);
+        };
+
+        // Ưu tiên độ phân giải cao (1280-1400px) để đọc rõ chữ ảnh chụp màn hình App
+        const presets = [
+          [1400, 0.85],
+          [1280, 0.80],
+          [1150, 0.75],
+          [1024, 0.72],
+          [920, 0.68],
+          [820, 0.62],
+          [720, 0.56],
+          [640, 0.50]
+        ];
+
+        let best = '';
+        for (const [dim, q] of presets) {
+          const out = encodeAt(dim, q);
+          best = out;
+          if (out.length <= MAX_CELL_CHARS) {
+            return resolve(out);
+          }
+        }
+        resolve(best);
+      };
+      img.src = e.target.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
 
 let pendingXinOffSubmission = null;
 
@@ -570,26 +637,10 @@ async function guiDonXinOff() {
       return;
     }
 
-    if (file) {
-      base64Img = await new Promise((resolve) => {
-        const reader = new FileReader();
-        reader.onload = function(e) {
-          const img = new Image();
-          img.onload = function() {
-            const canvas = document.createElement('canvas');
-            let width = img.width, height = img.height;
-            const MAX_SIZE = 400;
-            if (width > height) { if (width > MAX_SIZE) { height *= MAX_SIZE / width; width = MAX_SIZE; } }
-            else { if (height > MAX_SIZE) { width *= MAX_SIZE / height; height = MAX_SIZE; } }
-            canvas.width = width; canvas.height = height;
-            canvas.getContext('2d').drawImage(img, 0, 0, width, height);
-            resolve(canvas.toDataURL('image/jpeg', 0.4));
-          };
-          img.src = e.target.result;
-        };
-        reader.readAsDataURL(file);
-      });
+        if (file) {
+      base64Img = await nenAnhMinhChungSacNet(file);
     }
+
   }
 
   const ngayHienThi = isNhieuNgay ? `Từ ${fmtVN(ngayBatDau)} đến ${fmtVN(ngayKetThuc)}` : fmtVN(ngayBatDau);
@@ -681,7 +732,7 @@ async function moBangDuyetOff() {
     if (data.success && data.data.length > 0) {
       let html = '';
       let pendingCount = data.data.length;
-
+window._duyetOffImgMap = {};
       data.data.forEach(item => {
         const rdInfo = rdListRef.find(r => String(r.id).trim() === String(item.riderId).trim());
         const caStr = (rdInfo && rdInfo.ca) ? rdInfo.ca.trim() : '—';
@@ -700,9 +751,11 @@ async function moBangDuyetOff() {
           ? rdInfo.phuongDeli.trim()
           : '—';
 
+                if (item.hinhAnh) window._duyetOffImgMap[item.rowIndex] = item.hinhAnh;
         const anhHtml = item.hinhAnh
-          ? `<button type="button" class="btn btn-xs btn-primary py-0 px-2 fw-bold" onclick="window.xemAnhMinhChung('${item.hinhAnh}')">Xem Ảnh</button>`
+          ? `<button type="button" class="btn btn-xs btn-primary py-0 px-2 fw-bold" onclick="window.xemAnhDuyetOffTheoRow(${item.rowIndex})">Xem Ảnh</button>`
           : '<span class="text-muted small">Không</span>';
+
         const hopLeBadge = item.hopLe.includes('Hợp lệ') ? 'bg-success' : (item.hopLe.includes('Gấp') ? 'bg-danger' : 'bg-warning text-dark');
 
         let statusHtml = `
@@ -747,6 +800,18 @@ async function moBangDuyetOff() {
     tbody.innerHTML = '<tr><td colspan="12" class="text-danger py-4">Lỗi kết nối máy chủ!</td></tr>';
   }
 }
+
+window.xemAnhDuyetOffTheoRow = function(rowIndex) {
+  const src = window._duyetOffImgMap && window._duyetOffImgMap[rowIndex];
+  if (!src) return alert('Đơn này không có ảnh minh chứng!');
+  if (typeof window.xemAnhMinhChung === 'function') {
+    window.xemAnhMinhChung(src);
+  } else {
+    const w = window.open('');
+    if (w) w.document.write(`<body style="margin:0;background:#111;display:flex;justify-content:center;align-items:center;min-height:100vh;"><img src="${src}" style="max-width:96vw;max-height:96vh;object-fit:contain;"></body>`);
+  }
+};
+
 
 async function chotDuyetOff(rowIndex, trangThaiMoi) {
 if (typeof window.kiemTraQuyenSua === 'function' && !window.kiemTraQuyenSua('lichOff')) return;
@@ -4495,8 +4560,64 @@ window.xuLyDonLeTrongPreview = async function(rowIndex, newStatus) {
   }
 };
 
+function timHoacTaoBannerChoDuyetOff() {
+  // 1. Ưu tiên tìm thanh thông báo vàng gốc trong index.html (theo nút "Duyệt ngay")
+  const bannerBtn = Array.from(document.querySelectorAll('button, a')).find(btn => {
+    if (btn.closest('#kv2AutoPendingOffBanner')) return false;
+    return (btn.textContent || '').trim().toLowerCase().includes('duyệt ngay');
+  });
+
+  if (bannerBtn) {
+    let el = bannerBtn.parentElement;
+    let matched = null;
+    for (let i = 0; i < 4 && el && el !== document.body; i++) {
+      if (el.classList.contains('tab-pane') || el.classList.contains('container-fluid') || el.tagName === 'MAIN' || el.tagName === 'SECTION') break;
+      const cls = String(el.className || '').toLowerCase();
+      const idStr = String(el.id || '').toLowerCase();
+      if (
+        cls.includes('alert') ||
+        cls.includes('bg-warning') ||
+        idStr.includes('banner') ||
+        idStr.includes('thongbao') ||
+        idStr.includes('alert') ||
+        idStr.includes('off') ||
+        (el.textContent || '').toLowerCase().includes('chờ duyệt')
+      ) {
+        matched = el;
+      }
+      el = el.parentElement;
+    }
+    const oldAuto = document.getElementById('kv2AutoPendingOffBanner');
+    if (oldAuto) oldAuto.remove();
+    return { box: matched || bannerBtn.parentElement, isAuto: false, btn: bannerBtn };
+  }
+
+  // 2. Dự phòng nếu index.html chưa tạo sẵn thanh vàng -> tự chèn ngay đầu trang Lịch OFF
+  let autoBox = document.getElementById('kv2AutoPendingOffBanner');
+  if (!autoBox) {
+    const anchor = document.getElementById('cardTongQuanQuanBox') || document.getElementById('selectTuanOff');
+    const anchorRow = anchor ? (anchor.closest('.row') || anchor.parentElement) : null;
+    if (anchorRow && anchorRow.parentElement) {
+      autoBox = document.createElement('div');
+      autoBox.id = 'kv2AutoPendingOffBanner';
+      autoBox.className = 'alert alert-warning border border-warning rounded-3 shadow-sm py-2 px-3 mb-2 align-items-center justify-content-between gap-2 d-none';
+      autoBox.innerHTML = `
+        <div class="kv2-banner-text small text-dark text-truncate"></div>
+        <button type="button" class="btn btn-danger btn-sm fw-bold px-3 flex-shrink-0" onclick="moBangDuyetOff()">
+          <i class="bi bi-list-check me-1"></i>Duyệt ngay
+        </button>`;
+      anchorRow.parentElement.insertBefore(autoBox, anchorRow);
+    }
+  }
+  return autoBox ? { box: autoBox, isAuto: true, btn: autoBox.querySelector('button') } : null;
+}
+
 window.dongBoThongBaoDonChoDuyet = async function(preloadedList = null) {
   try {
+    let user = window.currentUser;
+    if (!user) { try { user = JSON.parse(localStorage.getItem('KV2_LOGGED_USER') || 'null'); } catch (e) {} }
+    if (user && String(user.role || '').toUpperCase() === 'RIDER') return;
+
     let list = preloadedList;
     if (!Array.isArray(list)) {
       const res = await fetch(`${API_BASE}/xin-off/list?_t=${Date.now()}`, { cache: 'no-store' });
@@ -4527,31 +4648,43 @@ window.dongBoThongBaoDonChoDuyet = async function(preloadedList = null) {
       }
     });
 
-    // 4. Cập nhật / ẩn thanh thông báo vàng "Có X đơn xin OFF đang chờ duyệt"
-    const bannerBtn = Array.from(document.querySelectorAll('button, a')).find(btn =>
-      (btn.textContent || '').trim().toLowerCase().includes('duyệt ngay')
-    );
-    const bannerBox = bannerBtn
-      ? (bannerBtn.closest('.alert, [id*="banner" i], [id*="thongBao" i], [id*="Banner"], [id*="Alert"]') || bannerBtn.parentElement)
-      : null;
-
-    if (bannerBox) {
+    // 4. Bắt buộc hiển thị / ẩn thanh thông báo vàng & cập nhật đúng nội dung danh sách đơn chờ duyệt
+    const found = timHoacTaoBannerChoDuyetOff();
+    if (found && found.box) {
+      const { box, btn } = found;
       if (totalPending === 0) {
-        bannerBox.classList.add('d-none');
-        bannerBox.style.display = 'none';
+        box.classList.add('d-none');
+        box.style.setProperty('display', 'none', 'important');
       } else {
-        bannerBox.classList.remove('d-none');
-        bannerBox.style.display = '';
+        const tomTat = list.slice(0, 3)
+          .map(it => `${escapeHtmlOffTip(it.riderName || it.riderId)} (${escapeHtmlOffTip(it.ngayNghi)})`)
+          .join(', ') + (totalPending > 3 ? ` và ${totalPending - 3} đơn khác...` : '');
+
+        const htmlNoiDung = `<i class="bi bi-bell-fill text-danger me-2"></i>Có <b class="text-danger">${totalPending} đơn xin OFF</b> đang chờ duyệt: <b>${tomTat}</b>`;
+
+        const textNode = box.querySelector('.kv2-banner-text') ||
+          Array.from(box.children).find(ch => ch !== btn && !ch.contains(btn));
+        if (textNode) textNode.innerHTML = htmlNoiDung;
+
+        box.classList.remove('d-none');
+        box.style.setProperty('display', 'flex', 'important');
+        // Đảm bảo nếu có wrapper bọc trực tiếp đang bị ẩn thì mở luôn
+        const p = box.parentElement;
+        if (p && p !== document.body && !p.classList.contains('tab-pane') && window.getComputedStyle(p).display === 'none') {
+          p.classList.remove('d-none');
+          p.style.display = 'block';
+        }
       }
     }
-
-    // 5. Gọi lại hàm kiểm tra trong index.html (nếu có) để đồng bộ nội dung text
-        if (totalPending > 0 && typeof window.checkDonChuaDuyet === 'function') {
-      window.checkDonChuaDuyet(false);
-    }
-
   } catch (e) {}
 };
+
+// Ưu tiên gọi đọc đơn duyệt OFF ngay lập tức khi vừa mở trang và tự kiểm tra định kỳ mỗi 45 giây
+document.addEventListener('DOMContentLoaded', () => {
+  setTimeout(() => { window.dongBoThongBaoDonChoDuyet(); }, 150);
+  setInterval(() => { window.dongBoThongBaoDonChoDuyet(); }, 45000);
+});
+
 
 
 let _lastFetchNextWeekBadgeMs = 0;
@@ -5016,26 +5149,10 @@ window.guiDangKyLichTuanSauRider = async function() {
     return;
   }
 
-  if (file) {
-    base64Img = await new Promise((resolve) => {
-      const reader = new FileReader();
-      reader.onload = function(e) {
-        const img = new Image();
-        img.onload = function() {
-          const canvas = document.createElement('canvas');
-          let width = img.width, height = img.height;
-          const MAX_SIZE = 400;
-          if (width > height) { if (width > MAX_SIZE) { height *= MAX_SIZE / width; width = MAX_SIZE; } }
-          else { if (height > MAX_SIZE) { width *= MAX_SIZE / height; height = MAX_SIZE; } }
-          canvas.width = width; canvas.height = height;
-          canvas.getContext('2d').drawImage(img, 0, 0, width, height);
-          resolve(canvas.toDataURL('image/jpeg', 0.4));
-        };
-        img.src = e.target.result;
-      };
-      reader.readAsDataURL(file);
-    });
+    if (file) {
+    base64Img = await nenAnhMinhChungSacNet(file);
   }
+
 
   const ngayHienThi = pickedIsos.map(iso => {
     const info = nextWeekMap[iso];
