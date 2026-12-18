@@ -2806,11 +2806,13 @@ window.hienTooltipOffO = function(ev, riderId, dateStr) {
   const info = layChiTietTooltipOOff(riderId, dateStr);
   if (!info) { window.anTooltipOffO(); return; }
   const tip = damBaoKhungTooltipOff();
-    tip.innerHTML = `
-    <div style="font-weight:700; color:${info.titleColor || '#fbbf24'}; margin-bottom:2px;">📅 Ngày ${escapeHtmlOffTip(info.ngay)} •${escapeHtmlOffTip(info.trangThai)}</div>
-    <div><span style="color:#94a3b8;">Phân loại:</span> <b style="color:${info.loaiColor \vert{}\vert{} '#fda4af'};">${escapeHtmlOffTip(info.loai)}</b></div>
-    <div><span style="color:#94a3b8;">Lí do:</span> <b>${escapeHtmlOffTip(info.lyDo)}</b></div>${info.nguoiDien ? `<div style="font-size:11px; color:#94a3b8; margin-top:2px;">${escapeHtmlOffTip(info.nguoiDien)}</div>` : ''}
+      tip.innerHTML = `
+    <div style="font-weight:700; color:${info.titleColor || '#fbbf24'}; margin-bottom:2px;">📅 Ngày ${escapeHtmlOffTip(info.ngay)} • ${escapeHtmlOffTip(info.trangThai)}</div>
+    <div><span style="color:#94a3b8;">Phân loại:</span> <b style="color:${info.loaiColor || '#fda4af'};">${escapeHtmlOffTip(info.loai)}</b></div>
+    <div><span style="color:#94a3b8;">Lí do:</span> <b>${escapeHtmlOffTip(info.lyDo)}</b></div>
+    ${info.nguoiDien ? `<div style="font-size:11px; color:#94a3b8; margin-top:2px;">${escapeHtmlOffTip(info.nguoiDien)}</div>` : ''}
   `;
+
 
   tip.style.display = 'block';
   window.diChuyenTooltipOffO(ev);
