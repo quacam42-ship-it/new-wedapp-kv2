@@ -4638,8 +4638,13 @@ window.dongBoThongBaoDonChoDuyet = async function(preloadedList = null) {
       window.capNhatBadgePreviewTuanSau(list);
     }
 
-    // 3. Cập nhật chấm đỏ trên tab "Lịch OFF" ở thanh menu trên cùng
-    document.querySelectorAll('nav a, nav button, .nav-link, .navbar a, .navbar button').forEach(el => {
+        // 3. Cập nhật chấm đỏ trên tab "Lịch OFF" ở thanh menu trên cùng (đúng ID badgeMenuLichOff)
+    const badgeMenuLichOff = document.getElementById('badgeMenuLichOff');
+    if (badgeMenuLichOff) {
+      badgeMenuLichOff.innerText = totalPending;
+      badgeMenuLichOff.style.display = totalPending > 0 ? 'inline-block' : 'none';
+    }
+    document.querySelectorAll('.top-navbar .menu-btn, nav a, nav button, .nav-link, .navbar a, .navbar button').forEach(el => {
       if ((el.textContent || '').includes('Lịch OFF')) {
         el.querySelectorAll('.badge').forEach(b => {
           b.innerText = totalPending;
@@ -4647,6 +4652,7 @@ window.dongBoThongBaoDonChoDuyet = async function(preloadedList = null) {
         });
       }
     });
+
 
     // 4. Bắt buộc hiển thị / ẩn thanh thông báo vàng & cập nhật đúng nội dung danh sách đơn chờ duyệt
     const found = timHoacTaoBannerChoDuyetOff();
@@ -4776,6 +4782,21 @@ function damBaoModalDangKyTuanSauRider() {
             </div>
             <div class="modal-body p-3">
               <div id="alertTrangThaiMoTuanSauModal" class="alert alert-success py-2 small mb-2"></div>
+
+              <!-- Ô NHẤN XEM TỔNG QUAN LỊCH OFF NHÓM CỦA RIDER -->
+              <div class="d-flex justify-content-between align-items-center p-2 mb-3 rounded border border-primary bg-primary-subtle shadow-sm"
+                   style="cursor: pointer;"
+                   onclick="window.moModalTongQuanLichOffNhomRider()">
+                <div class="d-flex align-items-center gap-2">
+                  <i class="bi bi-people-fill text-primary fs-5"></i>
+                  <div style="line-height: 1.25;">
+                    <div class="fw-bold text-primary" style="font-size: 12.5px;">Xem tổng quan lịch OFF nhóm của bạn</div>
+                    <div class="text-secondary" id="lblTenNhomTrongModalTuanSauRider" style="font-size: 11px;">Xem các đơn đã duyệt &amp; chờ duyệt của Rider chung nhóm</div>
+                  </div>
+                </div>
+                <span class="badge bg-primary px-2 py-1 flex-shrink-0"><i class="bi bi-eye-fill me-1"></i>Xem nhóm</span>
+              </div>
+
 
               <!-- CHỌN HÌNH THỨC: ĐĂNG KÝ NGÀY OFF HOẶC ĐĂNG KÝ LÀM FULL -->
               <div class="btn-group w-100 mb-3 shadow-sm" role="group">
@@ -5028,6 +5049,17 @@ window.moModalDangKyLichTuanSauRider = function() {
   const fileAnh = document.getElementById('fileAnhMinhChungTuanSauRider');
 
   if (subEl) subEl.innerText = `Tuần áp dụng: ${rangeTxt}`;
+  const lblNhomRider = document.getElementById('lblTenNhomTrongModalTuanSauRider');
+  if (lblNhomRider) {
+    const myRdInfo = Array.isArray(ridersData)
+      ? ridersData.find(r => String(r.id).trim() === String(user.id).trim())
+      : null;
+    const myGroupTxt = myRdInfo ? chuanHoaTenNhomPreview(myRdInfo) : '';
+    lblNhomRider.innerText = myGroupTxt
+      ? `Nhóm: ${myGroupTxt} • Bấm xem đơn đã duyệt & chờ duyệt`
+      : 'Xem các đơn đã duyệt & chờ duyệt của Rider chung nhóm';
+  }
+
   if (txtLyDo) txtLyDo.value = '';
   if (fileAnh) fileAnh.value = '';
   const selLoaiNW = document.getElementById('selLoaiOffModalTuanSauRider');
@@ -5191,6 +5223,322 @@ window.guiDangKyLichTuanSauRider = async function() {
       </table>`;
   }
   bootstrap.Modal.getOrCreateInstance(document.getElementById('modalXacNhanGuiXinOff')).show();
+};
+
+// =======================================================================
+// ======= POPUP XEM TỔNG QUAN LỊCH OFF NHÓM CỦA RIDER (TUẦN SAU) ========
+// =======================================================================
+
+window._riderGroupOverviewPendingCache = [];
+window._riderGroupOverviewOnlyHasOff = false;
+
+function layGiaTriLichSheetTheoDDMM(rd, ddmm) {
+  if (!rd || !rd.dailySchedule) return '';
+  if (rd.dailySchedule[ddmm] !== undefined) return String(rd.dailySchedule[ddmm] || '').trim();
+  const hitKey = Object.keys(rd.dailySchedule).find(k => String(k).startsWith(ddmm));
+  return hitKey ? String(rd.dailySchedule[hitKey] || '').trim() : '';
+}
+
+function damBaoModalTongQuanNhomRider() {
+  let modalEl = document.getElementById('modalTongQuanNhomTuanSauRider');
+  if (!modalEl) {
+    const wrap = document.createElement('div');
+    wrap.innerHTML = `
+      <div class="modal fade" id="modalTongQuanNhomTuanSauRider" tabindex="-1" aria-hidden="true" style="z-index: 1085; background: rgba(15,23,42,0.55);">
+        <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable" style="max-width: 96vw;">
+          <div class="modal-content border-0 shadow-lg" style="border-radius: 16px;">
+            <div class="modal-header bg-primary text-white py-2 px-3">
+              <div>
+                <h6 class="modal-title fw-bold mb-0" id="titleModalTongQuanNhomRider">
+                  <i class="bi bi-people-fill text-warning me-1"></i>TỔNG QUAN LỊCH OFF NHÓM CỦA BẠN
+                </h6>
+                <div class="small opacity-75" id="subModalTongQuanNhomRider" style="font-size: 11.5px;"></div>
+              </div>
+              <button type="button" class="btn-close btn-close-white" onclick="window.dongModalTongQuanNhomRider()"></button>
+            </div>
+
+            <div class="px-3 py-2 bg-white border-bottom d-flex flex-wrap align-items-center justify-content-between gap-2" style="font-size: 11.5px;">
+              <div class="d-flex flex-wrap align-items-center gap-2">
+                <span><span class="badge bg-danger">OFF</span> Đã duyệt OFF</span>
+                <span><span class="badge bg-success">FULL</span> Đã duyệt FULL</span>
+                <span><span class="badge bg-warning text-dark border border-danger">CHỜ DUYỆT</span> Đơn đang chờ FTE duyệt</span>
+              </div>
+              <div class="d-flex align-items-center gap-2">
+                <div class="form-check form-switch mb-0">
+                  <input class="form-check-input" type="checkbox" id="chkOnlyActiveRiderGroupOverview"
+                         onchange="window._riderGroupOverviewOnlyHasOff = this.checked; window.renderTongQuanLichOffNhomRider();">
+                  <label class="form-check-label fw-bold text-primary" for="chkOnlyActiveRiderGroupOverview" style="cursor:pointer;">Chỉ hiện người có đơn</label>
+                </div>
+                <button type="button" class="btn btn-xs btn-outline-primary fw-bold py-0 px-2" onclick="window.moModalTongQuanLichOffNhomRider(true)">
+                  <i class="bi bi-arrow-clockwise me-1"></i>Tải lại
+                </button>
+              </div>
+            </div>
+
+            <div class="modal-body p-2 p-md-3 bg-light" id="bodyModalTongQuanNhomRider" style="max-height: 68vh;">
+              <div class="text-center py-4 text-muted">
+                <span class="spinner-border spinner-border-sm text-primary me-2"></span>Đang tải lịch nhóm của bạn...
+              </div>
+            </div>
+
+            <div class="modal-footer bg-white border-top py-2 px-3 d-flex justify-content-between align-items-center">
+              <div class="small text-muted" id="footerModalTongQuanNhomRider"></div>
+              <button type="button" class="btn btn-sm btn-secondary fw-bold px-4" onclick="window.dongModalTongQuanNhomRider()">Đóng</button>
+            </div>
+          </div>
+        </div>
+      </div>`;
+    document.body.appendChild(wrap.firstElementChild);
+    modalEl = document.getElementById('modalTongQuanNhomTuanSauRider');
+  }
+  return modalEl;
+}
+
+window.dongModalTongQuanNhomRider = function() {
+  const modalEl = document.getElementById('modalTongQuanNhomTuanSauRider');
+  if (modalEl) bootstrap.Modal.getInstance(modalEl)?.hide();
+  if (document.getElementById('modalDangKyLichTuanSauRider')?.classList.contains('show')) {
+    setTimeout(() => document.body.classList.add('modal-open'), 150);
+  }
+};
+
+window.moModalTongQuanLichOffNhomRider = async function(isRefreshOnly = false) {
+  let user = window.currentUser;
+  if (!user) { try { user = JSON.parse(localStorage.getItem('KV2_LOGGED_USER') || 'null'); } catch (e) {} }
+  if (!user) { alert('Không tìm thấy thông tin tài khoản Rider!'); return; }
+
+  const modalEl = damBaoModalTongQuanNhomRider();
+  const bodyEl = document.getElementById('bodyModalTongQuanNhomRider');
+  if (!isRefreshOnly) {
+    window._riderGroupOverviewOnlyHasOff = false;
+    const chk = document.getElementById('chkOnlyActiveRiderGroupOverview');
+    if (chk) chk.checked = false;
+    bootstrap.Modal.getOrCreateInstance(modalEl, { backdrop: false }).show();
+  }
+  if (bodyEl) {
+    bodyEl.innerHTML = '<div class="text-center py-5 text-muted"><span class="spinner-border spinner-border-sm text-primary me-2"></span>Đang tải tổng quan lịch OFF nhóm của bạn...</div>';
+  }
+
+  try {
+    if ((!ridersData || ridersData.length === 0 || isRefreshOnly) && typeof loadRiderData === 'function') {
+      await loadRiderData(isRefreshOnly);
+    }
+    const res = await fetch(`${API_BASE}/xin-off/list?_t=${Date.now()}`, { cache: 'no-store' });
+    const data = await res.json();
+    window._riderGroupOverviewPendingCache = (data && data.success && Array.isArray(data.data)) ? data.data : [];
+    window.renderTongQuanLichOffNhomRider();
+  } catch (err) {
+    if (bodyEl) bodyEl.innerHTML = `<div class="alert alert-danger m-2">❌ Lỗi tải dữ liệu nhóm: ${err.message}</div>`;
+  }
+};
+
+window.renderTongQuanLichOffNhomRider = function() {
+  const bodyEl = document.getElementById('bodyModalTongQuanNhomRider');
+  const titleEl = document.getElementById('titleModalTongQuanNhomRider');
+  const subEl = document.getElementById('subModalTongQuanNhomRider');
+  const footerEl = document.getElementById('footerModalTongQuanNhomRider');
+  if (!bodyEl) return;
+
+  let user = window.currentUser;
+  if (!user) { try { user = JSON.parse(localStorage.getItem('KV2_LOGGED_USER') || 'null'); } catch (e) {} }
+  const myId = String(user?.id || '').trim();
+
+  const myRd = (ridersData || []).find(r => String(r.id).trim() === myId);
+  if (!myRd) {
+    bodyEl.innerHTML = '<div class="alert alert-warning m-2">Không tìm thấy thông tin nhóm của bạn trong danh sách nhân sự KV2.</div>';
+    return;
+  }
+
+  const myGroupName = chuanHoaTenNhomPreview(myRd);
+  const weekDays = lay7NgayTuanSauChuan();
+  const weekDDMMSet = new Set(weekDays.map(d => d.dateStr));
+  const rangeTxt = weekDays.length === 7 ? `${weekDays[0].dateStr} ➔ ${weekDays[6].dateStr}` : '';
+
+  if (titleEl) {
+    titleEl.innerHTML = `<i class="bi bi-people-fill text-warning me-1"></i>LỊCH OFF NHÓM: ${escapeHtmlOffTip(myGroupName)}`;
+  }
+
+  // Gom đơn chờ duyệt tuần sau theo mã Rider
+  const pendingByRider = {};
+  (window._riderGroupOverviewPendingCache || []).forEach(req => {
+    const rId = String(req.riderId || '').trim();
+    const isFullReq = String(req.ngayNghi || '').toUpperCase().startsWith('FULL') ||
+                      String(req.lyDo || '').toUpperCase().includes('[LÀM FULL]');
+    let inWeekDates = [];
+    if (isFullReq) {
+      const mDates = String(req.ngayNghi || '').match(/\d{1,2}[\/\-]\d{1,2}/g) || [];
+      const normM = mDates.map(s => {
+        const p = s.split(/[\/\-]/);
+        return `${String(p[0]).padStart(2, '0')}/${String(p[1]).padStart(2, '0')}`;
+      });
+      if (normM.length > 0 && !normM.some(d => weekDDMMSet.has(d))) return;
+    } else {
+      const datesDDMM = parseDDMMListFromRequestStr(req.ngayNghi);
+      inWeekDates = datesDDMM.filter(d => weekDDMMSet.has(d));
+      if (inWeekDates.length === 0) return;
+    }
+
+    const matchLoai = String(req.lyDo || '').match(/^\[(.*?)\]\s*(.*)$/);
+    const loaiReq = isFullReq ? 'FULL' : (matchLoai ? matchLoai[1].trim() : 'OFF');
+    if (!pendingByRider[rId]) pendingByRider[rId] = [];
+    pendingByRider[rId].push({ ...req, isFullReq, inWeekDates, loaiReq });
+  });
+
+  // Lọc tất cả Rider cùng nhóm và sắp xếp theo thứ tự Phường
+  const groupRiders = (ridersData || [])
+    .filter(rd => chuanHoaTenNhomPreview(rd) === myGroupName)
+    .sort((a, b) => {
+      const cmpW = soSanhPhuongPreview(a, b);
+      if (cmpW !== 0) return cmpW;
+      return (a.name || '').localeCompare(b.name || '', 'vi');
+    });
+
+  const dayTotals = Array(weekDays.length).fill(0);
+  const dayApprovedTotals = Array(weekDays.length).fill(0);
+  const dayPendingTotals = Array(weekDays.length).fill(0);
+
+  let totalPendingReqs = 0;
+  let totalApprovedRiders = 0;
+
+  const entries = groupRiders.map(rd => {
+    const rId = String(rd.id).trim();
+    const reqs = pendingByRider[rId] || [];
+    const fullReq = reqs.find(rq => rq.isFullReq);
+
+    const approvedOffDates = [];
+    weekDays.forEach((wd, dIdx) => {
+      const sv = layGiaTriLichSheetTheoDDMM(rd, wd.dateStr);
+      const isSheetOff = sv.toLowerCase().includes('off');
+      const hasPendOff = reqs.some(rq => !rq.isFullReq && rq.inWeekDates.includes(wd.dateStr));
+      if (isSheetOff) {
+        approvedOffDates.push(wd.dateStr);
+        dayApprovedTotals[dIdx]++;
+      }
+      if (hasPendOff) dayPendingTotals[dIdx]++;
+      if (isSheetOff || hasPendOff) dayTotals[dIdx]++;
+    });
+
+    const hasApprovedFull = approvedOffDates.length === 0 &&
+      weekDays.some(wd => rd.approvedFullDays && rd.approvedFullDays[wd.dateStr]);
+
+    if (reqs.length > 0) totalPendingReqs += reqs.length;
+    if (approvedOffDates.length > 0 || hasApprovedFull) totalApprovedRiders++;
+
+    return {
+      rd,
+      isMe: rId === myId,
+      reqs,
+      fullReq,
+      approvedOffDates,
+      hasApprovedFull,
+      hasAnyRecord: reqs.length > 0 || approvedOffDates.length > 0 || hasApprovedFull
+    };
+  });
+
+  if (subEl) {
+    subEl.innerText = `Tuần sau: ${rangeTxt} • ${groupRiders.length} Rider chung nhóm • ${totalApprovedRiders} RD đã duyệt • ${totalPendingReqs} đơn chờ duyệt`;
+  }
+
+  const shownEntries = window._riderGroupOverviewOnlyHasOff
+    ? entries.filter(e => e.hasAnyRecord || e.isMe)
+    : entries;
+
+  if (footerEl) {
+    footerEl.innerText = `Hiển thị ${shownEntries.length}/${groupRiders.length} Rider trong nhóm ${myGroupName} (${rangeTxt})`;
+  }
+
+  let rowsHtml = '';
+  if (shownEntries.length === 0) {
+    rowsHtml = `<tr><td colspan="${weekDays.length + 3}" class="text-center py-4 text-muted">Chưa có Rider nào trong nhóm đăng ký lịch tuần sau.</td></tr>`;
+  } else {
+    shownEntries.forEach((entry, idx) => {
+      const { rd, isMe, reqs, fullReq, approvedOffDates, hasApprovedFull } = entry;
+
+      const dayCellsHtml = weekDays.map(wd => {
+        const sheetVal = layGiaTriLichSheetTheoDDMM(rd, wd.dateStr);
+        const isSheetOff = sheetVal.toLowerCase().includes('off');
+        const matchingReq = reqs.find(rq => !rq.isFullReq && rq.inWeekDates.includes(wd.dateStr));
+        const approvedFullInfo = approvedOffDates.length === 0 && rd.approvedFullDays ? rd.approvedFullDays[wd.dateStr] : null;
+
+        if (matchingReq) {
+          return `<td class="p-1 bg-warning-subtle">
+            <span class="badge bg-warning text-dark border border-danger fw-bold d-block" style="font-size:10px;">CHỜ: ${escapeHtmlOffTip(matchingReq.loaiReq)}</span>
+            ${isSheetOff ? `<span class="badge bg-danger mt-1" style="font-size:9px;">Đã: ${escapeHtmlOffTip(sheetVal)}</span>` : ''}
+          </td>`;
+        }
+        if (isSheetOff) {
+          return `<td class="p-1"><span class="badge bg-danger opacity-75" style="font-size:10px;">${escapeHtmlOffTip(sheetVal)}</span></td>`;
+        }
+        if (fullReq) {
+          return `<td class="p-1 bg-warning-subtle"><span class="badge bg-warning text-dark border border-success fw-bold" style="font-size:10px;">CHỜ: FULL</span></td>`;
+        }
+        if (approvedFullInfo) {
+          return `<td class="p-1 bg-success-subtle"><span class="badge bg-success text-white fw-bold" style="font-size:10px;">FULL</span></td>`;
+        }
+        return `<td class="text-muted small">—</td>`;
+      }).join('');
+
+      const statusParts = [];
+      if (reqs.length > 0) {
+        reqs.forEach(rq => {
+          statusParts.push(`<div><span class="badge bg-warning text-dark border border-danger" style="font-size:10px;">Chờ duyệt</span> <b class="${rq.isFullReq ? 'text-success' : 'text-danger'}" style="font-size:11px;">${escapeHtmlOffTip(rq.ngayNghi)}</b></div>`);
+        });
+      }
+      if (approvedOffDates.length > 0) {
+        statusParts.push(`<div><span class="badge bg-danger" style="font-size:10px;">Đã duyệt OFF</span> <span class="small fw-semibold text-dark">${approvedOffDates.join(', ')}</span></div>`);
+      } else if (hasApprovedFull) {
+        statusParts.push(`<div><span class="badge bg-success" style="font-size:10px;">Đã duyệt FULL</span></div>`);
+      }
+      const statusCellHtml = statusParts.length > 0 ? statusParts.join('') : '<span class="text-muted small">Chưa đăng ký</span>';
+
+      const rowCls = isMe ? 'table-info' : (reqs.length > 0 ? 'table-warning' : '');
+      rowsHtml += `
+        <tr class="${rowCls}">
+          <td class="text-muted small">${idx + 1}</td>
+          <td class="text-start">
+            <div class="fw-bold text-dark" style="font-size:12px;">
+              ${escapeHtmlOffTip(rd.name)} ${isMe ? '<span class="badge bg-primary ms-1" style="font-size:9.5px;">Bạn</span>' : ''}
+            </div>
+            <div class="text-muted" style="font-size:10.5px;">
+              <span class="font-monospace">${escapeHtmlOffTip(rd.id)}</span> • P.${escapeHtmlOffTip(rd.phuongDeli || '-')}
+            </div>
+          </td>
+          ${dayCellsHtml}
+          <td class="text-start p-1">${statusCellHtml}</td>
+        </tr>`;
+    });
+  }
+
+  bodyEl.innerHTML = `
+    <div class="table-responsive bg-white rounded border shadow-sm">
+      <table class="table table-sm table-bordered table-hover align-middle text-center mb-0" style="font-size: 12px;">
+        <thead class="sticky-top">
+          <tr>
+            <th style="width: 34px;">#</th>
+            <th class="text-start" style="min-width: 155px;">Rider / Phường</th>
+            ${weekDays.map(wd => {
+              const spec = kiemTraNgayDacBiet(wd.dateStr, wd.thu);
+              return `<th class="${spec ? spec.bgClass : ''}" style="min-width: 68px;"><div>${wd.thuNgan}</div><div class="fw-bold">${wd.dateStr}</div></th>`;
+            }).join('')}
+            <th class="text-start" style="min-width: 155px;">Trạng thái đơn</th>
+          </tr>
+          <tr style="background:#e2e8f0; font-size:11px;" class="fw-bold">
+            <td colspan="2" class="text-end pe-2 text-dark">Tổng OFF nhóm (Đã duyệt + Chờ):</td>
+            ${dayTotals.map((tot, dIdx) => {
+              const pCnt = dayPendingTotals[dIdx];
+              return `<td style="background:#e2e8f0;">
+                <span class="badge ${tot > 0 ? 'bg-danger' : 'bg-light text-muted border'}">${tot}</span>
+                ${pCnt > 0 ? `<div class="text-primary" style="font-size:10px;">(+${pCnt} chờ)</div>` : ''}
+              </td>`;
+            }).join('')}
+            <td class="text-start text-muted small" style="background:#e2e8f0;">
+              ${totalApprovedRiders} đã duyệt • ${totalPendingReqs} chờ
+            </td>
+          </tr>
+        </thead>
+        <tbody>${rowsHtml}</tbody>
+      </table>
+    </div>`;
 };
 
 
