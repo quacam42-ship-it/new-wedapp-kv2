@@ -2772,15 +2772,23 @@ function layChiTietTooltipOOff(riderId, dateStr) {
     };
   }
 
-  const logInfo = (sheetRead.chiTietTheoNgay && sheetRead.chiTietTheoNgay[ddmmKey]) || {};
+    const logInfo = (sheetRead.chiTietTheoNgay && sheetRead.chiTietTheoNgay[ddmmKey]) || {};
   const loaiSheet = (sheetRead.loaiTheoNgay && sheetRead.loaiTheoNgay[dateStr]) || '';
+  const isOffPhep = String(logInfo.loai || '').toUpperCase().includes('PHÉP') || String(logInfo.loai || '').toUpperCase().includes('PHEP');
   return {
     ngay: ddmmKey,
-    trangThai: 'Đã điền OFF trên Sheet',
-    loai: loaiSheet || logInfo.loai || 'OFF',
+    trangThai: isOffPhep ? 'Đơn xin OFF PHÉP đã được duyệt' : 'Đã điền OFF trên Sheet',
+    titleColor: isOffPhep ? '#4ade80' : '#fbbf24',
+    loai: isOffPhep ? 'OFF PHÉP (Phép năm) — Đã duyệt' : (loaiSheet || logInfo.loai || 'OFF'),
+    loaiColor: isOffPhep ? '#fde047' : '#fda4af',
     lyDo: logInfo.lyDo || 'Không có lí do',
-    nguoiDien: logInfo.nguoiDien || ''
+    nguoiDien: logInfo.nguoiDien
+      ? (isOffPhep
+          ? `✅ Duyệt bởi: ${logInfo.nguoiDien}${logInfo.thoiGian ? ' • ' + logInfo.thoiGian : ''}`
+          : `👤 ${logInfo.nguoiDien}${logInfo.thoiGian ? ' • ' + logInfo.thoiGian : ''}`)
+      : ''
   };
+
 }
 
 function damBaoKhungTooltipOff() {
@@ -2798,12 +2806,12 @@ window.hienTooltipOffO = function(ev, riderId, dateStr) {
   const info = layChiTietTooltipOOff(riderId, dateStr);
   if (!info) { window.anTooltipOffO(); return; }
   const tip = damBaoKhungTooltipOff();
-  tip.innerHTML = `
-    <div style="font-weight:700; color:#fbbf24; margin-bottom:2px;">📅 Ngày ${escapeHtmlOffTip(info.ngay)} • ${escapeHtmlOffTip(info.trangThai)}</div>
-    <div><span style="color:#94a3b8;">Phân loại:</span> <b style="color:#fda4af;">${escapeHtmlOffTip(info.loai)}</b></div>
-    <div><span style="color:#94a3b8;">Lí do:</span> <b>${escapeHtmlOffTip(info.lyDo)}</b></div>
-    ${info.nguoiDien ? `<div style="font-size:11px; color:#94a3b8; margin-top:2px;">👤 ${escapeHtmlOffTip(info.nguoiDien)}</div>` : ''}
+    tip.innerHTML = `
+    <div style="font-weight:700; color:${info.titleColor || '#fbbf24'}; margin-bottom:2px;">📅 Ngày ${escapeHtmlOffTip(info.ngay)} •${escapeHtmlOffTip(info.trangThai)}</div>
+    <div><span style="color:#94a3b8;">Phân loại:</span> <b style="color:${info.loaiColor \vert{}\vert{} '#fda4af'};">${escapeHtmlOffTip(info.loai)}</b></div>
+    <div><span style="color:#94a3b8;">Lí do:</span> <b>${escapeHtmlOffTip(info.lyDo)}</b></div>${info.nguoiDien ? `<div style="font-size:11px; color:#94a3b8; margin-top:2px;">${escapeHtmlOffTip(info.nguoiDien)}</div>` : ''}
   `;
+
   tip.style.display = 'block';
   window.diChuyenTooltipOffO(ev);
 };
@@ -4399,16 +4407,23 @@ window.renderPreviewOffTuanSau = function() {
             ${isSheetOff ? `<span class="badge bg-danger mt-1" style="font-size:9px;">Đã: ${sheetVal}</span>` : ''}
           </td>`;
         }
-        if (isSheetOff) {
+                if (isSheetOff) {
           const det = (rd.offDetails && rd.offDetails[wd.ddmm]) || {};
+          const isOffPhep = String(det.loai || '').toUpperCase().includes('PHÉP') || String(det.loai || '').toUpperCase().includes('PHEP');
           const tk = `pv_${++tipSeq}`;
           window._previewTooltipDataMap[tk] = {
-            title: `📅 Ngày ${wd.ddmm} • Đã điền OFF trên Sheet`,
-            titleColor: '#fbbf24',
-            loai: sheetVal || det.loai || 'OFF',
-            loaiColor: '#fda4af',
+            title: isOffPhep
+              ? `📅 Ngày ${wd.ddmm} • Đơn xin OFF PHÉP đã được duyệt`
+              : `📅 Ngày ${wd.ddmm} • Đã điền OFF trên Sheet`,
+            titleColor: isOffPhep ? '#4ade80' : '#fbbf24',
+            loai: isOffPhep ? 'OFF PHÉP (Phép năm) — Đã duyệt' : (sheetVal || det.loai || 'OFF'),
+            loaiColor: isOffPhep ? '#fde047' : '#fda4af',
             lyDo: det.lyDo || 'Không có lí do',
-            extra: det.nguoiDien ? `👤 ${det.nguoiDien}` : ''
+            extra: det.nguoiDien
+              ? (isOffPhep
+                  ? `✅ Duyệt bởi: ${det.nguoiDien}${det.thoiGian ? ' • ' + det.thoiGian : ''}`
+                  : `👤 ${det.nguoiDien}${det.thoiGian ? ' • ' + det.thoiGian : ''}`)
+              : ''
           };
           return `<td class="p-1" style="cursor:pointer;"
                       onmouseenter="window.hienTooltipPreviewTheoKey(event, '${tk}')"
@@ -4417,6 +4432,7 @@ window.renderPreviewOffTuanSau = function() {
             <span class="badge bg-danger opacity-75" style="font-size:10.5px;">${sheetVal}</span>
           </td>`;
         }
+
         if (fullReq) {
           const tk = `pv_${++tipSeq}`;
           window._previewTooltipDataMap[tk] = {
@@ -4999,15 +5015,18 @@ window.renderThanhNgayModalTuanSauRider = function() {
       ? `<span class="position-absolute top-0 end-0 translate-middle-y badge rounded-pill bg-warning text-dark" style="font-size:8px; padding:1px 3px;">!</span>`
       : '';
 
-    const tk = `rd_nw_${d.iso}`;
+        const tk = `rd_nw_${d.iso}`;
     const det = (rdInfo && rdInfo.offDetails && rdInfo.offDetails[d.dateStr]) || {};
+    const isOffPhep = String(det.loai || '').toUpperCase().includes('PHÉP') || String(det.loai || '').toUpperCase().includes('PHEP');
     window._previewTooltipDataMap[tk] = {
-      title: `📅 ${d.thu} (${d.dateStr}) • ${isPicked ? 'Đã chọn nghỉ (chờ gửi)' : (alreadySheetOff ? 'Đã có lịch OFF trên Sheet' : 'Chưa chọn nghỉ')}`,
-      titleColor: isPicked ? '#fda4af' : (dacBiet ? '#fbbf24' : '#38bdf8'),
-      loai: alreadySheetOff ? sheetValStr : (dacBiet ? dacBiet.label : 'Ngày thường'),
-      loaiColor: dacBiet ? '#fde047' : '#e2e8f0',
+      title: `📅 ${d.thu} (${d.dateStr}) • ${isPicked ? 'Đã chọn nghỉ (chờ gửi)' : (alreadySheetOff ? (isOffPhep ? 'Đơn xin OFF PHÉP đã được duyệt' : 'Đã có lịch OFF trên Sheet') : 'Chưa chọn nghỉ')}`,
+      titleColor: isPicked ? '#fda4af' : (alreadySheetOff && isOffPhep ? '#4ade80' : (dacBiet ? '#fbbf24' : '#38bdf8')),
+      loai: alreadySheetOff ? (isOffPhep ? 'OFF PHÉP (Phép năm) — Đã duyệt' : sheetValStr) : (dacBiet ? dacBiet.label : 'Ngày thường'),
+      loaiColor: (alreadySheetOff && isOffPhep) || dacBiet ? '#fde047' : '#e2e8f0',
       lyDo: alreadySheetOff ? (det.lyDo || 'Đã điền trên hệ thống') : (isPicked ? 'Bấm lần nữa để bỏ chọn' : 'Bấm vào để chọn ngày OFF'),
-      extra: dacBiet ? '⚠️ Ngày hạn chế OFF — bắt buộc ghi lý do' : ''
+      extra: alreadySheetOff && isOffPhep && det.nguoiDien
+        ? `✅ Duyệt bởi: ${det.nguoiDien}${det.thoiGian ? ' • ' + det.thoiGian : ''}`
+        : (dacBiet ? '⚠️ Ngày hạn chế OFF — bắt buộc ghi lý do' : '')
     };
 
     return `
