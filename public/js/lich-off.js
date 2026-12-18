@@ -733,6 +733,7 @@ async function moBangDuyetOff() {
       let html = '';
       let pendingCount = data.data.length;
 window._duyetOffImgMap = {};
+window._duyetOffItemsMap = {};
       data.data.forEach(item => {
         const rdInfo = rdListRef.find(r => String(r.id).trim() === String(item.riderId).trim());
         const caStr = (rdInfo && rdInfo.ca) ? rdInfo.ca.trim() : '—';
@@ -757,6 +758,9 @@ window._duyetOffImgMap = {};
           : '<span class="text-muted small">Không</span>';
 
         const hopLeBadge = item.hopLe.includes('Hợp lệ') ? 'bg-success' : (item.hopLe.includes('Gấp') ? 'bg-danger' : 'bg-warning text-dark');
+        window._duyetOffItemsMap[item.rowIndex] = item;
+        const safeRdIdPrev = String(item.riderId || '').replace(/'/g, "\\'");
+        const safeNgayPrev = String(item.ngayNghi || '').replace(/'/g, "\\'");
 
         let statusHtml = `
           <div class="btn-group w-100 shadow-sm">
@@ -776,7 +780,18 @@ window._duyetOffImgMap = {};
             <td class="fw-bold text-danger">${item.ngayNghi}</td>
             <td class="fw-bold text-primary">${item.tongNgay}</td>
             <td class="text-start small">${item.lyDo}</td>
-            <td><span class="badge ${hopLeBadge}">${item.hopLe}</span></td>
+                        <td>
+              <span class="badge ${hopLeBadge}">${item.hopLe}</span>
+              <div class="mt-1">
+                <button type="button" class="btn btn-xs btn-outline-info text-dark fw-bold py-0 px-2 shadow-sm"
+                        style="font-size: 11px;"
+                        onclick="window.moPreviewTuanCuaDon('${safeRdIdPrev}', '${safeNgayPrev}')"
+                        title="Xem tuần Rider xin OFF theo nhóm">
+                  <i class="bi bi-calendar2-week text-primary me-1"></i>Preview
+                </button>
+              </div>
+            </td>
+
             <td>${statusHtml}</td>
             <td>${anhHtml}</td>
           </tr>`;
@@ -813,11 +828,149 @@ window.xemAnhDuyetOffTheoRow = function(rowIndex) {
 };
 
 
+window._pendingRejectOffTarget = null;
+
+function damBaoModalNhapLyDoTuChoiOff() {
+  let modalEl = document.getElementById('modalNhapLyDoTuChoiOff');
+  if (!modalEl) {
+    const wrap = document.createElement('div');
+    wrap.innerHTML = `
+      <div class="modal fade" id="modalNhapLyDoTuChoiOff" tabindex="-1" aria-hidden="true" style="z-index: 1095; background: rgba(15,23,42,0.55);">
+        <div class="modal-dialog modal-dialog-centered">
+          <div class="modal-content border-0 shadow-lg" style="border-radius: 14px;">
+            <div class="modal-header bg-danger text-white py-2 px-3">
+              <h6 class="modal-title fw-bold mb-0">
+                <i class="bi bi-x-circle-fill me-1"></i>NHẬP LÍ DO TỪ CHỐI ĐƠN XIN OFF
+              </h6>
+              <button type="button" class="btn-close btn-close-white" onclick="window.dongModalNhapLyDoTuChoiOff()"></button>
+            </div>
+            <div class="modal-body p-3">
+              <div id="infoDonTuChoiModal" class="alert alert-warning py-2 px-2 small mb-2 fw-semibold"></div>
+
+              <div class="mb-2">
+                <div class="small text-muted fw-semibold mb-1">Chọn nhanh lí do phổ biến:</div>
+                <div class="d-flex flex-wrap gap-1">
+                  <button type="button" class="btn btn-xs btn-outline-secondary py-0 px-2" style="font-size:11px;" onclick="window.dienNhanhLyDoTuChoi('Nhóm đã đủ số lượng OFF trong ngày')">Nhóm đủ số OFF</button>
+                  <button type="button" class="btn btn-xs btn-outline-secondary py-0 px-2" style="font-size:11px;" onclick="window.dienNhanhLyDoTuChoi('Ngày đặc biệt / Hạn chế OFF')">Ngày hạn chế OFF</button>
+                  <button type="button" class="btn btn-xs btn-outline-secondary py-0 px-2" style="font-size:11px;" onclick="window.dienNhanhLyDoTuChoi('Thiếu ảnh minh chứng / Chưa rõ lí do')">Thiếu minh chứng</button>
+                  <button type="button" class="btn btn-xs btn-outline-secondary py-0 px-2" style="font-size:11px;" onclick="window.dienNhanhLyDoTuChoi('Thiếu nhân sự Backup hỗ trợ tuyến')">Thiếu Backup</button>
+                </div>
+              </div>
+
+              <div>
+                <label class="form-label small fw-bold text-danger mb-1">Lí do từ chối (Bắt buộc — sẽ báo về Hồ sơ Rider):</label>
+                <textarea id="txtLyDoTuChoiOffModal" class="form-control form-control-sm border-danger" rows="3" placeholder="Nhập rõ lí do từ chối đơn để Rider nắm thông tin..."></textarea>
+              </div>
+            </div>
+            <div class="modal-footer bg-light py-2 px-3 d-flex justify-content-end gap-2">
+              <button type="button" class="btn btn-sm btn-secondary fw-bold px-3" onclick="window.dongModalNhapLyDoTuChoiOff()">Hủy</button>
+              <button type="button" class="btn btn-sm btn-danger fw-bold px-4" id="btnXacNhanTuChoiOffModal" onclick="window.xacNhanTuChoiDonOffModal()">
+                <i class="bi bi-x-lg me-1"></i>Xác nhận Từ chối
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>`;
+    document.body.appendChild(wrap.firstElementChild);
+    modalEl = document.getElementById('modalNhapLyDoTuChoiOff');
+  }
+  return modalEl;
+}
+
+window.dienNhanhLyDoTuChoi = function(txt) {
+  const ta = document.getElementById('txtLyDoTuChoiOffModal');
+  if (ta) { ta.value = txt; ta.focus(); }
+};
+
+window.dongModalNhapLyDoTuChoiOff = function() {
+  const modalEl = document.getElementById('modalNhapLyDoTuChoiOff');
+  if (modalEl) bootstrap.Modal.getInstance(modalEl)?.hide();
+  window._pendingRejectOffTarget = null;
+  if (document.getElementById('modalDuyetOff')?.classList.contains('show') ||
+      document.getElementById('modalPreviewOffTuanSau')?.classList.contains('show')) {
+    setTimeout(() => document.body.classList.add('modal-open'), 150);
+  }
+};
+
+window.moModalNhapLyDoTuChoiOff = function(rowIndex, sourceModal = 'DUYET_OFF') {
+  if (typeof window.kiemTraQuyenSua === 'function' && !window.kiemTraQuyenSua('lichOff')) return;
+  const modalEl = damBaoModalNhapLyDoTuChoiOff();
+
+  const item = (window._duyetOffItemsMap && window._duyetOffItemsMap[rowIndex]) ||
+    (window.previewNextWeekPendingCache || []).find(r => Number(r.rowIndex) === Number(rowIndex)) || null;
+
+  window._pendingRejectOffTarget = { rowIndex, sourceModal };
+
+  const infoEl = document.getElementById('infoDonTuChoiModal');
+  if (infoEl) {
+    infoEl.innerHTML = item
+      ? `Rider: <b>${escapeHtmlOffTip(item.riderName)} (${escapeHtmlOffTip(item.riderId)})</b> • Ngày xin nghỉ: <b class="text-danger">${escapeHtmlOffTip(item.ngayNghi)}</b>`
+      : `Đang từ chối đơn dòng #${rowIndex}`;
+  }
+  const ta = document.getElementById('txtLyDoTuChoiOffModal');
+  if (ta) ta.value = '';
+
+  bootstrap.Modal.getOrCreateInstance(modalEl, { backdrop: false }).show();
+  setTimeout(() => ta?.focus(), 200);
+};
+
+window.xacNhanTuChoiDonOffModal = async function() {
+  const target = window._pendingRejectOffTarget;
+  if (!target) return;
+
+  const ta = document.getElementById('txtLyDoTuChoiOffModal');
+  const lyDoTuChoi = (ta?.value || '').trim();
+  if (lyDoTuChoi.length < 2) {
+    alert('⚠️ Vui lòng nhập lí do từ chối đơn trước khi xác nhận!');
+    ta?.focus();
+    return;
+  }
+
+  const btn = document.getElementById('btnXacNhanTuChoiOffModal');
+  if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Đang xử lý...'; }
+
+  try {
+    const nguoiDuyet = typeof layTenNguoiThaoTac === 'function' ? layTenNguoiThaoTac() : 'FTE / Admin';
+    const res = await fetch(`${API_BASE}/xin-off/update-status`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        rowIndex: target.rowIndex,
+        newStatus: 'Từ chối',
+        nguoiDuyet,
+        lyDoTuChoi
+      })
+    });
+    const data = await res.json();
+    if (res.ok && data.success) {
+      alert('✅ ' + (data.message || 'Đã từ chối đơn!'));
+      const src = target.sourceModal;
+      window.dongModalNhapLyDoTuChoiOff();
+
+      if (src === 'PREVIEW' || document.getElementById('modalPreviewOffTuanSau')?.classList.contains('show')) {
+        await window.moModalPreviewOffTuanSau(true);
+      }
+      if (src === 'DUYET_OFF' || document.getElementById('modalDuyetOff')?.classList.contains('show')) {
+        await moBangDuyetOff();
+      }
+      if (typeof loadRiderData === 'function') loadRiderData(true);
+    } else {
+      alert('❌ Lỗi: ' + (data.message || 'Không thể từ chối đơn!'));
+    }
+  } catch (e) {
+    alert('❌ Lỗi kết nối mạng!');
+  } finally {
+    if (btn) { btn.disabled = false; btn.innerHTML = '<i class="bi bi-x-lg me-1"></i>Xác nhận Từ chối'; }
+  }
+};
+
 async function chotDuyetOff(rowIndex, trangThaiMoi) {
-if (typeof window.kiemTraQuyenSua === 'function' && !window.kiemTraQuyenSua('lichOff')) return;
-  const msgConfirm = trangThaiMoi === 'Đã duyệt' 
-    ? `Xác nhận [DUYỆT] đơn này?\n(Hệ thống sẽ tự động điền vào TỔNG QUAN RD, Lịch Ops 1-2 và lưu Log)`
-    : `Bạn chắc chắn muốn [${trangThaiMoi.toUpperCase()}] đơn này?`;
+  if (typeof window.kiemTraQuyenSua === 'function' && !window.kiemTraQuyenSua('lichOff')) return;
+  if (trangThaiMoi === 'Từ chối') {
+    window.moModalNhapLyDoTuChoiOff(rowIndex, 'DUYET_OFF');
+    return;
+  }
+  const msgConfirm = `Xác nhận [DUYỆT] đơn này?\n(Hệ thống sẽ tự động điền vào TỔNG QUAN RD, Lịch Ops 1-2 và lưu Log)`;
   if (!confirm(msgConfirm)) return;
   try {
     const nguoiDuyet = typeof layTenNguoiThaoTac === 'function' ? layTenNguoiThaoTac() : 'FTE / Admin';
@@ -826,15 +979,14 @@ if (typeof window.kiemTraQuyenSua === 'function' && !window.kiemTraQuyenSua('lic
       body: JSON.stringify({ rowIndex: rowIndex, newStatus: trangThaiMoi, nguoiDuyet: nguoiDuyet })
     });
     const data = await res.json();
-        if (data.success) {
+    if (data.success) {
       if (data.message) alert("✅ " + data.message);
       await moBangDuyetOff();
-     
       if (typeof loadRiderData === 'function') loadRiderData(true);
     } else alert("Lỗi: " + data.message);
-
   } catch(e) { alert("Lỗi kết nối mạng!"); }
 }
+
 
 function xemDanhSachOffTuan(quanFilter, caFilter, title) {
   const selWeek = document.getElementById("selectTuanOff");
@@ -3855,7 +4007,8 @@ function damBaoModalPreviewOffTuanSau() {
   if (!modalEl) {
     const wrap = document.createElement('div');
     wrap.innerHTML = `
-      <div class="modal fade" id="modalPreviewOffTuanSau" tabindex="-1" aria-hidden="true">
+            <div class="modal fade" id="modalPreviewOffTuanSau" tabindex="-1" aria-hidden="true" style="z-index: 1075; background: rgba(15,23,42,0.45);">
+
         <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable" style="max-width: 96vw;">
           <div class="modal-content border-0 shadow-lg" style="border-radius: 16px;">
             <div class="modal-header bg-dark text-white py-2 px-3">
@@ -3929,6 +4082,12 @@ function damBaoModalPreviewOffTuanSau() {
       </div>`;
     document.body.appendChild(wrap.firstElementChild);
     modalEl = document.getElementById('modalPreviewOffTuanSau');
+    modalEl.addEventListener('hidden.bs.modal', () => {
+      if (document.getElementById('modalDuyetOff')?.classList.contains('show')) {
+        setTimeout(() => document.body.classList.add('modal-open'), 150);
+      }
+    });
+
   }
   return modalEl;
 }
@@ -4155,9 +4314,22 @@ window.capNhatDropdownNhomPreview = function() {
 window.moModalPreviewOffTuanSau = async function(isRefreshOnly = false) {
   const modalEl = damBaoModalPreviewOffTuanSau();
   const bodyEl = document.getElementById('bodyModalPreviewOffTuanSau');
-  if (!isRefreshOnly) {
-    bootstrap.Modal.getOrCreateInstance(modalEl).show();
+    if (!isRefreshOnly) {
+    const isOverDuyet = document.getElementById('modalDuyetOff')?.classList.contains('show');
+    bootstrap.Modal.getOrCreateInstance(modalEl, { backdrop: isOverDuyet ? false : true }).show();
+    const selCa0 = document.getElementById('selCaPreviewNext');
+    const selQuan0 = document.getElementById('selQuanPreviewNext');
+    const selNhom0 = document.getElementById('selNhomPreviewNext');
+    const txt0 = document.getElementById('txtSearchPreviewNext');
+    const chk0 = document.getElementById('chkOnlyPendingGroupNext');
+    if (selCa0) selCa0.value = 'ALL';
+    if (selQuan0) selQuan0.value = 'ALL';
+    if (selNhom0) selNhom0.value = 'ALL';
+    if (txt0) txt0.value = '';
+    window.previewNextWeekFilterOnlyPending = false;
+    if (chk0) chk0.checked = false;
   }
+
   if (bodyEl) {
     bodyEl.innerHTML = '<div class="text-center py-5 text-muted"><span class="spinner-border spinner-border-sm text-primary me-2"></span>Đang đồng bộ danh sách nhóm (Cột X) và đơn chờ duyệt từ DUYỆT OFF RIDER KV2...</div>';
   }
@@ -4190,6 +4362,47 @@ window.moModalPreviewOffTuanSau = async function(isRefreshOnly = false) {
     if (bodyEl) bodyEl.innerHTML = `<div class="alert alert-danger m-3">❌ Lỗi tải dữ liệu Preview: ${err.message}</div>`;
   }
 };
+
+window.moPreviewTuanCuaDon = async function(riderId, ngayNghiStr) {
+  await window.moModalPreviewOffTuanSau(false);
+
+  // 1. Tách danh sách ngày DD/MM Rider xin nghỉ để nhảy đúng sang tuần đó
+  const rawN = String(ngayNghiStr || '').trim();
+  let targetDDMMs = [];
+  if (rawN.toUpperCase().startsWith('FULL')) {
+    const mDates = rawN.match(/\d{1,2}[\/\-]\d{1,2}/g) || [];
+    targetDDMMs = mDates.map(s => {
+      const p = s.split(/[\/\-]/);
+      return `${String(p[0]).padStart(2, '0')}/${String(p[1]).padStart(2, '0')}`;
+    });
+  } else {
+    targetDDMMs = parseDDMMListFromRequestStr(rawN);
+  }
+
+  const weeks = window._previewWeeksList || [];
+  const selWeek = document.getElementById('selWeekPreviewNext');
+  if (selWeek && targetDDMMs.length > 0) {
+    const foundIdx = weeks.findIndex(w =>
+      Array.isArray(w.days) && w.days.some(d => targetDDMMs.includes(d.ddmm))
+    );
+    if (foundIdx !== -1) {
+      selWeek.value = String(foundIdx);
+    }
+  }
+
+  // 2. Tự động lọc đúng Nhóm (Cột X) của Rider đó để xem nhanh số lượng OFF trong nhóm
+  window.capNhatDropdownNhomPreview();
+  const selNhom = document.getElementById('selNhomPreviewNext');
+  const rdInfo = (ridersData || []).find(r => String(r.id).trim() === String(riderId).trim());
+  if (rdInfo && selNhom) {
+    const grpName = chuanHoaTenNhomPreview(rdInfo);
+    const hasOpt = Array.from(selNhom.options).some(opt => opt.value === grpName);
+    if (hasOpt) selNhom.value = grpName;
+  }
+
+  window.renderPreviewOffTuanSau();
+};
+
 
 window.renderPreviewOffTuanSau = function() {
   const bodyEl = document.getElementById('bodyModalPreviewOffTuanSau');
@@ -4556,6 +4769,11 @@ window.duyetTongNhomTuanSau = async function(gIdx, groupName, rowIndices) {
 
 window.xuLyDonLeTrongPreview = async function(rowIndex, newStatus) {
   if (typeof window.kiemTraQuyenSua === 'function' && !window.kiemTraQuyenSua('lichOff')) return;
+  if (newStatus === 'Từ chối') {
+    window.moModalNhapLyDoTuChoiOff(rowIndex, 'PREVIEW');
+    return;
+  }
+
   if (!confirm(`Xác nhận [${newStatus.toUpperCase()}] đơn này?`)) return;
   try {
     const nguoiDuyet = typeof layTenNguoiThaoTac === 'function' ? layTenNguoiThaoTac() : 'FTE / Admin';
@@ -5709,6 +5927,76 @@ document.addEventListener('DOMContentLoaded', () => {
       if (box) box.classList.add('d-none');
       window._activeRiderMonthDetailMode = null;
     });
+  }
+});
+
+// =======================================================================
+// ======= HIỂN THỊ LÍ DO TỪ CHỐI ĐƠN OFF Ở HỒ SƠ RIDER ==================
+// =======================================================================
+
+let _lastRiderRejectFetchMs = 0;
+let _cachedRiderMyRequests = [];
+
+window.ganLyDoTuChoiVaoLichSuRider = async function(forceFetch = false) {
+  const tbody = document.getElementById('tbodyRiderHistory');
+  if (!tbody) return;
+
+  let user = window.currentUser;
+  if (!user) { try { user = JSON.parse(localStorage.getItem('KV2_LOGGED_USER') || 'null'); } catch (e) {} }
+  if (!user || String(user.role || '').toUpperCase() !== 'RIDER' || !user.id) return;
+
+  const trs = Array.from(tbody.querySelectorAll('tr')).filter(tr => tr.cells && tr.cells.length >= 3);
+  if (trs.length === 0) return;
+
+  try {
+    if (forceFetch || _cachedRiderMyRequests.length === 0 || (Date.now() - _lastRiderRejectFetchMs > 4000)) {
+      _lastRiderRejectFetchMs = Date.now();
+      const res = await fetch(`${API_BASE}/xin-off/my-requests?riderId=${encodeURIComponent(user.id)}&_t=${Date.now()}`, { cache: 'no-store' });
+      const data = await res.json();
+      if (data && data.success && Array.isArray(data.data)) {
+        _cachedRiderMyRequests = data.data;
+      }
+    }
+
+    const reqList = _cachedRiderMyRequests || [];
+    if (reqList.length === 0) return;
+
+    trs.forEach((tr, idx) => {
+      if (tr.querySelector('.kv2-reject-reason-box')) return;
+      const cell0 = (tr.cells[0]?.textContent || '').trim();
+      const cell1 = (tr.cells[1]?.textContent || '').trim();
+      const cell2 = (tr.cells[2]?.textContent || '').trim().toLowerCase();
+      if (!cell2.includes('từ chối')) return;
+
+      let matched = reqList.find(it =>
+        String(it.trangThai || '').toLowerCase().includes('từ chối') &&
+        it.lyDoTuChoi &&
+        it.timestamp && cell0.includes(it.timestamp) &&
+        (!it.ngayNghi || cell1.includes(it.ngayNghi))
+      );
+      if (!matched && reqList[idx] && String(reqList[idx].trangThai || '').toLowerCase().includes('từ chối')) {
+        matched = reqList[idx];
+      }
+
+      if (matched && matched.lyDoTuChoi && matched.lyDoTuChoi.trim() !== '') {
+        const div = document.createElement('div');
+        div.className = 'kv2-reject-reason-box text-danger fw-semibold mt-1 text-start bg-danger-subtle border border-danger-subtle rounded px-2 py-1';
+        div.style.cssText = 'font-size: 11px; line-height: 1.3;';
+        div.innerHTML = `<i class="bi bi-chat-left-text-fill me-1"></i>Lí do từ chối: ${escapeHtmlOffTip(matched.lyDoTuChoi)}`;
+        tr.cells[2].appendChild(div);
+      }
+    });
+  } catch (e) {}
+};
+
+document.addEventListener('DOMContentLoaded', () => {
+  const tbodyHist = document.getElementById('tbodyRiderHistory');
+  if (tbodyHist) {
+    const obs = new MutationObserver(() => {
+      setTimeout(() => window.ganLyDoTuChoiVaoLichSuRider(true), 60);
+    });
+    obs.observe(tbodyHist, { childList: true });
+    setTimeout(() => window.ganLyDoTuChoiVaoLichSuRider(true), 600);
   }
 });
 

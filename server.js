@@ -164,8 +164,8 @@ app.get('/api/rider-data', async (req, res) => {
         const batchMain = await sheets.spreadsheets.values.batchGet({
       spreadsheetId: SPREADSHEET_TONG_QUAN_ID,
       ranges: [
-        "'TỔNG QUAN RD'!M1:ZZ1000",
-        "'LƯU ĐIỀN OFF'!A2:K10000"
+        "'TỔNG QUAN RD'!M1:ZZ",
+        "'LƯU ĐIỀN OFF'!A2:K"
       ],
     });
     const values = batchMain.data.valueRanges?.[0]?.values || [];
@@ -266,7 +266,7 @@ app.get('/api/rider-data', async (req, res) => {
         const freshExtra = {};
         const resAccExtra = await sheets.spreadsheets.values.get({
           spreadsheetId: SPREADSHEET_ACCOUNT_ID,
-          range: "'ACCOUNT_RIDER'!A2:F5000",
+          range: "'ACCOUNT_RIDER'!A2:F",
         });
         (resAccExtra.data.values || []).forEach(ar => {
           const aId = (ar[0] || '').toString().trim();
@@ -493,10 +493,10 @@ app.get('/api/performance-data', async (req, res) => {
     const batchRes = await sheets.spreadsheets.values.batchGet({
       spreadsheetId: SPREADSHEET_TONG_QUAN_ID,
       ranges: [
-        `'${rawSheetTitle}'!A2:V50000`,
-        `'${viewSheetTitle}'!A1:AZ250`,
-        "'TỔNG QUAN RD'!M1:W1000",
-        `'${ohSheetTitle}'!A1:Z50000`
+        `'${rawSheetTitle}'!A2:V`,
+        `'${viewSheetTitle}'!A1:AZ`,
+        "'TỔNG QUAN RD'!M1:W",
+        `'${ohSheetTitle}'!A1:Z`
       ]
     });
 
@@ -1064,7 +1064,7 @@ app.get('/api/hang-hoa-data', async (req, res) => {
       spreadsheetId: SPREADSHEET_TONG_QUAN_ID,
       ranges: [
         "'DATA INBOUND'!A2:V",
-        "'PENDING ATTEMPT'!A1:Z500"
+        "'PENDING ATTEMPT'!A1:Z"
       ]
     });
 
@@ -1567,8 +1567,8 @@ app.get('/api/hang-hoa-inbound', async (req, res) => {
     const batchRes = await sheets.spreadsheets.values.batchGet({
       spreadsheetId: SPREADSHEET_BAO_CAO_INBOUND_ID,
       ranges: [
-        `'${titleDaily}'!A1:ZZ200`,
-        `'${titleToday}'!A1:Z99000`
+        `'${titleDaily}'!A1:ZZ`,
+        `'${titleToday}'!A1:Z`
       ]
     });
 
@@ -1704,7 +1704,7 @@ async function capNhatLichOffVaoSheet(spreadsheetId, sheetTitleOrGid, ridersData
   // Mở rộng vùng đọc lên 1000 dòng để bắt trọn cả KV1 + KV2 trên sheet Ops 1-2
   const resSheet = await sheets.spreadsheets.values.get({
     spreadsheetId,
-    range: `'${sheetTitle}'!A1:ZZ5000`,
+    range: `'${sheetTitle}'!A1:ZZ`,
   });
   const rows = resSheet.data.values || [];
   if (rows.length < 2) return { updatedCells: 0, logs: [] };
@@ -1919,7 +1919,7 @@ app.get('/api/danh-sach-bk-da-gan', async (req, res) => {
     const SPREADSHEET_BACKUP_ID = '1S9kl-xKSygGsjQeQOUZD_7o42gBE34psk6lXFje57xw';
     const response = await sheets.spreadsheets.values.get({
       spreadsheetId: SPREADSHEET_BACKUP_ID,
-      range: `'${sheetTab}'!A2:H5000`, 
+      range: `'${sheetTab}'!A2:H`, 
     });
     
     const rows = response.data.values || [];
@@ -2141,7 +2141,7 @@ async function napAnhTuSheetVaoAlbum() {
       try {
         const res = await sheets.spreadsheets.values.get({
           spreadsheetId: SPREADSHEET_ANH_ID,
-          range: `'${title}'!A2:J500`,
+          range: `'${title}'!A2:J`,
         });
         const rows = res.data.values || [];
 
@@ -2327,11 +2327,11 @@ async function layVaLuuPickTheHomNay(ngayHomNayStr, forceSync = false) {
     const [resSavedPS, resBkPick] = await Promise.allSettled([
       sheets.spreadsheets.values.get({
         spreadsheetId: SPREADSHEET_TONG_QUAN_ID,
-        range: "'LƯU ĐIỂM DANH'!P1:S5000"
+        range: "'LƯU ĐIỂM DANH'!P1:S"
       }),
       sheets.spreadsheets.values.get({
         spreadsheetId: SPREADSHEET_TONG_QUAN_ID,
-        range: "'DATA BK PICK OPS 1-2'!A1:O250"
+        range: "'DATA BK PICK OPS 1-2'!A1:O"
       })
     ]);
 
@@ -2607,7 +2607,7 @@ app.get('/api/lich-su-diem-danh', async (req, res) => {
       }).catch(() => ({ data: { values: [] } })),
       sheets.spreadsheets.values.get({
         spreadsheetId: SPREADSHEET_TONG_QUAN_ID,
-        range: "'TỔNG QUAN RD'!M1:W1000"
+        range: "'TỔNG QUAN RD'!M1:W"
       }).catch(() => ({ data: { values: [] } })),
       layVaLuuPickTheHomNay(homNayChuan, false)
     ]);
@@ -2707,8 +2707,8 @@ app.get('/api/thong-tin-chung-rider', async (req, res) => {
     const response = await sheets.spreadsheets.values.batchGet({
       spreadsheetId: '1tBjwEVJrbv4UNxdKH0wIEX5ar62gg3YQIVNWwE5ik54',
       ranges: [
-        "'HUB TO HUB'!B6:H1000",
-        "'GROUP ZALO'!A2:B20",
+        "'HUB TO HUB'!B6:H",
+        "'GROUP ZALO'!A2:B",
       ]
     });
 
@@ -2797,7 +2797,7 @@ async function layDanhSachDataFte() {
 
   const resFte = await sheets.spreadsheets.values.get({
     spreadsheetId: SPREADSHEET_DOI_DES_ID,
-    range: `'${tabTitle}'!A20:M500`
+    range: `'${tabTitle}'!A20:M`
   });
   const rows = resFte.data.values || [];
   const parsed = [];
@@ -2860,7 +2860,7 @@ app.get('/api/auth/sync-session', async (req, res) => {
 
     const resUsers = await sheets.spreadsheets.values.get({
       spreadsheetId: SPREADSHEET_ACCOUNT_ID,
-      range: "'Sheet1'!A2:G1000"
+      range: "'Sheet1'!A2:G"
     });
     const users = resUsers.data.values || [];
 
@@ -2928,7 +2928,7 @@ app.post('/api/auth/login', async (req, res) => {
 
       const resRiders = await sheets.spreadsheets.values.get({
         spreadsheetId: SPREADSHEET_TONG_QUAN_ID,
-        range: "'TỔNG QUAN RD'!P3:Q2000",
+        range: "'TỔNG QUAN RD'!P3:Q",
       });
       const rows = resRiders.data.values || [];
       const foundRider = rows.find(r => (r[0] || '').toString().trim().toLowerCase() === cleanInputId);
@@ -2939,7 +2939,7 @@ app.post('/api/auth/login', async (req, res) => {
 
       const resAcc = await sheets.spreadsheets.values.get({
         spreadsheetId: SPREADSHEET_ACCOUNT_ID,
-        range: "'ACCOUNT_RIDER'!A2:F5000",
+        range: "'ACCOUNT_RIDER'!A2:F",
       });
       const accRows = resAcc.data.values || [];
       const riderAccIndex = accRows.findIndex(r => (r[0] || '').toString().trim().toLowerCase() === cleanInputId);
@@ -2972,7 +2972,7 @@ app.post('/api/auth/login', async (req, res) => {
 
       let riderCustomPerms = { tuyenRider: { view: true, edit: false }, lichOff: { view: false, edit: false }, performance: { view: false, edit: false }, hangHoa: { view: false, edit: false }, diemDanh: { view: true, edit: false }, thongTinRider: { view: true, edit: false }, doiDes: { view: false, edit: false } };
       try {
-        const resPerm = await sheets.spreadsheets.values.get({ spreadsheetId: SPREADSHEET_ACCOUNT_ID, range: "'Sheet1'!A2:G1000" });
+        const resPerm = await sheets.spreadsheets.values.get({ spreadsheetId: SPREADSHEET_ACCOUNT_ID, range: "'Sheet1'!A2:G" });
         const pRows = resPerm.data.values || [];
         const rDefault = pRows.find(r => (r[3] || '').trim() === 'RIDER_DEFAULT');
         if (rDefault && rDefault[6]) riderCustomPerms = JSON.parse(rDefault[6]);
@@ -2995,7 +2995,7 @@ app.post('/api/auth/login', async (req, res) => {
 
     const resUsers = await sheets.spreadsheets.values.get({
       spreadsheetId: SPREADSHEET_ACCOUNT_ID,
-      range: "'Sheet1'!A2:G1000"
+      range: "'Sheet1'!A2:G"
     });
     const users = resUsers.data.values || [];
 
@@ -3145,7 +3145,7 @@ app.post('/api/auth/update-phone', async (req, res) => {
   try {
     const { riderId, phone } = req.body;
     const response = await sheets.spreadsheets.values.get({
-      spreadsheetId: SPREADSHEET_ACCOUNT_ID, range: "'ACCOUNT_RIDER'!A2:D5000"
+      spreadsheetId: SPREADSHEET_ACCOUNT_ID, range: "'ACCOUNT_RIDER'!A2:D"
     });
     const rows = response.data.values || [];
     const index = rows.findIndex(r => (r[0] || '').toString().trim().toLowerCase() === riderId.toLowerCase());
@@ -3171,7 +3171,7 @@ app.post('/api/auth/update-profile', async (req, res) => {
     if (!riderId) return res.status(400).json({ success: false, message: 'Thiếu mã Rider!' });
     const response = await sheets.spreadsheets.values.get({
       spreadsheetId: SPREADSHEET_ACCOUNT_ID,
-      range: "'ACCOUNT_RIDER'!A2:F5000"
+      range: "'ACCOUNT_RIDER'!A2:F"
     });
     const rows = response.data.values || [];
     const index = rows.findIndex(r => (r[0] || '').toString().trim().toLowerCase() === String(riderId).trim().toLowerCase());
@@ -3200,7 +3200,7 @@ app.post('/api/auth/change-password', async (req, res) => {
     }
 
     const sheetTab = role === 'RIDER' ? 'ACCOUNT_RIDER' : 'Sheet1';
-    const range = role === 'RIDER' ? `'ACCOUNT_RIDER'!A2:C5000` : `'Sheet1'!A2:G1000`;
+    const range = role === 'RIDER' ? `'ACCOUNT_RIDER'!A2:C` : `'Sheet1'!A2:G`;
 
     const response = await sheets.spreadsheets.values.get({
       spreadsheetId: SPREADSHEET_ACCOUNT_ID,
@@ -3247,7 +3247,7 @@ app.post('/api/auth/register-fte', async (req, res) => {
 
     const resUsers = await sheets.spreadsheets.values.get({
       spreadsheetId: SPREADSHEET_ACCOUNT_ID,
-      range: "'Sheet1'!A2:A1000"
+      range: "'Sheet1'!A2:A"
     });
     const existingUsers = (resUsers.data.values || []).map(r => (r[0] || '').toString().trim().toLowerCase());
 
@@ -3276,7 +3276,7 @@ app.get('/api/admin/users-permissions', async (req, res) => {
   try {
     const resUsers = await sheets.spreadsheets.values.get({
       spreadsheetId: SPREADSHEET_ACCOUNT_ID,
-      range: "'Sheet1'!A2:G1000"
+      range: "'Sheet1'!A2:G"
     });
     const rows = resUsers.data.values || [];
     let fteDataList = [];
@@ -3470,7 +3470,7 @@ async function layDuLieuSheetXinOff(forceRefresh = false) {
     try {
       const response = await sheets.spreadsheets.values.get({
         spreadsheetId: SPREADSHEET_XIN_OFF_ID,
-        range: "'Sheet1'!A2:I5000"
+        range: "'Sheet1'!A2:J"
       });
       cachedXinOffRows = response.data.values || [];
       lastXinOffFetchTime = Date.now();
@@ -3505,6 +3505,7 @@ app.get('/api/xin-off/list', async (req, res) => {
 // API MỚI: Dành cho Rider xem lịch sử và thông báo của riêng mình
 app.get('/api/xin-off/my-requests', async (req, res) => {
   try {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
     const { riderId } = req.query;
     if (!riderId) return res.json({ success: false, message: 'Thiếu ID' });
 
@@ -3513,11 +3514,13 @@ app.get('/api/xin-off/my-requests', async (req, res) => {
       rowIndex: i + 2,
       timestamp: r[0] || '', riderId: r[1] || '', ngayNghi: r[3] || '',
       tongNgay: r[4] || '', lyDo: r[5] || '', hopLe: r[6] || '',
-      trangThai: r[7] || 'Chờ duyệt', hinhAnh: r[8] || ''
+      trangThai: r[7] || 'Chờ duyệt', hinhAnh: r[8] || '',
+      lyDoTuChoi: r[9] || ''
     })).filter(r => r.riderId === riderId).reverse();
     res.json({ success: true, data: list });
   } catch (error) { res.status(500).json({ success: false, message: error.message }); }
 });
+
 
 
 function getTodayVNStartMs() {
@@ -3593,14 +3596,15 @@ app.post('/api/xin-off/update', async (req, res) => {
       ngayBatDau, ngayKetThuc, selectedDates, tongNgay, Boolean(isFullWeek)
     );
     const timestamp = new Date().toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }) + ' (Đã sửa)';
-    const updatedRow = [timestamp, riderId, riderName, ngayNghiHienThi, tongNgayText || `${totalDaysFinal} ngày`, lyDo, hopLe, 'Chờ duyệt', hinhAnhBase64 || ''];
+        const updatedRow = [timestamp, riderId, riderName, ngayNghiHienThi, tongNgayText || `${totalDaysFinal} ngày`, lyDo, hopLe, 'Chờ duyệt', hinhAnhBase64 || '', ''];
 
     await sheets.spreadsheets.values.update({
       spreadsheetId: SPREADSHEET_XIN_OFF_ID,
-      range: `'Sheet1'!A${rowIndex}:I${rowIndex}`,
+      range: `'Sheet1'!A${rowIndex}:J${rowIndex}`,
       valueInputOption: 'USER_ENTERED',
       requestBody: { values: [updatedRow] }
     });
+
 xoaCacheXinOff();
     res.json({ success: true, message: 'Đã cập nhật đơn xin OFF thành công!' });
   } catch (error) { res.status(500).json({ success: false, message: error.message }); }
@@ -3689,8 +3693,9 @@ function tachChuoiNgayNghi(ngayNghiStr) {
 // API: Đẩy Trạng thái (Duyệt/Từ chối) đơn lẻ
 app.post('/api/xin-off/update-status', async (req, res) => {
   try {
-    const { rowIndex, newStatus, nguoiDuyet } = req.body;
+        const { rowIndex, newStatus, nguoiDuyet, lyDoTuChoi } = req.body;
     const fteName = nguoiDuyet || 'FTE / Admin';
+    const lyDoTuChoiClean = (lyDoTuChoi || '').toString().trim();
 
     const resRow = await sheets.spreadsheets.values.get({ spreadsheetId: SPREADSHEET_XIN_OFF_ID, range: `'Sheet1'!A${rowIndex}:I${rowIndex}` });
     const rowData = (resRow.data.values && resRow.data.values[0]) ? resRow.data.values[0] : [];
@@ -3701,9 +3706,21 @@ app.post('/api/xin-off/update-status', async (req, res) => {
     const lyDoGoc = (rowData[5] || '').toString().trim();
     const checkBaoTruoc = (rowData[6] || '').toString().trim();
 
-    await sheets.spreadsheets.values.update({ spreadsheetId: SPREADSHEET_XIN_OFF_ID, range: `'Sheet1'!H${rowIndex}`, valueInputOption: 'USER_ENTERED', requestBody: { values: [[newStatus]] } });
-xoaCacheXinOff();
-    let syncMessage = 'Đã cập nhật trạng thái đơn!';
+        await sheets.spreadsheets.values.batchUpdate({
+      spreadsheetId: SPREADSHEET_XIN_OFF_ID,
+      requestBody: {
+        valueInputOption: 'USER_ENTERED',
+        data: [
+          { range: `'Sheet1'!H${rowIndex}`, values: [[newStatus]] },
+          { range: `'Sheet1'!J${rowIndex}`, values: [[newStatus === 'Từ chối' ? lyDoTuChoiClean : '']] }
+        ]
+      }
+    });
+    xoaCacheXinOff();
+    let syncMessage = newStatus === 'Từ chối'
+      ? (lyDoTuChoiClean ? `Đã từ chối đơn của ${riderName} (Lí do: ${lyDoTuChoiClean})!` : `Đã từ chối đơn của ${riderName}!`)
+      : 'Đã cập nhật trạng thái đơn!';
+
         if (newStatus === 'Đã duyệt' && riderId && ngayNghiStr) {
       const isFullReq = ngayNghiStr.toUpperCase().startsWith('FULL') || lyDoGoc.toUpperCase().includes('[LÀM FULL]');
             if (isFullReq) {
@@ -3745,7 +3762,7 @@ xoaCacheXinOff();
 
         let caRider = '—', diaBanRider = '—', tuanLamViecStr = 'Tuần hiện tại';
         try {
-                    const resRdInfo = await sheets.spreadsheets.values.get({ spreadsheetId: SPREADSHEET_TONG_QUAN_ID, range: "'TỔNG QUAN RD'!M3:W2000" });
+                    const resRdInfo = await sheets.spreadsheets.values.get({ spreadsheetId: SPREADSHEET_TONG_QUAN_ID, range: "'TỔNG QUAN RD'!M3:W" });
 
           const rdRows = resRdInfo.data.values || [];
           const foundRd = rdRows.find(r => (r[3] || '').toString().trim() === riderId);
@@ -3779,11 +3796,14 @@ xoaCacheXinOff();
     }
 
 
-    guiThongBaoPushHaiChieu('RIDER', riderId, {
+        guiThongBaoPushHaiChieu('RIDER', riderId, {
       title: newStatus === 'Đã duyệt' ? '✅ Đơn xin OFF đã được DUYỆT' : '❌ Đơn xin OFF bị TỪ CHỐI',
-      body: `Đơn nghỉ ngày ${ngayNghiStr} của bạn đã được cập nhật: ${newStatus}.`,
+      body: newStatus === 'Từ chối' && lyDoTuChoiClean
+        ? `Đơn nghỉ ngày ${ngayNghiStr} của bạn bị TỪ CHỐI. Lí do: ${lyDoTuChoiClean}`
+        : `Đơn nghỉ ngày ${ngayNghiStr} của bạn đã được cập nhật: ${newStatus}.`,
       url: '/'
     });
+
 
     res.json({ success: true, message: syncMessage });
   } catch (error) { res.status(500).json({ success: false, message: error.message }); }
@@ -3803,8 +3823,8 @@ app.post('/api/xin-off/approve-batch', async (req, res) => {
     const rowIdxSet = new Set(rowIndices.map(n => parseInt(n, 10)).filter(n => n >= 2));
 
     const [resAllOff, resRdInfo] = await Promise.all([
-      sheets.spreadsheets.values.get({ spreadsheetId: SPREADSHEET_XIN_OFF_ID, range: "'Sheet1'!A2:I2000" }),
-            sheets.spreadsheets.values.get({ spreadsheetId: SPREADSHEET_TONG_QUAN_ID, range: "'TỔNG QUAN RD'!M3:W2000" })
+      sheets.spreadsheets.values.get({ spreadsheetId: SPREADSHEET_XIN_OFF_ID, range: "'Sheet1'!A2:J" }),
+            sheets.spreadsheets.values.get({ spreadsheetId: SPREADSHEET_TONG_QUAN_ID, range: "'TỔNG QUAN RD'!M3:W" })
 
     ]);
 
@@ -3983,7 +4003,7 @@ app.get('/api/tuyen-pick-bk', async (req, res) => {
     // Đọc toàn bộ vùng dữ liệu
     const resSheet = await sheets.spreadsheets.values.get({
       spreadsheetId: SPREADSHEET_PICK_ID,
-      range: `'${sheet0.properties.title}'!A1:Z500`
+      range: `'${sheet0.properties.title}'!A1:Z`
     });
     
     res.json({ success: true, data: resSheet.data.values || [] });
@@ -4031,11 +4051,11 @@ app.get('/api/performance-history', async (req, res) => {
     const [resPerfTab, resFilterTab] = await Promise.all([
       sheets.spreadsheets.values.get({
         spreadsheetId: SPREADSHEET_PERF_HISTORY_ID,
-        range: "'PERFORMANCE'!A1:E1000"
+        range: "'PERFORMANCE'!A1:E"
       }),
       sheets.spreadsheets.values.get({
         spreadsheetId: SPREADSHEET_PERF_HISTORY_ID,
-        range: "'FILTER DATA'!A1:ZZ3000"
+        range: "'FILTER DATA'!A1:ZZ"
       })
     ]);
 
@@ -4229,19 +4249,19 @@ app.get('/api/doi-des/data', async (req, res) => {
     const [resHca, resSdd, resHcm, resAutoFallback] = await Promise.allSettled([
       sheets.spreadsheets.values.get({
         spreadsheetId: SPREADSHEET_DOI_DES_ID,
-        range: `'${titleHca}'!A1:AI30000`
+        range: `'${titleHca}'!A1:AI`
       }),
       sheets.spreadsheets.values.get({
         spreadsheetId: SPREADSHEET_DOI_DES_ID,
-        range: `'${titleSdd}'!A1:J10000`
+        range: `'${titleSdd}'!A1:J`
       }),
       sheets.spreadsheets.values.get({
         spreadsheetId: SPREADSHEET_DOI_DES_ID,
-        range: `'${titleHcm}'!A1:K3000`
+        range: `'${titleHcm}'!A1:K`
       }),
       sheets.spreadsheets.values.get({
         spreadsheetId: SPREADSHEET_DOI_DES_ID,
-        range: "'DATA AUTO'!A1:M15000"
+        range: "'DATA AUTO'!A1:M"
       })
     ]);
 
@@ -4460,7 +4480,7 @@ app.post('/api/doi-des/upload-hca', async (req, res) => {
       await damBaoDuDongSheet(SPREADSHEET_DOI_DES_ID, GID_DOI_DES_HCA, totalNeeded);
       await sheets.spreadsheets.values.clear({
         spreadsheetId: SPREADSHEET_DOI_DES_ID,
-        range: `'${titleHca}'!A2:${endColLetter}30000`
+        range: `'${titleHca}'!A2:${endColLetter}`
       });
 
       const cleanHeaders = Array.isArray(headers) && headers.length > 0
@@ -6146,12 +6166,12 @@ app.get('/api/lich-xe/data', async (req, res) => {
     const [resXeOutbound, resData] = await Promise.all([
       sheets.spreadsheets.values.get({
         spreadsheetId: SPREADSHEET_DOI_DES_ID,
-        range: `'${tabXeOutbound}'!A1:AD500`,
+        range: `'${tabXeOutbound}'!A1:AD`,
         valueRenderOption: 'FORMATTED_VALUE'
       }),
       sheets.spreadsheets.values.get({
         spreadsheetId: SPREADSHEET_DOI_DES_ID,
-        range: `'${tabData}'!A1:BF50000`,
+        range: `'${tabData}'!A1:BF`,
         valueRenderOption: 'UNFORMATTED_VALUE'
       })
     ]);
@@ -6282,7 +6302,7 @@ app.post('/api/lich-xe/upload-spx', async (req, res) => {
       await damBaoDuDongSheet(SPREADSHEET_DOI_DES_ID, targetSheetId, (Number(totalRows) || cleanRows.length) + 5);
       await sheets.spreadsheets.values.clear({
         spreadsheetId: SPREADSHEET_DOI_DES_ID,
-        range: `'${tabData}'!A2:${endColLetter}100000`
+        range: `'${tabData}'!A2:${endColLetter}`
       });
       if (cleanHeaders.length > 0) {
         await sheets.spreadsheets.values.update({
@@ -6366,9 +6386,9 @@ app.post('/api/lich-xe/upload-spx', async (req, res) => {
 app.get('/api/rider-detail-stats', async (req, res) => {
   try {
     const [resTongQuan, resAccRider, resFilterTab] = await Promise.all([
-      sheets.spreadsheets.values.get({ spreadsheetId: SPREADSHEET_TONG_QUAN_ID, range: "'TỔNG QUAN RD'!M1:ZZ1000" }),
-      sheets.spreadsheets.values.get({ spreadsheetId: SPREADSHEET_ACCOUNT_ID, range: "'ACCOUNT_RIDER'!A2:F5000" }),
-      sheets.spreadsheets.values.get({ spreadsheetId: SPREADSHEET_PERF_HISTORY_ID, range: "'FILTER DATA'!A1:ZZ3000" })
+      sheets.spreadsheets.values.get({ spreadsheetId: SPREADSHEET_TONG_QUAN_ID, range: "'TỔNG QUAN RD'!M1:ZZ" }),
+      sheets.spreadsheets.values.get({ spreadsheetId: SPREADSHEET_ACCOUNT_ID, range: "'ACCOUNT_RIDER'!A2:F" }),
+      sheets.spreadsheets.values.get({ spreadsheetId: SPREADSHEET_PERF_HISTORY_ID, range: "'FILTER DATA'!A1:ZZ" })
     ]);
 
     const tqRows = resTongQuan.data.values || [];
@@ -6554,7 +6574,7 @@ app.post('/api/push/subscribe', async (req, res) => {
     const { userId, role, name, subscription } = req.body;
     if (!userId || !subscription) return res.status(400).json({ success: false });
     await damBaoVapidKeys();
-    const resRows = await sheets.spreadsheets.values.get({ spreadsheetId: SPREADSHEET_ACCOUNT_ID, range: "'PUSH_SUBSCRIPTIONS'!A3:E1000" });
+    const resRows = await sheets.spreadsheets.values.get({ spreadsheetId: SPREADSHEET_ACCOUNT_ID, range: "'PUSH_SUBSCRIPTIONS'!A3:E" });
     const rows = resRows.data.values || [];
     const subStr = JSON.stringify(subscription);
     const idx = rows.findIndex(r => String(r[0] || '').trim() === String(userId).trim());
@@ -6595,7 +6615,7 @@ async function guiThongBaoPushHaiChieu(targetType, targetRiderId, payloadObj) {
     if (!rows || (Date.now() - lastPushSubFetchTime > 300000)) {
       const resRows = await sheets.spreadsheets.values.get({
         spreadsheetId: SPREADSHEET_ACCOUNT_ID,
-        range: "'PUSH_SUBSCRIPTIONS'!A3:E1000"
+        range: "'PUSH_SUBSCRIPTIONS'!A3:E"
       });
       rows = resRows.data.values || [];
       cachedPushSubRows = rows;
