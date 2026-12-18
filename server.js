@@ -2928,7 +2928,7 @@ app.post('/api/auth/login', async (req, res) => {
 
       const resRiders = await sheets.spreadsheets.values.get({
         spreadsheetId: SPREADSHEET_TONG_QUAN_ID,
-        range: "'TỔNG QUAN RD'!P3:Q250",
+        range: "'TỔNG QUAN RD'!P3:Q2000",
       });
       const rows = resRiders.data.values || [];
       const foundRider = rows.find(r => (r[0] || '').toString().trim().toLowerCase() === cleanInputId);
@@ -3745,7 +3745,8 @@ xoaCacheXinOff();
 
         let caRider = '—', diaBanRider = '—', tuanLamViecStr = 'Tuần hiện tại';
         try {
-          const resRdInfo = await sheets.spreadsheets.values.get({ spreadsheetId: SPREADSHEET_TONG_QUAN_ID, range: "'TỔNG QUAN RD'!M3:W250" });
+                    const resRdInfo = await sheets.spreadsheets.values.get({ spreadsheetId: SPREADSHEET_TONG_QUAN_ID, range: "'TỔNG QUAN RD'!M3:W2000" });
+
           const rdRows = resRdInfo.data.values || [];
           const foundRd = rdRows.find(r => (r[3] || '').toString().trim() === riderId);
           if (foundRd) {
@@ -3803,7 +3804,8 @@ app.post('/api/xin-off/approve-batch', async (req, res) => {
 
     const [resAllOff, resRdInfo] = await Promise.all([
       sheets.spreadsheets.values.get({ spreadsheetId: SPREADSHEET_XIN_OFF_ID, range: "'Sheet1'!A2:I2000" }),
-      sheets.spreadsheets.values.get({ spreadsheetId: SPREADSHEET_TONG_QUAN_ID, range: "'TỔNG QUAN RD'!M3:W350" })
+            sheets.spreadsheets.values.get({ spreadsheetId: SPREADSHEET_TONG_QUAN_ID, range: "'TỔNG QUAN RD'!M3:W2000" })
+
     ]);
 
     const allRows = resAllOff.data.values || [];
