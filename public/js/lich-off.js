@@ -437,32 +437,58 @@ function kiemTraNgayXinOff() {
   const isOffPhep = (document.getElementById('selLoaiNghiOffRider')?.value || '') === 'OFF PHÉP';
 
   const khungAnh = document.getElementById('khungTaiAnhMinhChung');
+  const lblAnh = khungAnh ? khungAnh.querySelector('label') : null;
+  const fileAnh = document.getElementById('fileAnhMinhChung');
   const tongSoNgayEl = document.getElementById('tongSoNgayNghiVal');
 
-  if (!startDateVal) {
-    if (isOffPhep) khungAnh.classList.remove('d-none');
-    else khungAnh.classList.add('d-none');
-    if (tongSoNgayEl) tongSoNgayEl.innerText = '0';
-    return;
-  }
+  let isUrgent = false;
+  let totalDays = 0;
 
-  const today = new Date(); today.setHours(0, 0, 0, 0);
-  const startDate = new Date(startDateVal); startDate.setHours(0, 0, 0, 0);
-  const diffDaysStart = Math.ceil((startDate - today) / (1000 * 60 * 60 * 24));
+  if (startDateVal) {
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    const startDate = new Date(startDateVal); startDate.setHours(0, 0, 0, 0);
+    const diffDaysStart = Math.ceil((startDate - today) / (1000 * 60 * 60 * 24));
+    isUrgent = diffDaysStart <= 0;
 
-  if (diffDaysStart <= 0 || isOffPhep) khungAnh.classList.remove('d-none');
-  else khungAnh.classList.add('d-none');
-
-  let totalDays = 1;
-  if (isNhieuNgay && endDateVal) {
-    const endDate = new Date(endDateVal); endDate.setHours(0, 0, 0, 0);
-    if (endDate >= startDate) {
-      totalDays = Math.ceil((endDate - startDate) / (1000 * 60 * 60 * 24)) + 1;
-    } else {
-      totalDays = 0;
+    totalDays = 1;
+    if (isNhieuNgay && endDateVal) {
+      const endDate = new Date(endDateVal); endDate.setHours(0, 0, 0, 0);
+      if (endDate >= startDate) {
+        totalDays = Math.ceil((endDate - startDate) / (1000 * 60 * 60 * 24)) + 1;
+      } else {
+        totalDays = 0;
+      }
     }
   }
+
   if (tongSoNgayEl) tongSoNgayEl.innerText = totalDays;
+
+  if (khungAnh) {
+    if (isOffPhep || isUrgent || isNhieuNgay) {
+      khungAnh.classList.remove('d-none');
+      if (isOffPhep) {
+        if (lblAnh) {
+          lblAnh.className = 'form-label small fw-bold text-danger';
+          lblAnh.innerHTML = '<i class="bi bi-camera-fill me-1"></i>Ảnh chụp màn hình App đã đăng ký phép (BẮT BUỘC):';
+        }
+        if (fileAnh) { fileAnh.classList.remove('border-primary'); fileAnh.classList.add('border-danger'); }
+      } else if (isUrgent) {
+        if (lblAnh) {
+          lblAnh.className = 'form-label small fw-bold text-danger';
+          lblAnh.innerHTML = '⚠️ Ảnh minh chứng (Bắt buộc do xin gấp):';
+        }
+        if (fileAnh) { fileAnh.classList.remove('border-primary'); fileAnh.classList.add('border-danger'); }
+      } else {
+        if (lblAnh) {
+          lblAnh.className = 'form-label small fw-bold text-primary';
+          lblAnh.innerHTML = '<i class="bi bi-image-fill me-1"></i>Ảnh bằng chứng / minh chứng (nếu có):';
+        }
+        if (fileAnh) { fileAnh.classList.remove('border-danger'); fileAnh.classList.add('border-primary'); }
+      }
+    } else {
+      khungAnh.classList.add('d-none');
+    }
+  }
 }
 
 async function nenAnhMinhChungSacNet(file) {
@@ -626,22 +652,26 @@ async function guiDonXinOff() {
     if (totalDays <= 0) { alert("Ngày kết thúc phải bằng hoặc sau ngày bắt đầu!"); return; }
   }
 
+    const todayCheck = new Date(); todayCheck.setHours(0, 0, 0, 0);
+  const startDateCheck = new Date(ngayBatDau); startDateCheck.setHours(0, 0, 0, 0);
+  const isUrgentOff = Math.ceil((startDateCheck - todayCheck) / (1000 * 60 * 60 * 24)) <= 0;
+  const isProofRequired = isOffPhep || isUrgentOff;
+
   const khungAnh = document.getElementById('khungTaiAnhMinhChung');
   let base64Img = '';
-  if (!khungAnh.classList.contains('d-none') || isOffPhep) {
+  if (!khungAnh.classList.contains('d-none') || isProofRequired || isNhieuNgay) {
     const file = document.getElementById('fileAnhMinhChung').files[0];
-    if (!file && !window.editingOffRowIndex) {
+    if (isProofRequired && !file && !window.editingOffRowIndex) {
       alert(isOffPhep
         ? "⚠️ Nghỉ OFF PHÉP (Phép năm): Bắt buộc chụp và tải lên Ảnh màn hình App đã đăng ký phép!"
         : "Bạn xin OFF gấp, bắt buộc phải chọn tải lên Ảnh minh chứng!");
       return;
     }
-
-        if (file) {
+    if (file) {
       base64Img = await nenAnhMinhChungSacNet(file);
     }
-
   }
+
 
   const ngayHienThi = isNhieuNgay ? `Từ ${fmtVN(ngayBatDau)} đến ${fmtVN(ngayKetThuc)}` : fmtVN(ngayBatDau);
   const soNgayChot = isNhieuNgay ? totalDays : 1;
