@@ -2305,10 +2305,19 @@ function capNhatGiaoDienGhepCap() {
     cartHtml += `<span class="text-muted fst-italic ms-2">Chưa có tuyến nào được ghép... (Bạn có thể chọn bên trái hoặc bên phải trước đều được)</span>`;
   }
   
+    const tongBkTrongBang = Object.values(window.cartGhepTuyen).filter(c => c.routes && c.routes.length > 0).length +
+    (window.lichSuGanGlobal || []).length;
+
   cartHtml += `</div>
-     <button class="btn btn-primary fw-bold px-4 py-2 shadow ms-3" id="btnThucHienGhep" onclick="thucHienGhepBackup()" ${hasMatches ? '' : 'disabled'}>
-       <i class="bi bi-cloud-arrow-up-fill me-2"></i>XÁC NHẬN TẤT CẢ
-     </button>`;
+     <div class="d-flex align-items-center gap-2 ms-2 flex-shrink-0">
+       <button type="button" class="btn btn-info text-dark fw-bold px-3 py-2 shadow-sm" onclick="window.moModalTongHopBackupDaXep()" title="Xem bảng tổng hợp tuyến Backup đã xếp cho ai (gồm BK Bình Thạnh & BK Chung)">
+         <i class="bi bi-table me-1"></i>Xem tổng hợp (${tongBkTrongBang} BK)
+       </button>
+       <button class="btn btn-primary fw-bold px-4 py-2 shadow" id="btnThucHienGhep" onclick="thucHienGhepBackup()" ${hasMatches ? '' : 'disabled'}>
+         <i class="bi bi-cloud-arrow-up-fill me-2"></i>XÁC NHẬN TẤT CẢ
+       </button>
+     </div>`;
+
   
   vungGhep.innerHTML = cartHtml;
 }
@@ -2512,12 +2521,19 @@ if (typeof window.kiemTraQuyenSua === 'function' && !window.kiemTraQuyenSua('lic
   // 2. Đưa vào lịch sử đã chốt của đúng tab hiện tại
   Object.values(window.cartGhepTuyen).forEach(cartItem => {
     if (cartItem.routes.length === 0) return;
-    window.lichSuGanGlobal.push({
+        window.lichSuGanGlobal.push({
       idBk: cartItem.bkId, tenBk: cartItem.bkName,
       routes: cartItem.routes.map(r => r.type === 'WARD' ? r.route : `${r.name} (${r.route})`),
       originalIds: cartItem.routes.map(r => r.type === 'WARD' ? 'TUYẾN TỔNG' : r.id),
-      nguoiGan: nguoiThaoTac 
+      items: cartItem.routes.map(r => ({
+        idGoc: r.type === 'WARD' ? 'TUYẾN TỔNG' : r.id,
+        tenGoc: r.name,
+        tuyenGan: r.route,
+        nguoiGan: nguoiThaoTac
+      })),
+      nguoiGan: nguoiThaoTac
     });
+
     
     const trBk = document.getElementById(`tr_bk_${cartItem.bkId}`);
     if (trBk) trBk.classList.remove('table-success');
@@ -6030,5 +6046,852 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 });
 
+// =======================================================================
+// ======= MODULE DÒ ZONE -> HUB TRẢ HÀNG, BẢNG TỔNG HỢP BK & HỒ SƠ RD ====
+// =======================================================================
+
+window._kv2HubToHubCache = null;
+window._kv2ProfileBkTodayCache = { dateStr: '', ts: 0, deli: [], pick: [] };
+window._kv2BangTongHopBkFilter = 'ALL'; // 'ALL' | 'BT' | 'CHUNG' | 'COT1' | 'COT2'
+
+function layNgayHomNayVNDDMM() {
+  const now = new Date();
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    day: '2-digit', month: '2-digit', year: 'numeric'
+  }).formatToParts(now);
+  const p = {};
+  parts.forEach(({ type, value }) => { p[type] = value; });
+  return { ddmm: `${p.day}/${p.month}`, full: `${p.day}/${p.month}/${p.year}` };
+}
+
+function normZoneStrict(str) {
+  return String(str || '').normalize('NFC').trim().toUpperCase();
+}
+
+function normZoneAscii(str) {
+  return boDauTiengVietPreview(str).toUpperCase().replace(/\s+/g, '');
+}
+
+function tachZoneListSafe(zoneStr) {
+  return String(zoneStr || '')
+    .split(/[,;/|\s]+/)
+    .map(s => s.trim())
+    .filter(s => s && /^Z/i.test(s));
+}
+
+function tachQuanPhuongTuChuoiTuyen(tuyenStr) {
+  const raw = String(tuyenStr || '').trim();
+  const qNorm = chuanHoaQuanFilterBk(raw);
+  const quan = qNorm !== 'Khác' ? qNorm : '';
+
+  let phuong = '';
+  const mP = raw.match(/\(P\.?\s*([^)]+)\)/i) || raw.match(/Phường\s+([^,()\-]+)/i) || raw.match(/\bP\.?\s*([0-9A-Za-zÀ-ỹ,\s]+)/i);
+  if (mP && mP[1]) {
+    phuong = mP[1].trim();
+  }
+  return { quan, phuong };
+}
+
+function tachTokenPhuongSafe(str) {
+  return String(str || '')
+    .toLowerCase()
+    .replace(/\([^)]*\)/g, '')
+    .split(/[,;/|]+/)
+    .map(s => {
+      const c = s.replace(/^(?:phường|p\.?|f\.?)\s*/i, '').trim();
+      if (!c || c === '-' || c === '—' || c.includes('backup') || c === 'bk') return '';
+      return /^\d+$/.test(c) ? String(parseInt(c, 10)) : boDauTiengVietPreview(c);
+    })
+    .filter(Boolean);
+}
+
+async function layDuLieuHubToHubCached() {
+  if (Array.isArray(window._kv2HubToHubCache) && window._kv2HubToHubCache.length > 0) {
+    return window._kv2HubToHubCache;
+  }
+  try {
+    const res = await fetch(`${API_BASE}/thong-tin-chung-rider`);
+    const data = await res.json();
+    window._kv2HubToHubCache = Array.isArray(data?.hubToHub) ? data.hubToHub : [];
+  } catch (e) {
+    window._kv2HubToHubCache = [];
+  }
+  return window._kv2HubToHubCache;
+}
+
+// Dò Mã Zone -> Hub trả hàng (ưu tiên từ RD gốc, dự phòng theo Quận/Phường của tuyến được gán)
+function traCuuZoneVaHubChoTuyen(idGoc, tenGoc, tuyenGan) {
+  const rdList = (typeof ridersData !== 'undefined' && Array.isArray(ridersData)) ? ridersData : (window.ridersData || []);
+  const hubList = window._kv2HubToHubCache || [];
+
+  let rdGoc = null;
+  if (idGoc && idGoc !== 'TUYẾN TỔNG') {
+    rdGoc = rdList.find(r => String(r.id).trim() === String(idGoc).trim()) || null;
+  }
+  if (!rdGoc && tenGoc && tenGoc !== 'TUYẾN TỔNG') {
+    const keyName = boDauTiengVietPreview(tenGoc);
+    rdGoc = rdList.find(r => boDauTiengVietPreview(r.name) === keyName) || null;
+  }
+
+  let zones = [];
+  let quan = '';
+  let phuong = '';
+
+  if (rdGoc) {
+    zones = tachZoneListSafe(rdGoc.zoneDeli || rdGoc.nhom || '');
+    quan = rdGoc.quanDeli || '';
+    phuong = rdGoc.phuongDeli || '';
+  }
+
+  const parsed = tachQuanPhuongTuChuoiTuyen(tuyenGan);
+  if (!quan && parsed.quan) quan = parsed.quan;
+  if (!phuong && parsed.phuong) phuong = parsed.phuong;
+
+  // Nếu là tuyến Phường tổng (hoặc RD gốc thiếu mã Zone) -> dò thêm Zone từ danh sách Rider & HUB TO HUB
+  const pTokens = tachTokenPhuongSafe(phuong);
+  const qNorm = chuanHoaQuanFilterBk(quan);
+
+  if (zones.length === 0 && qNorm !== 'Khác' && pTokens.length > 0) {
+    rdList.forEach(r => {
+      if (laRiderBackupBatKy(r)) return;
+      if (chuanHoaQuanFilterBk(r.quanDeli) !== qNorm) return;
+      const rPTokens = tachTokenPhuongSafe(r.phuongDeli || '');
+      if (pTokens.some(tp => rPTokens.includes(tp))) {
+        tachZoneListSafe(r.zoneDeli || r.nhom || '').forEach(z => {
+          if (!zones.includes(z)) zones.push(z);
+        });
+      }
+    });
+  }
+
+  const matchedHubRows = [];
+  const pushUniqueHubRow = (h) => {
+    if (!h) return;
+    const k = `${normZoneStrict(h.zoneId)}|${h.hubTraHang}|${h.maTram}`;
+    if (!matchedHubRows.some(x => `${normZoneStrict(x.zoneId)}|${x.hubTraHang}|${x.maTram}` === k)) {
+      matchedHubRows.push(h);
+    }
+  };
+
+  // 1. Dò trực tiếp theo Mã Zone
+  zones.forEach(z => {
+    const zStrict = normZoneStrict(z);
+    const zAscii = normZoneAscii(z);
+    let hits = hubList.filter(h => normZoneStrict(h.zoneId) === zStrict);
+    if (hits.length === 0) {
+      hits = hubList.filter(h => normZoneAscii(h.zoneId) === zAscii);
+    }
+    hits.forEach(pushUniqueHubRow);
+  });
+
+  // 2. Dự phòng dò theo Quận + Phường cũ trên HUB TO HUB
+  if (matchedHubRows.length === 0 && qNorm !== 'Khác' && pTokens.length > 0) {
+    hubList.forEach(h => {
+      if (chuanHoaQuanFilterBk(h.quanCu) !== qNorm) return;
+      const hPTokens = tachTokenPhuongSafe(h.phuongCu || '');
+      if (pTokens.some(tp => hPTokens.includes(tp))) {
+        pushUniqueHubRow(h);
+        const zH = (h.zoneId || '').trim();
+        if (zH && !zones.includes(zH)) zones.push(zH);
+      }
+    });
+  }
+
+  // Gom nhóm Hub trả hàng (tránh lặp tên Hub khi 1 tuyến có 2 zone về chung 1 Hub)
+  const hubsGrouped = [];
+  matchedHubRows.forEach(h => {
+    const hubName = (h.hubTraHang || '').trim();
+    const maTram = (h.maTram || '').trim();
+    const diaChi = (h.diaChiTram || '').trim();
+    if (!hubName && !maTram) return;
+    let g = hubsGrouped.find(x => x.hubTraHang === hubName && x.maTram === maTram);
+    if (!g) {
+      g = { hubTraHang: hubName, maTram, diaChiTram: diaChi, zones: [] };
+      hubsGrouped.push(g);
+    }
+    if (h.zoneId && !g.zones.includes(h.zoneId)) g.zones.push(h.zoneId);
+  });
+
+  return { rdGoc, quan, phuong, zones, hubs: hubsGrouped };
+}
+
+function renderHtmlZoneVaHub(info) {
+  const zoneHtml = (info.zones && info.zones.length > 0)
+    ? info.zones.map(z => `<span class="badge bg-primary-subtle text-primary border border-primary-subtle font-monospace me-1" style="font-size:10.5px;">${escapeHtmlOffTip(z)}</span>`).join('')
+    : '<span class="text-muted small">Chưa rõ Zone</span>';
+
+  let hubHtml = '<div class="text-muted small mt-1">Chưa tìm thấy Hub trả hàng</div>';
+  if (info.hubs && info.hubs.length > 0) {
+    hubHtml = info.hubs.map(h => `
+      <div class="mt-1 p-1 rounded bg-white border border-success-subtle" style="font-size:11px; line-height:1.3;">
+        <div class="fw-bold text-success">
+          <i class="bi bi-building-fill-check me-1"></i>${escapeHtmlOffTip(h.hubTraHang || '—')}
+          ${h.maTram ? `<span class="badge bg-success ms-1 font-monospace" style="font-size:9.5px;">${escapeHtmlOffTip(h.maTram)}</span>` : ''}
+        </div>
+        ${h.diaChiTram ? `<div class="text-secondary" style="font-size:10.5px;"><i class="bi bi-geo-alt me-1"></i>${escapeHtmlOffTip(h.diaChiTram)}</div>` : ''}
+      </div>`).join('');
+  }
+  return `<div>${zoneHtml}</div>${hubHtml}`;
+}
+
+// =======================================================================
+// ======= 1. MODAL XEM BẢNG TỔNG HỢP TUYẾN BACKUP ĐÃ XẾP CHO AI =========
+// =======================================================================
+
+function damBaoModalTongHopBackupDaXep() {
+  let modalEl = document.getElementById('modalTongHopBangBackup');
+  if (!modalEl) {
+    const wrap = document.createElement('div');
+    wrap.innerHTML = `
+      <div class="modal fade" id="modalTongHopBangBackup" tabindex="-1" aria-hidden="true" style="z-index: 1090; background: rgba(15,23,42,0.55);">
+        <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable" style="max-width: 96vw;">
+          <div class="modal-content border-0 shadow-lg" style="border-radius: 16px;">
+            <div class="modal-header bg-dark text-white py-2 px-3">
+              <div>
+                <h6 class="modal-title fw-bold mb-0" id="titleModalTongHopBangBk">
+                  <i class="bi bi-table text-warning me-2"></i>BẢNG TỔNG HỢP TUYẾN BACKUP ĐÃ XẾP
+                </h6>
+                <div class="small opacity-75" id="subTitleModalTongHopBangBk" style="font-size:11.5px;"></div>
+              </div>
+              <button type="button" class="btn-close btn-close-white" onclick="window.dongModalTongHopBackupDaXep()"></button>
+            </div>
+
+            <div class="px-3 py-2 bg-white border-bottom d-flex flex-wrap align-items-center justify-content-between gap-2">
+              <div class="btn-group btn-group-sm" role="group" id="grpFilterTongHopBk">
+                <button type="button" class="btn btn-dark fw-bold" data-f="ALL" onclick="window.chonFilterTongHopBk('ALL')">Tất cả</button>
+                <button type="button" class="btn btn-outline-danger fw-bold" data-f="BT" onclick="window.chonFilterTongHopBk('BT')">📍 BK Bình Thạnh</button>
+                <button type="button" class="btn btn-outline-success fw-bold" data-f="CHUNG" onclick="window.chonFilterTongHopBk('CHUNG')">BK Chung</button>
+                <button type="button" class="btn btn-outline-primary fw-bold" data-f="COT1" onclick="window.chonFilterTongHopBk('COT1')">COT 1</button>
+                <button type="button" class="btn btn-outline-warning text-dark fw-bold" data-f="COT2" onclick="window.chonFilterTongHopBk('COT2')">COT 2</button>
+              </div>
+              <div class="d-flex align-items-center gap-2">
+                <input type="text" id="txtSearchTongHopBk" class="form-control form-control-sm" style="width:200px;" placeholder="🔍 Tìm tên BK, RD, phường..." oninput="window.renderBangTongHopBackupDaXep()">
+                <button type="button" class="btn btn-sm btn-success fw-bold" onclick="window.copyBangTongHopBackupZalo()">
+                  <i class="bi bi-clipboard-check me-1"></i>Copy gửi Zalo
+                </button>
+              </div>
+            </div>
+
+            <div class="modal-body p-2 p-md-3 bg-light" id="bodyModalTongHopBangBk" style="max-height: 68vh;"></div>
+
+            <div class="modal-footer bg-white border-top py-2 px-3 d-flex justify-content-between align-items-center">
+              <div class="small text-muted" id="footerModalTongHopBangBk"></div>
+              <button type="button" class="btn btn-sm btn-secondary fw-bold px-4" onclick="window.dongModalTongHopBackupDaXep()">Đóng</button>
+            </div>
+          </div>
+        </div>
+      </div>`;
+    document.body.appendChild(wrap.firstElementChild);
+    modalEl = document.getElementById('modalTongHopBangBackup');
+  }
+  return modalEl;
+}
+
+window.dongModalTongHopBackupDaXep = function() {
+  const modalEl = document.getElementById('modalTongHopBangBackup');
+  if (modalEl) bootstrap.Modal.getInstance(modalEl)?.hide();
+  if (document.getElementById('modalChiTietBackup')?.classList.contains('show')) {
+    setTimeout(() => document.body.classList.add('modal-open'), 150);
+  }
+};
+
+window.chonFilterTongHopBk = function(fKey) {
+  window._kv2BangTongHopBkFilter = fKey;
+  document.querySelectorAll('#grpFilterTongHopBk button').forEach(btn => {
+    const k = btn.getAttribute('data-f');
+    const act = k === fKey;
+    if (k === 'ALL') btn.className = `btn fw-bold ${act ? 'btn-dark' : 'btn-outline-dark'}`;
+    else if (k === 'BT') btn.className = `btn fw-bold ${act ? 'btn-danger text-white' : 'btn-outline-danger'}`;
+    else if (k === 'CHUNG') btn.className = `btn fw-bold ${act ? 'btn-success text-white' : 'btn-outline-success'}`;
+    else if (k === 'COT1') btn.className = `btn fw-bold ${act ? 'btn-primary text-white' : 'btn-outline-primary'}`;
+    else btn.className = `btn fw-bold ${act ? 'btn-warning text-dark' : 'btn-outline-warning text-dark'}`;
+  });
+  window.renderBangTongHopBackupDaXep();
+};
+
+function layDanhSachDongTongHopBackup() {
+  const rdList = (typeof ridersData !== 'undefined' && Array.isArray(ridersData)) ? ridersData : (window.ridersData || []);
+  const rows = [];
+
+  const pushEntry = (idBk, tenBk, idGoc, tenGoc, tuyenGan, nguoiGan, trangThai) => {
+    const bkInfo = rdList.find(r => String(r.id).trim() === String(idBk).trim()) || null;
+    const isBkBT = bkInfo ? laRiderBackupBinhThanh(bkInfo) : String(tuyenGan || '').toLowerCase().includes('bình thạnh');
+    const caBk = bkInfo?.ca || '';
+    const zoneHub = traCuuZoneVaHubChoTuyen(idGoc, tenGoc, tuyenGan);
+    const rdGoc = zoneHub.rdGoc;
+    rows.push({
+      idBk: String(idBk || '').trim(),
+      tenBk: tenBk || bkInfo?.name || idBk,
+      caBk: caBk || rdGoc?.ca || '—',
+      isBkBT,
+      idGoc: String(idGoc || '').trim(),
+      tenGoc: tenGoc || rdGoc?.name || 'TUYẾN TỔNG',
+      tuyenGan: tuyenGan || (rdGoc ? `${rdGoc.quanDeli} (P.${rdGoc.phuongDeli || '-'})` : '—'),
+      zoneHub,
+      nguoiGan: nguoiGan || '—',
+      trangThai
+    });
+  };
+
+  // 1. Các tuyến ĐÃ LƯU trên Sheet
+  (window.lichSuGanGlobal || []).forEach(ls => {
+    if (Array.isArray(ls.items) && ls.items.length > 0) {
+      ls.items.forEach(it => pushEntry(ls.idBk, ls.tenBk, it.idGoc, it.tenGoc, it.tuyenGan, it.nguoiGan || ls.nguoiGan, 'Đã lưu Sheet'));
+    } else {
+      (ls.routes || []).forEach((rtStr, idx) => {
+        const idG = (ls.originalIds && ls.originalIds[idx]) ? ls.originalIds[idx] : '';
+        pushEntry(ls.idBk, ls.tenBk, idG, '', rtStr, ls.nguoiGan, 'Đã lưu Sheet');
+      });
+    }
+  });
+
+  // 2. Các tuyến ĐANG CHỌN trong giỏ (chưa bấm Lưu)
+  Object.values(window.cartGhepTuyen || {}).forEach(cart => {
+    (cart.routes || []).forEach(rt => {
+      pushEntry(cart.bkId, cart.bkName, rt.type === 'WARD' ? 'TUYẾN TỔNG' : rt.id, rt.name, rt.route, 'Đang chọn', 'Chưa lưu (Trong giỏ)');
+    });
+  });
+
+  return rows;
+}
+
+window.moModalTongHopBackupDaXep = async function() {
+  const modalEl = damBaoModalTongHopBackupDaXep();
+  const bodyEl = document.getElementById('bodyModalTongHopBangBk');
+  bootstrap.Modal.getOrCreateInstance(modalEl, { backdrop: false }).show();
+  if (bodyEl) {
+    bodyEl.innerHTML = '<div class="text-center py-5 text-muted"><span class="spinner-border spinner-border-sm text-primary me-2"></span>Đang tổng hợp tuyến Backup &amp; tra cứu Hub trả hàng...</div>';
+  }
+  await layDuLieuHubToHubCached();
+
+  // Nếu đang mở filter BK Bình Thạnh ở bảng phải -> tự động chọn sẵn tab BK Bình Thạnh
+  const curBTActive = window.activeBkGroupFilter?.COT1 === 'BT' || window.activeBkGroupFilter?.COT2 === 'BT';
+  window.chonFilterTongHopBk(curBTActive ? 'BT' : 'ALL');
+};
+
+window.renderBangTongHopBackupDaXep = function() {
+  const bodyEl = document.getElementById('bodyModalTongHopBangBk');
+  const titleEl = document.getElementById('titleModalTongHopBangBk');
+  const subEl = document.getElementById('subTitleModalTongHopBangBk');
+  const footerEl = document.getElementById('footerModalTongHopBangBk');
+  if (!bodyEl) return;
+
+  const ngayXem = document.getElementById('selectNgayTongQuanOff')?.value || layNgayHomNayVNDDMM().ddmm;
+  const loai = window.loaiBackupHienTai || 'DELI';
+  const fKey = window._kv2BangTongHopBkFilter || 'ALL';
+  const kw = (document.getElementById('txtSearchTongHopBk')?.value || '').trim().toLowerCase();
+
+  const allRows = layDanhSachDongTongHopBackup();
+  const filtered = allRows.filter(r => {
+    if (fKey === 'BT' && !r.isBkBT) return false;
+    if (fKey === 'CHUNG' && r.isBkBT) return false;
+    if (fKey === 'COT1' && !String(r.caBk).includes('1')) return false;
+    if (fKey === 'COT2' && !String(r.caBk).includes('2')) return false;
+    if (kw) {
+      const hay = `${r.tenBk} ${r.idBk} ${r.tenGoc} ${r.idGoc} ${r.tuyenGan} ${(r.zoneHub.zones || []).join(' ')} ${(r.zoneHub.hubs || []).map(h => h.hubTraHang).join(' ')}`.toLowerCase();
+      if (!hay.includes(kw)) return false;
+    }
+    return true;
+  });
+
+  window._kv2LastFilteredSummaryBkRows = filtered;
+
+  const uniqueBkCount = new Set(filtered.map(r => r.idBk)).size;
+  if (titleEl) {
+    titleEl.innerHTML = `<i class="bi bi-table text-warning me-2"></i>TỔNG HỢP TUYẾN BACKUP ${loai} — NGÀY ${escapeHtmlOffTip(ngayXem)}`;
+  }
+  if (subEl) {
+    subEl.innerText = `Tổng hiển thị: ${uniqueBkCount} Backup đảm nhận ${filtered.length} tuyến (Tự động dò Mã Zone → Hub trả hàng)`;
+  }
+  if (footerEl) {
+    footerEl.innerText = `Tổng toàn bảng: ${allRows.length} tuyến • Đang lọc hiển thị: ${filtered.length} tuyến`;
+  }
+
+  if (filtered.length === 0) {
+    bodyEl.innerHTML = '<div class="text-center py-5 text-muted bg-white rounded border">Chưa có tuyến Backup nào được xếp trong mục lọc này.</div>';
+    return;
+  }
+
+  const rowsHtml = filtered.map((r, idx) => {
+    const caBadge = String(r.caBk).includes('2')
+      ? '<span class="badge badge-cot2">COT 2</span>'
+      : (String(r.caBk).includes('1') ? '<span class="badge badge-cot1">COT 1</span>' : '<span class="badge bg-secondary">—</span>');
+    const grpBadge = r.isBkBT
+      ? '<span class="badge bg-warning text-dark ms-1" style="font-size:10px;">BK Bình Thạnh</span>'
+      : '<span class="badge bg-success ms-1" style="font-size:10px;">BK Chung</span>';
+    const stBadge = r.trangThai === 'Đã lưu Sheet'
+      ? '<span class="badge bg-success-subtle text-success border border-success-subtle">🔒 Đã lưu</span>'
+      : '<span class="badge bg-warning text-dark">⏳ Trong giỏ</span>';
+
+    return `
+      <tr>
+        <td class="text-muted small">${idx + 1}</td>
+        <td>${caBadge}</td>
+        <td class="text-start">
+          <div class="fw-bold ${r.isBkBT ? 'text-danger' : 'text-success'}">${escapeHtmlOffTip(r.tenBk)}${grpBadge}</div>
+          <div class="small text-muted font-monospace">ID: ${escapeHtmlOffTip(r.idBk)}</div>
+        </td>
+        <td class="text-start">
+          <div class="fw-bold text-dark">${escapeHtmlOffTip(r.tenGoc)} ${r.idGoc && r.idGoc !== 'TUYẾN TỔNG' ? `<span class="text-muted font-monospace fw-normal">(${escapeHtmlOffTip(r.idGoc)})</span>` : ''}</div>
+          <div class="small text-primary fw-semibold"><i class="bi bi-geo-alt-fill me-1"></i>${escapeHtmlOffTip(r.tuyenGan)}</div>
+        </td>
+        <td class="text-start">${renderHtmlZoneVaHub(r.zoneHub)}</td>
+        <td>${stBadge}</td>
+        <td class="small text-muted">${escapeHtmlOffTip(r.nguoiGan)}</td>
+      </tr>`;
+  }).join('');
+
+  bodyEl.innerHTML = `
+    <div class="table-responsive bg-white rounded border shadow-sm">
+      <table class="table table-sm table-bordered table-hover align-middle text-center mb-0" style="font-size: 12.5px;">
+        <thead class="sticky-top">
+          <tr>
+            <th style="width: 38px;">STT</th>
+            <th style="width: 72px;">Ca</th>
+            <th class="text-start" style="min-width: 190px;">Backup Đi Gánh</th>
+            <th class="text-start" style="min-width: 210px;">Thế Tuyến Cho Rider / Khu Vực</th>
+            <th class="text-start" style="min-width: 240px;">Mã Zone &amp; Hub Trả Hàng</th>
+            <th style="width: 96px;">Trạng Thái</th>
+            <th style="width: 125px;">Người Xếp</th>
+          </tr>
+        </thead>
+        <tbody>${rowsHtml}</tbody>
+      </table>
+    </div>`;
+};
+
+window.copyBangTongHopBackupZalo = function() {
+  const rows = window._kv2LastFilteredSummaryBkRows || [];
+  if (rows.length === 0) return alert('Không có dữ liệu để sao chép!');
+  const ngayXem = document.getElementById('selectNgayTongQuanOff')?.value || layNgayHomNayVNDDMM().ddmm;
+  const loai = window.loaiBackupHienTai || 'DELI';
+  const lines = [`📋 TỔNG HỢP XẾP BACKUP ${loai} — NGÀY ${ngayXem} (${rows.length} tuyến):`];
+  rows.forEach((r, idx) => {
+    const zTxt = r.zoneHub.zones.length > 0 ? ` | Zone: ${r.zoneHub.zones.join(', ')}` : '';
+    const hTxt = r.zoneHub.hubs.length > 0 ? ` | Hub trả: ${r.zoneHub.hubs.map(h => `${h.hubTraHang}${h.maTram ? ' (' + h.maTram + ')' : ''}`).join('; ')}` : '';
+    lines.push(`${idx + 1}. [${r.caBk}] ${r.tenBk} (${r.idBk}) ➔ ${r.tenGoc} - ${r.tuyenGan}${zTxt}${hTxt}`);
+  });
+  navigator.clipboard.writeText(lines.join('\n'))
+    .then(() => alert(`✅ Đã sao chép ${rows.length} dòng tổng hợp tuyến Backup! Dán thẳng vào Zalo (Ctrl + V) để gửi.`))
+    .catch(() => alert('Không thể sao chép tự động, vui lòng thử lại!'));
+};
+
+// =======================================================================
+// ======= 2. HỒ SƠ RIDER: ĐƠN TỒN TUYẾN + NHÓM CỦA TÔI / TUYẾN BK =======
+// =======================================================================
+
+async function layDuLieuBackupHomNayChoHoSo(forceReload = false) {
+  const today = layNgayHomNayVNDDMM();
+  if (!forceReload && window._kv2ProfileBkTodayCache.dateStr === today.ddmm && (Date.now() - window._kv2ProfileBkTodayCache.ts < 30000)) {
+    return window._kv2ProfileBkTodayCache;
+  }
+  const [resDeli, resPick] = await Promise.all([
+    fetch(`${API_BASE}/danh-sach-bk-da-gan?ngay=${encodeURIComponent(today.ddmm)}&loai=DELI${forceReload ? '&force=1' : ''}&_t=${Date.now()}`).then(r => r.json()).catch(() => ({ lichSuGan: [] })),
+    fetch(`${API_BASE}/danh-sach-bk-da-gan?ngay=${encodeURIComponent(today.ddmm)}&loai=PICK${forceReload ? '&force=1' : ''}&_t=${Date.now()}`).then(r => r.json()).catch(() => ({ lichSuGan: [] }))
+  ]);
+
+  window._kv2ProfileBkTodayCache = {
+    dateStr: today.ddmm,
+    fullDate: today.full,
+    ts: Date.now(),
+    deli: Array.isArray(resDeli?.lichSuGan) ? resDeli.lichSuGan : [],
+    pick: Array.isArray(resPick?.lichSuGan) ? resPick.lichSuGan : []
+  };
+  return window._kv2ProfileBkTodayCache;
+}
+
+function gomDanhSachTuyenCua1Backup(bkId, bkTodayData) {
+  const out = [];
+  const pushFromList = (list, loai) => {
+    (list || []).forEach(ls => {
+      if (String(ls.idBk).trim() !== String(bkId).trim()) return;
+      if (Array.isArray(ls.items) && ls.items.length > 0) {
+        ls.items.forEach(it => out.push({ loai, idGoc: it.idGoc, tenGoc: it.tenGoc, tuyenGan: it.tuyenGan, nguoiGan: it.nguoiGan || ls.nguoiGan }));
+      } else {
+        (ls.routes || []).forEach((rtStr, idx) => {
+          const idG = (ls.originalIds && ls.originalIds[idx]) ? ls.originalIds[idx] : '';
+          out.push({ loai, idGoc: idG, tenGoc: '', tuyenGan: rtStr, nguoiGan: ls.nguoiGan });
+        });
+      }
+    });
+  };
+  pushFromList(bkTodayData?.deli, 'DELI');
+  pushFromList(bkTodayData?.pick, 'PICK');
+  return out;
+}
+
+function timBackupTheTuyenChoRider(riderId, riderName, bkTodayData) {
+  const found = [];
+  const targetId = String(riderId || '').trim();
+  const targetNameKey = boDauTiengVietPreview(riderName);
+
+  const scanList = (list, loai) => {
+    (list || []).forEach(ls => {
+      const items = (Array.isArray(ls.items) && ls.items.length > 0)
+        ? ls.items
+        : (ls.routes || []).map((rtStr, idx) => ({ idGoc: ls.originalIds?.[idx] || '', tenGoc: '', tuyenGan: rtStr }));
+
+      items.forEach(it => {
+        const hitId = targetId && String(it.idGoc || '').trim() === targetId;
+        const hitName = targetNameKey && (
+          boDauTiengVietPreview(it.tenGoc) === targetNameKey ||
+          boDauTiengVietPreview(it.tuyenGan).includes(targetNameKey)
+        );
+        if (hitId || hitName) {
+          found.push({
+            loai,
+            idBk: ls.idBk,
+            tenBk: ls.tenBk,
+            tuyenGan: it.tuyenGan,
+            nguoiGan: it.nguoiGan || ls.nguoiGan || ''
+          });
+        }
+      });
+    });
+  };
+  scanList(bkTodayData?.deli, 'DELI');
+  scanList(bkTodayData?.pick, 'PICK');
+  return found;
+}
+
+function demDonTonTheoZoneVaPhuong(zonesArr, quanPhuongPairs) {
+  const rawOrders = window.cachedInboundOrders || (typeof cachedInboundOrders !== 'undefined' ? cachedInboundOrders : []) || [];
+  if (rawOrders.length === 0) return { total: 0, mp: 0, wh: 0, hv: 0 };
+
+  const uniqueOrders = [...new Map(rawOrders.map(o => [o.shipmentId, o])).values()];
+  const zStrictSet = new Set((zonesArr || []).map(normZoneStrict).filter(Boolean));
+  const zAsciiSet = new Set((zonesArr || []).map(normZoneAscii).filter(Boolean));
+
+  const matched = uniqueOrders.filter(ord => {
+    const oZone = String(ord.zoneId || '').trim();
+    if (zStrictSet.size > 0 && oZone) {
+      if (zStrictSet.has(normZoneStrict(oZone)) || zAsciiSet.has(normZoneAscii(oZone))) return true;
+      return false;
+    }
+    const oQuan = chuanHoaQuanFilterBk(ord.quan);
+    const oPhuongTokens = tachTokenPhuongSafe(ord.phuong);
+    return (quanPhuongPairs || []).some(qp => {
+      if (!qp.quan || chuanHoaQuanFilterBk(qp.quan) !== oQuan) return false;
+      if (qp.phuongTokens.length === 0) return true;
+      return qp.phuongTokens.some(tp => oPhuongTokens.includes(tp));
+    });
+  });
+
+  return {
+    total: matched.length,
+    mp: matched.filter(o => String(o.loaiHang || '').toUpperCase() === 'MP').length,
+    wh: matched.filter(o => String(o.loaiHang || '').toUpperCase() === 'WH').length,
+    hv: matched.filter(o => String(o.isHv || '').toLowerCase() === 'yes').length
+  };
+}
+
+window.capNhatDonTonHoSoRider = function() {
+  const cntEl = document.getElementById('profDonTonCount');
+  const badgeEl = document.getElementById('profDonTonBadge');
+  const subEl = document.getElementById('profDonTonBreakdown');
+  if (!cntEl) return;
+
+  let user = window.currentUser;
+  if (!user) { try { user = JSON.parse(localStorage.getItem('KV2_LOGGED_USER') || 'null'); } catch (e) {} }
+  if (!user || String(user.role || '').toUpperCase() !== 'RIDER') return;
+
+  const rdList = (typeof ridersData !== 'undefined' && Array.isArray(ridersData)) ? ridersData : (window.ridersData || []);
+  const myRd = rdList.find(r => String(r.id).trim() === String(user.id).trim());
+  if (!myRd) return;
+
+  const isBk = laRiderBackupBatKy(myRd);
+  let targetZones = [];
+  let targetPairs = [];
+  let labelTuyen = '';
+
+  if (isBk) {
+    const myBkRoutes = gomDanhSachTuyenCua1Backup(myRd.id, window._kv2ProfileBkTodayCache).filter(x => x.loai === 'DELI');
+    if (myBkRoutes.length === 0) {
+      cntEl.innerText = '0';
+      if (badgeEl) badgeEl.innerText = 'Chưa xếp tuyến';
+      if (subEl) subEl.innerText = 'Hôm nay chưa có tuyến Backup Deli được gán';
+      return;
+    }
+    myBkRoutes.forEach(rt => {
+      const info = traCuuZoneVaHubChoTuyen(rt.idGoc, rt.tenGoc, rt.tuyenGan);
+      info.zones.forEach(z => { if (!targetZones.includes(z)) targetZones.push(z); });
+      targetPairs.push({ quan: info.quan, phuongTokens: tachTokenPhuongSafe(info.phuong) });
+    });
+    labelTuyen = `Tuyến BK hôm nay (${myBkRoutes.length} tuyến)`;
+  } else {
+    targetZones = tachZoneListSafe(myRd.zoneDeli || myRd.nhom || '');
+    targetPairs = [{ quan: myRd.quanDeli || '', phuongTokens: tachTokenPhuongSafe(myRd.phuongDeli || '') }];
+    labelTuyen = targetZones.length > 0
+      ? `Zone ${targetZones.join(', ')}`
+      : `${myRd.quanDeli || ''} (P.${myRd.phuongDeli || '-'})`;
+  }
+
+  const st = demDonTonTheoZoneVaPhuong(targetZones, targetPairs);
+  cntEl.innerText = st.total.toLocaleString('vi-VN');
+  if (badgeEl) {
+    badgeEl.innerText = st.hv > 0 ? `${st.total} đơn • ${st.hv} HV` : `${st.total} đơn tồn`;
+  }
+  if (subEl) {
+    subEl.innerHTML = `${escapeHtmlOffTip(labelTuyen)} • MP: <b>${st.mp}</b> | WH: <b>${st.wh}</b>${st.hv > 0 ? ` • <span class="text-danger fw-bold">⚠️ ${st.hv} HV</span>` : ''}`;
+  }
+};
+
+window.renderBoxNhomHoacTuyenBkRider = function() {
+  const boxNhom = document.getElementById('boxNhomCuaToiRider');
+  const sumNhomEl = document.getElementById('profNhomCuaToiSummary');
+  const boxBk = document.getElementById('boxTuyenBackupHomNayRider');
+  const bodyBkEl = document.getElementById('profTuyenBackupHomNayBody');
+  if (!boxNhom || !boxBk) return;
+
+  let user = window.currentUser;
+  if (!user) { try { user = JSON.parse(localStorage.getItem('KV2_LOGGED_USER') || 'null'); } catch (e) {} }
+  if (!user || String(user.role || '').toUpperCase() !== 'RIDER') return;
+
+  const rdList = (typeof ridersData !== 'undefined' && Array.isArray(ridersData)) ? ridersData : (window.ridersData || []);
+  const myRd = rdList.find(r => String(r.id).trim() === String(user.id).trim());
+  if (!myRd) return;
+
+  const bkToday = window._kv2ProfileBkTodayCache;
+  const today = layNgayHomNayVNDDMM();
+  const isBk = laRiderBackupBatKy(myRd);
+
+  if (isBk) {
+    // HỒ SƠ BACKUP -> Ẩn nút Nhóm của tôi, hiện ô Tuyến Backup hôm nay + Mã Zone + Hub trả hàng
+    boxNhom.classList.add('d-none');
+    boxBk.classList.remove('d-none');
+
+    const myRoutes = gomDanhSachTuyenCua1Backup(myRd.id, bkToday);
+    if (myRoutes.length === 0) {
+      if (bodyBkEl) {
+        bodyBkEl.innerHTML = `<div class="text-muted fst-italic">Ngày ${today.ddmm}: Hiện chưa có tuyến Backup nào được điều phối xếp cho bạn.</div>`;
+      }
+      return;
+    }
+
+    if (bodyBkEl) {
+      bodyBkEl.innerHTML = myRoutes.map((rt, idx) => {
+        const info = traCuuZoneVaHubChoTuyen(rt.idGoc, rt.tenGoc, rt.tuyenGan);
+        const loaiBadge = rt.loai === 'PICK'
+          ? '<span class="badge bg-warning text-dark me-1" style="font-size:10px;">PICK</span>'
+          : '<span class="badge bg-success me-1" style="font-size:10px;">DELI</span>';
+        const rdGocLabel = (rt.tenGoc && rt.tenGoc !== 'TUYẾN TỔNG')
+          ? `${rt.tenGoc}${rt.idGoc && rt.idGoc !== 'TUYẾN TỔNG' ? ' (' + rt.idGoc + ')' : ''}`
+          : (info.rdGoc ? `${info.rdGoc.name} (${info.rdGoc.id})` : 'TUYẾN PHƯỜNG');
+        const tonTuyen = rt.loai === 'DELI'
+          ? demDonTonTheoZoneVaPhuong(info.zones, [{ quan: info.quan, phuongTokens: tachTokenPhuongSafe(info.phuong) }])
+          : null;
+
+        return `
+          <div class="p-2 rounded bg-white border border-success-subtle ${idx > 0 ? 'mt-2' : ''} shadow-sm">
+            <div class="d-flex justify-content-between align-items-center mb-1">
+              <div class="fw-bold text-dark" style="font-size:12px;">${loaiBadge}${escapeHtmlOffTip(rdGocLabel)}</div>
+              ${tonTuyen ? `<span class="badge bg-danger-subtle text-danger border border-danger-subtle" style="font-size:10px;">${tonTuyen.total} đơn tồn</span>` : ''}
+            </div>
+            <div class="small text-primary fw-semibold mb-1"><i class="bi bi-geo-alt-fill me-1"></i>${escapeHtmlOffTip(rt.tuyenGan)}</div>
+            ${renderHtmlZoneVaHub(info)}
+          </div>`;
+      }).join('');
+    }
+  } else {
+    // HỒ SƠ RIDER THƯỜNG -> Hiện nút Nhóm của tôi, ẩn ô Tuyến Backup hôm nay
+    boxBk.classList.add('d-none');
+    boxNhom.classList.remove('d-none');
+
+    const myGroupName = chuanHoaTenNhomPreview(myRd);
+    const members = rdList.filter(r => chuanHoaTenNhomPreview(r) === myGroupName);
+
+    let offCount = 0;
+    const assignedBkNames = [];
+    let myOwnBks = [];
+
+    members.forEach(m => {
+      const schedVal = layGiaTriLichSheetTheoDDMM(m, today.ddmm);
+      if (schedVal.toLowerCase().includes('off')) offCount++;
+      const bks = timBackupTheTuyenChoRider(m.id, m.name, bkToday);
+      bks.forEach(b => {
+        if (!assignedBkNames.includes(b.tenBk)) assignedBkNames.push(b.tenBk);
+      });
+      if (String(m.id).trim() === String(myRd.id).trim()) myOwnBks = bks;
+    });
+
+    if (sumNhomEl) {
+      const myBkLine = myOwnBks.length > 0
+        ? `<div class="text-success fw-bold mt-1">🛡️ Backup gánh tuyến bạn: ${myOwnBks.map(b => `${escapeHtmlOffTip(b.tenBk)} (${b.loai})`).join(', ')}</div>`
+        : '';
+      const grpBkLine = assignedBkNames.length > 0
+        ? `<div class="text-dark">Hôm nay (${today.ddmm}): <b class="text-danger">${offCount} RD OFF</b> • BK thế tuyến: <b class="text-success">${escapeHtmlOffTip(assignedBkNames.join(', '))}</b></div>`
+        : `<div class="text-dark">Nhóm: <b>${escapeHtmlOffTip(myGroupName)}</b> (${members.length} RD) • Hôm nay: <b>${offCount} RD OFF</b></div>`;
+      sumNhomEl.innerHTML = grpBkLine + myBkLine;
+    }
+  }
+};
+
+function damBaoModalNhomCuaToiRider() {
+  let modalEl = document.getElementById('modalNhomCuaToiRider');
+  if (!modalEl) {
+    const wrap = document.createElement('div');
+    wrap.innerHTML = `
+      <div class="modal fade" id="modalNhomCuaToiRider" tabindex="-1" aria-hidden="true" style="z-index: 1080;">
+        <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable" style="max-width: 96vw;">
+          <div class="modal-content border-0 shadow-lg" style="border-radius: 16px;">
+            <div class="modal-header bg-primary text-white py-2 px-3">
+              <div>
+                <h6 class="modal-title fw-bold mb-0" id="titleModalNhomCuaToiRider">
+                  <i class="bi bi-people-fill text-warning me-2"></i>NHÓM CỦA TÔI — LỊCH &amp; BACKUP THẾ TUYẾN HÔM NAY
+                </h6>
+                <div class="small opacity-75" id="subTitleModalNhomCuaToiRider" style="font-size:11.5px;"></div>
+              </div>
+              <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body p-2 p-md-3 bg-light" id="bodyModalNhomCuaToiRider" style="max-height: 70vh;"></div>
+            <div class="modal-footer bg-white border-top py-2 px-3 d-flex justify-content-between align-items-center">
+              <button type="button" class="btn btn-sm btn-outline-primary fw-bold" onclick="window.moModalNhomCuaToiRider(true)">
+                <i class="bi bi-arrow-clockwise me-1"></i>Tải lại mới nhất
+              </button>
+              <button type="button" class="btn btn-sm btn-secondary fw-bold px-4" data-bs-dismiss="modal">Đóng</button>
+            </div>
+          </div>
+        </div>
+      </div>`;
+    document.body.appendChild(wrap.firstElementChild);
+    modalEl = document.getElementById('modalNhomCuaToiRider');
+  }
+  return modalEl;
+}
+
+window.moModalNhomCuaToiRider = async function(forceReload = false) {
+  const modalEl = damBaoModalNhomCuaToiRider();
+  const bodyEl = document.getElementById('bodyModalNhomCuaToiRider');
+  const titleEl = document.getElementById('titleModalNhomCuaToiRider');
+  const subEl = document.getElementById('subTitleModalNhomCuaToiRider');
+
+  if (!forceReload) bootstrap.Modal.getOrCreateInstance(modalEl).show();
+  if (bodyEl) {
+    bodyEl.innerHTML = '<div class="text-center py-5 text-muted"><span class="spinner-border spinner-border-sm text-primary me-2"></span>Đang tải danh sách nhóm, tên Backup thế tuyến &amp; Hub trả hàng...</div>';
+  }
+
+  await window.taiDuLieuHoSoBoSungRider(forceReload);
+
+  let user = window.currentUser;
+  if (!user) { try { user = JSON.parse(localStorage.getItem('KV2_LOGGED_USER') || 'null'); } catch (e) {} }
+  const rdList = (typeof ridersData !== 'undefined' && Array.isArray(ridersData)) ? ridersData : (window.ridersData || []);
+  const myRd = rdList.find(r => String(r.id).trim() === String(user?.id || '').trim());
+  if (!myRd) {
+    if (bodyEl) bodyEl.innerHTML = '<div class="alert alert-warning m-2">Không tìm thấy thông tin nhóm của bạn.</div>';
+    return;
+  }
+
+  const today = layNgayHomNayVNDDMM();
+  const myGroupName = chuanHoaTenNhomPreview(myRd);
+  const bkToday = window._kv2ProfileBkTodayCache;
+
+  const members = rdList
+    .filter(r => chuanHoaTenNhomPreview(r) === myGroupName)
+    .sort((a, b) => {
+      const aOff = layGiaTriLichSheetTheoDDMM(a, today.ddmm).toLowerCase().includes('off') ? 0 : 1;
+      const bOff = layGiaTriLichSheetTheoDDMM(b, today.ddmm).toLowerCase().includes('off') ? 0 : 1;
+      if (aOff !== bOff) return aOff - bOff;
+      const cmpW = soSanhPhuongPreview(a, b);
+      if (cmpW !== 0) return cmpW;
+      return (a.name || '').localeCompare(b.name || '', 'vi');
+    });
+
+  const offCnt = members.filter(m => layGiaTriLichSheetTheoDDMM(m, today.ddmm).toLowerCase().includes('off')).length;
+  if (titleEl) {
+    titleEl.innerHTML = `<i class="bi bi-people-fill text-warning me-2"></i>NHÓM CỦA TÔI: ${escapeHtmlOffTip(myGroupName)}`;
+  }
+  if (subEl) {
+    subEl.innerText = `Ngày ${today.full} • ${members.length} thành viên • ${offCnt} RD OFF hôm nay`;
+  }
+
+  const rowsHtml = members.map((m, idx) => {
+    const isMe = String(m.id).trim() === String(myRd.id).trim();
+    const schedVal = layGiaTriLichSheetTheoDDMM(m, today.ddmm);
+    const isOff = schedVal.toLowerCase().includes('off');
+    const bks = timBackupTheTuyenChoRider(m.id, m.name, bkToday);
+    const zoneHub = traCuuZoneVaHubChoTuyen(m.id, m.name, `${m.quanDeli || ''} (P.${m.phuongDeli || '-'})`);
+
+    const stHtml = isOff
+      ? `<span class="badge bg-danger">${escapeHtmlOffTip(schedVal || 'OFF')}</span>`
+      : '<span class="badge bg-success-subtle text-success border border-success-subtle">Đi làm</span>';
+
+    let bkCellHtml = '<span class="text-muted small">—</span>';
+    if (bks.length > 0) {
+      bkCellHtml = bks.map(b => {
+        const bkRdObj = rdList.find(x => String(x.id).trim() === String(b.idBk).trim());
+        const phoneTxt = bkRdObj?.phone ? `<div class="small text-secondary font-monospace"><i class="bi bi-telephone-fill me-1"></i>${escapeHtmlOffTip(bkRdObj.phone)}</div>` : '';
+        const lBadge = b.loai === 'PICK'
+          ? '<span class="badge bg-warning text-dark me-1" style="font-size:9.5px;">PICK</span>'
+          : '<span class="badge bg-success me-1" style="font-size:9.5px;">DELI</span>';
+        return `
+          <div class="p-1 rounded bg-success-subtle border border-success-subtle mb-1">
+            <div class="fw-bold text-success">${lBadge}${escapeHtmlOffTip(b.tenBk)} <span class="font-monospace text-muted fw-normal">(${escapeHtmlOffTip(b.idBk)})</span></div>
+            ${phoneTxt}
+          </div>`;
+      }).join('');
+    } else if (isOff) {
+      bkCellHtml = '<span class="badge bg-warning-subtle text-danger border border-warning">Chưa xếp Backup</span>';
+    }
+
+    const rowCls = isMe ? 'table-info' : (isOff ? 'table-danger' : '');
+    return `
+      <tr class="${rowCls}">
+        <td class="text-muted small">${idx + 1}</td>
+        <td class="text-start">
+          <div class="fw-bold text-dark">${escapeHtmlOffTip(m.name)} ${isMe ? '<span class="badge bg-primary ms-1" style="font-size:9.5px;">Bạn</span>' : ''}</div>
+          <div class="small text-muted font-monospace">${escapeHtmlOffTip(m.id)} • ${escapeHtmlOffTip(m.quanDeli || '')} (P.${escapeHtmlOffTip(m.phuongDeli || '-')})</div>
+        </td>
+        <td>${stHtml}</td>
+        <td class="text-start">${bkCellHtml}</td>
+        <td class="text-start">${renderHtmlZoneVaHub(zoneHub)}</td>
+      </tr>`;
+  }).join('');
+
+  if (bodyEl) {
+    bodyEl.innerHTML = `
+      <div class="table-responsive bg-white rounded border shadow-sm">
+        <table class="table table-sm table-bordered table-hover align-middle text-center mb-0" style="font-size: 12.5px;">
+          <thead class="sticky-top">
+            <tr>
+              <th style="width: 38px;">#</th>
+              <th class="text-start" style="min-width: 185px;">Rider / Địa Bàn</th>
+              <th style="width: 100px;">Lịch Hôm Nay</th>
+              <th class="text-start" style="min-width: 215px;">Backup Xếp Thế Tuyến</th>
+              <th class="text-start" style="min-width: 235px;">Mã Zone &amp; Hub Trả Hàng</th>
+            </tr>
+          </thead>
+          <tbody>${rowsHtml}</tbody>
+        </table>
+      </div>`;
+  }
+};
+
+window.taiDuLieuHoSoBoSungRider = async function(forceReload = false) {
+  let user = window.currentUser;
+  if (!user) { try { user = JSON.parse(localStorage.getItem('KV2_LOGGED_USER') || 'null'); } catch (e) {} }
+  if (!user || String(user.role || '').toUpperCase() !== 'RIDER') return;
+
+  try {
+    const tasks = [
+      layDuLieuHubToHubCached(),
+      layDuLieuBackupHomNayChoHoSo(forceReload)
+    ];
+    if ((!window.ridersData || window.ridersData.length === 0) && typeof loadRiderData === 'function') {
+      tasks.push(loadRiderData());
+    }
+    if ((!window.cachedInboundOrders || window.cachedInboundOrders.length === 0) && typeof loadHangHoaData === 'function') {
+      tasks.push(loadHangHoaData(true));
+    }
+    await Promise.all(tasks);
+
+    window.renderBoxNhomHoacTuyenBkRider();
+    window.capNhatDonTonHoSoRider();
+  } catch (e) {}
+};
+
+document.addEventListener('DOMContentLoaded', () => {
+  setTimeout(() => { window.taiDuLieuHoSoBoSungRider(false); }, 700);
+});
 
 

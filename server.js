@@ -1647,6 +1647,7 @@ app.post('/api/luu-backup-ghep', async (req, res) => {
       valueInputOption: 'USER_ENTERED',
       requestBody: { values: newRows }
     });
+xoaCacheBkDaGan();
     res.json({ success: true, message: `Đã lưu thành công lên ${sheetTab}` });
   } catch (error) {
     console.error("Lỗi API luu-backup-ghep:", error);
@@ -1910,61 +1911,96 @@ app.post('/api/dong-bo-hang-loat', async (req, res) => {
 });
 
 // 4.5 API: KIỂM TRA LỊCH SỬ VÀ DANH SÁCH ĐÃ GÁN TRONG NGÀY (HỖ TRỢ CẢ DELI VÀ PICK)
+const cachedBkSheetRows = { DELI: { ts: 0, rows: null }, PICK: { ts: 0, rows: null } };
+
+function xoaCacheBkDaGan() {
+  cachedBkSheetRows.DELI = { ts: 0, rows: null };
+  cachedBkSheetRows.PICK = { ts: 0, rows: null };
+}
+
+function khopNgayBackup(ngaySheet, ngayCanTim) {
+  const s1 = (ngaySheet || '').toString().trim();
+  const s2 = (ngayCanTim || '').toString().trim();
+  if (!s1 || !s2) return false;
+  if (s1 === s2) return true;
+  const d1 = chuanHoaNgayDDMM(s1);
+  const d2 = chuanHoaNgayDDMM(s2);
+  if (!d1 || !d2 || d1 !== d2) return false;
+  const y1 = (s1.match(/\b(20\d{2})\b/) || [])[1];
+  const y2 = (s2.match(/\b(20\d{2})\b/) || [])[1];
+  if (y1 && y2 && y1 !== y2) return false;
+  return true;
+}
+
 app.get('/api/danh-sach-bk-da-gan', async (req, res) => {
   try {
-    const { ngay, loai } = req.query;
+    const { ngay, loai, force } = req.query;
     if (!ngay) return res.json({ success: true, bkDaGan: [], tuyenDaGan: [], lichSuGan: [] });
 
-    const sheetTab = loai === 'PICK' ? 'KV2 PICK' : 'KV2 DELI';
+    const keyLoai = loai === 'PICK' ? 'PICK' : 'DELI';
+    const sheetTab = keyLoai === 'PICK' ? 'KV2 PICK' : 'KV2 DELI';
     const SPREADSHEET_BACKUP_ID = '1S9kl-xKSygGsjQeQOUZD_7o42gBE34psk6lXFje57xw';
-    const response = await sheets.spreadsheets.values.get({
-      spreadsheetId: SPREADSHEET_BACKUP_ID,
-      range: `'${sheetTab}'!A2:H`, 
-    });
-    
-    const rows = response.data.values || [];
+
+    let rows = cachedBkSheetRows[keyLoai].rows;
+    if (force === '1' || !rows || (Date.now() - cachedBkSheetRows[keyLoai].ts > 15000)) {
+      const response = await sheets.spreadsheets.values.get({
+        spreadsheetId: SPREADSHEET_BACKUP_ID,
+        range: `'${sheetTab}'!A2:H`,
+      });
+      rows = response.data.values || [];
+      cachedBkSheetRows[keyLoai] = { ts: Date.now(), rows };
+    }
+
     let bkDaGan = [];
-    let tuyenDaGan = []; // Thêm mảng khóa tuyến bên trái
-    const groupMap = {}; 
-    
+    let tuyenDaGan = [];
+    const groupMap = {};
+
     rows.forEach(r => {
       const rNgay = (r[0] || '').toString().trim();
       const idGoc = (r[1] || '').toString().trim();
+      const tenGoc = (r[2] || '').toString().trim();
       const tuyenGan = (r[3] || '').toString().trim();
       const idBk = (r[4] || '').toString().trim();
       const tenBk = (r[5] || '').toString().trim();
       const nguoiGan = (r[6] || '').toString().trim();
+      const thoiGian = (r[7] || '').toString().trim();
 
-      if (rNgay === ngay && idBk) {
+      if (khopNgayBackup(rNgay, ngay) && idBk) {
         if (idGoc === 'HỦY GÁN' || tuyenGan === 'HỦY GÁN') {
-            bkDaGan = bkDaGan.filter(id => String(id) !== String(idBk));
-            if (groupMap[idBk] && groupMap[idBk].originalIds) {
-                groupMap[idBk].originalIds.forEach(tId => {
-                    tuyenDaGan = tuyenDaGan.filter(id => String(id) !== String(tId));
-                });
-            }
-            delete groupMap[idBk];
+          bkDaGan = bkDaGan.filter(id => String(id) !== String(idBk));
+          if (groupMap[idBk] && groupMap[idBk].originalIds) {
+            groupMap[idBk].originalIds.forEach(tId => {
+              tuyenDaGan = tuyenDaGan.filter(id => String(id) !== String(tId));
+            });
+          }
+          delete groupMap[idBk];
         } else {
-            if (!bkDaGan.includes(idBk)) bkDaGan.push(idBk);
-            if (idGoc !== 'TUYẾN TỔNG' && !tuyenDaGan.includes(idGoc)) tuyenDaGan.push(idGoc);
-            
-            if (!groupMap[idBk]) {
-              groupMap[idBk] = { idBk, tenBk, routes: [], originalIds: [], nguoiGan };
-            }
-            groupMap[idBk].routes.push(tuyenGan !== '' ? tuyenGan : idGoc);
+          if (!bkDaGan.includes(idBk)) bkDaGan.push(idBk);
+          if (idGoc !== 'TUYẾN TỔNG' && !tuyenDaGan.includes(idGoc)) tuyenDaGan.push(idGoc);
+
+          if (!groupMap[idBk]) {
+            groupMap[idBk] = { idBk, tenBk, routes: [], originalIds: [], items: [], nguoiGan };
+          }
+          const routeLabel = tuyenGan !== '' ? tuyenGan : idGoc;
+          const isDup = groupMap[idBk].items.some(it => String(it.idGoc) === String(idGoc) && String(it.tuyenGan) === String(routeLabel));
+          if (!isDup) {
+            groupMap[idBk].routes.push(routeLabel);
             groupMap[idBk].originalIds.push(idGoc);
-            if (nguoiGan) groupMap[idBk].nguoiGan = nguoiGan;
+            groupMap[idBk].items.push({ idGoc, tenGoc, tuyenGan: routeLabel, nguoiGan, thoiGian });
+          }
+          if (nguoiGan) groupMap[idBk].nguoiGan = nguoiGan;
         }
       }
     });
-    
+
     const lichSuGan = Object.values(groupMap);
     res.json({ success: true, bkDaGan, tuyenDaGan, lichSuGan });
   } catch (error) {
-    console.warn(`Lỗi đọc sheet ${loai === 'PICK' ? 'KV2 PICK' : 'KV2 DELI'}:`, error.message);
+    console.warn(`Lỗi đọc sheet ${req.query.loai === 'PICK' ? 'KV2 PICK' : 'KV2 DELI'}:`, error.message);
     res.json({ success: true, bkDaGan: [], tuyenDaGan: [], lichSuGan: [] });
   }
 });
+
 
 // 5. Cấu hình đóng/mở cổng điểm danh
 // trangThaiThuCong: 'DONG' (Khóa hẳn QR, bỏ qua giờ) | 'MO' (Theo khung giờ) | 'EP_MO' (Mở tự do, bỏ qua giờ)
@@ -2702,8 +2738,15 @@ app.get('/api/lich-su-diem-danh', async (req, res) => {
 });
 
 // 8. API: Thông Tin Chung Rider (SERVER TỰ SINH CHUỖI ẢNH QR BASE64 100% HIỂN THỊ)
+let cachedThongTinChungData = null;
+let lastThongTinChungFetchTime = 0;
+
 app.get('/api/thong-tin-chung-rider', async (req, res) => {
   try {
+    if (!req.query.force && cachedThongTinChungData && (Date.now() - lastThongTinChungFetchTime < 600000)) {
+      return res.json(cachedThongTinChungData);
+    }
+
     const response = await sheets.spreadsheets.values.batchGet({
       spreadsheetId: '1tBjwEVJrbv4UNxdKH0wIEX5ar62gg3YQIVNWwE5ik54',
       ranges: [
@@ -2767,11 +2810,10 @@ app.get('/api/thong-tin-chung-rider', async (req, res) => {
       };
     }));
 
-    res.json({
-      hubToHub,
-      groupZalo,
-      quyDinh: []
-    });
+        cachedThongTinChungData = { hubToHub, groupZalo, quyDinh: [] };
+    lastThongTinChungFetchTime = Date.now();
+    res.json(cachedThongTinChungData);
+
   } catch (error) {
     console.error("Lỗi đọc sheet Thông Tin Chung:", error.message);
     res.status(500).json({ error: error.message });
@@ -3806,6 +3848,7 @@ app.post('/api/xin-off/update-status', async (req, res) => {
 
 
     res.json({ success: true, message: syncMessage });
+xoaCacheBkDaGan();
   } catch (error) { res.status(500).json({ success: false, message: error.message }); }
 });
 

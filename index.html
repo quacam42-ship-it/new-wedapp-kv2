@@ -1743,6 +1743,58 @@
               </div>
             </div>
 
+            <!-- Ô SỐ ĐƠN CÒN TỒN CỦA TUYẾN RIDER + CHÚ THÍCH NHẤN VÀO HÀNG HÓA -->
+            <div id="boxDonTonTuyenRider"
+                 class="border rounded p-2 mb-3 bg-warning-subtle text-start shadow-sm border-warning border-start border-4"
+                 style="cursor: pointer; transition: 0.2s;"
+                 onclick="chuyenSubTabHangHoa('PENDING')"
+                 title="Nhấn để chuyển sang mục Hàng Hóa xem tổng Khu Vực 2">
+              <div class="fw-bold text-dark mb-1 d-flex justify-content-between align-items-center" style="font-size:12px;">
+                <span><i class="bi bi-box-seam-fill text-danger me-1"></i>ĐƠN CÒN TỒN TUYẾN CỦA BẠN</span>
+                <span class="badge bg-danger font-monospace" id="profDonTonBadge" style="font-size:11px;">0 đơn</span>
+              </div>
+              <div class="d-flex align-items-baseline gap-2">
+                <span class="fs-4 fw-bold text-danger font-monospace" id="profDonTonCount">0</span>
+                <span class="small text-dark fw-semibold" id="profDonTonBreakdown">Đang kiểm tra đơn tồn...</span>
+              </div>
+              <div class="text-primary fw-semibold mt-1" style="font-size: 10.5px;">
+                <i class="bi bi-hand-index-thumb-fill me-1"></i>Nhấn vào mục <b>Hàng Hóa</b> để xem tổng Khu Vực 2
+              </div>
+            </div>
+
+            <!-- NÚT NHÓM CỦA TÔI (HIỆN CHO RIDER THƯỜNG — XEM BACKUP XẾP THẾ TUYẾN) -->
+            <div id="boxNhomCuaToiRider"
+                 class="border rounded p-2 mb-3 bg-primary-subtle text-start shadow-sm border-primary border-start border-4 d-none"
+                 style="cursor: pointer; transition: 0.2s;"
+                 onclick="window.moModalNhomCuaToiRider()">
+              <div class="fw-bold text-primary mb-1 d-flex justify-content-between align-items-center" style="font-size:12px;">
+                <span><i class="bi bi-people-fill me-1"></i>NHÓM CỦA TÔI</span>
+                <span class="badge bg-primary" style="font-size:10px;"><i class="bi bi-eye-fill me-1"></i>Xem nhóm</span>
+              </div>
+              <div id="profNhomCuaToiSummary" class="small fw-semibold text-dark" style="font-size: 12px;">
+                Đang tải danh sách nhóm &amp; Backup hôm nay...
+              </div>
+              <div class="text-muted mt-1" style="font-size: 10px;">
+                <i>Bấm vào để xem tên Backup được xếp thế tuyến &amp; Hub trả hàng</i>
+              </div>
+            </div>
+
+            <!-- Ô TUYẾN BACKUP HÔM NAY (HIỆN RIÊNG CHO HỒ SƠ RIDER BACKUP) -->
+            <div id="boxTuyenBackupHomNayRider"
+                 class="border rounded p-2 mb-3 bg-success-subtle text-start shadow-sm border-success border-start border-4 d-none">
+              <div class="fw-bold text-success mb-1 d-flex justify-content-between align-items-center" style="font-size:12px;">
+                <span><i class="bi bi-shield-check me-1"></i>TUYẾN BACKUP HÔM NAY</span>
+                <button type="button" class="btn btn-xs btn-outline-success bg-white py-0 px-1 fw-bold" style="font-size:10px;" onclick="window.taiDuLieuHoSoBoSungRider(true)">
+                  <i class="bi bi-arrow-clockwise"></i> Làm mới
+                </button>
+              </div>
+              <div id="profTuyenBackupHomNayBody" class="small text-dark" style="font-size: 12px;">
+                Đang kiểm tra tuyến Backup hôm nay...
+              </div>
+            </div>
+
+
+
             <!-- HIỂN THỊ LỊCH OFF (CÓ THỂ CLICK ĐỂ XEM CHI TIẾT) -->
             <div class="border rounded p-2 mb-3 bg-light text-start shadow-sm border-danger border-start border-4" style="cursor: pointer; transition: 0.2s;" onmouseover="this.style.backgroundColor='#ffe4e6'" onmouseout="this.style.backgroundColor='#f8f9fa'" onclick="moChiTietLichOffProfile()">
               <div class="fw-bold text-danger mb-1 d-flex justify-content-between align-items-center" style="font-size:12px;">
@@ -2936,7 +2988,8 @@
       } else if (tabId === 'lichXe') {
         if (typeof window.loadLichXeData === 'function') await window.loadLichXeData();
       }
-
+      } else if (tabId === 'profile') {
+        if (typeof window.taiDuLieuHoSoBoSungRider === 'function') await window.taiDuLieuHoSoBoSungRider(false);
 
       } finally {
         setTimeout(() => hoanTatThanhTaiMuc(tenMuc), 180);
@@ -3278,7 +3331,8 @@
 
     function apDungDuLieuHangHoaLenGiaoDien(data, isFromLocalCache = false) {
       if (!data) return;
-      cachedInboundOrders = data.cachedInboundOrders || data.inboundOrdersCache || [];
+            cachedInboundOrders = window.cachedInboundOrders = data.cachedInboundOrders || data.inboundOrdersCache || [];
+
       listQ2 = data.phuongQuan2 || [];
       listQ4 = data.phuongQuan4 || [];
       listQ7 = data.phuongQuan7 || [];
@@ -3307,6 +3361,7 @@
       renderTop5Table(data.top5Phuong || [], data.kpi?.tongDon || cachedInboundOrders.length);
       renderBangBanGiaoHv();
       if (typeof renderPendingCanvasWidgets === 'function') renderPendingCanvasWidgets(data.kpi || {});
+if (typeof window.capNhatDonTonHoSoRider === 'function') window.capNhatDonTonHoSoRider();
     }
 
     async function loadHangHoaData(isBackgroundSync = false) {
