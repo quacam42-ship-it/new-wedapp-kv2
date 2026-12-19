@@ -33,6 +33,139 @@ const SPREADSHEET_ANH_ID = '1p6zmz_WBqq7SBxrwonwRkrI01Ev-LdV7T1UQyWT9Pw4';
 const SPREADSHEET_ACCOUNT_ID = '11LnKW1wqrD9-jwoCLkgYc1OGGmSWb5vIj5GZGaBWfmw';
 const SPREADSHEET_INBOUND_COT_ID = '1GIbBPQ1Mp46CyT9T-AurNDCyCA52VZkrp4IBOnQAjow';
 
+// ================= LỚP CACHE RAM + GỘP REQUEST + CHỐNG LỖI QUOTA 429 =================
+const sheetReadCache = new Map();
+const sheetInFlight = new Map();
+const STALE_FALLBACK_MAX_MS = 15 * 60 * 1000;
+
+function isQuota429Error(err) {
+  const code = err?.code || err?.status || err?.response?.status;
+  const msg = String(err?.message || '').toLowerCase();
+  return code === 429 || msg.includes('quota') || msg.includes('rate limit') || msg.includes('too many requests');
+}
+
+function getSheetReadTtlMs(params, isMeta) {
+  if (isMeta) return 10 * 60 * 1000; // Metadata tên tab: cache 10 phút
+  const sid = params?.spreadsheetId || '';
+  const rangeStr = (params?.range || (Array.isArray(params?.ranges) ? params.ranges.join(',') : '')).toUpperCase();
+  if (sid === SPREADSHEET_ACCOUNT_ID) return 60 * 1000; // Tài khoản / phân quyền: 60s (tự xóa ngay khi có ghi)
+  if (sid === SPREADSHEET_ANH_ID) return 5 * 60 * 1000;
+  if (rangeStr.includes('HUB TO HUB') || rangeStr.includes('GROUP ZALO')) return 10 * 60 * 1000;
+  if (rangeStr.includes('DATA SA')) return 5 * 60 * 1000;
+  if (rangeStr.includes('TỔNG QUAN RD') || rangeStr.includes('LƯU ĐIỀN OFF')) return 45 * 1000;
+  if (rangeStr.includes('DATA INBOUND') || rangeStr.includes('PENDING ATTEMPT')) return 25 * 1000;
+  if (rangeStr.includes('LƯU ĐIỂM DANH')) return 20 * 1000;
+  return 30 * 1000;
+}
+
+function invalidateSheetCache(spreadsheetId, clearMeta = false) {
+  if (!spreadsheetId) return;
+  for (const [k, v] of sheetReadCache.entries()) {
+    if (v.spreadsheetId === spreadsheetId && (clearMeta || !v.isMeta)) {
+      sheetReadCache.delete(k);
+    }
+  }
+}
+
+function pruneSheetReadCache() {
+  if (sheetReadCache.size <= 300) return;
+  const now = Date.now();
+  for (const [k, v] of sheetReadCache.entries()) {
+    if (now - v.ts > STALE_FALLBACK_MAX_MS) sheetReadCache.delete(k);
+  }
+}
+
+const _origSheetGet = sheets.spreadsheets.get.bind(sheets.spreadsheets);
+const _origSheetBatchUpdate = sheets.spreadsheets.batchUpdate.bind(sheets.spreadsheets);
+const _origValuesGet = sheets.spreadsheets.values.get.bind(sheets.spreadsheets.values);
+const _origValuesBatchGet = sheets.spreadsheets.values.batchGet.bind(sheets.spreadsheets.values);
+const _origValuesUpdate = sheets.spreadsheets.values.update.bind(sheets.spreadsheets.values);
+const _origValuesAppend = sheets.spreadsheets.values.append.bind(sheets.spreadsheets.values);
+const _origValuesBatchUpdate = sheets.spreadsheets.values.batchUpdate.bind(sheets.spreadsheets.values);
+const _origValuesClear = sheets.spreadsheets.values.clear.bind(sheets.spreadsheets.values);
+
+async function cachedSheetRead(cacheKey, params, isMeta, runner) {
+  const now = Date.now();
+  const ttl = getSheetReadTtlMs(params, isMeta);
+  const cached = sheetReadCache.get(cacheKey);
+  if (cached && (now - cached.ts < ttl)) {
+    return cached.res;
+  }
+  if (sheetInFlight.has(cacheKey)) {
+    return sheetInFlight.get(cacheKey);
+  }
+
+  const promise = (async () => {
+    const delays = [1500, 3000];
+    for (let attempt = 0; attempt <= delays.length; attempt++) {
+      try {
+        const res = await runner(params);
+        pruneSheetReadCache();
+        sheetReadCache.set(cacheKey, { ts: Date.now(), res, spreadsheetId: params?.spreadsheetId || '', isMeta });
+        return res;
+      } catch (err) {
+        if (isQuota429Error(err)) {
+          if (cached && (Date.now() - cached.ts < STALE_FALLBACK_MAX_MS)) {
+            return cached.res; // Có bản cũ trong RAM -> trả luôn để người dùng không gặp lỗi đỏ
+          }
+          if (attempt < delays.length) {
+            await new Promise(r => setTimeout(r, delays[attempt]));
+            continue;
+          }
+        }
+        throw err;
+      }
+    }
+  })().finally(() => {
+    sheetInFlight.delete(cacheKey);
+  });
+
+  sheetInFlight.set(cacheKey, promise);
+  return promise;
+}
+
+sheets.spreadsheets.get = (params) => {
+  const key = `META|${params?.spreadsheetId || ''}|${params?.fields || ''}`;
+  return cachedSheetRead(key, params, true, _origSheetGet);
+};
+
+sheets.spreadsheets.values.get = (params) => {
+  const key = `VGET|${params?.spreadsheetId || ''}|${params?.range || ''}|${params?.valueRenderOption || ''}`;
+  return cachedSheetRead(key, params, false, _origValuesGet);
+};
+
+sheets.spreadsheets.values.batchGet = (params) => {
+  const key = `VBGET|${params?.spreadsheetId || ''}|${JSON.stringify(params?.ranges || [])}|${params?.valueRenderOption || ''}`;
+  return cachedSheetRead(key, params, false, _origValuesBatchGet);
+};
+
+sheets.spreadsheets.values.update = async (params) => {
+  const res = await _origValuesUpdate(params);
+  invalidateSheetCache(params?.spreadsheetId, false);
+  return res;
+};
+sheets.spreadsheets.values.append = async (params) => {
+  const res = await _origValuesAppend(params);
+  invalidateSheetCache(params?.spreadsheetId, false);
+  return res;
+};
+sheets.spreadsheets.values.batchUpdate = async (params) => {
+  const res = await _origValuesBatchUpdate(params);
+  invalidateSheetCache(params?.spreadsheetId, false);
+  return res;
+};
+sheets.spreadsheets.values.clear = async (params) => {
+  const res = await _origValuesClear(params);
+  invalidateSheetCache(params?.spreadsheetId, false);
+  return res;
+};
+sheets.spreadsheets.batchUpdate = async (params) => {
+  const res = await _origSheetBatchUpdate(params);
+  invalidateSheetCache(params?.spreadsheetId, true);
+  return res;
+};
+
+
 app.get('/', (req, res) => {
   res.sendFile(path.join(__dirname, 'index.html'));
 });
@@ -2172,7 +2305,17 @@ async function napAnhTuSheetVaoAlbum() {
     const bayGio = Date.now();
 
     for (const title of danhSachTabs) {
-      if (!title.startsWith('ảnh -')) continue;
+            if (!title.startsWith('ảnh -')) continue;
+      const mTab = title.match(/(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})/);
+      if (mTab) {
+        const dT = parseInt(mTab[1], 10);
+        const mT = parseInt(mTab[2], 10);
+        const yT = mTab[3].length === 2 ? 2000 + parseInt(mTab[3], 10) : parseInt(mTab[3], 10);
+        const tabMs = new Date(yT, mT - 1, dT).getTime();
+        if (!isNaN(tabMs) && (bayGio - tabMs > BAY_NGAY_MS + 86400000)) continue;
+      }
+      await new Promise(r => setTimeout(r, 250));
+
 
       try {
         const res = await sheets.spreadsheets.values.get({

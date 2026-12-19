@@ -3191,11 +3191,12 @@
       }
     }
 
-    function startAutoRefreshCountdown() {
+        function startAutoRefreshCountdown() {
       if (autoRefreshTimer) clearInterval(autoRefreshTimer);
       countdownSec = REFRESH_INTERVAL_SEC;
       capNhatGiaoDienDongHo(countdownSec);
       autoRefreshTimer = setInterval(() => {
+        if (!currentUser || document.hidden || currentTab !== 'hangHoa') return;
         countdownSec--;
         if (countdownSec <= 0) {
           countdownSec = REFRESH_INTERVAL_SEC;
@@ -3205,6 +3206,7 @@
         capNhatGiaoDienDongHo(countdownSec);
       }, 1000);
     }
+
 
     function capNhatGiaoDienDongHo(sec) {
       const el = document.getElementById('nextUpdateCountdown');
@@ -4521,16 +4523,11 @@ let currentModalAllOrders = [];
     }
 
 
-    window.onload = function() {
-      // Tải dữ liệu ngầm trước
-      loadRiderData(); 
-      loadPerformanceData(); 
-      loadHangHoaData(); 
-      startAutoRefreshCountdown();
-      
-      // GỌI TRỰC TIẾP LỆNH CHẶN ĐĂNG NHẬP Ở ĐÂY ĐỂ ĐẢM BẢO 100% KHÔNG BỊ ĐƠ
+        window.onload = function() {
       kiemTraDangNhap();
+      startAutoRefreshCountdown();
     };
+
 
 // Đăng ký Service Worker để biến Web thành App
     if ('serviceWorker' in navigator) {
@@ -6805,8 +6802,7 @@ let currentUser = null;
     }
 
 
-    window.addEventListener('DOMContentLoaded', () => { kiemTraDangNhap(); });
-
+    
   </script>
 </body>
 </html>

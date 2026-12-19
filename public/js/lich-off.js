@@ -4898,7 +4898,9 @@ window.dongBoThongBaoDonChoDuyet = async function(preloadedList = null) {
   try {
     let user = window.currentUser;
     if (!user) { try { user = JSON.parse(localStorage.getItem('KV2_LOGGED_USER') || 'null'); } catch (e) {} }
-    if (user && String(user.role || '').toUpperCase() === 'RIDER') return;
+        if (!user || String(user.role || '').toUpperCase() === 'RIDER') return;
+    if (!Array.isArray(preloadedList) && document.hidden) return;
+
 
     let list = preloadedList;
     if (!Array.isArray(list)) {
