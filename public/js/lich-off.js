@@ -73,6 +73,58 @@ function parseDateToISO(dateStr) {
   return dateStr;
 }
 
+// HÀM LẤY THỨ CỤ THỂ (Thứ 2 -> Chủ nhật) KẾ BÊN NGÀY (TỰ XỬ LÝ CHUYỂN NĂM 12 -> 01)
+function layTenThuTuYMD(y, m, d) {
+  const dt = new Date(y, m - 1, d);
+  if (isNaN(dt.getTime())) return '';
+  const names = ['Chủ nhật', 'Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7'];
+  return names[dt.getDay()] || '';
+}
+
+function dinhDangNgayKemThuISO(isoStr) {
+  if (!isoStr) return '';
+  const parts = String(isoStr).trim().split('-').map(Number);
+  if (parts.length !== 3 || !parts[0] || !parts[1] || !parts[2]) return isoStr;
+  const [y, m, d] = parts;
+  const dd = String(d).padStart(2, '0');
+  const mm = String(m).padStart(2, '0');
+  const thu = layTenThuTuYMD(y, m, d);
+  return thu ? `${dd}/${mm}/${y} (${thu})` : `${dd}/${mm}/${y}`;
+}
+
+function dinhDangChuoiNgayNghiKemThu(ngayNghiStr, refTimestamp = '') {
+  const raw = String(ngayNghiStr || '').trim();
+  if (!raw) return '';
+  if (raw.toUpperCase().startsWith('FULL')) return raw;
+  if (/(Thứ\s*[2-7]|Chủ\s*nhật)/i.test(raw)) return raw;
+
+  const nowVN = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Ho_Chi_Minh' }));
+  let refMonth = nowVN.getMonth() + 1;
+  let refYear = nowVN.getFullYear();
+  const mRef = String(refTimestamp || '').match(/(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})/);
+  if (mRef) {
+    refMonth = parseInt(mRef[2], 10) || refMonth;
+    refYear = parseInt(mRef[3], 10) || refYear;
+  }
+
+  return raw.replace(/\b(\d{1,2})[\/\-](\d{1,2})(?:[\/\-](\d{2,4}))?\b/g, (match, dStr, mStr, yStr) => {
+    const d = parseInt(dStr, 10);
+    const m = parseInt(mStr, 10);
+    if (!d || !m || m < 1 || m > 12 || d < 1 || d > 31) return match;
+    let y;
+    if (yStr) {
+      y = yStr.length === 2 ? 2000 + parseInt(yStr, 10) : parseInt(yStr, 10);
+    } else {
+      y = refYear;
+      if (m < refMonth - 6) y = refYear + 1;
+      else if (m > refMonth + 6) y = refYear - 1;
+    }
+    const thu = layTenThuTuYMD(y, m, d);
+    return thu ? `${match} (${thu})` : match;
+  });
+}
+
+
 // 1. TẠO DROPDOWN CHỌN TUẦN VÀ NGÀY TỔNG QUAN (AUTO SET TODAY)
 function taoDropdownTuanOff(dateHeaders) {
   const selectMain = document.getElementById('selectTuanOff');
@@ -598,10 +650,11 @@ async function guiDonXinOff() {
     }
     if (!lydo) lydo = 'Đăng ký lịch OFF tuần sau';
 
-    const ngayHienThi = pickedIsos.map(iso => {
+        const ngayHienThi = pickedIsos.map(iso => {
       const info = nextWeekMap[iso];
-      return info ? `${info.thuNgan} (${info.dateStr})` : fmtVN(iso);
+      return info ? `${info.fullDateStr} (${info.thu})` : dinhDangNgayKemThuISO(iso);
     }).join(', ');
+
 
     pendingXinOffSubmission = {
       endpoint: window.editingOffRowIndex ? `${window.API_BASE}/xin-off/update` : `${window.API_BASE}/xin-off/create`,
@@ -673,7 +726,10 @@ async function guiDonXinOff() {
   }
 
 
-  const ngayHienThi = isNhieuNgay ? `Từ ${fmtVN(ngayBatDau)} đến ${fmtVN(ngayKetThuc)}` : fmtVN(ngayBatDau);
+    const ngayHienThi = isNhieuNgay
+    ? `Từ ${dinhDangNgayKemThuISO(ngayBatDau)} đến ${dinhDangNgayKemThuISO(ngayKetThuc)}`
+    : dinhDangNgayKemThuISO(ngayBatDau);
+
   const soNgayChot = isNhieuNgay ? totalDays : 1;
 
   pendingXinOffSubmission = {
@@ -698,7 +754,8 @@ async function guiDonXinOff() {
         <tbody>
           <tr><th class="bg-light text-start" style="width:36%;">Mã Rider / Họ Tên:</th><td class="text-start fw-bold text-primary">${user.id} — ${user.name}</td></tr>
           <tr><th class="bg-light text-start">Loại hình nghỉ:</th><td class="text-start"><span class="badge bg-danger">${loaiOffRider}</span></td></tr>
-          <tr><th class="bg-light text-start">Thời gian xin nghỉ:</th><td class="text-start fw-bold text-dark">${ngayHienThi} (${soNgayChot} ngày)</td></tr>
+                    <tr><th class="bg-light text-start">Thời gian xin nghỉ:</th><td class="text-start fw-bold text-dark">${ngayHienThi} <span class="text-primary">• ${soNgayChot} ngày</span></td></tr>
+
           <tr><th class="bg-light text-start">Lý do nghỉ:</th><td class="text-start">${lydo}</td></tr>
           <tr><th class="bg-light text-start">Ảnh minh chứng:</th><td class="text-start">${base64Img ? '<span class="text-success fw-bold">✅ Đã đính kèm ảnh</span>' : '<span class="text-muted">Không có</span>'}</td></tr>
         </tbody>
@@ -807,7 +864,8 @@ window._duyetOffItemsMap = {};
             <td>${caHtml}</td>
             <td class="small">${quanHtml}</td>
             <td class="text-start small text-secondary fw-semibold">${phuongDeliStr}</td>
-            <td class="fw-bold text-danger">${item.ngayNghi}</td>
+                        <td class="fw-bold text-danger">${escapeHtmlOffTip(dinhDangChuoiNgayNghiKemThu(item.ngayNghi, item.timestamp))}</td>
+
             <td class="fw-bold text-primary">${item.tongNgay}</td>
             <td class="text-start small">${item.lyDo}</td>
                         <td>
@@ -934,7 +992,8 @@ window.moModalNhapLyDoTuChoiOff = function(rowIndex, sourceModal = 'DUYET_OFF') 
   const infoEl = document.getElementById('infoDonTuChoiModal');
   if (infoEl) {
     infoEl.innerHTML = item
-      ? `Rider: <b>${escapeHtmlOffTip(item.riderName)} (${escapeHtmlOffTip(item.riderId)})</b> • Ngày xin nghỉ: <b class="text-danger">${escapeHtmlOffTip(item.ngayNghi)}</b>`
+            ? `Rider: <b>${escapeHtmlOffTip(item.riderName)} (${escapeHtmlOffTip(item.riderId)})</b> • Ngày xin nghỉ: <b class="text-danger">${escapeHtmlOffTip(dinhDangChuoiNgayNghiKemThu(item.ngayNghi, item.timestamp))}</b>`
+
       : `Đang từ chối đơn dòng #${rowIndex}`;
   }
   const ta = document.getElementById('txtLyDoTuChoiOffModal');
@@ -4737,7 +4796,8 @@ window.renderPreviewOffTuanSau = function() {
           <div class="d-flex justify-content-between align-items-center gap-1 mb-1 p-1 rounded bg-light border">
             <div class="text-start" style="font-size: 11px; line-height: 1.25;">
               <div>
-                <b class="${rq.isFullReq ? 'text-success' : 'text-danger'}">${escapeHtmlOffTip(rq.ngayNghi)}</b>
+                                <b class="${rq.isFullReq ? 'text-success' : 'text-danger'}">${escapeHtmlOffTip(dinhDangChuoiNgayNghiKemThu(rq.ngayNghi, rq.timestamp))}</b>
+
                 <span class="badge ${rq.isFullReq ? 'bg-success text-white' : 'bg-info-subtle text-dark border'}" style="font-size:9.5px;">${escapeHtmlOffTip(rq.loaiReq)}</span>
               </div>
               <div class="text-dark">${escapeHtmlOffTip(rq.lyDoClean || '—')}</div>
@@ -5473,10 +5533,11 @@ window.guiDangKyLichTuanSauRider = async function() {
   }
 
 
-  const ngayHienThi = pickedIsos.map(iso => {
+    const ngayHienThi = pickedIsos.map(iso => {
     const info = nextWeekMap[iso];
-    return info ? `${info.thuNgan} (${info.dateStr})` : iso;
+    return info ? `${info.dateStr} (${info.thu})` : dinhDangNgayKemThuISO(iso);
   }).join(', ');
+
 
   pendingXinOffSubmission = {
     endpoint: `${window.API_BASE}/xin-off/create`,
@@ -5995,6 +6056,17 @@ window.ganLyDoTuChoiVaoLichSuRider = async function(forceFetch = false) {
 
   const trs = Array.from(tbody.querySelectorAll('tr')).filter(tr => tr.cells && tr.cells.length >= 3);
   if (trs.length === 0) return;
+
+  trs.forEach(tr => {
+    const tdNgay = tr.cells[1];
+    if (!tdNgay || tdNgay.dataset.thuAdded === '1') return;
+    const rawNgay = (tdNgay.textContent || '').trim();
+    const rawTs = (tr.cells[0]?.textContent || '').trim();
+    const withThu = dinhDangChuoiNgayNghiKemThu(rawNgay, rawTs);
+    if (withThu && withThu !== rawNgay) tdNgay.textContent = withThu;
+    tdNgay.dataset.thuAdded = '1';
+  });
+
 
   try {
     if (forceFetch || _cachedRiderMyRequests.length === 0 || (Date.now() - _lastRiderRejectFetchMs > 4000)) {
