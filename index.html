@@ -2982,16 +2982,15 @@
           khoiTaoTabDiemDanh();
                 } else if (tabId === 'thongTinRider') {
           if (typeof loadThongTinChungData === 'function') await loadThongTinChungData();
-        } else if (tabId === 'doiDes') {
+                } else if (tabId === 'doiDes') {
           if (typeof window.loadDoiDesData === 'function') await window.loadDoiDesData();
-     
-      } else if (tabId === 'lichXe') {
-        if (typeof window.loadLichXeData === 'function') await window.loadLichXeData();
-      }
-      } else if (tabId === 'profile') {
-        if (typeof window.taiDuLieuHoSoBoSungRider === 'function') await window.taiDuLieuHoSoBoSungRider(false);
-
+        } else if (tabId === 'lichXe') {
+          if (typeof window.loadLichXeData === 'function') await window.loadLichXeData();
+        } else if (tabId === 'profile') {
+          if (typeof window.taiDuLieuHoSoBoSungRider === 'function') await window.taiDuLieuHoSoBoSungRider(false);
+        }
       } finally {
+
         setTimeout(() => hoanTatThanhTaiMuc(tenMuc), 180);
       }
     }
@@ -3044,6 +3043,8 @@
         if (typeof filterOffData === 'function') filterOffData();
         if (typeof taoDropdownTuanOff === 'function') taoDropdownTuanOff(dateHeadersGlobal);
         if (typeof renderMaTranOff === 'function') renderMaTranOff();
+        if (typeof window.taiDuLieuHoSoBoSungRider === 'function') window.taiDuLieuHoSoBoSungRider(false);
+
       } catch (err) {
         loadedTabs.tuyenRider = false;
         if (tbody) tbody.innerHTML = `<tr><td colspan="8" class="text-center text-danger py-4">Lỗi tải dữ liệu: ${err.message}</td></tr>`;
