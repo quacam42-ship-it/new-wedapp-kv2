@@ -1629,8 +1629,70 @@ function capNhatTongQuanOffTheoQuan(ngayXem, thuXem) {
     const badgeDeli = document.getElementById('badgeCountDeli');
     if (badgePick) badgePick.innerText = pickC1 + pickC2;
     if (badgeDeli) badgeDeli.innerText = deliC1 + deliC2;
+    if (typeof window.capNhatKpiAdminControlCenter === 'function') {
+      const todayVN = (typeof layNgayHomNayVNDDMM === 'function') ? layNgayHomNayVNDDMM().ddmm : '';
+      if (!todayVN || String(ngayXem || '').startsWith(todayVN)) {
+        window.capNhatKpiAdminControlCenter({
+          bkDeliToday: deliC1 + deliC2,
+          bkDeliC1: deliC1,
+          bkDeliC2: deliC2,
+          bkDeliDate: ngayXem || todayVN
+        });
+      }
+    }
   }
 }
+
+// MỞ NGAY BẢNG XẾP BACKUP DELI HÔM NAY TỪ Ô ĐIỀU HÀNH NHANH KV2 (DÙ ĐANG Ở BẤT KỲ TAB NÀO)
+window.moXepBackupDeliHomNayNgay = async function() {
+  try {
+    if ((!window.ridersData || window.ridersData.length === 0 || !window.dateHeadersGlobal || window.dateHeadersGlobal.length === 0) && typeof loadRiderData === 'function') {
+      await loadRiderData();
+    }
+    const selTuan = document.getElementById('selectTuanOff');
+    const selNgay = document.getElementById('selectNgayTongQuanOff');
+    if (typeof taoDropdownTuanOff === 'function' && (!selNgay || selNgay.options.length === 0) && Array.isArray(dateHeadersGlobal) && dateHeadersGlobal.length > 0) {
+      taoDropdownTuanOff(dateHeadersGlobal);
+    }
+    if (selNgay && selNgay.options.length > 0) {
+      const todayDdmm = layNgayHomNayVNDDMM().ddmm;
+      const hitOpt = Array.from(selNgay.options).find(o => String(o.value || '').startsWith(todayDdmm));
+      if (hitOpt) {
+        selNgay.value = hitOpt.value;
+        const thu = hitOpt.getAttribute('data-thu') || '';
+        capNhatTongQuanOffTheoQuan(hitOpt.value, thu);
+      }
+    }
+    await moModalBackup('DELI');
+  } catch (e) {
+    console.error('Lỗi mở bảng Xếp Backup Deli hôm nay:', e);
+    alert('Không thể mở bảng Xếp Backup Deli lúc này, vui lòng thử lại!');
+  }
+};
+
+// Tính nhanh số tuyến cần Backup Deli HÔM NAY ngay khi vừa nạp ridersData (không cần đợi mở tab Lịch OFF)
+window.tinhNhanhSoBkDeliHomNay = function() {
+  const rdList = (typeof ridersData !== 'undefined' && Array.isArray(ridersData)) ? ridersData : (window.ridersData || []);
+  if (!rdList.length) return;
+  const todayDdmm = layNgayHomNayVNDDMM().ddmm;
+  let deliC1 = 0, deliC2 = 0;
+  rdList.forEach(rd => {
+    if (laRiderBackupBatKy(rd)) return;
+    const sched = layGiaTriLichSheetTheoDDMM(rd, todayDdmm).toLowerCase().trim();
+    if (!sched.includes('off') || sched.includes('pick')) return;
+    const c = String(rd.ca || '').toLowerCase();
+    if (c.includes('cot 1') || c === '1') deliC1++;
+    else if (c.includes('cot 2') || c === '2') deliC2++;
+  });
+  if (typeof window.capNhatKpiAdminControlCenter === 'function') {
+    window.capNhatKpiAdminControlCenter({
+      bkDeliToday: deliC1 + deliC2,
+      bkDeliC1: deliC1,
+      bkDeliC2: deliC2,
+      bkDeliDate: todayDdmm
+    });
+  }
+};
 
 // ================= CÁC BIẾN QUẢN LÝ GIỎ GÁN TUYẾN =================
 window.cartGhepTuyen = window.cartGhepTuyen || {}; 
@@ -7225,6 +7287,42 @@ window.capNhatDonTonHoSoRider = function() {
   let targetZones = [];
   let targetPairs = [];
   let labelTuyen = '';
+  let wardInfoLines = [];
+
+  const traPhuongTuZoneList = (zList, fallbackPhuong, fallbackQuan) => {
+    const hubList = window._kv2HubToHubCache || [];
+    const foundWards = [];
+    const pushWard = (txt) => {
+      const clean = String(txt || '').trim();
+      if (clean && !foundWards.includes(clean)) foundWards.push(clean);
+    };
+    (zList || []).forEach(z => {
+      const zStrict = normZoneStrict(z);
+      const zAscii = normZoneAscii(z);
+      const hit = hubList.find(h => normZoneStrict(h.zoneId) === zStrict || normZoneAscii(h.zoneId) === zAscii);
+      if (hit) {
+        const pCu = String(hit.phuongCu || '').trim();
+        const pMoi = String(hit.phuongMoi || '').trim();
+        const qCu = String(hit.quanCu || '').trim();
+        let wLabel = '';
+        if (pCu && pMoi && boDauTiengVietPreview(pCu) !== boDauTiengVietPreview(pMoi)) {
+          wLabel = `${pCu} (Mới: ${pMoi})`;
+        } else {
+          wLabel = pCu || pMoi;
+        }
+        if (wLabel && qCu) pushWard(`${wLabel} • ${qCu}`);
+        else if (wLabel) pushWard(wLabel);
+      }
+    });
+    if (foundWards.length === 0) {
+      const pFb = String(fallbackPhuong || '').trim();
+      const qFb = String(fallbackQuan || '').trim();
+      if (pFb && pFb !== '-' && qFb) pushWard(`P.${pFb.replace(/^(?:p\.?|phường)\s*/i, '')} • ${qFb}`);
+      else if (pFb && pFb !== '-') pushWard(`P.${pFb.replace(/^(?:p\.?|phường)\s*/i, '')}`);
+      else if (qFb) pushWard(qFb);
+    }
+    return foundWards;
+  };
 
   if (isBk) {
     const myBkRoutes = gomDanhSachTuyenCua1Backup(myRd.id, window._kv2ProfileBkTodayCache).filter(x => x.loai === 'DELI');
@@ -7238,14 +7336,20 @@ window.capNhatDonTonHoSoRider = function() {
       const info = traCuuZoneVaHubChoTuyen(rt.idGoc, rt.tenGoc, rt.tuyenGan);
       info.zones.forEach(z => { if (!targetZones.includes(z)) targetZones.push(z); });
       targetPairs.push({ quan: info.quan, phuongTokens: tachTokenPhuongSafe(info.phuong) });
+      traPhuongTuZoneList(info.zones, info.phuong, info.quan).forEach(w => {
+        if (!wardInfoLines.includes(w)) wardInfoLines.push(w);
+      });
     });
-    labelTuyen = `Tuyến BK hôm nay (${myBkRoutes.length} tuyến)`;
+    labelTuyen = targetZones.length > 0
+      ? `Zone ${targetZones.join(', ')}`
+      : `Tuyến BK hôm nay (${myBkRoutes.length} tuyến)`;
   } else {
     targetZones = tachZoneListSafe(myRd.zoneDeli || myRd.nhom || '');
     targetPairs = [{ quan: myRd.quanDeli || '', phuongTokens: tachTokenPhuongSafe(myRd.phuongDeli || '') }];
     labelTuyen = targetZones.length > 0
       ? `Zone ${targetZones.join(', ')}`
       : `${myRd.quanDeli || ''} (P.${myRd.phuongDeli || '-'})`;
+    wardInfoLines = traPhuongTuZoneList(targetZones, myRd.phuongDeli, myRd.quanDeli);
   }
 
   const boxTon = document.getElementById('boxDonTonTuyenRider');
@@ -7294,7 +7398,10 @@ window.capNhatDonTonHoSoRider = function() {
   }
 
   if (subEl) {
-    subEl.innerHTML = `<div class="fw-semibold text-dark" style="font-size:10.5px;">MP: <b>${st.mp}</b> • WH: <b>${st.wh}</b></div><div class="text-muted" style="font-size:10px; line-height:1.25; word-break:break-word;">${escapeHtmlOffTip(labelTuyen)}</div>`;
+    const wardLineHtml = wardInfoLines.length > 0
+      ? `<div class="text-primary fw-bold mt-1" style="font-size:10px; line-height:1.25; word-break:break-word;"><i class="bi bi-geo-alt-fill me-1"></i>${escapeHtmlOffTip(wardInfoLines.join(' | '))}</div>`
+      : '';
+    subEl.innerHTML = `<div class="fw-semibold text-dark" style="font-size:10.5px;">MP: <b>${st.mp}</b> • WH: <b>${st.wh}</b></div><div class="text-muted font-monospace" style="font-size:9.8px; line-height:1.25; word-break:break-word;">${escapeHtmlOffTip(labelTuyen)}</div>${wardLineHtml}`;
   }
 };
 

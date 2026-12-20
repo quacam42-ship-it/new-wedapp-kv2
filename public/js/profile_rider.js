@@ -172,15 +172,11 @@ async function loadLichSuCuaRider(riderId) {
                     editBtn = `<button class="btn btn-xs btn-outline-primary mt-1 py-0 px-2 shadow-sm" style="font-size:10px;" onclick="window.moSuaDonXinOffTheoDong(${rowIdxNum})"><i class="bi bi-pencil-square me-1"></i>Sửa đơn</button>`;
                 }
                 
-                const reasonNote = (item.trangThai === 'Từ chối' && item.lyDoTuChoi)
-                    ? `<div class="text-danger mt-1" style="font-size:10.5px;"><i class="bi bi-chat-left-text me-1"></i>${escProfileHtml(item.lyDoTuChoi)}</div>`
-                    : '';
                 html += `<tr>
                     <td class="small text-muted">${escProfileHtml(item.timestamp)}</td>
                     <td class="fw-bold text-dark">${escProfileHtml(item.ngayNghi)} <br><span class="badge bg-primary mt-1" style="font-size:10px;">${escProfileHtml(item.tongNgay)}</span></td>
                     <td>
                       <span class="badge ${badgeClass}">${escProfileHtml(item.trangThai)}</span>
-                      ${reasonNote}
                       ${editBtn ? '<br>' + editBtn : ''}
                     </td>
                 </tr>`;

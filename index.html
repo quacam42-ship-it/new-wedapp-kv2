@@ -1020,13 +1020,13 @@
         </div>
       </div>
       <div class="col-6 col-lg-3">
-        <div class="cc-kpi-card" onclick="chuyenTab('diemDanh')">
+        <div class="cc-kpi-card border-success-subtle" style="border-left: 4px solid #16a34a;" onclick="window.moXepBackupDeliHomNayNgay()">
           <div class="d-flex justify-content-between align-items-center">
-            <span class="cc-kpi-label">Điểm danh QR</span>
-            <span class="badge bg-danger" id="ccBadgeQrState" style="font-size:0.64rem;">🔒 QR Khóa</span>
+            <span class="cc-kpi-label text-success">Xếp Backup Deli hôm nay</span>
+            <span class="badge bg-success" style="font-size:0.64rem;"><i class="bi bi-motorcycle me-1"></i>Mở bảng xếp</span>
           </div>
-          <div class="cc-kpi-value text-success font-monospace" id="ccKpiDiemDanh">—</div>
-          <div class="cc-kpi-sub" id="ccSubDiemDanh">Mặc định khóa cả 2 QR khi khởi động</div>
+          <div class="cc-kpi-value text-success font-monospace" id="ccKpiBkDeli">— Cần BK</div>
+          <div class="cc-kpi-sub" id="ccSubBkDeli">Nhấn để mở ngay bảng xếp BK Deli hôm nay</div>
         </div>
       </div>
       <div class="col-6 col-lg-3">
@@ -2385,7 +2385,7 @@
     </nav>
 
  <!-- ==================== 6. THÔNG TIN CHUNG CHO RIDER ==================== -->
-    <div id="section-thongTinRider" class="content-section">
+    <div id="section-thongTinRider" class="content-section px-2 px-md-3" style="max-width: 1480px; margin: 0 auto;">
       <!-- 3 NÚT CHUYỂN TIỂU MỤC -->
       <div class="d-flex flex-wrap gap-2 mb-2">
         <button class="btn btn-sm btn-primary sub-tab-tt-btn fw-bold active" id="btn-sub-hubToHub" onclick="chuyenSubTabThongTin('hubToHub')">
@@ -3380,9 +3380,9 @@
 
 
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-  <script src="/js/lich-off.js?v=20261220f"></script>
-  <script src="/js/thong-tin-rider.js"></script>
-  <script src="/js/profile_rider.js?v=20261220f"></script>
+  <script src="/js/lich-off.js?v=20261221a"></script>
+  <script src="/js/thong-tin-rider.js?v=20261221a"></script>
+  <script src="/js/profile_rider.js?v=20261221a"></script>
   <script src="/js/performance_rider.js?v=20261110"></script>
   <script src="/js/doi-des.js?v=20261220"></script>
   <script src="/js/lich-xe.js?v=20261220"></script>
@@ -3654,6 +3654,8 @@
         if (typeof filterOffData === 'function') filterOffData();
         if (typeof taoDropdownTuanOff === 'function') taoDropdownTuanOff(dateHeadersGlobal);
         if (typeof renderMaTranOff === 'function') renderMaTranOff();
+        if (typeof window.tinhNhanhSoBkDeliHomNay === 'function') window.tinhNhanhSoBkDeliHomNay();
+        if (typeof window.capNhatKpiAdminControlCenter === 'function') window.capNhatKpiAdminControlCenter({});
         if (typeof window.taiDuLieuHoSoBoSungRider === 'function') window.taiDuLieuHoSoBoSungRider(false);
 
       } catch (err) {
@@ -5254,17 +5256,13 @@ let currentModalAllOrders = [];
         if (el) el.innerText = `${partial.pendingTong} đơn`;
         if (sub) sub.innerText = `HV: ${partial.pendingHv || 0} • Q2: ${partial.pendingQ2 || 0} • Q7: ${partial.pendingQ7 || 0}`;
       }
-      if (partial.ddTotal !== undefined) {
-        const el = document.getElementById('ccKpiDiemDanh');
-        const sub = document.getElementById('ccSubDiemDanh');
-        if (el) el.innerText = `${partial.ddTotal} lượt`;
-        if (sub) sub.innerText = `Trễ: ${partial.ddTre || 0} • Ngoài 75m: ${partial.ddNgoai || 0}`;
-      }
-      if (partial.qrAnyOpen !== undefined) {
-        const b = document.getElementById('ccBadgeQrState');
-        if (b) {
-          b.className = partial.qrAnyOpen ? 'badge bg-success' : 'badge bg-danger';
-          b.innerText = partial.qrAnyOpen ? '🔓 QR Đang Mở' : '🔒 QR Khóa';
+      if (partial.bkDeliToday !== undefined) {
+        const el = document.getElementById('ccKpiBkDeli');
+        const sub = document.getElementById('ccSubBkDeli');
+        if (el) el.innerText = `${partial.bkDeliToday} Cần BK`;
+        if (sub) {
+          const dateLabel = partial.bkDeliDate ? `Ngày ${partial.bkDeliDate}` : 'Hôm nay';
+          sub.innerText = `${dateLabel} • COT 1: ${partial.bkDeliC1 || 0} | COT 2: ${partial.bkDeliC2 || 0} • Bấm xếp ngay`;
         }
       }
       if (Array.isArray(partial.pendingOffList)) {
@@ -5298,15 +5296,7 @@ let currentModalAllOrders = [];
       if (!strip) return;
       strip.style.display = isStaff ? 'block' : 'none';
       if (!isStaff) return;
-      // Nạp nhẹ trạng thái QR để badge hiển thị đúng thực tế ngay khi mở app
-      try {
-        const res = await fetch(`${API_BASE}/cau-hinh-diem-danh`, { credentials: 'same-origin' });
-        const cfg = await res.json();
-        if (cfg) {
-          cauHinh2CaHienTai = cfg;
-          window.capNhatKpiAdminControlCenter({ qrAnyOpen: Boolean(cfg.COT1?.dangMoThucTe || cfg.COT2?.dangMoThucTe) });
-        }
-      } catch (e) {}
+      if (typeof window.tinhNhanhSoBkDeliHomNay === 'function') window.tinhNhanhSoBkDeliHomNay();
     }
 
     async function datCheDoCongDiemDanh(caKey, cheDoMoi) {
