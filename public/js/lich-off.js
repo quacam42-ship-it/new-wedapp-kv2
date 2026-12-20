@@ -32,8 +32,47 @@ function laRiderBackupBinhThanh(rd) {
 }
 
 function laRiderBackupBatKy(rd) {
-  return laRiderBackupChung(rd) || laRiderBackupBinhThanh(rd);
+  const p = (rd?.phuongDeli || '').toUpperCase();
+  const z = (rd?.zoneDeli || rd?.nhom || '').toUpperCase();
+  return Boolean(rd?.isBackup) || laRiderBackupChung(rd) || p.includes('BACKUP') || z.includes('BACKUP');
 }
+
+function layNhomBackupRider(rd) {
+  const noteClean = (rd?.note || '').toString().trim().toUpperCase();
+  const isQuanBK = laRiderBackupChung(rd);
+
+  // Nếu BK có Quận Deli là BK -> đọc thêm cột NOTE để gom chung 1 loại BK (VD: BK SANG)
+  if (isQuanBK) {
+    if (noteClean) {
+      return {
+        key: `BK_NOTE_${noteClean}`,
+        label: `BK ${noteClean}`,
+        shortBadge: `BK ${noteClean}`,
+        note: noteClean,
+        isQuanBK: true
+      };
+    }
+    return {
+      key: 'BK_CHUNG',
+      label: 'BK Chung',
+      shortBadge: 'BK',
+      note: '',
+      isQuanBK: true
+    };
+  }
+
+  // Nếu BK thuộc Quận cụ thể (Bình Thạnh, Quận 7...) -> giữ theo Quận Deli + kèm note nếu có
+  const qChuan = chuanHoaQuanFilterBk(rd?.quanDeli || '');
+  const qLabel = qChuan !== 'Khác' ? qChuan : ((rd?.quanDeli || 'Khác').trim());
+  return {
+    key: `BK_QUAN_${qLabel.toUpperCase()}`,
+    label: `📍 BK ${qLabel}`,
+    shortBadge: `BK ${qLabel}`,
+    note: noteClean,
+    isQuanBK: false
+  };
+}
+
 
 // HÀM KIỂM TRA NGÀY ĐẶC BIỆT
 function kiemTraNgayDacBiet(dateStr, thuStr) {
@@ -1838,9 +1877,31 @@ function renderNoiDungCaAccordion(containerId, listOff, loaiBackup, caFilter) {
   }
   htmlOff += `</tbody></table></div></div></div>`;
 
-    const countBkChung = listBkDiLam.filter(rd => !laRiderBackupBinhThanh(rd)).length;
-  const countBkBT = listBkDiLam.filter(rd => laRiderBackupBinhThanh(rd)).length;
-  const curBkGroup = window.activeBkGroupFilter?.[caFilter] || 'ALL';
+      // Gom nhóm BK động theo Quận Deli (riêng Quận Deli = BK thì gom theo cột NOTE)
+  const bkGroupsMap = {};
+  listBkDiLam.forEach(rd => {
+    const g = layNhomBackupRider(rd);
+    if (!bkGroupsMap[g.key]) bkGroupsMap[g.key] = { ...g, count: 0 };
+    bkGroupsMap[g.key].count++;
+  });
+  const bkGroupsList = Object.values(bkGroupsMap).sort((a, b) => {
+    if (a.isQuanBK !== b.isQuanBK) return a.isQuanBK ? -1 : 1;
+    return a.label.localeCompare(b.label, 'vi');
+  });
+
+  let curBkGroup = window.activeBkGroupFilter?.[caFilter] || 'ALL';
+  if (curBkGroup !== 'ALL' && !bkGroupsMap[curBkGroup]) {
+    curBkGroup = 'ALL';
+    window.activeBkGroupFilter[caFilter] = 'ALL';
+  }
+
+  const bkFilterBtnsHtml = bkGroupsList.map((g, gIdx) => {
+    const safeKey = g.key.replace(/'/g, "\\'");
+    const outlineCls = g.isQuanBK ? 'btn-outline-dark' : 'btn-outline-danger';
+    return `
+      <input type="radio" class="btn-check" name="bkGrp_${caFilter}" id="btnBkGrp_${gIdx}_${caFilter}" ${curBkGroup === g.key ? 'checked' : ''} onchange="window.toggleRightBkGroup('${safeKey}', '${caFilter}')">
+      <label class="btn ${outlineCls} py-0 px-2 fw-bold" for="btnBkGrp_${gIdx}_${caFilter}" style="font-size:11px;">${escapeHtmlOffTip(g.label)} (${g.count})</label>`;
+  }).join('');
 
   let htmlBk = `
       <div class="col-12 col-lg-5">
@@ -1850,20 +1911,15 @@ function renderNoiDungCaAccordion(containerId, listOff, loaiBackup, caFilter) {
             <span class="badge bg-success ms-auto" id="countBkReady_${caFilter}">Khả dụng: ${listBkDiLam.length}</span>
             <div id="vungExitIsolation_${caFilter}"></div>
             ${loaiBackup === 'DELI' ? `
-              <div class="w-100 d-flex gap-1 mt-1">
-                <div class="btn-group btn-group-sm w-100 shadow-sm" role="group">
+              <div class="w-100 d-flex flex-wrap gap-1 mt-1">
+                <div class="btn-group btn-group-sm flex-wrap w-100 shadow-sm" role="group">
                   <input type="radio" class="btn-check" name="bkGrp_${caFilter}" id="btnBkAll_${caFilter}" ${curBkGroup === 'ALL' ? 'checked' : ''} onchange="window.toggleRightBkGroup('ALL', '${caFilter}')">
                   <label class="btn btn-outline-success py-0 px-2 fw-bold" for="btnBkAll_${caFilter}" style="font-size:11px;">Tất cả (${listBkDiLam.length})</label>
-
-                  <input type="radio" class="btn-check" name="bkGrp_${caFilter}" id="btnBkChung_${caFilter}" ${curBkGroup === 'CHUNG' ? 'checked' : ''} onchange="window.toggleRightBkGroup('CHUNG', '${caFilter}')">
-                  <label class="btn btn-outline-dark py-0 px-2 fw-bold" for="btnBkChung_${caFilter}" style="font-size:11px;">BK Chung (${countBkChung})</label>
-
-                  <input type="radio" class="btn-check" name="bkGrp_${caFilter}" id="btnBkBT_${caFilter}" ${curBkGroup === 'BT' ? 'checked' : ''} onchange="window.toggleRightBkGroup('BT', '${caFilter}')">
-                  <label class="btn btn-outline-danger py-0 px-2 fw-bold" for="btnBkBT_${caFilter}" style="font-size:11px;">📍 BK Bình Thạnh (${countBkBT})</label>
+                  ${bkFilterBtnsHtml}
                 </div>
               </div>` : ''}
             <div class="w-100 mt-1">
-               <input type="text" id="searchRight_${caFilter}" class="form-control form-control-sm border-success shadow-sm" placeholder="🔍 Tìm ID, Tên người đi gánh..." oninput="filterRightList(this.value, '${caFilter}')" style="font-size:11px; height:26px;">
+               <input type="text" id="searchRight_${caFilter}" class="form-control form-control-sm border-success shadow-sm" placeholder="🔍 Tìm ID, Tên, Note người đi gánh..." oninput="filterRightList(this.value, '${caFilter}')" style="font-size:11px; height:26px;">
             </div>
           </div>
           <div class="table-responsive" style="max-height: 55vh;">
@@ -1875,23 +1931,26 @@ function renderNoiDungCaAccordion(containerId, listOff, loaiBackup, caFilter) {
   } else {
     listBkDiLam.forEach(rd => {
       const safeName = (rd.name || '').replace(/'/g, "\\'");
-      const isBkBT = laRiderBackupBinhThanh(rd);
-      const bkGroupKey = isBkBT ? 'BT' : 'CHUNG';
-      const roleBadge = isBkBT
-        ? '<span class="badge bg-warning text-dark border border-warning-subtle ms-1">BK Bình Thạnh</span>'
-        : (rd.isBackup ? '<span class="badge bg-success ms-1">BK</span>' : '');
+      const bkGrp = layNhomBackupRider(rd);
+      const bkGroupKey = bkGrp.key;
+      const roleBadge = bkGrp.isQuanBK
+        ? `<span class="badge bg-success ms-1">${escapeHtmlOffTip(bkGrp.shortBadge)}</span>`
+        : `<span class="badge bg-warning text-dark border border-warning-subtle ms-1">${escapeHtmlOffTip(bkGrp.shortBadge)}</span>`;
+      const noteExtraBadge = (!bkGrp.isQuanBK && bkGrp.note)
+        ? `<span class="badge bg-secondary-subtle text-dark border ms-1" style="font-size:10px;">${escapeHtmlOffTip(bkGrp.note)}</span>`
+        : '';
       const tuyenHienTai = loaiBackup === 'DELI'
-        ? (isBkBT ? 'Bình Thạnh (BACKUP OFF)' : rd.quanDeli)
+        ? (bkGrp.isQuanBK ? `BK${bkGrp.note ? ' - ' + bkGrp.note : ''}` : `${rd.quanDeli} (${rd.phuongDeli || 'BACKUP OFF'})`)
         : `${rd.quanPick || ''} ${rd.tuyenPick ? '(' + rd.tuyenPick + ')' : ''}`;
-      const searchTxt = `${rd.name} ${rd.id} ${tuyenHienTai} ${isBkBT ? 'bk binh thanh' : 'bk chung'}`.toLowerCase();
+      const searchTxt = `${rd.name} ${rd.id} ${tuyenHienTai} ${bkGrp.label} ${bkGrp.note}`.toLowerCase();
 
       htmlBk += `
-        <tr id="tr_bk_${rd.id}" class="tr-bk-item" data-bk-group="${bkGroupKey}" data-search="${searchTxt}" style="cursor:pointer;" onclick="chonRiderGhep('${rd.id}', '${safeName}', '', 'BK', '${caFilter}')">
+        <tr id="tr_bk_${rd.id}" class="tr-bk-item" data-bk-group="${escapeHtmlOffTip(bkGroupKey)}" data-search="${escapeHtmlOffTip(searchTxt)}" style="cursor:pointer;" onclick="chonRiderGhep('${rd.id}', '${safeName}', '', 'BK', '${caFilter}')">
           <td class="px-2 py-2 border-bottom">
             <div class="d-flex justify-content-between align-items-center">
               <div>
-                <div class="fw-bold ${isBkBT ? 'text-danger' : 'text-success'}">${rd.name} ${roleBadge} <span class="bk-route-count-badge"></span></div>
-                <div class="small text-muted font-monospace">${rd.id} - <span class="text-dark fw-semibold">${tuyenHienTai || ''}</span></div>
+                <div class="fw-bold ${bkGrp.isQuanBK ? 'text-success' : 'text-danger'}">${rd.name} ${roleBadge}${noteExtraBadge} <span class="bk-route-count-badge"></span></div>
+                <div class="small text-muted font-monospace">${rd.id} - <span class="text-dark fw-semibold">${escapeHtmlOffTip(tuyenHienTai || '')}</span></div>
                 <div class="bk-assigned-routes-detail small mt-1"></div>
               </div>
               <i class="bi bi-circle text-muted fs-5 check-icon-bk"></i>
@@ -1900,6 +1959,7 @@ function renderNoiDungCaAccordion(containerId, listOff, loaiBackup, caFilter) {
         </tr>`;
     });
   }
+
   htmlBk += `</tbody></table></div></div></div>`;
   container.innerHTML = htmlOff + htmlBk;
 
@@ -3753,7 +3813,8 @@ function renderTableNewOff(skipSaveCurrent) {
     html += `
     <tr id="row_${r.id}" class="${trClass}">
       <td class="fw-bold text-secondary font-monospace">${r.id}</td>
-      <td class="fw-bold">${r.name}${isAnyBk ? `<span class="badge ${laRiderBackupBinhThanh(r) ? 'bg-warning text-dark' : 'bg-success'} ms-1" style="font-size: 10px;">${laRiderBackupBinhThanh(r) ? 'BK BT' : 'BK'}</span>` : ''}${otherWeekBadge}</td>
+            <td class="fw-bold">${r.name}${isAnyBk ? (() => { const g = layNhomBackupRider(r); return `<span class="badge ${g.isQuanBK ? 'bg-success' : 'bg-warning text-dark'} ms-1" style="font-size: 10px;">${escapeHtmlOffTip(g.shortBadge)}</span>`; })() : ''}${otherWeekBadge}</td>
+
       <td class="text-center"><span class="badge ${caBadgeClass}">${r.ca}</span></td>
       <td class="small fw-semibold text-primary">${r.quanDeli} (P.${r.phuongDeli || '-'})</td>
       <td>${dateTogglesHtml}</td>
@@ -6598,8 +6659,10 @@ function layDanhSachDongTongHopBackup() {
   const rows = [];
 
   const pushEntry = (idBk, tenBk, idGoc, tenGoc, tuyenGan, nguoiGan, trangThai) => {
-    const bkInfo = rdList.find(r => String(r.id).trim() === String(idBk).trim()) || null;
-    const isBkBT = bkInfo ? laRiderBackupBinhThanh(bkInfo) : String(tuyenGan || '').toLowerCase().includes('bình thạnh');
+        const bkInfo = rdList.find(r => String(r.id).trim() === String(idBk).trim()) || null;
+    const bkGrp = bkInfo
+      ? layNhomBackupRider(bkInfo)
+      : { key: 'BK_CHUNG', label: 'BK Chung', shortBadge: 'BK Chung', note: '', isQuanBK: true };
     const caBk = bkInfo?.ca || '';
     const zoneHub = traCuuZoneVaHubChoTuyen(idGoc, tenGoc, tuyenGan);
     const rdGoc = zoneHub.rdGoc;
@@ -6607,7 +6670,9 @@ function layDanhSachDongTongHopBackup() {
       idBk: String(idBk || '').trim(),
       tenBk: tenBk || bkInfo?.name || idBk,
       caBk: caBk || rdGoc?.ca || '—',
-      isBkBT,
+      isBkBT: !bkGrp.isQuanBK,
+      bkGrp,
+
       idGoc: String(idGoc || '').trim(),
       tenGoc: tenGoc || rdGoc?.name || 'TUYẾN TỔNG',
       tuyenGan: tuyenGan || (rdGoc ? `${rdGoc.quanDeli} (P.${rdGoc.phuongDeli || '-'})` : '—'),
@@ -6648,9 +6713,11 @@ window.moModalTongHopBackupDaXep = async function() {
   }
   await layDuLieuHubToHubCached();
 
-  // Nếu đang mở filter BK Bình Thạnh ở bảng phải -> tự động chọn sẵn tab BK Bình Thạnh
-  const curBTActive = window.activeBkGroupFilter?.COT1 === 'BT' || window.activeBkGroupFilter?.COT2 === 'BT';
-  window.chonFilterTongHopBk(curBTActive ? 'BT' : 'ALL');
+    const activeFilter = (window.activeBkGroupFilter?.COT2 && window.activeBkGroupFilter.COT2 !== 'ALL')
+    ? window.activeBkGroupFilter.COT2
+    : ((window.activeBkGroupFilter?.COT1 && window.activeBkGroupFilter.COT1 !== 'ALL') ? window.activeBkGroupFilter.COT1 : 'ALL');
+  window.chonFilterTongHopBk(activeFilter);
+
 };
 
 window.renderBangTongHopBackupDaXep = function() {
@@ -6665,18 +6732,36 @@ window.renderBangTongHopBackupDaXep = function() {
   const fKey = window._kv2BangTongHopBkFilter || 'ALL';
   const kw = (document.getElementById('txtSearchTongHopBk')?.value || '').trim().toLowerCase();
 
-  const allRows = layDanhSachDongTongHopBackup();
+    const allRows = layDanhSachDongTongHopBackup();
+
+  // Tự động dựng lại thanh nút lọc theo đúng các loại BK có trong bảng tổng hợp
+  const grpBar = document.getElementById('grpFilterTongHopBk');
+  if (grpBar) {
+    const dynGroups = {};
+    allRows.forEach(r => { if (r.bkGrp) dynGroups[r.bkGrp.key] = r.bkGrp; });
+    const dynList = Object.values(dynGroups).sort((a, b) => (a.isQuanBK !== b.isQuanBK ? (a.isQuanBK ? -1 : 1) : a.label.localeCompare(b.label, 'vi')));
+    const safeBtn = (k, lbl, actCls, outCls) => {
+      const act = fKey === k;
+      return `<button type="button" class="btn fw-bold ${act ? actCls : outCls}" data-f="${escapeHtmlOffTip(k)}" onclick="window.chonFilterTongHopBk('${k.replace(/'/g, "\\'")}')">${lbl}</button>`;
+    };
+    grpBar.innerHTML =
+      safeBtn('ALL', 'Tất cả', 'btn-dark', 'btn-outline-dark') +
+      dynList.map(g => safeBtn(g.key, escapeHtmlOffTip(g.label), g.isQuanBK ? 'btn-success text-white' : 'btn-danger text-white', g.isQuanBK ? 'btn-outline-success' : 'btn-outline-danger')).join('') +
+      safeBtn('COT1', 'COT 1', 'btn-primary text-white', 'btn-outline-primary') +
+      safeBtn('COT2', 'COT 2', 'btn-warning text-dark', 'btn-outline-warning text-dark');
+  }
+
   const filtered = allRows.filter(r => {
-    if (fKey === 'BT' && !r.isBkBT) return false;
-    if (fKey === 'CHUNG' && r.isBkBT) return false;
     if (fKey === 'COT1' && !String(r.caBk).includes('1')) return false;
-    if (fKey === 'COT2' && !String(r.caBk).includes('2')) return false;
+    else if (fKey === 'COT2' && !String(r.caBk).includes('2')) return false;
+    else if (fKey !== 'ALL' && fKey !== 'COT1' && fKey !== 'COT2' && r.bkGrp?.key !== fKey) return false;
     if (kw) {
-      const hay = `${r.tenBk} ${r.idBk} ${r.tenGoc} ${r.idGoc} ${r.tuyenGan} ${(r.zoneHub.zones || []).join(' ')} ${(r.zoneHub.hubs || []).map(h => h.hubTraHang).join(' ')}`.toLowerCase();
+      const hay = `${r.tenBk} ${r.idBk} ${r.bkGrp?.label || ''} ${r.bkGrp?.note || ''} ${r.tenGoc} ${r.idGoc} ${r.tuyenGan} ${(r.zoneHub.zones || []).join(' ')} ${(r.zoneHub.hubs || []).map(h => h.hubTraHang).join(' ')}`.toLowerCase();
       if (!hay.includes(kw)) return false;
     }
     return true;
   });
+
 
   window._kv2LastFilteredSummaryBkRows = filtered;
 
@@ -6700,9 +6785,10 @@ window.renderBangTongHopBackupDaXep = function() {
     const caBadge = String(r.caBk).includes('2')
       ? '<span class="badge badge-cot2">COT 2</span>'
       : (String(r.caBk).includes('1') ? '<span class="badge badge-cot1">COT 1</span>' : '<span class="badge bg-secondary">—</span>');
-    const grpBadge = r.isBkBT
-      ? '<span class="badge bg-warning text-dark ms-1" style="font-size:10px;">BK Bình Thạnh</span>'
-      : '<span class="badge bg-success ms-1" style="font-size:10px;">BK Chung</span>';
+        const grpBadge = r.bkGrp?.isQuanBK
+      ? `<span class="badge bg-success ms-1" style="font-size:10px;">${escapeHtmlOffTip(r.bkGrp.shortBadge)}</span>`
+      : `<span class="badge bg-warning text-dark ms-1" style="font-size:10px;">${escapeHtmlOffTip(r.bkGrp?.shortBadge || 'BK')}</span>${r.bkGrp?.note ? `<span class="badge bg-secondary-subtle text-dark border ms-1" style="font-size:9.5px;">${escapeHtmlOffTip(r.bkGrp.note)}</span>` : ''}`;
+
     const stBadge = r.trangThai === 'Đã lưu Sheet'
       ? '<span class="badge bg-success-subtle text-success border border-success-subtle">🔒 Đã lưu</span>'
       : '<span class="badge bg-warning text-dark">⏳ Trong giỏ</span>';

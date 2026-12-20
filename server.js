@@ -456,14 +456,21 @@ app.get('/api/rider-data', async (req, res) => {
       }
     }
 
-    let nhomColIdx = 11; // Cột X trên TỔNG QUAN RD (M=0 ... W=10, X=11)
-    for (let c = 0; c < Math.min(18, rowDate.length); c++) {
-      const hTxt = (rowDate[c] || rowThu[c] || '').toString().trim().toUpperCase();
+        let nhomColIdx = 11; // Cột X trên TỔNG QUAN RD (M=0 ... W=10, X=11)
+    let noteColIdx = -1;
+    const headerScanRows = [dateRowIdx, thuRowIdx, thuRowIdx > 0 ? thuRowIdx - 1 : 0];
+    const maxHeaderCol = Math.min(20, Math.max(rowDate.length, rowThu.length));
+    for (let c = 0; c < maxHeaderCol; c++) {
+      const hTxt = headerScanRows
+        .map(ri => (values[ri]?.[c] || '').toString().trim().toUpperCase())
+        .find(t => t && !/^\d{1,2}[\/\-]\d{1,2}/.test(t)) || '';
       if (hTxt === 'NHÓM' || hTxt === 'NHOM') {
         nhomColIdx = c;
-        break;
+      } else if (hTxt === 'NOTE' || hTxt === 'GHI CHÚ' || hTxt === 'GHI CHU') {
+        noteColIdx = c;
       }
     }
+
 
 
     const riders = [];
@@ -530,7 +537,8 @@ app.get('/api/rider-data', async (req, res) => {
         quan: rawQuanDeli,
         phuongDeli: rawPhuongDeli,
         zoneDeli: rawZoneDeli,
-        note: hasNoteCol ? (row[11] || '').toString().trim() : '',
+                note: noteColIdx !== -1 ? (row[noteColIdx] || '').toString().trim() : (hasNoteCol ? (row[11] || '').toString().trim() : ''),
+
         isBackup: isBackup,
         isBK: isBackup,
         nhom: rawZoneDeli,
