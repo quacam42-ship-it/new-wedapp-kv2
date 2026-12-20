@@ -170,102 +170,42 @@
    return false;
  }
 
-    let isLoadingRiders = false;
-    async function loadRiders(forceReload = false) {
-      if (isLoadingRiders) return;
-      if (!forceReload && ridersList.length > 0) return;
-      isLoadingRiders = true;
-      try {
-        const res = await fetch(`${API_BASE}/rider-data`);
-        const data = await res.json();
-        ridersList = window.ridersList = data.riders || [];
-        // Tự động kiểm tra lại ngay nếu Rider đã gõ sẵn Mã ID trong lúc chờ tải
-        const inp = document.getElementById('inputRiderId');
-        if (inp && inp.value.trim()) timKiemRiderTheoId();
-      } catch (e) {
-        console.warn('Lỗi tải danh sách Rider:', e);
-      } finally {
-        isLoadingRiders = false;
-      }
-    }
-    // Gọi tải danh sách Rider 1 lần duy nhất ngay khi mở trang
-    loadRiders();
+    let checkRiderTimer = null;
+    let checkRiderAbort = null;
+    let riderCoLichLamHomNay = false;
+    let riderDungCa = false;
+    let riderDaDiemDanhHomNay = false;
 
     function capNhatTrangThaiNutGui() {
       const btn = document.getElementById('btnSubmitDiemDanh');
-      if (riderHienTai) {
+      if (riderHienTai && riderCoLichLamHomNay && riderDungCa && !riderDaDiemDanhHomNay) {
         btn.disabled = false;
         btn.className = 'btn btn-success w-100 py-2 fw-bold shadow-sm mt-3';
         btn.innerHTML = '<i class="bi bi-check-circle-fill me-1"></i> XÁC NHẬN ĐIỂM DANH NGAY';
+      } else if (riderHienTai && riderDaDiemDanhHomNay) {
+        btn.disabled = true;
+        btn.className = 'btn btn-secondary w-100 py-2 fw-bold shadow-sm mt-3';
+        btn.innerHTML = '<i class="bi bi-check-all me-1"></i> BẠN ĐÃ ĐIỂM DANH CA NÀY HÔM NAY';
       } else {
         btn.disabled = true;
         btn.className = 'btn btn-secondary w-100 py-2 fw-bold shadow-sm mt-3';
-        btn.innerHTML = '<i class="bi bi-person me-1"></i> VUI LÒNG NHẬP MÃ ID RIDER';
+        btn.innerHTML = '<i class="bi bi-person me-1"></i> VUI LÒNG NHẬP MÃ ID RIDER HỢP LỆ';
       }
-    }
-
-    // Biến lưu trạng thái lịch làm hôm nay
-    let riderCoLichLamHomNay = false;
-
-    // LẤY NGÀY HÔM NAY THEO ĐỊNH DẠNG YYYY-MM-DD HOẶC DD/MM
-    function getHomNayDateFormats() {
-      const now = new Date();
-      const y = now.getFullYear();
-      const m = String(now.getMonth() + 1).padStart(2, '0');
-      const d = String(now.getDate()).padStart(2, '0');
-      return {
-        iso: `${y}-${m}-${d}`,      // 2026-10-01
-        vn: `${d}/${m}/${y}`,       // 01/10/2026
-        vnShort: `${d}/${m}`        // 01/10
-      };
-    }
-
-    // KIỂM TRA LỊCH LÀM VIỆC LINH HOẠT (HỖ TRỢ CẢ RIDER MỚI THÊM VÀO SHEET)
-    function kiemTraLichLamHomNay(rider) {
-      if (!rider) return false;
-
-      const dates = getHomNayDateFormats();
-      const sched = rider.dailySchedule || {};
-
-      // 1. Quét tìm cột ngày hôm nay trong lịch của Rider
-
-      let giaTriLich = sched[dates.iso] || sched[dates.vn] || sched[dates.vnShort] || '';
-      if (!giaTriLich) {
-        for (const k in sched) {
-          if (k.includes(dates.iso) || k.includes(dates.vn) || k.includes(dates.vnShort)) {
-            giaTriLich = sched[k];
-            break;
-          }
-        }
-      }
-
-      const val = (giaTriLich || '').toString().toLowerCase().trim();
-
-      // Nếu ô lịch ngày hôm nay có chữ OFF (OFF, OFF đột xuất, OFF DELI) => CHẶN
-      if (val.includes('off')) {
-        return false;
-      }
-
-      // Kiểm tra lịch OFF tuần được ghi chú (ví dụ: "Thứ 5 (01/10)")
-      const lichOffTuan = (rider.lichOff || '').toLowerCase();
-      const dObj = new Date();
-      let thuHienTai = `thứ ${dObj.getDay() + 1}`;
-      if (dObj.getDay() === 0) thuHienTai = "chủ nhật";
-
-      if (lichOffTuan.includes(thuHienTai) && (lichOffTuan.includes(dates.vnShort) || lichOffTuan.includes(dates.vn))) {
-        return false; // Trùng đúng ngày xin nghỉ tuần
-      }
-
-      // 2. Rider mới hoặc ô lịch ghi FULL / Tên Quận / Backup / COT => HỢP LỆ ĐI LÀM
-      return true;
     }
 
     function timKiemRiderTheoId() {
-      const inputVal = document.getElementById('inputRiderId').value.trim().toLowerCase();
+      const inputEl = document.getElementById('inputRiderId');
+      const cleaned = (inputEl.value || '').replace(/[\u200B-\u200D\uFEFF\u00A0]+/g, '');
+      if (inputEl.value !== cleaned) inputEl.value = cleaned;
+
+      const inputVal = cleaned.trim();
       const msgEl = document.getElementById('msgCheckId');
       const boxInfo = document.getElementById('boxInfoRider');
       const alertLech = document.getElementById('alertLechCa');
       const boxCam = document.getElementById('boxCameraSection');
+
+      if (checkRiderTimer) clearTimeout(checkRiderTimer);
+      if (checkRiderAbort) { try { checkRiderAbort.abort(); } catch (e) {} checkRiderAbort = null; }
 
       if (!inputVal) {
         msgEl.innerHTML = '';
@@ -274,68 +214,114 @@
         boxCam.style.display = 'none';
         riderHienTai = null;
         riderCoLichLamHomNay = false;
+        riderDungCa = false;
+        riderDaDiemDanhHomNay = false;
         capNhatTrangThaiNutGui();
         return;
       }
 
-      riderHienTai = ridersList.find(r => r.id.toLowerCase() === inputVal || r.name.toLowerCase().includes(inputVal));
-
-      if (!riderHienTai) {
-        msgEl.innerHTML = '<span class="text-danger"><i class="bi bi-x-circle"></i> Không tìm thấy Mã ID trong hệ thống KV2!</span>';
+      if (inputVal.length < 3) {
+        msgEl.innerHTML = '<span class="text-muted"><i class="bi bi-search"></i> Nhập đủ mã ID Rider để tra cứu...</span>';
         boxInfo.style.display = 'none';
         alertLech.style.display = 'none';
         boxCam.style.display = 'none';
+        riderHienTai = null;
         riderCoLichLamHomNay = false;
+        riderDungCa = false;
+        riderDaDiemDanhHomNay = false;
         capNhatTrangThaiNutGui();
         return;
       }
 
-      // Đã tìm thấy Rider: Hiển thị thông tin
-      boxInfo.style.display = 'block';
-      document.getElementById('dispName').innerText = riderHienTai.name;
-      document.getElementById('dispDiaBan').innerText = `${riderHienTai.quanDeli || ''} ${riderHienTai.phuongDeli ? '(P.' + riderHienTai.phuongDeli + ')' : ''}`;
+      msgEl.innerHTML = '<span class="text-primary"><span class="spinner-border spinner-border-sm me-1"></span>Đang kiểm tra Mã ID...</span>';
 
-      const rdCaChuan = (riderHienTai.ca || 'COT 1').toUpperCase();
-      const badgeEl = document.getElementById('dispCaBadge');
-      badgeEl.innerText = rdCaChuan;
-      badgeEl.className = rdCaChuan.includes('2') ? 'badge bg-warning text-dark' : 'badge bg-primary text-white';
+      checkRiderTimer = setTimeout(async () => {
+        checkRiderAbort = new AbortController();
+        try {
+          const url = `${API_BASE}/diem-danh/check-rider?q=${encodeURIComponent(inputVal)}&ca=${encodeURIComponent(caDiemDanhHienTai)}`;
+          const res = await fetch(url, { signal: checkRiderAbort.signal });
+          const data = await res.json();
 
-      // 1. KIỂM TRA LỊCH LÀM VIỆC HÔM NAY (BAO GỒM CẢ TUYẾN CHÍNH & BACKUP)
-      riderCoLichLamHomNay = kiemTraLichLamHomNay(riderHienTai);
+          if (!data || !data.found || !data.rider) {
+            msgEl.innerHTML = '<span class="text-danger"><i class="bi bi-x-circle"></i> Không tìm thấy Mã ID trong hệ thống KV2!</span>';
+            boxInfo.style.display = 'none';
+            alertLech.style.display = 'none';
+            boxCam.style.display = 'none';
+            riderHienTai = null;
+            riderCoLichLamHomNay = false;
+            riderDungCa = false;
+            riderDaDiemDanhHomNay = false;
+            capNhatTrangThaiNutGui();
+            return;
+          }
 
-      if (!riderCoLichLamHomNay) {
-        // CẢNH BÁO KHÔNG CÓ LỊCH LÀM
-        alertLech.className = 'alert alert-danger p-2 small mb-3 fw-bold text-center';
-        alertLech.style.display = 'block';
-        document.getElementById('txtChiTietLechCa').innerHTML = `
-          <strong class="text-danger fs-6">HÔM NAY BẠN KHÔNG CÓ LỊCH LÀM!</strong><br>
-          Lịch ghi nhận: OFF hoặc không có ca trực hôm nay.<br>
-          <span class="text-dark">Vui lòng kiểm tra lại với <strong>FTE khu vực</strong> để được hỗ trợ!</span>
-        `;
-        boxCam.style.display = 'none';
-        msgEl.innerHTML = '<span class="text-danger fw-bold"><i class="bi bi-x-octagon-fill"></i> Không thể điểm danh (Không có lịch làm)</span>';
-        capNhatTrangThaiNutGui();
-        return;
-      }
+          riderHienTai = data.rider;
+          riderCoLichLamHomNay = Boolean(riderHienTai.coLichLam);
+          riderDaDiemDanhHomNay = Boolean(riderHienTai.daDiemDanhHomNay);
 
-      // 2. KIỂM TRA LỆCH CA NẾU CÓ LỊCH LÀM
-      const isDungCa = rdCaChuan.includes(caDiemDanhHienTai);
-      if (!isDungCa) {
-        alertLech.className = 'alert alert-danger p-2 small mb-3 fw-bold text-center';
-        alertLech.style.display = 'block';
-        document.getElementById('txtChiTietLechCa').innerHTML = `
-          Bạn thuộc <strong>${rdCaChuan}</strong> nhưng đang quét mã của <strong>${caDiemDanhHienTai}</strong>.<br>
-          Vui lòng quét đúng mã QR của ${rdCaChuan}!
-        `;
-        boxCam.style.display = 'none';
-        msgEl.innerHTML = '<span class="text-danger"><i class="bi bi-exclamation-triangle"></i> Quét nhầm ca làm việc</span>';
-      } else {
-        alertLech.style.display = 'none';
-        boxCam.style.display = 'block';
-        msgEl.innerHTML = '<span class="text-success"><i class="bi bi-check-circle-fill"></i> Đã nhận diện Rider & Có lịch làm hôm nay!</span>';
-      }
+          // Đã tìm thấy Rider: Hiển thị thông tin (chỉ trả ~200 byte từ server, không tải dữ liệu 300 Rider khác)
+          boxInfo.style.display = 'block';
+          document.getElementById('dispName').innerText = riderHienTai.name;
+          document.getElementById('dispDiaBan').innerText = `${riderHienTai.quanDeli || ''} ${riderHienTai.phuongDeli ? '(P.' + riderHienTai.phuongDeli + ')' : ''}`;
 
-      capNhatTrangThaiNutGui();
+          const rdCaChuan = (riderHienTai.ca || 'COT 1').toUpperCase();
+          const badgeEl = document.getElementById('dispCaBadge');
+          badgeEl.innerText = rdCaChuan;
+          badgeEl.className = rdCaChuan.includes('2') ? 'badge bg-warning text-dark' : 'badge bg-primary text-white';
+
+          riderDungCa = rdCaChuan.includes(caDiemDanhHienTai);
+
+          // 0. KIỂM TRA ĐÃ ĐIỂM DANH CA NÀY HÔM NAY TỪ PHÍA SERVER
+          if (riderDaDiemDanhHomNay) {
+            alertLech.className = 'alert alert-success p-2 small mb-3 fw-bold text-center';
+            alertLech.style.display = 'block';
+            document.getElementById('txtChiTietLechCa').innerHTML = `
+              <strong class="text-success fs-6">BẠN ĐÃ ĐIỂM DANH HÔM NAY RỒI!</strong><br>
+              Hệ thống đã ghi nhận điểm danh ca <strong>${rdCaChuan}</strong>${riderHienTai.gioDaDiemDanh ? ` lúc <strong>${riderHienTai.gioDaDiemDanh}</strong>` : ''}.
+            `;
+            boxCam.style.display = 'none';
+            msgEl.innerHTML = '<span class="text-success fw-bold"><i class="bi bi-check-all"></i> Đã điểm danh ca này hôm nay</span>';
+            capNhatTrangThaiNutGui();
+            return;
+          }
+
+          // 1. KIỂM TRA LỊCH LÀM VIỆC HÔM NAY (XÁC THỰC PHÍA SERVER)
+          if (!riderCoLichLamHomNay) {
+            alertLech.className = 'alert alert-danger p-2 small mb-3 fw-bold text-center';
+            alertLech.style.display = 'block';
+            document.getElementById('txtChiTietLechCa').innerHTML = `
+              <strong class="text-danger fs-6">HÔM NAY BẠN KHÔNG CÓ LỊCH LÀM!</strong><br>
+              Lịch ghi nhận: OFF hoặc không có ca trực hôm nay.<br>
+              <span class="text-dark">Vui lòng kiểm tra lại với <strong>FTE khu vực</strong> để được hỗ trợ!</span>
+            `;
+            boxCam.style.display = 'none';
+            msgEl.innerHTML = '<span class="text-danger fw-bold"><i class="bi bi-x-octagon-fill"></i> Không thể điểm danh (Không có lịch làm)</span>';
+            capNhatTrangThaiNutGui();
+            return;
+          }
+
+          // 2. KIỂM TRA LỆCH CA NẾU CÓ LỊCH LÀM
+          if (!riderDungCa) {
+            alertLech.className = 'alert alert-danger p-2 small mb-3 fw-bold text-center';
+            alertLech.style.display = 'block';
+            document.getElementById('txtChiTietLechCa').innerHTML = `
+              Bạn thuộc <strong>${rdCaChuan}</strong> nhưng đang quét mã của <strong>${caDiemDanhHienTai}</strong>.<br>
+              Vui lòng quét đúng mã QR của ${rdCaChuan}!
+            `;
+            boxCam.style.display = 'none';
+            msgEl.innerHTML = '<span class="text-danger"><i class="bi bi-exclamation-triangle"></i> Quét nhầm ca làm việc</span>';
+          } else {
+            alertLech.style.display = 'none';
+            boxCam.style.display = 'block';
+            msgEl.innerHTML = '<span class="text-success"><i class="bi bi-check-circle-fill"></i> Đã nhận diện Rider &amp; Có lịch làm hôm nay!</span>';
+          }
+
+          capNhatTrangThaiNutGui();
+        } catch (err) {
+          if (err && err.name === 'AbortError') return;
+          msgEl.innerHTML = '<span class="text-warning"><i class="bi bi-wifi-off"></i> Mạng chậm, vui lòng thử gõ lại Mã ID...</span>';
+        }
+      }, 250);
     }
 
     // 1. MỞ CAMERA SAU TRỰC TIẾP TRÊN TRANG WEB (HOÀN TOÀN KHÔNG CÓ THƯ VIỆN ẢNH)
@@ -474,6 +460,19 @@
         const data = await res.json();
 
         if (!res.ok || !data.success) {
+          if (data.alreadyCheckedIn) {
+            riderDaDiemDanhHomNay = true;
+            localStorage.setItem(getHomNayKey(), JSON.stringify({
+              id: riderHienTai.id,
+              name: riderHienTai.name,
+              ca: riderHienTai.ca,
+              thoiGian: thoiGian,
+              trangThai: 'Đã điểm danh'
+            }));
+            alert(data.message || 'Bạn đã điểm danh ca này hôm nay rồi!');
+            checkKhoaMay();
+            return;
+          }
           alert(data.message || `Lỗi từ máy chủ (Mã: ${res.status})`);
           btn.disabled = false;
           capNhatTrangThaiNutGui();
@@ -556,38 +555,13 @@
         console.warn("Không kiểm tra được cổng:", e);
       }
 
-      // Nếu danh sách rider chưa tải xong (hoặc lỗi mạng lúc đầu) mới thử tải lại 1 lần
-      if (ridersList.length === 0) {
-        loadRiders();
+      // Nếu Rider đã nhập sẵn ID lúc cổng đang kiểm tra thì tự tra cứu ngay
+      const inp = document.getElementById('inputRiderId');
+      if (inp && inp.value.trim().length >= 3) {
+        timKiemRiderTheoId();
       }
     };
   </script>
-
-<script>
-// ================= TỰ ĐỘNG LÀM SẠCH KHOẢNG TRẮNG & TẢI DỰ PHÒNG AN TOÀN (KHÔNG SPAM API) =================
-(function() {
-  let retryCount = 0;
-
-  document.addEventListener('DOMContentLoaded', () => {
-    const inputEl = document.getElementById('inputRiderId');
-    if (!inputEl) return;
-
-    // 1. Tự động cắt bỏ khoảng trắng / ký tự ẩn do bàn phím điện thoại tự chèn
-    inputEl.addEventListener('input', () => {
-      const cleaned = inputEl.value.replace(/[\s\u200B-\u200D\uFEFF\u00A0]+/g, '');
-      if (inputEl.value !== cleaned) {
-        inputEl.value = cleaned;
-        timKiemRiderTheoId();
-      }
-      // 2. Chỉ thử nạp lại danh sách Rider nếu lần tải đầu tiên bị rỗng do mạng yếu (tối đa 2 lần)
-      if (cleaned.length >= 4 && ridersList.length === 0 && retryCount < 2) {
-        retryCount++;
-        loadRiders(true);
-      }
-    });
-  });
-})();
-</script>
 
 </body>
 </html>

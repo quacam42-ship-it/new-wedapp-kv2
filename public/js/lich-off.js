@@ -5299,10 +5299,11 @@ window.dongBoThongBaoDonChoDuyet = async function(preloadedList = null) {
   } catch (e) {}
 };
 
-// Ưu tiên gọi đọc đơn duyệt OFF ngay lập tức khi vừa mở trang và tự kiểm tra định kỳ mỗi 45 giây
+// Ưu tiên gọi đọc đơn duyệt OFF ngay lập tức khi vừa mở trang và tự kiểm tra định kỳ 45-57 giây (có jitter tránh gọi đồng loạt)
 document.addEventListener('DOMContentLoaded', () => {
-  setTimeout(() => { window.dongBoThongBaoDonChoDuyet(); }, 150);
-  setInterval(() => { window.dongBoThongBaoDonChoDuyet(); }, 45000);
+  setTimeout(() => { window.dongBoThongBaoDonChoDuyet(); }, 150 + Math.floor(Math.random() * 500));
+  const pollDelayMs = 45000 + Math.floor(Math.random() * 12000);
+  setInterval(() => { window.dongBoThongBaoDonChoDuyet(); }, pollDelayMs);
 });
 
 

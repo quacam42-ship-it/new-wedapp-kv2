@@ -478,6 +478,9 @@ window.addEventListener('message', async (ev) => {
   } else if (msg.type === 'KV2_SPX_FILE_DATA') {
     try {
       capNhatTienTrinhLichXe(82, `Đang đọc & chuẩn hóa thời gian/cân nặng từ file ${msg.fileName || 'SPX'}...`, 'bg-info', false);
+      if (typeof XLSX === 'undefined' && typeof window.ensureXlsxLoaded === 'function') {
+        await window.ensureXlsxLoaded();
+      }
       if (typeof XLSX === 'undefined') throw new Error('Thiếu thư viện đọc Excel SheetJS!');
 
       const binStr = atob(msg.base64);
@@ -561,7 +564,12 @@ window.xuLyChonFileSpxLichXe = async function(ev) {
   const file = ev?.target?.files?.[0];
   const lbl = document.getElementById('lblPreviewUploadLichXe');
   const btnUp = document.getElementById('btnDayFileLenLichXe');
-  if (!file || typeof XLSX === 'undefined') return;
+  if (!file) return;
+  if (typeof XLSX === 'undefined' && typeof window.ensureXlsxLoaded === 'function') {
+    if (lbl) lbl.innerHTML = '<span class="spinner-border spinner-border-sm text-primary me-1"></span>Đang nạp thư viện đọc Excel...';
+    try { await window.ensureXlsxLoaded(); } catch (e) {}
+  }
+  if (typeof XLSX === 'undefined') return;
 
   try {
     const buf = await file.arrayBuffer();

@@ -660,6 +660,9 @@ if (msg.jobType === 'LICH_XE') return;
   } else if (msg.type === 'KV2_SPX_FILE_DATA') {
     try {
       capNhatTienTrinhDoiDes(82, `Đang đọc & lọc trạng thái từ file ${msg.fileName || 'SPX'}...`, 'bg-info', false);
+      if (typeof XLSX === 'undefined' && typeof window.ensureXlsxLoaded === 'function') {
+        await window.ensureXlsxLoaded();
+      }
       if (typeof XLSX === 'undefined') throw new Error('Thiếu thư viện đọc Excel SheetJS!');
 
       const binStr = atob(msg.base64);
@@ -778,6 +781,10 @@ window.xuLyChonFileSpxDoiDes = async function(ev) {
   const btnUp = document.getElementById('btnDayFileLenHca');
   if (!file) return;
 
+  if (typeof XLSX === 'undefined' && typeof window.ensureXlsxLoaded === 'function') {
+    if (lbl) lbl.innerHTML = '<span class="spinner-border spinner-border-sm text-primary me-1"></span>Đang nạp thư viện đọc Excel...';
+    try { await window.ensureXlsxLoaded(); } catch (e) {}
+  }
   if (typeof XLSX === 'undefined') {
     alert('Thiếu thư viện đọc Excel (SheetJS). Vui lòng tải lại trang (Ctrl + F5)!');
     return;
@@ -1141,11 +1148,14 @@ window.copyKetQuaDoiDes = function() {
     .catch(err => alert('Lỗi sao chép: ' + err));
 };
 
-window.xuatExcelKetQuaDoiDes = function() {
+window.xuatExcelKetQuaDoiDes = async function() {
   const validRows = scannedDoiDesResults.filter(r => r.state === 'OK' && r.hubName && r.sortCode);
   if (validRows.length === 0) {
     alert('Không có mã đơn hợp lệ nào để xuất Excel!');
     return;
+  }
+  if (typeof XLSX === 'undefined' && typeof window.ensureXlsxLoaded === 'function') {
+    try { await window.ensureXlsxLoaded(); } catch (e) {}
   }
   if (typeof XLSX === 'undefined') {
     alert('Thiếu thư viện SheetJS!');

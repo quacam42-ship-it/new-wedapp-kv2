@@ -2822,20 +2822,42 @@
 
 
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
-  <script src="/js/lich-off.js?v=20261103"></script>
+  <script src="/js/lich-off.js?v=20261220"></script>
   <script src="/js/thong-tin-rider.js"></script>
   <script src="/js/profile_rider.js"></script>
   <script src="/js/performance_rider.js?v=20261110"></script>
-  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-  <script src="/js/doi-des.js?v=20261212"></script>
-  <script src="/js/lich-xe.js?v=20261213"></script>
+  <script src="/js/doi-des.js?v=20261220"></script>
+  <script src="/js/lich-xe.js?v=20261220"></script>
 
 
   <script>
     window.API_BASE = '/api';
     const API_BASE = '/api';
+
+    // ================= TẢI LƯỜI (LAZY LOAD) THƯ VIỆN NẶNG (XLSX ~430KB, HTML2CANVAS ~200KB) CHỈ KHI CẦN DÙNG =================
+    const _lazyScriptCache = {};
+    window.ensureExternalScript = function(url, checkFn) {
+      if (typeof checkFn === 'function' && checkFn()) return Promise.resolve();
+      if (_lazyScriptCache[url]) return _lazyScriptCache[url];
+      _lazyScriptCache[url] = new Promise((resolve, reject) => {
+        const s = document.createElement('script');
+        s.src = url;
+        s.async = true;
+        s.onload = () => resolve();
+        s.onerror = () => {
+          delete _lazyScriptCache[url];
+          reject(new Error('Không tải được thư viện: ' + url));
+        };
+        document.head.appendChild(s);
+      });
+      return _lazyScriptCache[url];
+    };
+    window.ensureXlsxLoaded = function() {
+      return window.ensureExternalScript('https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js', () => typeof XLSX !== 'undefined');
+    };
+    window.ensureHtml2CanvasLoaded = function() {
+      return window.ensureExternalScript('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js', () => typeof html2canvas !== 'undefined');
+    };
 
     let ridersData = [], dateHeadersGlobal = [], listQ2 = [], listQ4 = [], listQ7 = [], listQ9 = [], listBT = [], cachedInboundOrders = [], currentModalShipmentIds = [];
     let currentTab = 'tuyenRider';
@@ -2993,8 +3015,10 @@
                 } else if (tabId === 'thongTinRider') {
           if (typeof loadThongTinChungData === 'function') await loadThongTinChungData();
                 } else if (tabId === 'doiDes') {
+          window.ensureXlsxLoaded().catch(() => {});
           if (typeof window.loadDoiDesData === 'function') await window.loadDoiDesData();
         } else if (tabId === 'lichXe') {
+          window.ensureXlsxLoaded().catch(() => {});
           if (typeof window.loadLichXeData === 'function') await window.loadLichXeData();
         } else if (tabId === 'profile') {
           if (typeof window.taiDuLieuHoSoBoSungRider === 'function') await window.taiDuLieuHoSoBoSungRider(false);
@@ -3170,9 +3194,12 @@
     }
 
     // ================= TẢI DỮ LIỆU HÀNG HÓA (LƯU NGẦM + TÍCH HỢP PHƯỜNG VÀO KÍNH LÚP + BẢNG HV) =================
-    const REFRESH_INTERVAL_SEC = 30;
+    const REFRESH_INTERVAL_SEC = 45;
+    function getNextHangHoaCountdownSec() {
+      return REFRESH_INTERVAL_SEC + Math.floor(Math.random() * 12); // Jitter ngẫu nhiên chống 300 user gọi cùng 1 giây
+    }
     const HANG_HOA_STORAGE_KEY = 'KV2_LAST_VALID_HANG_HOA_CACHE_V2';
-    let countdownSec = REFRESH_INTERVAL_SEC, autoRefreshTimer = null, isFetchingHangHoa = false;
+    let countdownSec = getNextHangHoaCountdownSec(), autoRefreshTimer = null, isFetchingHangHoa = false;
     let listBanGiaoHv = [];
     let isBanGiaoHvOpen = true;
     let isBanGiaoHvFullscreen = false;
@@ -3203,13 +3230,13 @@
 
         function startAutoRefreshCountdown() {
       if (autoRefreshTimer) clearInterval(autoRefreshTimer);
-      countdownSec = REFRESH_INTERVAL_SEC;
+      countdownSec = getNextHangHoaCountdownSec();
       capNhatGiaoDienDongHo(countdownSec);
       autoRefreshTimer = setInterval(() => {
         if (!currentUser || document.hidden || currentTab !== 'hangHoa') return;
         countdownSec--;
         if (countdownSec <= 0) {
-          countdownSec = REFRESH_INTERVAL_SEC;
+          countdownSec = getNextHangHoaCountdownSec();
           if (currentKieuHangHoa === 'INBOUND') fetchDataInboundThucTe();
           else loadHangHoaData(true);
         }
@@ -3396,7 +3423,7 @@ if (typeof window.capNhatDonTonHoSoRider === 'function') window.capNhatDonTonHoS
       }
 
       try {
-        const res = await fetch(`${API_BASE}/hang-hoa-data?_t=${Date.now()}`);
+        const res = await fetch(`${API_BASE}/hang-hoa-data`);
         const data = await res.json();
         loadedTabs.hangHoa = true;
         if (!data) return;
@@ -4343,7 +4370,7 @@ let currentModalAllOrders = [];
 
     async function loadLichSuDiemDanh() {
       try {
-        const res = await fetch(`${API_BASE}/lich-su-diem-danh?_t=${Date.now()}`);
+        const res = await fetch(`${API_BASE}/lich-su-diem-danh`);
         const list = await res.json();
         danhSachDiemDanhHomNay = Array.isArray(list) ? list : [];
         const dStr = new Date().toLocaleDateString('vi-VN');
@@ -5325,7 +5352,7 @@ let currentUser = null;
       }
 
       try {
-        const res = await fetch(`${API_BASE}/hang-hoa-inbound?_t=${Date.now()}`);
+        const res = await fetch(`${API_BASE}/hang-hoa-inbound`);
         const result = await res.json();
         if (result.success && result.data) {
           globalInboundData = result.data;
@@ -6263,8 +6290,12 @@ loadTodayBackupDeliAssignments().then(() => veKhungAnhBaoCaoPending());
       const btnTai = document.getElementById('btnTaiAnhBaoCao');
 
       if (!targetEl) return;
+      if (typeof html2canvas === 'undefined' && typeof window.ensureHtml2CanvasLoaded === 'function') {
+        if (statusEl) statusEl.innerHTML = '<span class="spinner-border spinner-border-sm text-primary me-1"></span> Đang nạp thư viện xuất ảnh...';
+        try { await window.ensureHtml2CanvasLoaded(); } catch (e) {}
+      }
       if (typeof html2canvas === 'undefined') {
-        alert('Thư viện tạo ảnh html2canvas chưa tải xong, vui lòng tải lại trang (Ctrl + F5)!');
+        alert('Thư viện tạo ảnh html2canvas chưa tải được, vui lòng thử lại!');
         return;
       }
 
@@ -6797,7 +6828,7 @@ loadTodayBackupDeliAssignments().then(() => veKhungAnhBaoCaoPending());
 
       try {
         if (!window.riderDetailStatsMap) {
-          const res = await fetch(`${API_BASE}/rider-detail-stats?_t=${Date.now()}`);
+          const res = await fetch(`${API_BASE}/rider-detail-stats`);
           const data = await res.json();
           if (data && data.success) window.riderDetailStatsMap = data.byRiderId || {};
         }

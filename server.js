@@ -1,5 +1,7 @@
 require('dotenv').config();
 const path = require('path');
+const crypto = require('crypto');
+const zlib = require('zlib');
 const express = require('express');
 const cors = require('cors');
 const compression = require('compression');
@@ -65,8 +67,8 @@ const diemDanhLimiter = rateLimit({
   message: { success: false, message: 'Bạn thao tác điểm danh quá nhanh, vui lòng đợi vài phút.' }
 });
 app.use('/api/', generalApiLimiter);
-app.use('/api/auth/login', loginLimiter);
-app.use('/api/diem-danh', diemDanhLimiter);
+app.post('/api/auth/login', loginLimiter);
+app.post('/api/diem-danh', diemDanhLimiter);
 
 // 5. CHỈ công khai thư mục public/ (ĐÃ XÓA express.static(__dirname) để khóa lộ server.js & service_account.json)
 app.use(express.static(path.join(__dirname, 'public'), {
@@ -381,27 +383,198 @@ function getTuanKey(dateObj) {
 app.get('/lich-off.js', (req, res) => res.redirect(301, '/js/lich-off.js'));
 app.get('/performance_rider.js', (req, res) => res.redirect(301, '/js/performance_rider.js'));
 
-// Bộ nhớ đệm ngắn 10 giây chống lỗi 429 khi nhiều tab gọi cùng lúc
-let riderDataCache = null;
-let riderDataCacheTime = 0;
+// ================= BỘ ĐÓNG GÓI JSON + PRE-GZIP + ETAG 304 (PHỤC VỤ 300+ USER KHÔNG TỐN CPU) =================
+function buildJsonPack(dataObj) {
+  const buf = Buffer.from(JSON.stringify(dataObj), 'utf8');
+  const etag = `W/"${crypto.createHash('md5').update(buf).digest('hex')}"`;
+  const gzipBuf = buf.length >= 1024 ? zlib.gzipSync(buf, { level: 6 }) : null;
+  return { data: dataObj, buf, gzipBuf, etag, ts: Date.now() };
+}
 
-// Bộ nhớ đệm 45 giây cho TỔNG QUAN RD + 5 phút cho ACCOUNT_RIDER chống lỗi Quota 429
+function matchesIfNoneMatch(headerVal, etag) {
+  if (!headerVal || !etag) return false;
+  const clean = (s) => String(s || '').trim().replace(/^W\//i, '');
+  const target = clean(etag);
+  return String(headerVal).split(',').some(tag => clean(tag) === target || tag.trim() === '*');
+}
+
+function sendJsonPack(req, res, pack) {
+  if (!pack) return res.status(500).json({ success: false, message: 'Không có dữ liệu' });
+  res.setHeader('Vary', 'Accept-Encoding');
+  res.setHeader('ETag', pack.etag);
+  res.setHeader('Cache-Control', 'no-cache');
+  if (matchesIfNoneMatch(req.headers['if-none-match'], pack.etag)) {
+    return res.status(304).end();
+  }
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  if (pack.gzipBuf && /\bgzip\b/i.test(req.headers['accept-encoding'] || '')) {
+    res.setHeader('Content-Encoding', 'gzip');
+    res.setHeader('Content-Length', pack.gzipBuf.length);
+    return res.status(200).end(pack.gzipBuf);
+  }
+  res.setHeader('Content-Length', pack.buf.length);
+  return res.status(200).end(pack.buf);
+}
+
+// ================= HÀNG ĐỢI GHI THEO LÔ (BATCH APPEND QUEUE) CHỐNG QUOTA 429 KHI 300+ RIDER GHI CÙNG LÚC =================
+function createBatchAppendQueue({
+  name,
+  spreadsheetId,
+  valueInputOption = 'USER_ENTERED',
+  flushIntervalMs = 2500,
+  maxBatchSize = 30,
+  beforeFlush = null,
+  onFlushed = null
+}) {
+  const queue = [];
+  let timer = null;
+  let flushing = false;
+  let retryAttempt = 0;
+
+  async function flushOnce() {
+    if (flushing || queue.length === 0) return;
+    flushing = true;
+    if (timer) { clearTimeout(timer); timer = null; }
+
+    // Gom tối đa maxBatchSize dòng cùng một range (VD: cùng tab ngày) vào ĐÚNG 1 lệnh values.append
+    const targetRange = queue[0].range;
+    const picked = [];
+    for (let i = 0; i < queue.length && picked.length < maxBatchSize; ) {
+      if (queue[i].range === targetRange) {
+        picked.push(queue.splice(i, 1)[0]);
+      } else {
+        i++;
+      }
+    }
+
+    try {
+      if (typeof beforeFlush === 'function') {
+        await beforeFlush(targetRange);
+      }
+      await sheets.spreadsheets.values.append({
+        spreadsheetId,
+        range: targetRange,
+        valueInputOption,
+        requestBody: { values: picked.map(it => it.row) }
+      });
+      retryAttempt = 0;
+      if (typeof onFlushed === 'function') {
+        try { onFlushed(picked, targetRange); } catch (e) {}
+      }
+    } catch (err) {
+      retryAttempt++;
+      console.warn(`[${name}] Lỗi đẩy lô ${picked.length} dòng (${targetRange}) lần ${retryAttempt}:`, err.message);
+      if (retryAttempt <= 5) {
+        // Trả lại đầu hàng đợi để thử lại theo exponential backoff — không mất dữ liệu
+        queue.unshift(...picked);
+        const backoffMs = Math.min(30000, 3000 * Math.pow(2, retryAttempt - 1));
+        timer = setTimeout(() => { flushOnce(); }, backoffMs);
+      } else {
+        console.error(`[${name}] Bỏ qua ${picked.length} dòng sau 5 lần thử thất bại!`);
+        retryAttempt = 0;
+      }
+    } finally {
+      flushing = false;
+      if (queue.length > 0 && !timer) {
+        const nextDelay = queue.length >= maxBatchSize ? 150 : flushIntervalMs;
+        timer = setTimeout(() => { flushOnce(); }, nextDelay);
+      }
+    }
+  }
+
+  return {
+    enqueue(range, row, meta = null) {
+      queue.push({ range, row, meta });
+      if (queue.length >= maxBatchSize) {
+        setImmediate(() => flushOnce());
+      } else if (!timer && !flushing) {
+        timer = setTimeout(() => { flushOnce(); }, flushIntervalMs);
+      }
+    },
+    size() { return queue.length; },
+    async flushAll() {
+      if (timer) { clearTimeout(timer); timer = null; }
+      let guard = 0;
+      while ((queue.length > 0 || flushing) && guard < 30) {
+        if (!flushing && queue.length > 0) await flushOnce();
+        else await new Promise(r => setTimeout(r, 200));
+        guard++;
+      }
+    }
+  };
+}
+
+function getTodayVNInfo() {
+  const now = new Date();
+  const fmt = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false
+  });
+  const p = {};
+  fmt.formatToParts(now).forEach(({ type, value }) => { p[type] = value; });
+  const dInt = parseInt(p.day, 10);
+  const mInt = parseInt(p.month, 10);
+  const yInt = parseInt(p.year, 10);
+  const vnDateObj = new Date(Date.UTC(yInt, mInt - 1, dInt));
+  return {
+    now,
+    p,
+    dowVN: vnDateObj.getUTCDay(), // 0=CN, 1=T2 ... 6=T7
+    iso: `${p.year}-${p.month}-${p.day}`,
+    vn: `${p.day}/${p.month}/${p.year}`,
+    vnNoZero: `${dInt}/${mInt}/${p.year}`,
+    vnShort: `${p.day}/${p.month}`,
+    gio: `${p.hour}:${p.minute}:${p.second}`,
+    timestamp: `${p.hour}:${p.minute}:${p.second} ${p.day}/${p.month}/${p.year}`
+  };
+}
+
+function kiemTraLichLamHomNayServer(rider, todayInfo) {
+  if (!rider) return false;
+  const sched = rider.dailySchedule || {};
+  let giaTriLich = sched[todayInfo.iso] || sched[todayInfo.vn] || sched[todayInfo.vnShort] || '';
+  if (!giaTriLich) {
+    for (const k in sched) {
+      if (k.includes(todayInfo.iso) || k.includes(todayInfo.vn) || k.includes(todayInfo.vnShort)) {
+        giaTriLich = sched[k];
+        break;
+      }
+    }
+  }
+  const val = String(giaTriLich || '').toLowerCase().trim();
+  if (val.includes('off')) return false;
+
+  const lichOffTuan = String(rider.lichOff || '').toLowerCase();
+  const thuHienTai = todayInfo.dowVN === 0 ? 'chủ nhật' : `thứ ${todayInfo.dowVN + 1}`;
+  if (lichOffTuan.includes(thuHienTai) && (lichOffTuan.includes(todayInfo.vnShort) || lichOffTuan.includes(todayInfo.vn))) {
+    return false;
+  }
+  return true;
+}
+
+// Bộ nhớ đệm 45 giây cho TỔNG QUAN RD + 5 phút cho ACCOUNT_RIDER chống lỗi Quota 429 + singleflight + Pre-Gzip ETag
 let cachedRiderDataResponse = null;
+let cachedRiderDataPack = null;
 let lastRiderDataFetchTime = 0;
+let riderDataInFlight = null;
 let cachedRiderExtraMap = null;
 let lastRiderExtraFetchTime = 0;
 
-// 1. API: Tuyến Rider & Lịch OFF
-app.get('/api/rider-data', async (req, res) => {
-  try {
-    const now = Date.now();
-    // Nếu dữ liệu vừa tải trong vòng 45 giây gần nhất -> Trả về ngay lập tức từ RAM
-    if (!req.query.force && cachedRiderDataResponse && (now - lastRiderDataFetchTime < 45000)) {
-      return res.json(cachedRiderDataResponse);
+async function fetchRiderDataCached(force = false) {
+  const now = Date.now();
+  if (!force && cachedRiderDataResponse && (now - lastRiderDataFetchTime < 45000)) {
+    if (!cachedRiderDataPack || cachedRiderDataPack.data !== cachedRiderDataResponse) {
+      cachedRiderDataPack = buildJsonPack(cachedRiderDataResponse);
     }
+    return cachedRiderDataPack;
+  }
+  if (!force && riderDataInFlight) {
+    return riderDataInFlight;
+  }
 
-
-        const batchMain = await sheets.spreadsheets.values.batchGet({
+  const job = (async () => {
+    const batchMain = await sheets.spreadsheets.values.batchGet({
       spreadsheetId: SPREADSHEET_TONG_QUAN_ID,
       ranges: [
         "'TỔNG QUAN RD'!M1:ZZ",
@@ -526,8 +699,13 @@ app.get('/api/rider-data', async (req, res) => {
 
     
     if (values.length < 3) {
-      if (cachedRiderDataResponse) return res.json(cachedRiderDataResponse);
-      return res.json({ riders: [], dateHeaders: [] });
+      if (cachedRiderDataResponse) {
+        if (!cachedRiderDataPack || cachedRiderDataPack.data !== cachedRiderDataResponse) {
+          cachedRiderDataPack = buildJsonPack(cachedRiderDataResponse);
+        }
+        return cachedRiderDataPack;
+      }
+      return buildJsonPack({ riders: [], dateHeaders: [] });
     }
 
     // Tự động quét 30 dòng đầu để tìm đúng dòng chứa Ngày (Dòng 16 trên Sheet)
@@ -662,12 +840,30 @@ app.get('/api/rider-data', async (req, res) => {
     }
 
     cachedRiderDataResponse = { riders, dateHeaders };
+    cachedRiderDataPack = buildJsonPack(cachedRiderDataResponse);
     lastRiderDataFetchTime = Date.now();
-    res.json(cachedRiderDataResponse);
+    return cachedRiderDataPack;
+  })().finally(() => {
+    riderDataInFlight = null;
+  });
+
+  if (!force) riderDataInFlight = job;
+  return job;
+}
+
+// 1. API: Tuyến Rider & Lịch OFF (Pre-Gzip + ETag 304)
+app.get('/api/rider-data', async (req, res) => {
+  try {
+    const pack = await fetchRiderDataCached(Boolean(req.query.force));
+    return sendJsonPack(req, res, pack);
   } catch (error) {
     console.error('Lỗi đọc Tuyến Rider:', error.message);
-    // Nếu Google Sheet bị quá tải tạm thời, trả về dữ liệu Cache gần nhất thay vì báo lỗi 500
-    if (cachedRiderDataResponse) return res.json(cachedRiderDataResponse);
+    if (cachedRiderDataResponse) {
+      if (!cachedRiderDataPack || cachedRiderDataPack.data !== cachedRiderDataResponse) {
+        cachedRiderDataPack = buildJsonPack(cachedRiderDataResponse);
+      }
+      return sendJsonPack(req, res, cachedRiderDataPack);
+    }
     res.status(500).json({ error: error.message });
   }
 });
@@ -677,6 +873,7 @@ const GID_PERF_RAW_ORDERS = 1048493669;
 const GID_PERF_TODAY_VIEW = 1561639417;
 const GID_ONHOLD_HISTORY = 296426696;
 let lastValidPerformanceResponse = null;
+let lastValidPerformancePack = null;
 let lastPerfComputeTime = 0;
 let perfComputeInFlight = null;
 let cachedPerfOrdersByRider = {};
@@ -728,12 +925,12 @@ function laNgayHomNayVN(strDate, todayParts) {
 app.get('/api/performance-data', async (req, res) => {
   try {
     const nowMs = Date.now();
-    if (!req.query.force && lastValidPerformanceResponse && (nowMs - lastPerfComputeTime < 25000)) {
-      return res.json(lastValidPerformanceResponse);
+    if (!req.query.force && lastValidPerformancePack && (nowMs - lastPerfComputeTime < 25000)) {
+      return sendJsonPack(req, res, lastValidPerformancePack);
     }
     if (!req.query.force && perfComputeInFlight) {
-      const sharedPayload = await perfComputeInFlight;
-      return res.json(sharedPayload);
+      const sharedPack = await perfComputeInFlight;
+      return sendJsonPack(req, res, sharedPack);
     }
 
     const computeJob = (async () => {
@@ -767,7 +964,7 @@ app.get('/api/performance-data', async (req, res) => {
     const ohHistoryRows = valueRanges[3]?.values || [];
 
     if (rawOrderRows.length === 0 && ohHistoryRows.length === 0 && lastValidPerformanceResponse) {
-      return { ...lastValidPerformanceResponse, restoredFromCache: true };
+      return buildJsonPack({ ...lastValidPerformanceResponse, restoredFromCache: true });
     }
 
     const nowVN = new Date();
@@ -1238,18 +1435,20 @@ app.get('/api/performance-data', async (req, res) => {
       caChieuList
     };
 
+    const pack = buildJsonPack(payload);
     if (allRiderStats.length > 0 || cachedTodayOnHoldOrders.length > 0) {
       lastValidPerformanceResponse = payload;
+      lastValidPerformancePack = pack;
       lastPerfComputeTime = Date.now();
     }
 
-    return payload;
+    return pack;
     })().finally(() => {
       perfComputeInFlight = null;
     });
     perfComputeInFlight = computeJob;
-    const finalPayload = await computeJob;
-    res.json(finalPayload);
+    const finalPack = await computeJob;
+    return sendJsonPack(req, res, finalPack);
   } catch (error) {
     console.warn('Lỗi đọc Performance:', error.message);
     if (lastValidPerformanceResponse) {
@@ -1297,8 +1496,9 @@ app.get('/api/performance-rider-orders', async (req, res) => {
     res.status(500).json({ success: false, orders: [], error: e.message });
   }
 });
-// Bộ nhớ lưu ngầm dữ liệu Hàng Hóa hợp lệ gần nhất + cache kết quả đã tính 20s (chống nghẽn CPU khi 300+ user poll)
+// Bộ nhớ lưu ngầm dữ liệu Hàng Hóa hợp lệ gần nhất + Pre-Gzip ETag 20s (chống nghẽn CPU khi 300+ user poll)
 let lastValidHangHoaResponse = null;
+let lastValidHangHoaPack = null;
 let lastHangHoaComputeTime = 0;
 let hangHoaComputeInFlight = null;
 
@@ -1330,12 +1530,12 @@ function chuanHoaTrangThaiBanGiaoHv(rawStatus, idRd, tenRd) {
 app.get('/api/hang-hoa-data', async (req, res) => {
   try {
     const nowMs = Date.now();
-    if (!req.query.force && lastValidHangHoaResponse && (nowMs - lastHangHoaComputeTime < 20000)) {
-      return res.json(lastValidHangHoaResponse);
+    if (!req.query.force && lastValidHangHoaPack && (nowMs - lastHangHoaComputeTime < 20000)) {
+      return sendJsonPack(req, res, lastValidHangHoaPack);
     }
     if (!req.query.force && hangHoaComputeInFlight) {
-      const sharedPayload = await hangHoaComputeInFlight;
-      return res.json(sharedPayload);
+      const sharedPack = await hangHoaComputeInFlight;
+      return sendJsonPack(req, res, sharedPack);
     }
 
     const computeJob = (async () => {
@@ -1432,11 +1632,11 @@ app.get('/api/hang-hoa-data', async (req, res) => {
 
     // NẾU SHEET "DATA INBOUND" ĐANG TRỐNG TẠM THỜI DO ĐANG CHẠY ĐỒNG BỘ -> TRẢ VỀ BẢN LƯU NGẦM GẦN NHẤT ĐỂ KHÔNG BỊ HIỆN 0
     if (allRows.length === 0 && lastValidHangHoaResponse) {
-      return {
+      return buildJsonPack({
         ...lastValidHangHoaResponse,
         banGiaoHv: banGiaoHv.length > 0 ? banGiaoHv : (lastValidHangHoaResponse.banGiaoHv || []),
         restoredFromCache: true
-      };
+      });
     }
 
     // 2. Chỉ lấy đơn pending chưa gán Rider (LMHub_Received & trống cột F - Driver Name)
@@ -1553,25 +1753,30 @@ app.get('/api/hang-hoa-data', async (req, res) => {
       cachedInboundOrders: mapped
     };
 
+    const pack = buildJsonPack(responsePayload);
+
     // Lưu ngầm vào bộ nhớ Server khi Sheet có dữ liệu hợp lệ
     if (allRows.length > 0 && (rows.length > 0 || !lastValidHangHoaResponse)) {
       lastValidHangHoaResponse = responsePayload;
+      lastValidHangHoaPack = pack;
       lastHangHoaComputeTime = Date.now();
     } else if (rows.length > 0) {
       lastValidHangHoaResponse = responsePayload;
+      lastValidHangHoaPack = pack;
       lastHangHoaComputeTime = Date.now();
     } else if (lastValidHangHoaResponse && banGiaoHv.length > 0) {
       lastValidHangHoaResponse.banGiaoHv = banGiaoHv;
+      lastValidHangHoaPack = buildJsonPack(lastValidHangHoaResponse);
       lastHangHoaComputeTime = Date.now();
     }
 
-    return responsePayload;
+    return pack;
     })().finally(() => {
       hangHoaComputeInFlight = null;
     });
     hangHoaComputeInFlight = computeJob;
-    const finalPayload = await computeJob;
-    res.json(finalPayload);
+    const finalPack = await computeJob;
+    return sendJsonPack(req, res, finalPack);
   } catch (error) {
     console.warn('Lỗi đọc DATA PENDING, trả về dữ liệu lưu ngầm:', error.message);
     if (lastValidHangHoaResponse) {
@@ -1836,8 +2041,22 @@ function parseInboundSheetUniversal(rows, defaultTitle = 'Hôm nay') {
   return parsedDays;
 }
 
+let lastValidInboundPack = null;
+let lastInboundComputeTime = 0;
+let inboundComputeInFlight = null;
+
 app.get('/api/hang-hoa-inbound', async (req, res) => {
   try {
+    const nowMs = Date.now();
+    if (!req.query.force && lastValidInboundPack && (nowMs - lastInboundComputeTime < 45000)) {
+      return sendJsonPack(req, res, lastValidInboundPack);
+    }
+    if (!req.query.force && inboundComputeInFlight) {
+      const sharedPack = await inboundComputeInFlight;
+      return sendJsonPack(req, res, sharedPack);
+    }
+
+    const computeJob = (async () => {
     const meta = await sheets.spreadsheets.get({
       spreadsheetId: SPREADSHEET_BAO_CAO_INBOUND_ID,
       fields: 'sheets.properties(title,sheetId)'
@@ -1895,11 +2114,20 @@ app.get('/api/hang-hoa-inbound', async (req, res) => {
       }
     };
 
+    const pack = buildJsonPack(responsePayload);
     if (homNayData.tongDonKhuVuc > 0 || lichSuNgay.length > 0) {
       lastValidInboundResponse = responsePayload;
+      lastValidInboundPack = pack;
+      lastInboundComputeTime = Date.now();
     }
 
-    res.json(responsePayload);
+    return pack;
+    })().finally(() => {
+      inboundComputeInFlight = null;
+    });
+    inboundComputeInFlight = computeJob;
+    const finalPack = await computeJob;
+    return sendJsonPack(req, res, finalPack);
   } catch (error) {
     console.error('Lỗi API Hàng Hóa INBOUND:', error.message);
     if (lastValidInboundResponse) {
@@ -2367,6 +2595,43 @@ function dongGoiCauHinhHaiCa() {
   };
 }
 
+async function taiCauHinhHaiCaTuSheet() {
+  try {
+    const resCfg = await sheets.spreadsheets.values.get({
+      spreadsheetId: SPREADSHEET_ACCOUNT_ID,
+      range: "'PUSH_SUBSCRIPTIONS'!F2"
+    });
+    const raw = resCfg?.data?.values?.[0]?.[0];
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && parsed.COT1 && parsed.COT2) {
+        cauHinhHaiCa = {
+          COT1: { ...cauHinhHaiCa.COT1, ...parsed.COT1 },
+          COT2: { ...cauHinhHaiCa.COT2, ...parsed.COT2 }
+        };
+      }
+    }
+  } catch (e) {}
+}
+
+function luuCauHinhHaiCaLenSheetNgam() {
+  (async () => {
+    try {
+      await damBaoVapidKeys(); // Đảm bảo tab PUSH_SUBSCRIPTIONS tồn tại
+      await sheets.spreadsheets.values.update({
+        spreadsheetId: SPREADSHEET_ACCOUNT_ID,
+        range: "'PUSH_SUBSCRIPTIONS'!F1:F2",
+        valueInputOption: 'RAW',
+        requestBody: {
+          values: [['CA_CONFIG_JSON'], [JSON.stringify(cauHinhHaiCa)]]
+        }
+      });
+    } catch (e) {
+      console.warn('Không thể lưu cấu hình 2 ca lên Sheet:', e.message);
+    }
+  })();
+}
+
 app.get('/api/cau-hinh-diem-danh', (req, res) => {
   res.json(dongGoiCauHinhHaiCa());
 });
@@ -2387,6 +2652,8 @@ app.post('/api/cap-nhat-cau-hinh-ca', (req, res) => {
     if (gioMo) cauHinhHaiCa[ca].gioMo = chuanHoaHHMM(gioMo);
     if (gioDong) cauHinhHaiCa[ca].gioDong = chuanHoaHHMM(gioDong);
   });
+
+  luuCauHinhHaiCaLenSheetNgam();
 
   const labelTarget = caKey === 'ALL' ? 'cả 2 ca (COT 1 & COT 2)' : (caKey === 'COT2' ? 'COT 2' : 'COT 1');
   let actionMsg = `Đã cập nhật cấu hình cho ${labelTarget}!`;
@@ -2676,9 +2943,11 @@ async function layVaLuuPickTheHomNay(ngayHomNayStr, forceSync = false) {
 }
 
 let isRecheckingDD = false;
+let lastRecheckDDTime = 0;
 async function recheckKhoangCachDiemDanhSheet() {
-  if (isRecheckingDD) return;
+  if (isRecheckingDD || (Date.now() - lastRecheckDDTime < 10 * 60 * 1000)) return;
   isRecheckingDD = true;
+  lastRecheckDDTime = Date.now();
   try {
     await damBaoSheetLuuDiemDanhDuCot();
     const res = await sheets.spreadsheets.values.get({
@@ -2730,7 +2999,169 @@ async function recheckKhoangCachDiemDanhSheet() {
 
 setTimeout(() => { recheckKhoangCachDiemDanhSheet(); }, 5000);
 
-// 6. API: Điểm danh Rider (Tự nhận diện Pick cố định + Pick thế trước giờ điểm danh, lưu cột M:N)
+// ================= SỔ CHỐNG TRÙNG ĐIỂM DANH TRONG NGÀY + HÀNG ĐỢI GHI THEO LÔ (CHỊU TẢI 300+ RIDER CÙNG LÚC) =================
+const todayCheckinRegistry = {
+  dateIso: '',
+  keys: new Map(), // `${riderId}|${caTag}` -> { id, name, ca, gio }
+  pendingRows: [], // [{ key, row }] các dòng vừa điểm danh đang đợi batch flush lên Sheet
+  loadedFromSheet: false,
+  loadInFlight: null
+};
+
+let cachedLichSuDiemDanhPack = null;
+let lastLichSuDiemDanhTime = 0;
+let lichSuDiemDanhInFlight = null;
+
+function invalidateLichSuDiemDanhCache() {
+  cachedLichSuDiemDanhPack = null;
+  lastLichSuDiemDanhTime = 0;
+}
+
+function resetCheckinRegistryIfNewDay(dateIso) {
+  if (todayCheckinRegistry.dateIso !== dateIso) {
+    todayCheckinRegistry.dateIso = dateIso;
+    todayCheckinRegistry.keys.clear();
+    todayCheckinRegistry.pendingRows = [];
+    todayCheckinRegistry.loadedFromSheet = false;
+    todayCheckinRegistry.loadInFlight = null;
+    invalidateLichSuDiemDanhCache();
+  }
+}
+
+async function ensureTodayCheckinRegistryLoaded(todayInfo) {
+  resetCheckinRegistryIfNewDay(todayInfo.iso);
+  if (todayCheckinRegistry.loadedFromSheet) return;
+  if (todayCheckinRegistry.loadInFlight) return todayCheckinRegistry.loadInFlight;
+
+  todayCheckinRegistry.loadInFlight = (async () => {
+    try {
+      const resLuu = await sheets.spreadsheets.values.get({
+        spreadsheetId: SPREADSHEET_TONG_QUAN_ID,
+        range: "'LƯU ĐIỂM DANH'!A:N"
+      });
+      const rows = (resLuu?.data?.values || []).slice(1);
+      rows.forEach((r) => {
+        if (!r || r.length === 0) return;
+        const valA = (r[0] || '').toString().trim();
+        const valB = (r[1] || '').toString().trim();
+        const isToday = valB === todayInfo.vn ||
+          valB === todayInfo.vnNoZero ||
+          chuanHoaNgayIso(valB) === todayInfo.iso ||
+          valA.includes(todayInfo.vn) ||
+          valA.includes(todayInfo.vnNoZero);
+        if (!isToday) return;
+        const rId = (r[3] || '').toString().trim();
+        if (!rId) return;
+        const caTag = (r[5] || '').toString().toUpperCase().includes('2') ? 'COT2' : 'COT1';
+        const key = `${rId}|${caTag}`;
+        if (!todayCheckinRegistry.keys.has(key)) {
+          todayCheckinRegistry.keys.set(key, {
+            id: rId,
+            name: (r[4] || '').toString().trim(),
+            ca: caTag === 'COT2' ? 'COT 2' : 'COT 1',
+            gio: (r[2] || '').toString().trim()
+          });
+        }
+      });
+      todayCheckinRegistry.loadedFromSheet = true;
+    } catch (e) {
+      console.warn('Không nạp được sổ chống trùng điểm danh hôm nay:', e.message);
+    } finally {
+      todayCheckinRegistry.loadInFlight = null;
+    }
+  })();
+
+  return todayCheckinRegistry.loadInFlight;
+}
+
+const diemDanhWriteQueue = createBatchAppendQueue({
+  name: 'QUEUE_DIEM_DANH',
+  spreadsheetId: SPREADSHEET_TONG_QUAN_ID,
+  valueInputOption: 'USER_ENTERED',
+  flushIntervalMs: 2500,
+  maxBatchSize: 30,
+  beforeFlush: async () => {
+    await damBaoSheetLuuDiemDanhDuCot();
+  },
+  onFlushed: (picked) => {
+    const flushedKeys = new Set(picked.map(it => it.meta?.dupKey).filter(Boolean));
+    if (flushedKeys.size > 0) {
+      todayCheckinRegistry.pendingRows = todayCheckinRegistry.pendingRows.filter(p => !flushedKeys.has(p.key));
+    }
+    invalidateLichSuDiemDanhCache();
+  }
+});
+
+const anhDiemDanhWriteQueue = createBatchAppendQueue({
+  name: 'QUEUE_ANH_DIEM_DANH',
+  spreadsheetId: SPREADSHEET_ANH_ID,
+  valueInputOption: 'RAW',
+  flushIntervalMs: 4000,
+  maxBatchSize: 15,
+  beforeFlush: async (range) => {
+    const m = String(range || '').match(/^'([^']+)'!/);
+    if (m && m[1]) await damBaoTabAnhHomNayTonTai(m[1]);
+  }
+});
+
+// 5.9 API SIÊU NHẸ TRA CỨU RIDER ĐIỂM DANH (~200 bytes — KHÔNG LỘ SĐT/BSX CỦA 300 RIDER KHÁC)
+app.get('/api/diem-danh/check-rider', async (req, res) => {
+  try {
+    const rawQ = String(req.query.q || req.query.id || '').trim();
+    const cleanQ = rawQ.replace(/[\s\u200B-\u200D\uFEFF\u00A0]+/g, ' ').trim().toLowerCase();
+    const cleanIdOnly = cleanQ.replace(/\s+/g, '');
+    if (!cleanIdOnly) {
+      return res.json({ found: false });
+    }
+
+    const caParam = String(req.query.ca || 'COT 1').toUpperCase();
+    const caTagReq = caParam.includes('2') ? 'COT2' : 'COT1';
+    const todayInfo = getTodayVNInfo();
+
+    const [pack] = await Promise.all([
+      fetchRiderDataCached(false),
+      ensureTodayCheckinRegistryLoaded(todayInfo)
+    ]);
+    const riders = pack?.data?.riders || [];
+
+    // Ưu tiên khớp chính xác mã ID trước; nếu gõ chữ >= 2 ký tự thì cho phép tìm theo tên
+    let found = riders.find(r => String(r.id || '').trim().toLowerCase() === cleanIdOnly);
+    if (!found && cleanQ.length >= 2 && !/^\d+$/.test(cleanIdOnly)) {
+      found = riders.find(r => String(r.name || '').toLowerCase().includes(cleanQ));
+    }
+
+    if (!found) {
+      return res.json({ found: false });
+    }
+
+    const rdId = String(found.id).trim();
+    const rdCaChuan = String(found.ca || 'COT 1').toUpperCase().includes('2') ? 'COT 2' : 'COT 1';
+    const rdCaTag = rdCaChuan === 'COT 2' ? 'COT2' : 'COT1';
+    const coLichLam = kiemTraLichLamHomNayServer(found, todayInfo);
+
+    const dupInfo = todayCheckinRegistry.keys.get(`${rdId}|${caTagReq}`) ||
+      todayCheckinRegistry.keys.get(`${rdId}|${rdCaTag}`) || null;
+
+    return res.json({
+      found: true,
+      rider: {
+        id: rdId,
+        name: found.name || rdId,
+        ca: found.ca || 'COT 1',
+        quanDeli: found.quanDeli || '',
+        phuongDeli: found.phuongDeli || '',
+        coLichLam,
+        daDiemDanhHomNay: Boolean(dupInfo),
+        gioDaDiemDanh: dupInfo?.gio || ''
+      }
+    });
+  } catch (err) {
+    console.warn('Lỗi check-rider điểm danh:', err.message);
+    return res.status(500).json({ found: false, message: 'Lỗi tra cứu tạm thời, vui lòng thử lại!' });
+  }
+});
+
+// 6. API: Điểm danh Rider (Ghi theo lô chống 429 cho 300+ Rider, xác thực lịch làm & chống trùng phía Server)
 app.post('/api/diem-danh', async (req, res) => {
   try {
     const { riderId, riderName, caDiemDanh, caThucTe, anhBase64, ghiChu, coLichLam, viDo, kinhDo } = req.body;
@@ -2744,6 +3175,40 @@ app.post('/api/diem-danh', async (req, res) => {
       return res.status(400).json({ success: false, message: 'Hôm nay bạn không có lịch làm, vui lòng check lại với FTE khu vực!' });
     }
 
+    const todayInfo = getTodayVNInfo();
+    const { now, p, timestamp, vn: ngayDiemDanh, gio: gioDiemDanh, iso: keyNgayIso } = todayInfo;
+    const tenTabAnhNgay = `ảnh - ${p.day}/${p.month}/${p.year}`;
+    const cleanRiderId = String(riderId).trim();
+
+    // Đảm bảo nạp sổ chống trùng hôm nay + danh sách Rider (từ RAM cache, <1ms)
+    const [riderPack] = await Promise.all([
+      fetchRiderDataCached(false).catch(() => null),
+      ensureTodayCheckinRegistryLoaded(todayInfo)
+    ]);
+
+    const rosterRiders = riderPack?.data?.riders || cachedRiderDataResponse?.riders || [];
+    const foundRd = rosterRiders.find(r => String(r.id).trim() === cleanRiderId) || null;
+
+    // Xác thực lại lịch làm phía Server (chống client bỏ qua kiểm tra)
+    if (foundRd && !kiemTraLichLamHomNayServer(foundRd, todayInfo)) {
+      return res.status(400).json({ success: false, message: 'Hôm nay bạn có lịch OFF / không có ca làm việc, vui lòng kiểm tra với FTE khu vực!' });
+    }
+
+    const caChuan = (foundRd?.ca || caThucTe || caDiemDanh || 'COT 1').toUpperCase().includes('2') ? 'COT 2' : 'COT 1';
+    const caTag = caChuan === 'COT 2' ? 'COT2' : 'COT1';
+    const finalRiderName = foundRd?.name || riderName || cleanRiderId;
+
+    // Chống điểm danh trùng 2 lần trong cùng 1 ca/ngày phía Server (kể cả mở tab ẩn danh)
+    const dupKey = `${cleanRiderId}|${caTag}`;
+    const existingDD = todayCheckinRegistry.keys.get(dupKey);
+    if (existingDD) {
+      return res.status(409).json({
+        success: false,
+        alreadyCheckedIn: true,
+        message: `Rider ${finalRiderName} (${cleanRiderId}) đã điểm danh ca ${caChuan} lúc ${existingDD.gio || 'hôm nay'} rồi!`
+      });
+    }
+
     let viTri = 'Không xác định';
     let khoangCachStr = 'Không xác định';
     const distanceMet = tinhKhoangCachMetTuToaDo(viDo, kinhDo);
@@ -2752,36 +3217,12 @@ app.post('/api/diem-danh', async (req, res) => {
       khoangCachStr = `${distanceMet}m`;
     }
 
-    const now = new Date();
-    const formatter = new Intl.DateTimeFormat('en-US', {
-      timeZone: 'Asia/Ho_Chi_Minh',
-      year: 'numeric', month: '2-digit', day: '2-digit',
-      hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false
-    });
-    const parts = formatter.formatToParts(now);
-    const p = {};
-    parts.forEach(({ type, value }) => { p[type] = value; });
-
-    const timestamp = `${p.hour}:${p.minute}:${p.second} ${p.day}/${p.month}/${p.year}`;
-    const ngayDiemDanh = `${p.day}/${p.month}/${p.year}`;
-    const gioDiemDanh = `${p.hour}:${p.minute}:${p.second}`;
-    const keyNgayIso = `${p.year}-${p.month}-${p.day}`;
-    const tenTabAnhNgay = `ảnh - ${p.day}/${p.month}/${p.year}`;
-
-    const caChuan = (caThucTe || caDiemDanh || 'COT 1').toUpperCase().includes('2') ? 'COT 2' : 'COT 1';
-    const caTag = caChuan === 'COT 2' ? 'COT2' : 'COT1';
-    const cleanRiderId = String(riderId).trim();
-
     // 1. Kiểm tra Pick cố định từ TỔNG QUAN RD
-    let hasFixedPick = false;
-    if (cachedRiderDataResponse && Array.isArray(cachedRiderDataResponse.riders)) {
-      const foundRd = cachedRiderDataResponse.riders.find(r => String(r.id).trim() === cleanRiderId);
-      if (foundRd && foundRd.tuyenPick && foundRd.tuyenPick.toString().trim() !== '' && foundRd.tuyenPick.toString().trim() !== '-') {
-        hasFixedPick = true;
-      }
-    }
+    const hasFixedPick = Boolean(
+      foundRd && foundRd.tuyenPick && foundRd.tuyenPick.toString().trim() !== '' && foundRd.tuyenPick.toString().trim() !== '-'
+    );
 
-    // 2. Kiểm tra Pick thế hôm nay từ LƯU ĐIỂM DANH!P:S & DATA BK PICK OPS 1-2
+    // 2. Kiểm tra Pick thế hôm nay từ LƯU ĐIỂM DANH!P:S & DATA BK PICK OPS 1-2 (đã có RAM cache 60s)
     const pickTheMapToday = await layVaLuuPickTheHomNay(ngayDiemDanh, false);
     const pickTheInfo = pickTheMapToday[cleanRiderId] || null;
     const hasPick = hasFixedPick || Boolean(pickTheInfo);
@@ -2792,45 +3233,37 @@ app.post('/api/diem-danh', async (req, res) => {
     const trangThaiDiemDanh = treInfo.isLate ? `Trễ ${treInfo.soPhutTre} phút` : 'Đã điểm danh';
 
     const tuanKey = getTuanKey(now);
-    const maAnh = `IMG_${riderId}_${Date.now()}`;
+    const maAnh = `IMG_${cleanRiderId}_${Date.now()}`;
     const tsNow = Date.now();
 
     if (anhBase64) {
       const anhToSave = String(anhBase64);
       if (anhToSave.length > MAX_SHEET_CELL_CHARS) {
-        console.warn(`Ảnh điểm danh của Rider ${riderId} vượt giới hạn ô Google Sheets (${anhToSave.length} ký tự), bỏ qua ghi Base64.`);
+        console.warn(`Ảnh điểm danh của Rider ${cleanRiderId} vượt giới hạn ô Google Sheets (${anhToSave.length} ký tự), bỏ qua ghi Base64.`);
       } else {
-        (async () => {
-          try {
-            await damBaoTabAnhHomNayTonTai(tenTabAnhNgay);
-            const rowAnh = [maAnh, riderId, riderName, caChuan, gioDiemDanh, ngayDiemDanh, keyNgayIso, tuanKey, tsNow.toString(), anhToSave];
-            await sheets.spreadsheets.values.append({
-              spreadsheetId: SPREADSHEET_ANH_ID,
-              range: `'${tenTabAnhNgay}'!A:J`,
-              valueInputOption: 'RAW',
-              requestBody: { values: [rowAnh] }
-            });
-          } catch (e) {
-            console.warn(`Lỗi lưu ảnh điểm danh cho Rider ${riderId}:`, e.message);
-          }
-        })();
+        const rowAnh = [maAnh, cleanRiderId, finalRiderName, caChuan, gioDiemDanh, ngayDiemDanh, keyNgayIso, tuanKey, tsNow.toString(), anhToSave];
+        anhDiemDanhWriteQueue.enqueue(`'${tenTabAnhNgay}'!A:J`, rowAnh, { riderId: cleanRiderId });
       }
     }
 
     const ghiChuFinal = anhBase64 ? 'Đã chụp ảnh xác thực tại trạm' : (ghiChu || 'Quét QR');
-    await damBaoSheetLuuDiemDanhDuCot();
     const newRow = [
-      timestamp, ngayDiemDanh, gioDiemDanh, riderId, riderName, caChuan,
+      timestamp, ngayDiemDanh, gioDiemDanh, cleanRiderId, finalRiderName, caChuan,
       trangThaiDiemDanh, ghiChuFinal, viDo || '', kinhDo || '', viTri, khoangCachStr,
       phanLoaiPickLuu, cfgGio.khungGio
     ];
 
-    await sheets.spreadsheets.values.append({
-      spreadsheetId: SPREADSHEET_TONG_QUAN_ID,
-      range: "'LƯU ĐIỂM DANH'!A:N",
-      valueInputOption: 'USER_ENTERED',
-      requestBody: { values: [newRow] },
+    // Ghi nhận tức thì vào sổ RAM trong ngày + đưa vào hàng đợi Batch Append (gom 30 dòng / 2.5s = 1 lệnh Google Sheets!)
+    todayCheckinRegistry.keys.set(dupKey, {
+      id: cleanRiderId,
+      name: finalRiderName,
+      ca: caChuan,
+      gio: gioDiemDanh
     });
+    todayCheckinRegistry.pendingRows.push({ key: dupKey, row: newRow });
+    invalidateLichSuDiemDanhCache();
+
+    diemDanhWriteQueue.enqueue("'LƯU ĐIỂM DANH'!A:N", newRow, { dupKey });
 
     return res.status(200).json({
       success: true,
@@ -2844,22 +3277,26 @@ app.post('/api/diem-danh', async (req, res) => {
   }
 });
 
-// 7. API: Lịch sử điểm danh hôm nay (Tính chuẩn khung giờ cho cả Pick cố định & Pick thế từ DATA BK PICK OPS 1-2 / LƯU ĐIỂM DANH!P:S)
+// 7. API: Lịch sử điểm danh hôm nay (Cache 15s + ETag 304 + Gộp tức thì các dòng đang nằm trong Batch Queue)
 app.get('/api/lich-su-diem-danh', async (req, res) => {
   try {
-    recheckKhoangCachDiemDanhSheet();
+    recheckKhoangCachDiemDanhSheet(); // Đã throttle tối đa 1 lần / 10 phút
 
-    const now = new Date();
-    const formatter = new Intl.DateTimeFormat('en-US', {
-      timeZone: 'Asia/Ho_Chi_Minh',
-      year: 'numeric', month: '2-digit', day: '2-digit'
-    });
-    const parts = formatter.formatToParts(now);
-    const p = {};
-    parts.forEach(({ type, value }) => { p[type] = value; });
-    const homNayChuan = `${p.day}/${p.month}/${p.year}`;
-    const homNayKhongSo0 = `${parseInt(p.day, 10)}/${parseInt(p.month, 10)}/${p.year}`;
-    const homNayIso = `${p.year}-${p.month}-${p.day}`;
+    const nowMs = Date.now();
+    if (!req.query.force && cachedLichSuDiemDanhPack && (nowMs - lastLichSuDiemDanhTime < 15000)) {
+      return sendJsonPack(req, res, cachedLichSuDiemDanhPack);
+    }
+    if (!req.query.force && lichSuDiemDanhInFlight) {
+      const sharedPack = await lichSuDiemDanhInFlight;
+      return sendJsonPack(req, res, sharedPack);
+    }
+
+    const computeJob = (async () => {
+    const todayInfo = getTodayVNInfo();
+    resetCheckinRegistryIfNewDay(todayInfo.iso);
+    const homNayChuan = todayInfo.vn;
+    const homNayKhongSo0 = todayInfo.vnNoZero;
+    const homNayIso = todayInfo.iso;
 
     const [resLuu, resRd, pickTheMapToday] = await Promise.all([
       sheets.spreadsheets.values.get({
@@ -2897,18 +3334,45 @@ app.get('/api/lich-su-diem-danh', async (req, res) => {
       });
     }
 
-    const rows = allRowsLuu.slice(1);
-    let list = rows
-      .filter(r => {
-        if (!r || r.length === 0) return false;
-        const valA = (r[0] || '').toString().trim();
-        const valB = (r[1] || '').toString().trim();
-        return valB === homNayChuan ||
-               valB === homNayKhongSo0 ||
-               chuanHoaNgayIso(valB) === homNayIso ||
-               valA.includes(homNayChuan) ||
-               valA.includes(homNayKhongSo0);
-      })
+    const sheetTodayRows = allRowsLuu.slice(1).filter(r => {
+      if (!r || r.length === 0) return false;
+      const valA = (r[0] || '').toString().trim();
+      const valB = (r[1] || '').toString().trim();
+      return valB === homNayChuan ||
+             valB === homNayKhongSo0 ||
+             chuanHoaNgayIso(valB) === homNayIso ||
+             valA.includes(homNayChuan) ||
+             valA.includes(homNayKhongSo0);
+    });
+
+    // Đồng bộ sổ chống trùng + gộp các dòng đang nằm trong hàng đợi Batch Queue để FTE thấy ngay lập tức
+    const seenSheetKeys = new Set();
+    sheetTodayRows.forEach((r) => {
+      const rId = (r[3] || '').toString().trim();
+      if (!rId) return;
+      const caTag = (r[5] || '').toString().toUpperCase().includes('2') ? 'COT2' : 'COT1';
+      const k = `${rId}|${caTag}`;
+      seenSheetKeys.add(k);
+      if (!todayCheckinRegistry.keys.has(k)) {
+        todayCheckinRegistry.keys.set(k, {
+          id: rId,
+          name: (r[4] || '').toString().trim(),
+          ca: caTag === 'COT2' ? 'COT 2' : 'COT 1',
+          gio: (r[2] || '').toString().trim()
+        });
+      }
+    });
+    todayCheckinRegistry.loadedFromSheet = true;
+
+    const mergedRows = [...sheetTodayRows];
+    todayCheckinRegistry.pendingRows.forEach((pItem) => {
+      if (!seenSheetKeys.has(pItem.key)) {
+        mergedRows.push(pItem.row);
+        seenSheetKeys.add(pItem.key);
+      }
+    });
+
+    let list = mergedRows
       .map((r, idx) => {
         const rId = (r[3] || '').toString().trim();
         const rName = (r[4] || '').toString().trim();
@@ -2955,9 +3419,20 @@ app.get('/api/lich-su-diem-danh', async (req, res) => {
       })
       .reverse();
 
-    res.json(list);
+    const pack = buildJsonPack(list);
+    cachedLichSuDiemDanhPack = pack;
+    lastLichSuDiemDanhTime = Date.now();
+    return pack;
+    })().finally(() => {
+      lichSuDiemDanhInFlight = null;
+    });
+
+    lichSuDiemDanhInFlight = computeJob;
+    const finalPack = await computeJob;
+    return sendJsonPack(req, res, finalPack);
   } catch (e) {
     console.warn('Lỗi đọc lịch sử điểm danh:', e.message);
+    if (cachedLichSuDiemDanhPack) return sendJsonPack(req, res, cachedLichSuDiemDanhPack);
     res.json([]);
   }
 });
@@ -4402,14 +4877,17 @@ xoaCacheXinOff();
 
 
 
-    // 3. Gửi thông báo Push cho từng Rider
-    pushTargets.forEach(t => {
-      guiThongBaoPushHaiChieu('RIDER', t.riderId, {
-        title: statusTarget === 'Đã duyệt' ? '✅ Đơn xin OFF tuần sau đã được DUYỆT' : '❌ Đơn xin OFF bị TỪ CHỐI',
-        body: `Đơn nghỉ ngày ${t.ngayNghiStr} của bạn đã được cập nhật: ${statusTarget}.`,
-        url: '/'
-      });
-    });
+    // 3. Gửi thông báo Push theo lô song song có giới hạn concurrency (không bắn ồ ạt không kiểm soát)
+    guiThongBaoPushHangLoatRiders(
+      pushTargets.map(t => ({
+        riderId: t.riderId,
+        payload: {
+          title: statusTarget === 'Đã duyệt' ? '✅ Đơn xin OFF tuần sau đã được DUYỆT' : '❌ Đơn xin OFF bị TỪ CHỐI',
+          body: `Đơn nghỉ ngày ${t.ngayNghiStr} của bạn đã được cập nhật: ${statusTarget}.`,
+          url: '/'
+        }
+      }))
+    );
 
     res.json({
       success: true,
@@ -4667,14 +5145,22 @@ async function layTenTabDoiDesTheoGid() {
 }
 
 
-// 1. API tải toàn bộ dữ liệu tra cứu Đổi Des (HCA HCB LH: Cột A = Mã đơn, Cột AH = Zone ID)
+let doiDesInFlight = null;
+
+// 1. API tải toàn bộ dữ liệu tra cứu Đổi Des (Pre-Gzip + ETag 304 + singleflight)
 app.get('/api/doi-des/data', async (req, res) => {
   try {
     const force = req.query.force === '1';
     if (!force && cacheDoiDesData.data && (Date.now() - cacheDoiDesData.ts) < 60 * 1000) {
-      return res.json(cacheDoiDesData.data);
+      if (!cacheDoiDesData.pack) cacheDoiDesData.pack = buildJsonPack(cacheDoiDesData.data);
+      return sendJsonPack(req, res, cacheDoiDesData.pack);
+    }
+    if (!force && doiDesInFlight) {
+      const sharedPack = await doiDesInFlight;
+      return sendJsonPack(req, res, sharedPack);
     }
 
+    const computeJob = (async () => {
     const { titleHca, titleSdd, titleHcm } = await layTenTabDoiDesTheoGid();
 
     const [resHca, resSdd, resHcm, resAutoFallback] = await Promise.allSettled([
@@ -4840,11 +5326,35 @@ app.get('/api/doi-des/data', async (req, res) => {
       zones: zoneLookupMap
     };
 
-    cacheDoiDesData = { ts: Date.now(), data: payload };
-    return res.json(payload);
+    const pack = buildJsonPack(payload);
+    cacheDoiDesData = { ts: Date.now(), data: payload, pack };
+    return pack;
+    })().finally(() => {
+      doiDesInFlight = null;
+    });
+    if (!force) doiDesInFlight = computeJob;
+    const finalPack = await computeJob;
+    return sendJsonPack(req, res, finalPack);
   } catch (err) {
     console.error('Lỗi tải dữ liệu Đổi Des:', err.message);
     return res.status(500).json({ success: false, message: 'Lỗi đọc dữ liệu Đổi Des: ' + err.message });
+  }
+});
+
+// 1.5 API tìm nhanh 1 mã đơn Đổi Des phía Server (nhẹ < 500 bytes cho tra cứu nhanh trên điện thoại)
+app.get('/api/doi-des/search', async (req, res) => {
+  try {
+    const code = String(req.query.code || '').trim().toUpperCase();
+    if (!code) return res.json({ success: true, found: false });
+    const data = cacheDoiDesData.data;
+    if (!data || !data.orders) {
+      return res.json({ success: true, found: false, cacheWarm: false });
+    }
+    const order = data.orders[code] || null;
+    const zone = order && order.zoneId ? (data.zones?.[order.zoneId] || null) : null;
+    return res.json({ success: true, found: Boolean(order), order, zone });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
   }
 });
 
@@ -6571,8 +7081,22 @@ function soSanhBangSVoiBangA(listS, listA) {
   };
 }
 
+let cachedLichXePack = null;
+let lastLichXeComputeTime = 0;
+let lichXeComputeInFlight = null;
+
 app.get('/api/lich-xe/data', async (req, res) => {
   try {
+    const force = req.query.force === '1';
+    if (!force && cachedLichXePack && (Date.now() - lastLichXeComputeTime < 30000)) {
+      return sendJsonPack(req, res, cachedLichXePack);
+    }
+    if (!force && lichXeComputeInFlight) {
+      const sharedPack = await lichXeComputeInFlight;
+      return sendJsonPack(req, res, sharedPack);
+    }
+
+    const computeJob = (async () => {
     const meta = await sheets.spreadsheets.get({
       spreadsheetId: SPREADSHEET_DOI_DES_ID,
       fields: 'sheets.properties(title,sheetId)'
@@ -6667,7 +7191,7 @@ app.get('/api/lich-xe/data', async (req, res) => {
       });
     }
 
-    return res.json({
+    const payload = {
       success: true,
       lastUpdate: new Date().toLocaleTimeString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }),
       tabXeOutbound,
@@ -6677,7 +7201,18 @@ app.get('/api/lich-xe/data', async (req, res) => {
       tripsA,
       recheckReport,
       orders
+    };
+    const pack = buildJsonPack(payload);
+    cachedLichXePack = pack;
+    lastLichXeComputeTime = Date.now();
+    return pack;
+    })().finally(() => {
+      lichXeComputeInFlight = null;
     });
+
+    if (!force) lichXeComputeInFlight = computeJob;
+    const finalPack = await computeJob;
+    return sendJsonPack(req, res, finalPack);
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
   }
@@ -6792,6 +7327,9 @@ app.post('/api/lich-xe/upload-spx', async (req, res) => {
       }).catch(e => console.warn('Cảnh báo format cột DATA OUTBOUND:', e.message));
     }
 
+    cachedLichXePack = null;
+    lastLichXeComputeTime = 0;
+
     res.json({
       success: true,
       message: `Đã đẩy ${cleanRows.length.toLocaleString('vi-VN')} đơn (đúng cột A → ${endColLetter}, giữ nguyên cột công thức AZ/BA & chuẩn hóa định dạng số/giờ) lên sheet ${tabData}!`
@@ -6803,9 +7341,23 @@ app.post('/api/lich-xe/upload-spx', async (req, res) => {
 
 
 
-// ================= API CHI TIẾT RIDER (OFF THÁNG + OFF ĐỘT XUẤT 2 ĐIỀU KIỆN + PERFORMANCE + BSX + SĐT) =================
+// ================= API CHI TIẾT RIDER (Cache 60s + Pre-Gzip ETag + hỗ trợ lọc ?riderId=...) =================
+let cachedRiderDetailPack = null;
+let lastRiderDetailComputeTime = 0;
+let riderDetailInFlight = null;
+
 app.get('/api/rider-detail-stats', async (req, res) => {
   try {
+    const reqRiderId = String(req.query.riderId || '').trim();
+    const force = req.query.force === '1';
+
+    let pack = null;
+    if (!force && cachedRiderDetailPack && (Date.now() - lastRiderDetailComputeTime < 60000)) {
+      pack = cachedRiderDetailPack;
+    } else if (!force && riderDetailInFlight) {
+      pack = await riderDetailInFlight;
+    } else {
+      const computeJob = (async () => {
     const [resTongQuan, resAccRider, resFilterTab] = await Promise.all([
       sheets.spreadsheets.values.get({ spreadsheetId: SPREADSHEET_TONG_QUAN_ID, range: "'TỔNG QUAN RD'!M1:ZZ" }),
       sheets.spreadsheets.values.get({ spreadsheetId: SPREADSHEET_ACCOUNT_ID, range: "'ACCOUNT_RIDER'!A2:F" }),
@@ -6922,7 +7474,22 @@ app.get('/api/rider-detail-stats', async (req, res) => {
       };
     }
 
-    res.json({ success: true, byRiderId });
+    const builtPack = buildJsonPack({ success: true, byRiderId });
+    cachedRiderDetailPack = builtPack;
+    lastRiderDetailComputeTime = Date.now();
+    return builtPack;
+      })().finally(() => {
+        riderDetailInFlight = null;
+      });
+      if (!force) riderDetailInFlight = computeJob;
+      pack = await computeJob;
+    }
+
+    if (reqRiderId) {
+      const single = pack?.data?.byRiderId?.[reqRiderId] || null;
+      return res.json({ success: true, rider: single, byRiderId: single ? { [reqRiderId]: single } : {} });
+    }
+    return sendJsonPack(req, res, pack);
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
   }
@@ -7027,21 +7594,47 @@ app.post('/api/push/subscribe', async (req, res) => {
 
 let cachedPushSubRows = null;
 let lastPushSubFetchTime = 0;
+const deadPushEndpoints = new Set();
+
+async function layDanhSachPushSubsCached() {
+  let rows = cachedPushSubRows;
+  if (!rows || (Date.now() - lastPushSubFetchTime > 300000)) {
+    const resRows = await sheets.spreadsheets.values.get({
+      spreadsheetId: SPREADSHEET_ACCOUNT_ID,
+      range: "'PUSH_SUBSCRIPTIONS'!A3:E"
+    });
+    rows = resRows.data.values || [];
+    cachedPushSubRows = rows;
+    lastPushSubFetchTime = Date.now();
+  }
+  return rows;
+}
+
+async function sendPushBatched(tasks, batchSize = 15) {
+  for (let i = 0; i < tasks.length; i += batchSize) {
+    const chunk = tasks.slice(i, i + batchSize);
+    await Promise.allSettled(chunk.map(async ({ subObj, payloadStr }) => {
+      const ep = subObj?.endpoint || '';
+      if (ep && deadPushEndpoints.has(ep)) return;
+      try {
+        await webpushLib.sendNotification(subObj, payloadStr);
+      } catch (errSend) {
+        const sc = errSend?.statusCode || errSend?.status;
+        if (ep && (sc === 404 || sc === 410)) {
+          deadPushEndpoints.add(ep); // Bỏ qua thiết bị đã gỡ app/hết hạn subscription
+        }
+      }
+    }));
+  }
+}
 
 async function guiThongBaoPushHaiChieu(targetType, targetRiderId, payloadObj) {
   try {
     const keys = await damBaoVapidKeys();
     if (!keys || !webpushLib) return;
-    let rows = cachedPushSubRows;
-    if (!rows || (Date.now() - lastPushSubFetchTime > 300000)) {
-      const resRows = await sheets.spreadsheets.values.get({
-        spreadsheetId: SPREADSHEET_ACCOUNT_ID,
-        range: "'PUSH_SUBSCRIPTIONS'!A3:E"
-      });
-      rows = resRows.data.values || [];
-      cachedPushSubRows = rows;
-      lastPushSubFetchTime = Date.now();
-    }
+    const rows = await layDanhSachPushSubsCached();
+    const payloadStr = JSON.stringify(payloadObj);
+    const tasks = [];
     for (const r of rows) {
       const uid = String(r[0] || '').trim();
       const role = String(r[1] || '').trim().toUpperCase();
@@ -7052,17 +7645,61 @@ async function guiThongBaoPushHaiChieu(targetType, targetRiderId, payloadObj) {
         : (uid === String(targetRiderId).trim());
       if (!isMatch) continue;
       try {
-        await webpushLib.sendNotification(JSON.parse(subRaw), JSON.stringify(payloadObj));
-      } catch (errSend) {}
+        tasks.push({ subObj: JSON.parse(subRaw), payloadStr });
+      } catch (e) {}
     }
+    if (tasks.length > 0) await sendPushBatched(tasks, 15);
+  } catch (e) {}
+}
+
+async function guiThongBaoPushHangLoatRiders(items) {
+  try {
+    if (!Array.isArray(items) || items.length === 0) return;
+    const keys = await damBaoVapidKeys();
+    if (!keys || !webpushLib) return;
+    const rows = await layDanhSachPushSubsCached();
+    const subByUid = new Map();
+    for (const r of rows) {
+      const uid = String(r[0] || '').trim();
+      const subRaw = r[3];
+      if (!uid || !subRaw) continue;
+      try {
+        if (!subByUid.has(uid)) subByUid.set(uid, []);
+        subByUid.get(uid).push(JSON.parse(subRaw));
+      } catch (e) {}
+    }
+    const tasks = [];
+    items.forEach(({ riderId, payload }) => {
+      const subs = subByUid.get(String(riderId || '').trim());
+      if (!subs || subs.length === 0) return;
+      const payloadStr = JSON.stringify(payload);
+      subs.forEach(subObj => tasks.push({ subObj, payloadStr }));
+    });
+    if (tasks.length > 0) await sendPushBatched(tasks, 15);
   } catch (e) {}
 }
 
 
-
-
-// Khởi chạy server
+// Khởi chạy server + nạp cấu hình ca bền vững + xả sạch hàng đợi khi tắt server (Graceful Shutdown)
 const PORT = process.env.PORT || 5000;
-app.listen(PORT, '0.0.0.0', () => {
+const server = app.listen(PORT, '0.0.0.0', () => {
   console.log(`Backend server đang chạy tại cổng: ${PORT}`);
+  setTimeout(() => { taiCauHinhHaiCaTuSheet(); }, 2000);
 });
+
+let isShuttingDown = false;
+async function gracefulShutdown(signal) {
+  if (isShuttingDown) return;
+  isShuttingDown = true;
+  console.log(`Nhận tín hiệu ${signal}, đang đẩy nốt hàng đợi điểm danh lên Google Sheets...`);
+  try {
+    await Promise.all([
+      diemDanhWriteQueue.flushAll(),
+      anhDiemDanhWriteQueue.flushAll()
+    ]);
+  } catch (e) {}
+  server.close(() => process.exit(0));
+  setTimeout(() => process.exit(0), 10000).unref();
+}
+process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
+process.on('SIGINT', () => gracefulShutdown('SIGINT'));
