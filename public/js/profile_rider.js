@@ -61,6 +61,46 @@ window.checkDonChuaDuyet = async function(showTopBanner = true) {
 };
 
 
+window.capNhatCanhBaoThieuThongTinRider = function(userObj) {
+    let u = userObj;
+    if (!u) {
+        try { u = JSON.parse(localStorage.getItem('KV2_LOGGED_USER') || 'null'); } catch (e) {}
+    }
+    const alertBox = document.getElementById('alertThieuThongTinRider');
+    const txtEl = document.getElementById('txtThieuThongTinRider');
+    if (!alertBox || !u || String(u.role || '').toUpperCase() !== 'RIDER') return;
+
+    const phone = chuanHoaSdtClient(u.phone || '');
+    const quanO = String(u.quanO || '').trim();
+    const bsx = String(u.bienSoXe || '').trim();
+
+    const missing = [];
+    let firstMissingId = 'profPhone';
+    if (!phone || phone.length < 9) { missing.push('Số điện thoại'); if (!firstMissingId) firstMissingId = 'profPhone'; }
+    if (!quanO) { missing.push('Quận ở hiện tại'); if (phone && phone.length >= 9) firstMissingId = 'profQuanO'; }
+    if (!bsx) { missing.push('Biển số xe'); if (phone && phone.length >= 9 && quanO) firstMissingId = 'profBienSoXe'; }
+
+    window._riderFirstMissingFieldId = firstMissingId;
+    if (missing.length > 0) {
+        if (txtEl) {
+            txtEl.innerHTML = `Hồ sơ còn thiếu: <b>${escProfileHtml(missing.join(', '))}</b>. Vui lòng điền đầy đủ để Điều phối KV2 liên hệ hỗ trợ tuyến &amp; xử lý đơn gấp!`;
+        }
+        alertBox.classList.remove('d-none');
+    } else {
+        alertBox.classList.add('d-none');
+    }
+};
+
+window.diDenDienThongTinRider = function() {
+    if (typeof window.toggleDrawerHoSoRider === 'function') window.toggleDrawerHoSoRider(true);
+    if (typeof window.moKhoaHoSoRider === 'function') window.moKhoaHoSoRider();
+    const targetId = window._riderFirstMissingFieldId || 'profPhone';
+    setTimeout(() => {
+        const el = document.getElementById(targetId);
+        if (el) { el.focus(); el.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+    }, 80);
+};
+
 // THEO DÕI KHI RIDER BẤM VÀO TAB PROFILE ĐỂ LOAD LỊCH SỬ
 document.addEventListener('DOMContentLoaded', () => {
     const originalChuyenTab = window.chuyenTab;
@@ -81,21 +121,26 @@ document.addEventListener('DOMContentLoaded', () => {
             } catch(e) {}
             
             if (user) {
-                document.getElementById('profName').innerText = user.name;
-                document.getElementById('profId').innerText = user.id;
+                const nameClean = String(user.name || '').normalize('NFC').trim();
+                const nameEl = document.getElementById('profName');
+                if (nameEl) nameEl.innerText = nameClean;
+                const idEl = document.getElementById('profId');
+                if (idEl) idEl.innerText = user.id;
                 const phoneInput = document.getElementById('profPhone');
                 const quanOInput = document.getElementById('profQuanO');
                 const bsxInput = document.getElementById('profBienSoXe');
-                if (phoneInput) phoneInput.value = chuanHoaSdtClient(user.phone || '');
+                const normPhone = chuanHoaSdtClient(user.phone || '');
+                if (phoneInput) phoneInput.value = normPhone;
                 if (quanOInput) quanOInput.value = user.quanO || '';
                 if (bsxInput) bsxInput.value = user.bienSoXe || '';
 
-                if (user.phone && user.phone.trim() !== '') {
+                const isFullInfo = Boolean(normPhone && normPhone.length >= 9 && String(user.quanO || '').trim() && String(user.bienSoXe || '').trim());
+                if (isFullInfo) {
                     window.khoaHoSoRiderLai();
                 } else {
                     window.moKhoaHoSoRider();
                 }
-
+                window.capNhatCanhBaoThieuThongTinRider(user);
                 loadLichSuCuaRider(user.id);
             }
         }
@@ -240,7 +285,9 @@ window.capNhatHoSoRider = async function() {
                 const parts = [user.phone || 'Chưa có SĐT', user.quanO || '', user.bienSoXe || ''].filter(Boolean);
                 summaryInline.innerText = parts.join(' • ');
             }
-            if (typeof window.toggleDrawerHoSoRider === 'function') window.toggleDrawerHoSoRider(false);
+            window.capNhatCanhBaoThieuThongTinRider(user);
+            const hasAll3 = Boolean(user.phone && user.phone.length >= 9 && user.quanO && user.bienSoXe);
+            if (hasAll3 && typeof window.toggleDrawerHoSoRider === 'function') window.toggleDrawerHoSoRider(false);
         } else alert("❌ Lỗi: " + data.message);
     } catch (e) {
         alert("Lỗi kết nối máy chủ!");
@@ -273,12 +320,12 @@ window.hienThiLichOffThucTe = function(riderId) {
         return;
     }
 
-    // 1. DÒ LỊCH OFF DỰA THEO NGÀY HÔM NAY (TUẦN NÀY)
+    // 1. DÒ LỊCH OFF DỰA THEO NGÀY HÔM NAY (TUẦN NÀY) + HIỆU ỨNG TRỰC QUAN
     let offDays = [];
+    let isOffToday = false;
+    const today = new Date();
+    const todayStr = `${String(today.getDate()).padStart(2, '0')}/${String(today.getMonth() + 1).padStart(2, '0')}`;
     if (typeof dateHeadersGlobal !== 'undefined' && dateHeadersGlobal.length > 0) {
-        const today = new Date();
-        const todayStr = `${String(today.getDate()).padStart(2, '0')}/${String(today.getMonth() + 1).padStart(2, '0')}`;
-        
         let startIdx = dateHeadersGlobal.findIndex(d => d.date.includes(todayStr));
         if (startIdx === -1) {
             startIdx = dateHeadersGlobal.findIndex(d => (d.thu || '').includes('Thứ 2') || (d.thu || '').includes('T2'));
@@ -292,13 +339,38 @@ window.hienThiLichOffThucTe = function(riderId) {
             const sched = (rd.dailySchedule && rd.dailySchedule[dh.date]) ? rd.dailySchedule[dh.date].toLowerCase().trim() : '';
             if (sched.includes('off')) {
                 const thuGoc = (dh.thu || '').replace('Thứ ', 'T').replace('Chủ nhật', 'CN');
-                offDays.push(`${thuGoc} (${dh.date.substring(0,5)})`);
+                const ddmm = dh.date.substring(0, 5);
+                const isTodayCell = ddmm === todayStr;
+                if (isTodayCell) isOffToday = true;
+                offDays.push({ thu: thuGoc, ddmm, isToday: isTodayCell, raw: rd.dailySchedule[dh.date] });
             }
         });
     }
 
-    if (offDays.length === 0) boxOff.innerHTML = `<span class="text-success"><i class="bi bi-check-circle-fill me-1"></i>Full (Không có OFF)</span>`;
-    else boxOff.innerHTML = `<span class="text-danger fw-bold">${offDays.join(', ')}</span>`;
+    const cardOff = document.getElementById('cardLichOffTuanRider');
+    const badgeOff = document.getElementById('badgeTrangThaiOffTuan');
+    if (cardOff) {
+        cardOff.classList.remove('rider-off-pulse-today', 'rider-off-pulse-week', 'rider-off-full-safe');
+    }
+
+    if (offDays.length === 0) {
+        if (cardOff) cardOff.classList.add('rider-off-full-safe');
+        if (badgeOff) {
+            badgeOff.className = 'badge bg-success';
+            badgeOff.innerText = 'Full tuần';
+        }
+        boxOff.innerHTML = `<div class="text-success fw-bold" style="font-size:12.5px;"><i class="bi bi-check-circle-fill me-1"></i>Đi làm Full (0 OFF)</div>`;
+    } else {
+        if (cardOff) cardOff.classList.add(isOffToday ? 'rider-off-pulse-today' : 'rider-off-pulse-week');
+        if (badgeOff) {
+            badgeOff.className = isOffToday ? 'badge bg-danger' : 'badge bg-warning text-dark';
+            badgeOff.innerText = isOffToday ? 'Hôm nay OFF' : `${offDays.length} ngày OFF`;
+        }
+        const pillsHtml = offDays.map(d =>
+            `<span class="badge ${d.isToday ? 'bg-danger text-white' : 'bg-danger-subtle text-danger border border-danger-subtle'} font-monospace" style="font-size:11px; padding:4px 6px;">${escProfileHtml(d.thu)} (${escProfileHtml(d.ddmm)})${d.isToday ? ' • Nay' : ''}</span>`
+        ).join('');
+        boxOff.innerHTML = `<div class="d-flex flex-wrap gap-1 mt-1">${pillsHtml}</div>`;
+    }
 
     // 2. HIỂN THỊ CA
     if (badgeCa) {
@@ -426,8 +498,11 @@ document.addEventListener('DOMContentLoaded', () => {
             
             if (user) {
                 const normPhone = chuanHoaSdtClient(user.phone || '');
-                document.getElementById('profName').innerText = user.name;
-                document.getElementById('profId').innerText = user.id;
+                const nameClean = String(user.name || '').normalize('NFC').trim();
+                const nameEl = document.getElementById('profName');
+                if (nameEl) nameEl.innerText = nameClean;
+                const idEl = document.getElementById('profId');
+                if (idEl) idEl.innerText = user.id;
                 
                 const phoneInput = document.getElementById('profPhone');
                 const quanOInput = document.getElementById('profQuanO');
@@ -442,14 +517,15 @@ document.addEventListener('DOMContentLoaded', () => {
                     summaryInline.innerText = parts.join(' • ');
                 }
 
-                if (normPhone) {
+                const hasAllInfo = Boolean(normPhone && normPhone.length >= 9 && String(user.quanO || '').trim() && String(user.bienSoXe || '').trim());
+                if (hasAllInfo) {
                     window.khoaHoSoRiderLai();
-                    // Thu gọn form SĐT/Quận ở/BSX để màn hình điện thoại hiển thị ngay thông tin quan trọng
                     window.toggleDrawerHoSoRider(false);
                 } else {
                     window.moKhoaHoSoRider();
                     window.toggleDrawerHoSoRider(true);
                 }
+                window.capNhatCanhBaoThieuThongTinRider(user);
 
                 loadLichSuCuaRider(user.id);
                 window.hienThiLichOffThucTe(user.id);

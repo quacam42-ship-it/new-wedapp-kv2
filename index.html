@@ -428,13 +428,21 @@
       .table th, .table td { font-size: 0.74rem; padding: 6px 6px !important; }
     }
 
-/* KHÓA CỨNG ẨN NÚT TẠO ẢNH, CẬP NHẬT NGAY & MỤC ĐIỂM DANH ĐỐI VỚI RIDER */
+/* KHÓA CỨNG ẨN NÚT TẠO ẢNH, CẬP NHẬT NGAY, THANH MENU TRÊN & MỤC ĐIỂM DANH ĐỐI VỚI RIDER */
+    body.role-rider .top-navbar,
     body.role-rider #btnMoModalBaoCaoAnh,
     body.role-rider #btnManualSyncHangHoa,
     body.role-rider #btn-diemDanh,
     body.role-rider #section-diemDanh,
     body.role-rider #adminControlCenterStrip {
       display: none !important;
+    }
+    body.role-rider {
+      padding-top: 8px !important;
+      padding-bottom: 72px !important;
+    }
+    body.role-rider #globalTabLoadingWrap {
+      top: 0 !important;
     }
 
     /* ========= GIAO DIỆN TINH GỌN KV2 (RIDER MOBILE-FIRST & ADMIN CONTROL CENTER) ========= */
@@ -495,44 +503,206 @@
     .rider-hero-bar {
       background: linear-gradient(135deg, #1d4ed8 0%, #1e40af 100%);
       color: #ffffff;
-      padding: 14px 16px;
+      padding: 14px 15px 12px 15px;
+    }
+    /* Sửa triệt để lỗi mất dấu tiếng Việt chữ hoa (Ầ, Ố, Ắ...) do overflow:hidden + line-height thấp */
+    .rider-hero-name {
+      font-size: 1.12rem;
+      font-weight: 800;
+      line-height: 1.5;
+      padding-top: 2px;
+      margin: 0;
+      color: #ffffff;
+      overflow: visible;
+      white-space: normal;
+      word-break: break-word;
     }
     .rider-hero-btn {
       background: rgba(255, 255, 255, 0.16);
       border: 1px solid rgba(255, 255, 255, 0.3);
       color: #ffffff;
-      font-size: 0.76rem;
+      font-size: 0.74rem;
       font-weight: 700;
       border-radius: 9px;
-      padding: 5px 10px;
+      padding: 5px 9px;
       transition: background 0.15s ease;
+      white-space: nowrap;
     }
     .rider-hero-btn:hover { background: rgba(255, 255, 255, 0.28); color: #ffffff; }
-    .rider-stat-strip {
-      display: flex;
-      flex-wrap: nowrap;
-      background: #f8fafc;
-      border: 1px solid #e2e8f0;
-      border-radius: 12px;
-      overflow: hidden;
-    }
-    .rider-stat-cell {
-      flex: 1 1 0;
-      min-width: 0;
-      padding: 9px 6px;
-      text-align: center;
-      cursor: pointer;
-      border-right: 1px solid #e2e8f0;
+    .rider-hero-logout {
+      background: rgba(239, 68, 68, 0.28);
+      border: 1px solid rgba(254, 202, 202, 0.55);
+      color: #ffffff;
+      font-size: 0.74rem;
+      font-weight: 700;
+      border-radius: 9px;
+      padding: 5px 9px;
+      white-space: nowrap;
       transition: background 0.15s ease;
     }
-    .rider-stat-cell:last-child { border-right: none; }
-    .rider-stat-cell:hover { background: #eff6ff; }
-    .rider-stat-title {
-      font-size: 0.68rem;
-      color: #64748b;
-      font-weight: 700;
-      text-transform: uppercase;
+    .rider-hero-logout:hover { background: rgba(220, 38, 38, 0.75); color: #ffffff; }
+    .rider-util-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 10px;
+      padding-top: 9px;
+      border-top: 1px solid rgba(255, 255, 255, 0.22);
     }
+    .rider-util-pill {
+      background: rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.24);
+      color: #ffffff;
+      font-size: 0.7rem;
+      font-weight: 700;
+      border-radius: 999px;
+      padding: 3px 9px;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      cursor: pointer;
+    }
+    .rider-util-pill:hover { background: rgba(255, 255, 255, 0.26); color: #ffffff; }
+
+    /* CẢNH BÁO THIẾU THÔNG TIN CÁ NHÂN RIDER */
+    .rider-missing-alert {
+      background: #fff7ed;
+      border: 1.5px solid #fb923c;
+      border-radius: 12px;
+      padding: 9px 11px;
+      animation: kv2PulseAmber 2s ease-in-out infinite;
+    }
+
+    /* BỐ CỤC MỚI CHO 3 Ô: HÀNG 1 (2 Ô LỚN) + HÀNG 2 (NHÓM CỦA TÔI NGANG 100%) */
+    .rider-info-grid-top {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+    }
+    .rider-info-card {
+      background: #ffffff;
+      border: 1.5px solid #e2e8f0;
+      border-radius: 13px;
+      padding: 10px 10px;
+      cursor: pointer;
+      transition: transform 0.14s ease, box-shadow 0.14s ease;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      min-height: 112px;
+    }
+    .rider-info-card:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 5px 14px rgba(15, 23, 42, 0.08);
+    }
+    .rider-card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px;
+      margin-bottom: 4px;
+    }
+    .rider-stat-title {
+      font-size: 0.67rem;
+      color: #475569;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.2px;
+    }
+    .rider-group-card {
+      background: linear-gradient(135deg, #eff6ff 0%, #f8fafc 100%);
+      border: 1.5px solid #93c5fd;
+      border-left: 4px solid #2563eb;
+      border-radius: 13px;
+      padding: 10px 12px;
+      cursor: pointer;
+      transition: transform 0.14s ease, box-shadow 0.14s ease;
+    }
+    .rider-group-card:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 5px 14px rgba(37, 99, 235, 0.12);
+    }
+
+    /* HIỆU ỨNG TRỰC QUAN CHO Ô LỊCH OFF TUẦN & ĐƠN TỒN TUYẾN */
+    @keyframes kv2BlinkGreen {
+      0%, 100% {
+        background-color: #ecfdf5;
+        border-color: #10b981;
+        box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.42);
+      }
+      50% {
+        background-color: #d1fae5;
+        border-color: #059669;
+        box-shadow: 0 0 0 6px rgba(16, 185, 129, 0);
+      }
+    }
+    @keyframes kv2PulseRed {
+      0%, 100% {
+        background-color: #fff1f2;
+        border-color: #f43f5e;
+        box-shadow: 0 0 0 0 rgba(244, 63, 94, 0.38);
+      }
+      50% {
+        background-color: #ffe4e6;
+        border-color: #e11d48;
+        box-shadow: 0 0 0 6px rgba(244, 63, 94, 0);
+      }
+    }
+    @keyframes kv2PulseAmber {
+      0%, 100% {
+        border-color: #f59e0b;
+        box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.32);
+      }
+      50% {
+        border-color: #ea580c;
+        box-shadow: 0 0 0 5px rgba(245, 158, 11, 0);
+      }
+    }
+    @keyframes kv2HvFlash {
+      0%, 100% { background-color: #dc2626; color: #ffffff; transform: scale(1); }
+      50% { background-color: #991b1b; color: #fef08a; transform: scale(1.02); }
+    }
+    .rider-ton-safe-blink {
+      animation: kv2BlinkGreen 1.8s ease-in-out infinite;
+    }
+    .rider-ton-warn-blink {
+      background: #fff7ed;
+      border-color: #fb923c;
+      animation: kv2PulseAmber 2.2s ease-in-out infinite;
+    }
+    .rider-off-pulse-today {
+      animation: kv2PulseRed 1.8s ease-in-out infinite;
+    }
+    .rider-off-pulse-week {
+      background: #fffbeb;
+      border-color: #f59e0b;
+      animation: kv2PulseAmber 2.4s ease-in-out infinite;
+    }
+    .rider-off-full-safe {
+      background: #f0fdf4;
+      border-color: #86efac;
+    }
+    .rider-hv-alert-blink {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
+      padding: 3px 6px;
+      border-radius: 7px;
+      font-size: 0.68rem;
+      font-weight: 800;
+      animation: kv2HvFlash 1.2s ease-in-out infinite;
+    }
+    .rider-live-dot {
+      display: inline-block;
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      margin-right: 4px;
+      vertical-align: middle;
+    }
+    .rider-live-dot.dot-green { background: #bbf7d0; box-shadow: 0 0 6px #ffffff; }
+    .rider-live-dot.dot-red { background: #fecaca; box-shadow: 0 0 6px #ffffff; }
     .rider-quick-grid {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -570,43 +740,51 @@
     .rider-slot-pill.slot-mine { background: #eff6ff; border-color: #93c5fd; color: #1d4ed8; }
     .rider-slot-pill.slot-spec { background: #fffbeb; border-color: #fde68a; color: #b45309; }
 
-    /* THANH ĐIỀU HƯỚNG ĐÁY CHO RIDER TRÊN ĐIỆN THOẠI (KHÔNG CÓ MỤC ĐIỂM DANH) */
+    /* THANH ĐIỀU HƯỚNG ĐÁY CHO RIDER TRÊN MỌI MÀN HÌNH (THAY THẾ MENU ĐỈNH — ẨN ĐIỂM DANH QR) */
     #riderMobileBottomNav {
       display: none;
     }
-    @media (max-width: 768px) {
-      body.role-rider {
-        padding-bottom: 66px !important;
-      }
-      body.role-rider #riderMobileBottomNav {
-        display: grid;
-        grid-template-columns: repeat(4, minmax(0, 1fr));
-        position: fixed;
-        left: 0;
-        right: 0;
-        bottom: 0;
-        z-index: 1055;
-        background: #ffffff;
-        border-top: 1px solid #cbd5e1;
-        box-shadow: 0 -4px 14px rgba(15, 23, 42, 0.08);
-        padding: 5px 4px calc(5px + env(safe-area-inset-bottom, 0px));
-      }
-      #riderMobileBottomNav .rider-bnav-btn {
-        border: none;
-        background: transparent;
-        color: #64748b;
-        font-size: 0.69rem;
-        font-weight: 700;
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        justify-content: center;
-        gap: 1px;
-        padding: 3px 2px;
-      }
-      #riderMobileBottomNav .rider-bnav-btn i { font-size: 1.05rem; line-height: 1.1; }
-      #riderMobileBottomNav .rider-bnav-btn.active { color: #1d4ed8; }
+    body.role-rider #riderMobileBottomNav {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 1055;
+      background: #ffffff;
+      border-top: 1px solid #cbd5e1;
+      box-shadow: 0 -4px 16px rgba(15, 23, 42, 0.1);
+      padding: 6px 6px calc(6px + env(safe-area-inset-bottom, 0px));
     }
+    @media (min-width: 769px) {
+      body.role-rider #riderMobileBottomNav {
+        left: 50%;
+        right: auto;
+        bottom: 12px;
+        transform: translateX(-50%);
+        width: min(520px, 92vw);
+        border: 1px solid #cbd5e1;
+        border-radius: 999px;
+        padding: 6px 12px;
+        box-shadow: 0 8px 24px rgba(15, 23, 42, 0.14);
+      }
+    }
+    #riderMobileBottomNav .rider-bnav-btn {
+      border: none;
+      background: transparent;
+      color: #64748b;
+      font-size: 0.7rem;
+      font-weight: 700;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 1px;
+      padding: 3px 2px;
+    }
+    #riderMobileBottomNav .rider-bnav-btn i { font-size: 1.05rem; line-height: 1.1; }
+    #riderMobileBottomNav .rider-bnav-btn.active { color: #1d4ed8; }
     /* THANH MENU CUỘN NGANG + NÚT MŨI TÊN QUA LẠI */
     .menu-scroll-wrapper {
       display: flex;
@@ -1939,42 +2117,62 @@
 
 </div>
 
-<!-- ==================== 7. HỒ SƠ RIDER (PROFILE — TINH GỌN MOBILE-FIRST, ẨN MỤC ĐIỂM DANH QR) ==================== -->
-    <div id="section-profile" class="content-section">
-      <div class="row g-2">
+<!-- ==================== 7. HỒ SƠ RIDER (PROFILE — TINH GỌN MOBILE-FIRST, ẨN MENU TRÊN & ĐIỂM DANH QR) ==================== -->
+    <div id="section-profile" class="content-section px-2 px-md-3">
+      <div class="row g-2" style="max-width: 1480px; margin: 0 auto;">
         <div class="col-12 col-lg-5">
           <div class="rider-profile-shell shadow-sm h-100 d-flex flex-column">
-            <!-- HERO HEADER GỌN GÀNG + NÚT THU/MỞ HỒ SƠ -->
+            <!-- HERO HEADER GỌN GÀNG + NÚT HỒ SƠ & ĐĂNG XUẤT NGAY TẠI ĐÂY -->
             <div class="rider-hero-bar">
               <div class="d-flex justify-content-between align-items-start gap-2">
-                <div class="min-w-0">
+                <div class="flex-grow-1" style="min-width: 0;">
                   <div class="d-flex align-items-center gap-2 flex-wrap">
-                    <h5 class="fw-bold mb-0 text-white text-truncate" id="profName">TÊN RIDER</h5>
-                    <span class="badge bg-light text-dark font-monospace" id="profCaBadge">CA -</span>
+                    <h5 class="rider-hero-name" id="profName">TÊN RIDER</h5>
+                    <span class="badge bg-light text-dark font-monospace flex-shrink-0" id="profCaBadge">CA -</span>
                   </div>
-                  <div class="small font-monospace opacity-75 mt-1">
+                  <div class="small font-monospace opacity-90 mt-1" style="line-height: 1.4;">
                     ID: <span id="profId" class="fw-bold">MÃ ID</span>
                     <span class="mx-1">•</span>
                     <span id="profSummaryMiniLine">Đang tải...</span>
                   </div>
                 </div>
-                <button type="button" class="rider-hero-btn flex-shrink-0" id="btnToggleHoSoCaNhanRider" onclick="window.toggleDrawerHoSoRider()">
-                  <i class="bi bi-person-vcard me-1"></i>Hồ sơ
-                </button>
+                <div class="d-flex flex-column gap-1 flex-shrink-0 align-items-end">
+                  <button type="button" class="rider-hero-btn" id="btnToggleHoSoCaNhanRider" onclick="window.toggleDrawerHoSoRider()">
+                    <i class="bi bi-person-vcard me-1"></i>Hồ sơ
+                  </button>
+                  <button type="button" class="rider-hero-logout" onclick="xuLyDangXuat()" title="Đăng xuất tài khoản">
+                    <i class="bi bi-box-arrow-right me-1"></i>Đăng xuất
+                  </button>
+                </div>
               </div>
-              <div class="mt-2 pt-2 border-top border-white border-opacity-25 d-flex flex-column gap-1" style="font-size: 11.5px;">
-                <div class="text-truncate" title="Thông tin Pick (Lấy hàng)">
+              <div class="mt-2 pt-2 border-top border-white border-opacity-25 d-flex flex-column gap-1" style="font-size: 11.5px; line-height: 1.4;">
+                <div title="Thông tin Pick (Lấy hàng)">
                   <i class="bi bi-box-seam me-1 opacity-75"></i><span class="opacity-75">Pick:</span>
                   <span id="profPickInfo" class="fw-bold font-monospace">Đang tải...</span>
                 </div>
-                <div class="text-truncate" title="Thông tin Deli (Giao hàng)">
+                <div title="Thông tin Deli (Giao hàng)">
                   <i class="bi bi-motorcycle me-1 opacity-75"></i><span class="opacity-75">Deli:</span>
                   <span id="profDeliInfo" class="fw-bold font-monospace">Đang tải...</span>
                 </div>
               </div>
+              <!-- DẢI TIỆN ÍCH NHANH THAY CHO MENU ĐỈNH -->
+              <div class="rider-util-bar">
+                <button type="button" class="rider-util-pill" onclick="lamMoiDuLieu()" title="Tải lại dữ liệu mới nhất">
+                  <i class="bi bi-arrow-clockwise"></i>Làm mới
+                </button>
+                <button type="button" class="rider-util-pill" onclick="dangKyThongBaoDienThoai()" title="Bật nhận thông báo duyệt đơn OFF về điện thoại">
+                  <i class="bi bi-bell-fill text-warning"></i>Bật TB
+                </button>
+                <button type="button" class="rider-util-pill" onclick="caiDatAppLenDienThoai()" title="Ghim App ra màn hình chính">
+                  <i class="bi bi-download text-info"></i>Tải App
+                </button>
+                <button type="button" class="rider-util-pill ms-auto" onclick="moModalHuongDanRider()" title="Xem hướng dẫn nhanh cho Rider">
+                  <i class="bi bi-question-circle-fill text-warning"></i>Hướng dẫn
+                </button>
+              </div>
             </div>
 
-            <!-- NGĂN KÉO THÔNG TIN CÁ NHÂN (THU GỌN MẶC ĐỊNH KHI ĐÃ CÓ SĐT ĐỂ TIẾT KIỆM 40% MÀN HÌNH ĐIỆN THOẠI) -->
+            <!-- NGĂN KÉO THÔNG TIN CÁ NHÂN (TỰ MỞ KHI THIẾU THÔNG TIN, THU GỌN KHI ĐÃ ĐỦ) -->
             <div id="drawerHoSoCaNhanRider" class="p-3 bg-light border-bottom d-none">
               <div class="small fw-bold text-primary mb-2"><i class="bi bi-person-lines-fill me-1"></i>Thông tin cá nhân (SĐT • Quận ở • Biển số xe)</div>
               <div class="input-group input-group-sm mb-2">
@@ -2000,24 +2198,62 @@
             </div>
 
             <div class="p-3 d-flex flex-column gap-2 flex-grow-1">
-              <!-- THANH TRẠNG THÁI 3 CỘT GỘP GỌN (LỊCH OFF TUẦN • ĐƠN TỒN • NHÓM CỦA TÔI) -->
-              <div class="rider-stat-strip">
-                <div class="rider-stat-cell" onclick="moChiTietLichOffProfile()" title="Bấm xem chi tiết lịch OFF tháng và tuần">
-                  <div class="rider-stat-title">Lịch OFF tuần</div>
-                  <div id="profLichOffTuan" class="fw-bold text-dark font-monospace mt-1" style="font-size:11.5px; line-height:1.25;">Đang tải...</div>
-                </div>
-                <div class="rider-stat-cell" id="boxDonTonTuyenRider" onclick="chuyenSubTabHangHoa('PENDING')" title="Nhấn để chuyển sang mục Hàng Hóa xem tổng KV2">
-                  <div class="rider-stat-title">Đơn tồn tuyến</div>
-                  <div class="d-flex align-items-center justify-content-center gap-1 mt-1">
-                    <span class="fs-5 fw-bold text-danger font-monospace leading-none" id="profDonTonCount">0</span>
-                    <span class="badge bg-danger font-monospace d-none" id="profDonTonBadge">0 đơn</span>
+              <!-- CẢNH BÁO NHANH CHÓNG ĐIỀN ĐẦY ĐỦ THÔNG TIN CÁ NHÂN -->
+              <div id="alertThieuThongTinRider" class="rider-missing-alert d-none">
+                <div class="d-flex align-items-start justify-content-between gap-2">
+                  <div style="font-size: 11.5px; line-height: 1.35;">
+                    <div class="fw-bold text-danger mb-1"><i class="bi bi-exclamation-triangle-fill me-1"></i>Vui lòng cập nhật đầy đủ hồ sơ!</div>
+                    <div id="txtThieuThongTinRider" class="text-dark">Hồ sơ còn thiếu thông tin cá nhân.</div>
                   </div>
-                  <div class="text-muted text-truncate" id="profDonTonBreakdown" style="font-size:9.5px;">Đang kiểm tra...</div>
+                  <button type="button" class="btn btn-sm btn-warning fw-bold py-1 px-2 flex-shrink-0 shadow-sm" style="font-size:11px;" onclick="window.diDenDienThongTinRider()">
+                    Điền ngay →
+                  </button>
                 </div>
-                <div class="rider-stat-cell" id="boxNhomCuaToiRider" onclick="window.moModalNhomCuaToiRider()" title="Bấm xem danh sách nhóm, Backup thế tuyến & Hub trả hàng">
-                  <div class="rider-stat-title text-primary">Nhóm của tôi</div>
-                  <div id="profNhomCuaToiSummary" class="fw-bold text-dark mt-1" style="font-size:11px; line-height:1.25;">Đang tải...</div>
+              </div>
+
+              <!-- BỐ CỤC MỚI 2 HÀNG RỘNG RÃI: HÀNG 1 = LỊCH OFF TUẦN + ĐƠN TỒN TUYẾN -->
+              <div class="rider-info-grid-top">
+                <!-- Ô 1: LỊCH OFF TUẦN (CÓ HIỆU ỨNG TRẠNG THÁI) -->
+                <div id="cardLichOffTuanRider" class="rider-info-card" onclick="moChiTietLichOffProfile()" title="Bấm xem chi tiết lịch OFF tháng và tuần">
+                  <div>
+                    <div class="rider-card-head">
+                      <span class="rider-stat-title"><i class="bi bi-calendar-event-fill text-danger me-1"></i>Lịch OFF tuần</span>
+                      <span class="badge bg-secondary" id="badgeTrangThaiOffTuan" style="font-size:9px;">...</span>
+                    </div>
+                    <div id="profLichOffTuan" class="fw-bold text-dark font-monospace mt-1" style="font-size:11.5px; line-height:1.3;">Đang tải...</div>
+                  </div>
+                  <div class="text-muted mt-2 d-flex justify-content-between align-items-center" style="font-size:10px;">
+                    <span>Xem lịch tháng</span><i class="bi bi-chevron-right"></i>
+                  </div>
                 </div>
+
+                <!-- Ô 2: ĐƠN TỒN TUYẾN (NHẤP NHÁY XANH KHI < 3 ĐƠN + CẢNH BÁO ĐƠN HV CẦN QUÉT) -->
+                <div id="boxDonTonTuyenRider" class="rider-info-card" onclick="chuyenSubTabHangHoa('PENDING')" title="Nhấn để mở mục Hàng Hóa xem chi tiết đơn tồn">
+                  <div>
+                    <div class="rider-card-head">
+                      <span class="rider-stat-title"><i class="bi bi-box-seam-fill text-primary me-1"></i>Đơn tồn tuyến</span>
+                      <span class="badge bg-secondary" id="profDonTonStatusPill" style="font-size:9px;">...</span>
+                    </div>
+                    <div class="d-flex align-items-baseline gap-1 mt-1">
+                      <span class="fw-bold text-danger font-monospace" id="profDonTonCount" style="font-size:1.65rem; line-height:1.05;">0</span>
+                      <span class="small text-muted fw-semibold" style="font-size:10.5px;">đơn</span>
+                      <span class="badge bg-danger font-monospace d-none" id="profDonTonBadge">0 đơn</span>
+                    </div>
+                    <div id="profDonTonHvAlert" class="small text-muted mt-1" style="font-size:10px;">Đang kiểm tra đơn HV...</div>
+                  </div>
+                  <div id="profDonTonBreakdown" class="mt-1 pt-1 border-top border-secondary-subtle">Đang kiểm tra...</div>
+                </div>
+              </div>
+
+              <!-- HÀNG 2: Ô 3 — NHÓM CỦA TÔI (NGANG 100% RỘNG RÃI, KHÔNG BỊ BÓP CHỮ) -->
+              <div id="boxNhomCuaToiRider" class="rider-group-card d-flex align-items-center justify-content-between gap-2" onclick="window.moModalNhomCuaToiRider()" title="Bấm xem danh sách nhóm, Backup thế tuyến & Hub trả hàng">
+                <div class="flex-grow-1" style="min-width:0;">
+                  <div class="rider-stat-title text-primary mb-1"><i class="bi bi-people-fill me-1"></i>Nhóm của tôi &amp; Backup hôm nay</div>
+                  <div id="profNhomCuaToiSummary" class="small text-dark">Đang tải danh sách nhóm...</div>
+                </div>
+                <span class="badge bg-primary px-2 py-2 flex-shrink-0 shadow-sm" style="font-size:10.5px;">
+                  <i class="bi bi-eye-fill me-1"></i>Xem nhóm
+                </span>
               </div>
 
               <!-- Ô TUYẾN BACKUP HÔM NAY (HIỆN RIÊNG CHO RIDER BACKUP) -->
@@ -2091,7 +2327,48 @@
       </div>
     </div>
 
-    <!-- THANH ĐIỀU HƯỚNG ĐÁY CHO RIDER TRÊN ĐIỆN THOẠI (4 MỤC CHÍNH — ẨN ĐIỂM DANH QR) -->
+    <!-- MODAL HƯỚNG DẪN SỬ DỤNG NHANH CHO RIDER -->
+    <div class="modal fade" id="modalHuongDanRider" tabindex="-1" aria-hidden="true">
+      <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content border-0 shadow-lg" style="border-radius: 16px;">
+          <div class="modal-header bg-primary text-white py-2 px-3">
+            <h6 class="modal-title fw-bold mb-0"><i class="bi bi-book-half text-warning me-2"></i>HƯỚNG DẪN SỬ DỤNG NHANH — RIDER KV2</h6>
+            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+          </div>
+          <div class="modal-body p-3 small" style="line-height: 1.45;">
+            <div class="p-2 rounded bg-warning-subtle border border-warning mb-2">
+              <b class="text-danger"><i class="bi bi-1-circle-fill me-1"></i>Điền đầy đủ Hồ sơ cá nhân:</b><br>
+              Bấm nút <b>Hồ sơ</b> ở góc trên để cập nhật đủ <b>Số điện thoại</b> (nhập đầy đủ số <b>0</b> đầu), <b>Quận ở</b> và <b>Biển số xe</b> rồi bấm <b>Lưu</b>. Điều phối sẽ liên hệ bạn qua SĐT này khi có đơn gấp/hỗ trợ tuyến.
+            </div>
+            <div class="p-2 rounded bg-success-subtle border border-success-subtle mb-2">
+              <b class="text-success"><i class="bi bi-2-circle-fill me-1"></i>Theo dõi Lịch OFF &amp; Đơn tồn tuyến:</b><br>
+              • Ô <b>Đơn tồn tuyến</b> tự <b>nhấp nháy xanh</b> khi tuyến còn <b>dưới 3 đơn</b>.<br>
+              • Nếu hiện cảnh báo đỏ <b>"Cần quét X đơn HV"</b>, vui lòng bấm vào ô đó để kiểm tra và xử lý đơn HV ưu tiên ngay!<br>
+              • Bấm vào <b>Lịch OFF tuần</b> để xem đầy đủ số ngày OFF trong tháng.
+            </div>
+            <div class="p-2 rounded bg-primary-subtle border border-primary-subtle mb-2">
+              <b class="text-primary"><i class="bi bi-3-circle-fill me-1"></i>Đăng ký lịch OFF tuần sau (Thứ 5 → Thứ 7):</b><br>
+              • Cổng chỉ mở từ <b>Thứ 5 đến hết Thứ 7 (23:59)</b> hằng tuần.<br>
+              • Chuẩn tối đa <b>1 ngày OFF/tuần</b>; riêng <b>Quận 2 &amp; Quận 7</b> xét theo <b>Phường Deli</b> (Rider cùng phường không OFF trùng ngày).<br>
+              • Nếu ngày đã có người đăng ký trước (ô màu đỏ), hệ thống vẫn cho gửi nhưng bắt buộc ghi rõ lý do + ảnh bằng chứng (nếu có).
+            </div>
+            <div class="p-2 rounded bg-danger-subtle border border-danger-subtle mb-2">
+              <b class="text-danger"><i class="bi bi-4-circle-fill me-1"></i>Xin OFF đột xuất / OFF Phép:</b><br>
+              Dùng nút <b>Xin OFF Đột xuất</b>. Trường hợp nghỉ trong ngày hoặc <b>OFF Phép</b> bắt buộc chụp ảnh minh chứng (ảnh màn hình App đã đăng ký phép) và ghi rõ lý do.
+            </div>
+            <div class="p-2 rounded bg-light border">
+              <b class="text-dark"><i class="bi bi-5-circle-fill me-1"></i>Bật thông báo &amp; Cài App:</b><br>
+              Bấm <b>Bật TB</b> trên thanh đầu hồ sơ để nhận thông báo tức thì khi FTE duyệt/từ chối đơn OFF; bấm <b>Tải App</b> để ghim ra màn hình chính điện thoại.
+            </div>
+          </div>
+          <div class="modal-footer py-2 px-3 bg-light">
+            <button type="button" class="btn btn-sm btn-primary fw-bold px-4" data-bs-dismiss="modal">Đã hiểu!</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- THANH ĐIỀU HƯỚNG ĐÁY CHO RIDER (4 MỤC CHÍNH — THAY MENU ĐỈNH, ẨN ĐIỂM DANH QR) -->
     <nav id="riderMobileBottomNav" aria-label="Điều hướng nhanh Rider">
       <button type="button" class="rider-bnav-btn active" id="bnav-profile" onclick="chuyenTab('profile')">
         <i class="bi bi-house-door-fill"></i><span>Trang chủ</span>
@@ -3103,15 +3380,20 @@
 
 
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-  <script src="/js/lich-off.js?v=20261220e"></script>
+  <script src="/js/lich-off.js?v=20261220f"></script>
   <script src="/js/thong-tin-rider.js"></script>
-  <script src="/js/profile_rider.js?v=20261220e"></script>
+  <script src="/js/profile_rider.js?v=20261220f"></script>
   <script src="/js/performance_rider.js?v=20261110"></script>
   <script src="/js/doi-des.js?v=20261220"></script>
   <script src="/js/lich-xe.js?v=20261220"></script>
 
 
   <script>
+    window.moModalHuongDanRider = function() {
+      const m = document.getElementById('modalHuongDanRider');
+      if (m) bootstrap.Modal.getOrCreateInstance(m).show();
+    };
+
     window.escapeHtmlSafe = function(str) {
       return String(str ?? '')
         .replace(/&/g, '&amp;')

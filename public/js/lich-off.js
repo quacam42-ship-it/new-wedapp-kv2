@@ -7248,13 +7248,53 @@ window.capNhatDonTonHoSoRider = function() {
       : `${myRd.quanDeli || ''} (P.${myRd.phuongDeli || '-'})`;
   }
 
+  const boxTon = document.getElementById('boxDonTonTuyenRider');
+  const hvAlertEl = document.getElementById('profDonTonHvAlert');
+  const statusPillEl = document.getElementById('profDonTonStatusPill');
+
   const st = demDonTonTheoZoneVaPhuong(targetZones, targetPairs);
+  const isUnder3 = st.total < 3;
+
   cntEl.innerText = st.total.toLocaleString('vi-VN');
+  cntEl.className = `fw-bold font-monospace ${isUnder3 ? 'text-success' : 'text-danger'}`;
+  cntEl.style.fontSize = '1.65rem';
+  cntEl.style.lineHeight = '1.05';
+
+  if (boxTon) {
+    boxTon.classList.remove('rider-ton-safe-blink', 'rider-ton-warn-blink');
+    boxTon.classList.add(isUnder3 ? 'rider-ton-safe-blink' : 'rider-ton-warn-blink');
+  }
+
+  if (statusPillEl) {
+    if (st.total === 0) {
+      statusPillEl.className = 'badge bg-success';
+      statusPillEl.innerHTML = '<span class="rider-live-dot dot-green"></span>Sạch đơn';
+    } else if (isUnder3) {
+      statusPillEl.className = 'badge bg-success';
+      statusPillEl.innerHTML = '<span class="rider-live-dot dot-green"></span>Dưới 3 đơn';
+    } else {
+      statusPillEl.className = 'badge bg-danger';
+      statusPillEl.innerHTML = '<span class="rider-live-dot dot-red"></span>Cần xử lý';
+    }
+  }
+
   if (badgeEl) {
     badgeEl.innerText = st.hv > 0 ? `${st.total} đơn • ${st.hv} HV` : `${st.total} đơn tồn`;
   }
+
+  if (hvAlertEl) {
+    if (st.hv > 0) {
+      hvAlertEl.className = 'rider-hv-alert-blink mt-1';
+      hvAlertEl.innerHTML = `<i class="bi bi-exclamation-triangle-fill me-1"></i>Cần quét <b>${st.hv} đơn HV</b> ngay!`;
+    } else {
+      hvAlertEl.className = 'small text-success fw-semibold mt-1';
+      hvAlertEl.style.fontSize = '10.5px';
+      hvAlertEl.innerHTML = '<i class="bi bi-shield-check me-1"></i>0 đơn HV cần quét';
+    }
+  }
+
   if (subEl) {
-    subEl.innerHTML = `${escapeHtmlOffTip(labelTuyen)} • MP: <b>${st.mp}</b> | WH: <b>${st.wh}</b>${st.hv > 0 ? ` • <span class="text-danger fw-bold">⚠️ ${st.hv} HV</span>` : ''}`;
+    subEl.innerHTML = `<div class="fw-semibold text-dark" style="font-size:10.5px;">MP: <b>${st.mp}</b> • WH: <b>${st.wh}</b></div><div class="text-muted" style="font-size:10px; line-height:1.25; word-break:break-word;">${escapeHtmlOffTip(labelTuyen)}</div>`;
   }
 };
 
@@ -7338,12 +7378,17 @@ window.renderBoxNhomHoacTuyenBkRider = function() {
 
     if (sumNhomEl) {
       const myBkLine = myOwnBks.length > 0
-        ? `<div class="text-success fw-bold mt-1">🛡️ Backup gánh tuyến bạn: ${myOwnBks.map(b => `${escapeHtmlOffTip(b.tenBk)} (${b.loai})`).join(', ')}</div>`
+        ? `<div class="text-success fw-bold mt-1" style="font-size:11.5px;">🛡️ Backup gánh tuyến bạn: ${myOwnBks.map(b => `${escapeHtmlOffTip(b.tenBk)} (${b.loai})`).join(', ')}</div>`
         : '';
-      const grpBkLine = assignedBkNames.length > 0
-        ? `<div class="text-dark">Hôm nay (${today.ddmm}): <b class="text-danger">${offCount} RD OFF</b> • BK thế tuyến: <b class="text-success">${escapeHtmlOffTip(assignedBkNames.join(', '))}</b></div>`
-        : `<div class="text-dark">Nhóm: <b>${escapeHtmlOffTip(myGroupName)}</b> (${members.length} RD) • Hôm nay: <b>${offCount} RD OFF</b></div>`;
-      sumNhomEl.innerHTML = grpBkLine + myBkLine;
+      const bkSummary = assignedBkNames.length > 0
+        ? `<div class="text-success fw-semibold mt-1" style="font-size:11px;"><i class="bi bi-shield-check me-1"></i>BK thế tuyến: ${escapeHtmlOffTip(assignedBkNames.join(', '))}</div>`
+        : '';
+      sumNhomEl.innerHTML = `
+        <div class="d-flex flex-wrap align-items-center gap-1">
+          <span class="fw-bold text-dark" style="font-size:12.5px;">${escapeHtmlOffTip(myGroupName)}</span>
+          <span class="badge bg-primary-subtle text-primary border border-primary-subtle" style="font-size:10px;">${members.length} RD</span>
+          <span class="badge ${offCount > 0 ? 'bg-danger-subtle text-danger border border-danger-subtle' : 'bg-success-subtle text-success border border-success-subtle'}" style="font-size:10px;">Hôm nay: ${offCount} OFF</span>
+        </div>${bkSummary}${myBkLine}`;
     }
   }
 };
