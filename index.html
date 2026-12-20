@@ -6103,7 +6103,7 @@ loadTodayBackupDeliAssignments().then(() => veKhungAnhBaoCaoPending());
             if (showRider && typeof timRiderPhuTrachTheoPhuongVaZone === 'function') {
               const rds = timRiderPhuTrachTheoPhuongVaZone(p.quan, p.phuong, '', false, autoCa);
               if (rds.length > 0) {
-                riderNamesText = rds.slice(0, 4).map(r => r.isBackupTheTuyen ? ${r.name} (BK) : r.name).join(', ') + (rds.length > 4 ? ` (+${rds.length - 4})` : '');
+                riderNamesText = rds.slice(0, 4).map(r => r.isBackupTheTuyen ? (r.name + ' (BK)') : r.name).join(', ') + (rds.length > 4 ? ` (+${rds.length - 4})` : '');
               }
             }
 
@@ -6167,7 +6167,7 @@ loadTodayBackupDeliAssignments().then(() => veKhungAnhBaoCaoPending());
             let rdStr = '—';
             if (showRider && typeof timRiderPhuTrachTheoPhuongVaZone === 'function') {
               const rds = timRiderPhuTrachTheoPhuongVaZone(don.quan, don.phuong, don.zoneId, true, autoCa);
-              if (rds.length > 0) rdStr = rds.slice(0, 3).map(r => r.isBackupTheTuyen ? ${r.name} (BK) : r.name).join(', ');
+              if (rds.length > 0) rdStr = rds.slice(0, 3).map(r => r.isBackupTheTuyen ? (r.name + ' (BK)') : r.name).join(', ');
             }
             html += `
               <tr style="border-bottom: 1px solid #f1f5f9; background: #ffffff;">
