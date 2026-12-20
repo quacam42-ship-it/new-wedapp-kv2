@@ -3265,6 +3265,15 @@
       </div>
       
       <div class="card-body p-3 p-md-4 bg-white">
+        <!-- DANH SÁCH TÀI KHOẢN ĐÃ NHỚ TRÊN THIẾT BỊ NÀY (BẤM 1 CHẠM TỰ ĐỘNG ĐĂNG NHẬP) -->
+        <div id="boxRememberedAccountsLogin" class="d-none mb-3 p-2 rounded-3 border border-primary-subtle bg-primary-subtle bg-opacity-25">
+          <div class="d-flex justify-content-between align-items-center mb-2">
+            <span class="fw-bold text-primary" style="font-size: 0.74rem;"><i class="bi bi-lightning-charge-fill text-warning me-1"></i>Tài khoản đã nhớ (Tự động đăng nhập 1 chạm)</span>
+            <button type="button" class="btn btn-link btn-sm p-0 text-danger text-decoration-none fw-semibold" style="font-size: 0.7rem;" onclick="quenTaiKhoanDaLuu('', true)">Quên tất cả</button>
+          </div>
+          <div id="listRememberedAccountsLogin" class="d-flex flex-column gap-1"></div>
+        </div>
+
         <!-- 2 NÚT CHUYỂN TAB ĐĂNG NHẬP -->
         <div class="d-flex gap-2 mb-3">
           <button type="button" class="btn btn-outline-primary flex-fill fw-bold py-2" id="btnTabRider" onclick="doiTabAuth('RIDER')">
@@ -3279,16 +3288,22 @@
         <div id="formAuthRider" style="display: none;">
           <div class="mb-3">
             <label class="form-label small fw-bold text-dark">Nhập Mã ID Rider của bạn:</label>
-            <input type="text" id="loginRiderId" class="form-control font-monospace fw-bold" placeholder="VD: 113711, 143231..." onkeydown="if(event.key==='Enter') submitLoginRider()">
+            <input type="text" id="loginRiderId" autocomplete="username" class="form-control font-monospace fw-bold" placeholder="VD: 113711, 143231..." onkeydown="if(event.key==='Enter') submitLoginRider()">
             <div class="form-text" style="font-size:0.72rem;">Nhập đúng Mã ID để vào xem tuyến, hàng hóa, lịch OFF...</div>
           </div>
-          <div class="mb-3">
+          <div class="mb-2">
             <label class="form-label small fw-bold text-dark">Mật khẩu:</label>
             <div class="position-relative">
-              <input type="password" id="loginRiderPassword" class="form-control font-monospace" placeholder="Nhập mật khẩu..." onkeydown="if(event.key==='Enter') submitLoginRider()" style="padding-right: 40px;">
+              <input type="password" id="loginRiderPassword" autocomplete="current-password" class="form-control font-monospace" placeholder="Nhập mật khẩu..." onkeydown="if(event.key==='Enter') submitLoginRider()" style="padding-right: 40px;">
               <i class="bi bi-eye position-absolute top-50 end-0 translate-middle-y me-3 text-muted" style="cursor: pointer; font-size: 1.1rem;" onclick="togglePasswordVisibility('loginRiderPassword', this)"></i>
             </div>
             <div class="form-text text-danger fw-bold" style="font-size:0.75rem;">*Lần đầu đăng nhập: Hãy nhập Mã ID vào ô Mật khẩu</div>
+          </div>
+          <div class="form-check mb-3">
+            <input class="form-check-input" type="checkbox" id="chkRememberRider" checked>
+            <label class="form-check-label small fw-semibold text-dark" for="chkRememberRider" style="cursor:pointer;">
+              Lưu đăng nhập <span class="text-muted fw-normal">(Nhớ tài khoản &amp; tự động đăng nhập)</span>
+            </label>
           </div>
           <button type="button" class="btn btn-primary w-100 fw-bold py-2 shadow-sm mb-2" id="btnActionLoginRider" onclick="submitLoginRider()">
             <i class="bi bi-box-arrow-in-right me-1"></i> VÀO HỆ THỐNG
@@ -3304,16 +3319,22 @@
           <div id="boxFteLogin" style="display: block;">
             <div class="mb-2">
               <label class="form-label small fw-bold text-dark">Mã Ops / Tên đăng nhập:</label>
-              <input type="text" id="loginFteUsername" class="form-control form-control-sm font-monospace fw-bold" placeholder="VD: Ops144612 hoặc Username..." oninput="kiemTraNhapSaiMucFTE('loginFteUsername', 'warnFteLoginWrongTab', false)" onkeydown="if(event.key==='Enter') submitLoginFTE()">
+              <input type="text" id="loginFteUsername" autocomplete="username" class="form-control form-control-sm font-monospace fw-bold" placeholder="VD: Ops144612 hoặc Username..." oninput="kiemTraNhapSaiMucFTE('loginFteUsername', 'warnFteLoginWrongTab', false)" onkeydown="if(event.key==='Enter') submitLoginFTE()">
               <div id="warnFteLoginWrongTab" class="alert alert-danger py-2 px-2 mt-2 mb-0 d-none" style="font-size:0.78rem; line-height:1.35;"></div>
             </div>
-            <div class="mb-3">
+            <div class="mb-2">
               <label class="form-label small fw-bold text-dark">Mật khẩu:</label>
               <div class="position-relative">
-                <input type="password" id="loginFtePassword" class="form-control form-control-sm font-monospace" placeholder="Nhập mật khẩu..." onkeydown="if(event.key==='Enter') submitLoginFTE()" style="padding-right: 40px;">
+                <input type="password" id="loginFtePassword" autocomplete="current-password" class="form-control form-control-sm font-monospace" placeholder="Nhập mật khẩu..." onkeydown="if(event.key==='Enter') submitLoginFTE()" style="padding-right: 40px;">
                 <i class="bi bi-eye position-absolute top-50 end-0 translate-middle-y me-2 text-muted" style="cursor: pointer; font-size: 1rem;" onclick="togglePasswordVisibility('loginFtePassword', this)"></i>
               </div>
               <div class="form-text text-danger fw-bold" style="font-size:0.74rem;">*FTE mới lần đầu đăng nhập: Nhập Mã Ops vào cả 2 ô Tài khoản &amp; Mật khẩu</div>
+            </div>
+            <div class="form-check mb-3">
+              <input class="form-check-input" type="checkbox" id="chkRememberFTE" checked>
+              <label class="form-check-label small fw-semibold text-dark" for="chkRememberFTE" style="cursor:pointer;">
+                Lưu đăng nhập <span class="text-muted fw-normal">(Nhớ tài khoản &amp; tự động đăng nhập)</span>
+              </label>
             </div>
             <button type="button" class="btn btn-primary w-100 fw-bold py-2 shadow-sm mb-2" id="btnActionLoginFTE" onclick="submitLoginFTE()">
               <i class="bi bi-box-arrow-in-right me-1"></i> ĐĂNG NHẬP FTE / ADMIN
@@ -3608,29 +3629,34 @@
     </div>
   </div>
 
-  <!-- MODAL DUYỆT OFF (CHO FTE) -->
+  <!-- MODAL DUYỆT OFF (CHO FTE — CÓ THẺ MOBILE CARD KHÔNG KÉO NGANG) -->
   <div class="modal fade" id="modalDuyetOff" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable" style="max-width: 1380px;">
       <div class="modal-content bg-light">
-        <div class="modal-header bg-warning text-dark py-2 d-flex align-items-center justify-content-between">
-          <h6 class="fw-bold mb-0"><i class="bi bi-ui-checks me-1"></i>QUẢN LÝ ĐƠN XIN OFF</h6>
-          <div class="d-flex align-items-center gap-2">
-            <button type="button" class="btn btn-sm btn-dark fw-bold py-0 px-2 shadow-sm" style="font-size:12px;" onclick="moModalTongHopDonXinPhep()">
-              <i class="bi bi-folder2-open text-warning me-1"></i>Xem tổng hợp tất cả đơn
+        <div class="modal-header bg-warning text-dark py-2 px-2 px-md-3 d-flex align-items-center justify-content-between gap-2">
+          <h6 class="fw-bold mb-0 text-truncate" style="font-size: 0.92rem;"><i class="bi bi-ui-checks me-1"></i>DUYỆT ĐƠN XIN OFF</h6>
+          <div class="d-flex align-items-center gap-2 flex-shrink-0">
+            <button type="button" class="btn btn-sm btn-dark fw-bold py-1 px-2 shadow-sm text-nowrap" style="font-size:11.5px;" onclick="moModalTongHopDonXinPhep()">
+              <i class="bi bi-folder2-open text-warning me-1"></i><span class="d-none d-sm-inline">Xem tổng hợp tất cả đơn</span><span class="d-sm-none">Tổng hợp đơn</span>
             </button>
-            <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            <button type="button" class="btn-close m-0" data-bs-dismiss="modal"></button>
           </div>
         </div>
         <div class="modal-body p-2">
           <!-- BỘ LỌC ƯU TIÊN NHANH ĐƠN XIN OFF (SMART TRIAGE) -->
-          <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2 p-2 bg-white rounded border shadow-sm">
+          <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2 p-2 bg-white rounded-3 border shadow-sm">
             <div id="barLocNhanhDuyetOff" class="d-flex flex-wrap gap-1"></div>
-            <div class="input-group input-group-sm" style="max-width: 240px;">
-              <span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
+            <div class="input-group input-group-sm flex-grow-1 flex-md-grow-0" style="min-width: 180px; max-width: 100%;">
+              <span class="input-group-text bg-white"><i class="bi bi-search text-primary"></i></span>
               <input type="text" class="form-control" placeholder="Tìm tên, ID, quận, phường..." oninput="window.timKiemTrongDuyetOff(this.value)">
             </div>
           </div>
-          <div class="table-responsive bg-white rounded shadow-sm border" style="max-height: 66vh;">
+          <!-- DẠNG THẺ MOBILE / TABLET NHỎ (KHÔNG CẦN KÉO NGANG) -->
+          <div id="mobileCardsDanhSachXinOff" class="d-lg-none d-flex flex-column gap-2 pb-1">
+            <div class="bg-white rounded-3 border p-4 text-center text-muted small"><div class="spinner-border spinner-border-sm text-warning me-1"></div> Đang tải danh sách...</div>
+          </div>
+          <!-- DẠNG BẢNG DESKTOP (>= 992px) -->
+          <div class="table-responsive bg-white rounded shadow-sm border d-none d-lg-block" style="max-height: 66vh;">
             <table class="table table-hover table-bordered align-middle text-center mb-0" style="font-size: 13px;">
               <thead class="table-warning sticky-top">
                 <tr>
@@ -3838,9 +3864,9 @@
 
 
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-  <script src="/js/lich-off.js?v=20261221f"></script>
-  <script src="/js/thong-tin-rider.js?v=20261221f"></script>
-  <script src="/js/profile_rider.js?v=20261221f"></script>
+  <script src="/js/lich-off.js?v=20261221g"></script>
+  <script src="/js/thong-tin-rider.js?v=20261221g"></script>
+  <script src="/js/profile_rider.js?v=20261221g"></script>
   <script src="/js/performance_rider.js?v=20261110"></script>
   <script src="/js/doi-des.js?v=20261220"></script>
   <script src="/js/lich-xe.js?v=20261220"></script>
@@ -5996,8 +6022,96 @@ let currentUser = null;
     function hienThiModalDangNhap(hien = true) {
       const modal = document.getElementById('modalAuthLogin');
       if (modal) {
-          modal.style.setProperty('display', hien ? 'flex' : 'none', 'important');
+        modal.style.setProperty('display', hien ? 'flex' : 'none', 'important');
+        if (hien && typeof napTaiKhoanDaLuuTrenMay === 'function') {
+          napTaiKhoanDaLuuTrenMay();
+        }
       }
+    }
+
+    async function napTaiKhoanDaLuuTrenMay() {
+      const box = document.getElementById('boxRememberedAccountsLogin');
+      const listEl = document.getElementById('listRememberedAccountsLogin');
+      if (!box || !listEl) return;
+      try {
+        const res = await fetch(`${API_BASE}/auth/remembered-accounts?_t=${Date.now()}`, { credentials: 'same-origin', cache: 'no-store' });
+        const data = await res.json();
+        const accounts = (data && data.success && Array.isArray(data.accounts)) ? data.accounts : [];
+        if (accounts.length === 0) {
+          box.classList.add('d-none');
+          listEl.innerHTML = '';
+          return;
+        }
+        box.classList.remove('d-none');
+        listEl.innerHTML = accounts.map(acc => {
+          const roleUpper = String(acc.role || '').toUpperCase();
+          const roleIcon = roleUpper === 'SUPER_ADMIN' ? '👑' : (roleUpper === 'RIDER' ? '🛵' : '👔');
+          const roleBadge = roleUpper === 'SUPER_ADMIN'
+            ? '<span class="badge bg-warning text-dark" style="font-size:9.5px;">ADMIN</span>'
+            : (roleUpper === 'RIDER' ? '<span class="badge bg-primary" style="font-size:9.5px;">RIDER</span>' : '<span class="badge bg-info text-dark" style="font-size:9.5px;">FTE</span>');
+          const safeKey = window.escapeHtmlSafe(acc.accountKey).replace(/'/g, "\\'");
+          const safeName = window.escapeHtmlSafe(acc.name || acc.id || acc.username);
+          const safeId = window.escapeHtmlSafe(acc.username || acc.id);
+          return `
+            <div class="d-flex align-items-center justify-content-between gap-2 p-2 rounded-3 bg-white border border-primary-subtle shadow-sm">
+              <div class="text-truncate" style="min-width:0;">
+                <div class="fw-bold text-dark text-truncate" style="font-size: 0.8rem;">${roleIcon} ${safeName}</div>
+                <div class="small text-muted font-monospace" style="font-size: 0.7rem;">${roleBadge} ${safeId}</div>
+              </div>
+              <div class="d-flex align-items-center gap-1 flex-shrink-0">
+                <button type="button" class="btn btn-xs btn-primary fw-bold py-1 px-2" style="font-size: 0.72rem;" onclick="dangNhapNhanhTaiKhoanDaLuu('${safeKey}', this)">
+                  <i class="bi bi-lightning-charge-fill text-warning me-1"></i>Vào ngay
+                </button>
+                <button type="button" class="btn btn-xs btn-outline-secondary py-1 px-1" style="font-size: 0.72rem;" title="Quên tài khoản này khỏi máy" onclick="quenTaiKhoanDaLuu('${safeKey}', false)">
+                  <i class="bi bi-x-lg"></i>
+                </button>
+              </div>
+            </div>`;
+        }).join('');
+      } catch (e) {
+        box.classList.add('d-none');
+      }
+    }
+
+    async function dangNhapNhanhTaiKhoanDaLuu(accountKey, btnEl) {
+      if (!accountKey) return;
+      const oldHtml = btnEl ? btnEl.innerHTML : '';
+      if (btnEl) {
+        btnEl.disabled = true;
+        btnEl.innerHTML = '<span class="spinner-border spinner-border-sm" style="width:11px;height:11px;"></span>';
+      }
+      try {
+        const res = await fetch(`${API_BASE}/auth/quick-login`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'same-origin',
+          body: JSON.stringify({ accountKey })
+        });
+        const data = await res.json();
+        if (res.ok && data.success && data.user) {
+          localStorage.setItem('KV2_LOGGED_USER', JSON.stringify(data.user));
+          window.location.reload();
+        } else {
+          alert('⚠️ ' + (data.message || 'Phiên lưu đã hết hạn, vui lòng nhập lại mật khẩu!'));
+          napTaiKhoanDaLuuTrenMay();
+        }
+      } catch (e) {
+        alert('❌ Lỗi kết nối máy chủ!');
+        if (btnEl) { btnEl.disabled = false; btnEl.innerHTML = oldHtml; }
+      }
+    }
+
+    async function quenTaiKhoanDaLuu(accountKey, clearAll = false) {
+      if (clearAll && !confirm('Xóa toàn bộ tài khoản đã lưu trên thiết bị này?')) return;
+      try {
+        await fetch(`${API_BASE}/auth/forget-remembered`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'same-origin',
+          body: JSON.stringify(clearAll ? { clearAll: true } : { accountKey })
+        });
+      } catch (e) {}
+      napTaiKhoanDaLuuTrenMay();
     }
 
         // ================= TỰ ĐỘNG QUÉT DANH SÁCH MENU & MŨI TÊN CUỘN MENU =================
@@ -6073,9 +6187,8 @@ let currentUser = null;
     }
 
     async function dongBoPhienDangNhapTuServer(user) {
-      if (!user) return false;
       try {
-        const res = await fetch(`${API_BASE}/auth/sync-session`, { credentials: 'same-origin' });
+        const res = await fetch(`${API_BASE}/auth/sync-session`, { credentials: 'same-origin', cache: 'no-store' });
         const data = await res.json();
         if (!data) return false;
         if (data.locked) {
@@ -6092,56 +6205,59 @@ let currentUser = null;
           hienThiModalDangNhap(true);
           return false;
         }
+        const base = user || {};
         currentUser = {
-          ...user,
-          id: data.id || user.id,
-          username: data.username || user.username,
-          role: data.role || user.role,
-          name: data.name || user.name,
-          phone: data.isDemo ? (data.phone ?? '') : (data.phone !== undefined ? data.phone : user.phone),
-          quanO: data.isDemo ? (data.quanO ?? '') : (data.quanO !== undefined ? data.quanO : user.quanO),
-          bienSoXe: data.isDemo ? (data.bienSoXe ?? '') : (data.bienSoXe !== undefined ? data.bienSoXe : user.bienSoXe),
-          isDemo: Boolean(data.isDemo || String(data.id || user.id || '').trim() === '999999'),
-          demoMode: data.demoMode || user.demoMode || 'RIDER_THUONG',
-          coverage: data.coverage !== undefined ? data.coverage : user.coverage,
-          permissions: data.permissions || user.permissions
+          ...base,
+          id: data.id || base.id,
+          username: data.username || base.username || data.id,
+          role: data.role || base.role,
+          name: data.name || base.name,
+          phone: data.isDemo ? (data.phone ?? '') : (data.phone !== undefined ? data.phone : base.phone),
+          quanO: data.isDemo ? (data.quanO ?? '') : (data.quanO !== undefined ? data.quanO : base.quanO),
+          bienSoXe: data.isDemo ? (data.bienSoXe ?? '') : (data.bienSoXe !== undefined ? data.bienSoXe : base.bienSoXe),
+          isDemo: Boolean(data.isDemo || String(data.id || base.id || '').trim() === '999999'),
+          demoMode: data.demoMode || base.demoMode || 'RIDER_THUONG',
+          rememberMe: data.rememberMe !== undefined ? data.rememberMe : base.rememberMe,
+          coverage: data.coverage !== undefined ? data.coverage : base.coverage,
+          permissions: data.permissions || base.permissions
         };
         window.currentUser = currentUser;
         localStorage.setItem('KV2_LOGGED_USER', JSON.stringify(currentUser));
         apDungPhanQuyen(currentUser);
         return true;
       } catch (e) {
-        return true; // Lỗi mạng tạm thời -> vẫn giữ giao diện cục bộ
+        return Boolean(user); // Lỗi mạng tạm thời -> vẫn giữ giao diện cục bộ nếu đã có user
       }
     }
 
     async function kiemTraDangNhap() {
+      let cachedUser = null;
       const savedUser = localStorage.getItem('KV2_LOGGED_USER');
       if (savedUser) {
         try {
-          currentUser = JSON.parse(savedUser);
-          window.currentUser = currentUser;
-          const sessionOk = await dongBoPhienDangNhapTuServer(currentUser);
-          if (!sessionOk || !currentUser) {
-            setTimeout(capNhatMuiTenMenu, 150);
-            return;
-          }
-          hienThiModalDangNhap(false);
-          apDungPhanQuyen(currentUser);
-
-          if (currentUser.role === 'RIDER') {
-            chuyenTab('profile');
-          } else {
-            const menus = layDanhSachMenuHeThong();
-            const perms = currentUser.permissions || {};
-            const firstAllowed = currentUser.role === 'SUPER_ADMIN'
-              ? 'tuyenRider'
-              : (menus.find(m => perms[m.key]?.view)?.key || 'tuyenRider');
-            chuyenTab(firstAllowed);
-          }
+          cachedUser = JSON.parse(savedUser);
+          currentUser = cachedUser;
+          window.currentUser = cachedUser;
         } catch (e) {
           localStorage.removeItem('KV2_LOGGED_USER');
-          hienThiModalDangNhap(true);
+        }
+      }
+
+      // Luôn kiểm tra phiên HttpOnly Cookie với server (kể cả khi localStorage bị xóa) để tự động đăng nhập khi bật "Lưu đăng nhập"
+      const sessionOk = await dongBoPhienDangNhapTuServer(cachedUser);
+      if (sessionOk && currentUser) {
+        hienThiModalDangNhap(false);
+        apDungPhanQuyen(currentUser);
+
+        if (currentUser.role === 'RIDER') {
+          chuyenTab('profile');
+        } else {
+          const menus = layDanhSachMenuHeThong();
+          const perms = currentUser.permissions || {};
+          const firstAllowed = currentUser.role === 'SUPER_ADMIN'
+            ? 'tuyenRider'
+            : (menus.find(m => perms[m.key]?.view)?.key || 'tuyenRider');
+          chuyenTab(firstAllowed);
         }
       } else {
         hienThiModalDangNhap(true);
@@ -6225,10 +6341,12 @@ let currentUser = null;
         }
       }
 
+      const rememberMe = Boolean(document.getElementById('chkRememberFTE')?.checked ?? true);
+      window._pendingRememberMe = rememberMe;
       if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Đang xác thực...'; }
 
       try {
-        const res = await fetch(`${API_BASE}/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ loaiDangNhap: 'FTE', username: u, password: p }) });
+        const res = await fetch(`${API_BASE}/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify({ loaiDangNhap: 'FTE', username: u, password: p, rememberMe }) });
         const data = await res.json();
 
         if (res.ok && data.success) {
@@ -6462,7 +6580,7 @@ let currentUser = null;
       if (newPassword !== confirmPassword) { alert("Mật khẩu mới và Nhập lại không khớp nhau!"); return; }
 
       try {
-        const res = await fetch('/api/auth/change-password', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ role, username, oldPassword, newPassword }) });
+        const res = await fetch('/api/auth/change-password', { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify({ role, username, oldPassword, newPassword, rememberMe: window._pendingRememberMe !== false }) });
         const data = await res.json();
         if (data.success) {
           alert("✅ " + data.message);
@@ -6476,11 +6594,13 @@ let currentUser = null;
 
     async function submitLoginRider() {
       const riderId = (document.getElementById('loginRiderId')?.value || '').trim(), password = (document.getElementById('loginRiderPassword')?.value || '').trim(), btn = document.getElementById('btnActionLoginRider');
+      const rememberMe = Boolean(document.getElementById('chkRememberRider')?.checked ?? true);
+      window._pendingRememberMe = rememberMe;
       if (!riderId || !password) { alert("Vui lòng nhập đầy đủ Mã ID và Mật khẩu!"); return; }
       if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Đang kiểm tra...'; }
 
       try {
-        const res = await fetch(`${API_BASE}/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ loaiDangNhap: 'RIDER', riderId: riderId, password: password }) });
+        const res = await fetch(`${API_BASE}/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify({ loaiDangNhap: 'RIDER', riderId: riderId, password: password, rememberMe }) });
         const data = await res.json();
 
         if (res.ok && data.success) {

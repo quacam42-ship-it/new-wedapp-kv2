@@ -112,7 +112,10 @@ const SPREADSHEET_INBOUND_COT_ID = '1GIbBPQ1Mp46CyT9T-AurNDCyCA52VZkrp4IBOnQAjow
 
 // ================= HỆ THỐNG XÁC THỰC JWT COOKIE + PHÂN QUYỀN RBAC + BCRYPT =================
 const AUTH_COOKIE_NAME = 'kv2_session';
-const JWT_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000; // 30 ngày
+const REMEMBER_VAULT_COOKIE = 'kv2_remember_vault';
+const JWT_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000; // 30 ngày mặc định
+const JWT_REMEMBER_MAX_AGE_MS = 90 * 24 * 60 * 60 * 1000; // 90 ngày khi chọn "Lưu đăng nhập" (tự gia hạn mỗi lần mở app)
+const JWT_SESSION_MAX_AGE_MS = 12 * 60 * 60 * 1000; // 12 giờ session-only khi bỏ tích "Lưu đăng nhập"
 
 function deriveJwtSecret() {
   if (process.env.JWT_SECRET && process.env.JWT_SECRET.trim().length >= 16) {
@@ -185,22 +188,112 @@ function chuanHoaPhuongKeyServer(phuongRaw) {
   return s;
 }
 
-function setAuthSessionCookie(res, req, userPayload, maxAgeMs = JWT_MAX_AGE_MS) {
-  const tokenPayload = {
-    id: String(userPayload.id || userPayload.username || '').trim(),
-    username: String(userPayload.username || userPayload.id || '').trim(),
-    role: String(userPayload.role || 'RIDER').trim().toUpperCase(),
-    name: String(userPayload.name || userPayload.id || '').trim()
-  };
-  const token = jwt.sign(tokenPayload, JWT_SECRET, { expiresIn: Math.floor(maxAgeMs / 1000) });
+function makePassFingerprint(storedPass) {
+  return crypto.createHmac('sha256', JWT_SECRET).update('kv2-pf:' + String(storedPass || '').trim()).digest('hex').slice(0, 16);
+}
+
+function getVaultCipherKey() {
+  return crypto.createHash('sha256').update('kv2-vault-aes:' + JWT_SECRET).digest();
+}
+
+function readRememberVault(req) {
+  try {
+    const raw = req.cookies?.[REMEMBER_VAULT_COOKIE] || '';
+    if (!raw) return [];
+    const parts = String(raw).split('.');
+    if (parts.length !== 3) return [];
+    const iv = Buffer.from(parts[0], 'base64url');
+    const tag = Buffer.from(parts[1], 'base64url');
+    const enc = Buffer.from(parts[2], 'base64url');
+    const decipher = crypto.createDecipheriv('aes-256-gcm', getVaultCipherKey(), iv);
+    decipher.setAuthTag(tag);
+    const plain = Buffer.concat([decipher.update(enc), decipher.final()]).toString('utf8');
+    const parsed = JSON.parse(plain);
+    if (!Array.isArray(parsed)) return [];
+    const now = Date.now();
+    return parsed.filter(it => it && it.accountKey && it.role && Number(it.exp || 0) > now).slice(0, 4);
+  } catch (e) {
+    return [];
+  }
+}
+
+function writeRememberVault(res, req, entries) {
   const isHttps = Boolean(req.secure || String(req.headers['x-forwarded-proto'] || '').includes('https'));
-  res.cookie(AUTH_COOKIE_NAME, token, {
+  const cleanList = (Array.isArray(entries) ? entries : []).slice(0, 4);
+  if (cleanList.length === 0) {
+    res.clearCookie(REMEMBER_VAULT_COOKIE, { httpOnly: true, sameSite: 'lax', secure: isHttps, path: '/' });
+    return;
+  }
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', getVaultCipherKey(), iv);
+  const enc = Buffer.concat([cipher.update(JSON.stringify(cleanList), 'utf8'), cipher.final()]);
+  const tag = cipher.getAuthTag();
+  const sealed = `${iv.toString('base64url')}.${tag.toString('base64url')}.${enc.toString('base64url')}`;
+  res.cookie(REMEMBER_VAULT_COOKIE, sealed, {
     httpOnly: true,
     sameSite: 'lax',
     secure: isHttps,
     path: '/',
-    maxAge: maxAgeMs
+    maxAge: JWT_REMEMBER_MAX_AGE_MS
   });
+}
+
+function buildRememberAccountKey(role, idOrUsername) {
+  const isRider = String(role || '').toUpperCase() === 'RIDER';
+  return `${isRider ? 'RIDER' : 'STAFF'}:${String(idOrUsername || '').trim().toLowerCase()}`;
+}
+
+function saveAccountToRememberVault(res, req, { role, id, username, name, passFingerprint }) {
+  const ident = String(username || id || '').trim();
+  if (!ident) return;
+  const accountKey = buildRememberAccountKey(role, ident);
+  const prev = readRememberVault(req).filter(x => x.accountKey !== accountKey);
+  prev.unshift({
+    accountKey,
+    role: String(role || 'RIDER').trim().toUpperCase(),
+    id: String(id || ident).trim(),
+    username: ident,
+    name: String(name || ident).trim(),
+    pf: String(passFingerprint || ''),
+    exp: Date.now() + JWT_REMEMBER_MAX_AGE_MS
+  });
+  writeRememberVault(res, req, prev.slice(0, 4));
+}
+
+function removeAccountFromRememberVault(res, req, accountKey) {
+  const target = String(accountKey || '').trim();
+  if (!target) {
+    writeRememberVault(res, req, []);
+    return;
+  }
+  const next = readRememberVault(req).filter(x => x.accountKey !== target);
+  writeRememberVault(res, req, next);
+}
+
+function setAuthSessionCookie(res, req, userPayload, opts = {}) {
+  const rememberMe = typeof opts === 'number'
+    ? opts > JWT_SESSION_MAX_AGE_MS
+    : (opts && typeof opts.rememberMe === 'boolean' ? opts.rememberMe : true);
+  const maxAgeMs = typeof opts === 'number'
+    ? opts
+    : (rememberMe ? JWT_REMEMBER_MAX_AGE_MS : JWT_SESSION_MAX_AGE_MS);
+  const tokenPayload = {
+    id: String(userPayload.id || userPayload.username || '').trim(),
+    username: String(userPayload.username || userPayload.id || '').trim(),
+    role: String(userPayload.role || 'RIDER').trim().toUpperCase(),
+    name: String(userPayload.name || userPayload.id || '').trim(),
+    rememberMe: Boolean(rememberMe)
+  };
+  const token = jwt.sign(tokenPayload, JWT_SECRET, { expiresIn: Math.floor(maxAgeMs / 1000) });
+  const isHttps = Boolean(req.secure || String(req.headers['x-forwarded-proto'] || '').includes('https'));
+  const cookieOpts = {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: isHttps,
+    path: '/'
+  };
+  if (rememberMe) cookieOpts.maxAge = maxAgeMs;
+  res.cookie(AUTH_COOKIE_NAME, token, cookieOpts);
   return token;
 }
 
@@ -230,7 +323,8 @@ app.use((req, res, next) => {
           id: String(decoded.id).trim(),
           username: String(decoded.username || decoded.id).trim(),
           role: String(decoded.role).trim().toUpperCase(),
-          name: String(decoded.name || decoded.id).trim()
+          name: String(decoded.name || decoded.id).trim(),
+          rememberMe: decoded.rememberMe !== false
         };
       }
     } catch (e) {
@@ -276,10 +370,11 @@ function getDefaultKv2FtePerms(isFte) {
 }
 
 // Xác thực mật khẩu hỗ trợ song song bcrypt + tự động nâng cấp mật khẩu plaintext cũ lên bcrypt ngầm (hỗ trợ cả MK bị Sheet ăn mất số 0 đầu)
-async function verifyPasswordAndMigrate({ inputPass, storedPass, isDefaultPass, sheetTab, rowNumber }) {
+async function verifyPasswordAndMigrate({ inputPass, storedPass, isDefaultPass, sheetTab, rowNumber, outRef = null }) {
   const cleanIn = String(inputPass || '').trim();
   const cleanStored = String(storedPass || '').trim();
   if (!cleanIn || !cleanStored) return false;
+  if (outRef) outRef.finalStoredPass = cleanStored;
 
   if (isBcryptHash(cleanStored)) {
     return bcrypt.compare(cleanIn, cleanStored);
@@ -298,19 +393,18 @@ async function verifyPasswordAndMigrate({ inputPass, storedPass, isDefaultPass, 
 
   // Tự động mã hóa mật khẩu plaintext cũ (giữ nguyên đúng số 0 đầu của cleanIn!) thành bcrypt hash bằng RAW
   if (matched && !isDefaultPass && sheetTab && rowNumber >= 2) {
-    (async () => {
-      try {
-        const hashed = await bcrypt.hash(cleanIn, 10);
-        await sheets.spreadsheets.values.update({
-          spreadsheetId: SPREADSHEET_ACCOUNT_ID,
-          range: `'${sheetTab}'!B${rowNumber}`,
-          valueInputOption: 'RAW',
-          requestBody: { values: [[hashed]] }
-        });
-      } catch (e) {
-        console.warn(`Không thể nâng cấp hash mật khẩu cho ${sheetTab}!B${rowNumber}:`, e.message);
-      }
-    })();
+    try {
+      const hashed = await bcrypt.hash(cleanIn, 10);
+      await sheets.spreadsheets.values.update({
+        spreadsheetId: SPREADSHEET_ACCOUNT_ID,
+        range: `'${sheetTab}'!B${rowNumber}`,
+        valueInputOption: 'RAW',
+        requestBody: { values: [[hashed]] }
+      });
+      if (outRef) outRef.finalStoredPass = hashed;
+    } catch (e) {
+      console.warn(`Không thể nâng cấp hash mật khẩu cho ${sheetTab}!B${rowNumber}:`, e.message);
+    }
   }
   return matched;
 }
@@ -4791,7 +4885,160 @@ app.post('/api/auth/logout', (req, res) => {
   res.json({ success: true, message: 'Đã đăng xuất an toàn!' });
 });
 
-// API đồng bộ phiên đăng nhập: xác thực bắt buộc qua JWT HttpOnly Cookie & cập nhật quyền mới nhất
+// API đọc danh sách tài khoản đã lưu trên thiết bị này (CHỈ trả metadata hiển thị từ HttpOnly cookie mã hóa AES-256-GCM, không lộ mật khẩu)
+app.get('/api/auth/remembered-accounts', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const list = readRememberVault(req).map(x => ({
+    accountKey: x.accountKey,
+    role: x.role,
+    id: x.id,
+    username: x.username,
+    name: x.name
+  }));
+  return res.json({ success: true, accounts: list });
+});
+
+// API quên 1 (hoặc toàn bộ) tài khoản đã lưu trên thiết bị này
+app.post('/api/auth/forget-remembered', (req, res) => {
+  const { accountKey, clearAll } = req.body || {};
+  if (clearAll) {
+    removeAccountFromRememberVault(res, req, '');
+  } else if (accountKey) {
+    removeAccountFromRememberVault(res, req, accountKey);
+  }
+  return res.json({ success: true, accounts: readRememberVault(req).filter(x => !clearAll && x.accountKey !== accountKey).map(x => ({ accountKey: x.accountKey, role: x.role, id: x.id, username: x.username, name: x.name })) });
+});
+
+// API đăng nhập nhanh 1 chạm cho tài khoản đã chọn "Lưu đăng nhập" (xác thực qua HttpOnly AES-256-GCM vault + kiểm tra quyền sống & dấu vân tay mật khẩu trên Google Sheets)
+app.post('/api/auth/quick-login', async (req, res) => {
+  try {
+    const accountKey = String(req.body?.accountKey || '').trim();
+    if (!accountKey) return res.status(400).json({ success: false, message: 'Thiếu mã tài khoản đã lưu!' });
+
+    const vault = readRememberVault(req);
+    const entry = vault.find(x => x.accountKey === accountKey);
+    if (!entry) {
+      return res.status(401).json({ success: false, message: 'Phiên lưu đăng nhập đã hết hạn, vui lòng nhập lại mật khẩu!' });
+    }
+
+    // 1. Tài khoản giả Rider Demo 999999
+    if (entry.role === 'RIDER' && isDemoRiderId(entry.id)) {
+      if (entry.pf !== makePassFingerprint(DEMO_RIDER_PASS)) {
+        removeAccountFromRememberVault(res, req, accountKey);
+        return res.status(401).json({ success: false, message: 'Phiên Demo đã thay đổi, vui lòng đăng nhập lại!' });
+      }
+      const demoUserObj = {
+        role: 'RIDER',
+        id: DEMO_RIDER_ID,
+        name: DEMO_RIDER_NAME,
+        phone: demoRiderSandbox.phone,
+        quanO: demoRiderSandbox.quanO,
+        bienSoXe: demoRiderSandbox.bienSoXe,
+        isDemo: true,
+        demoMode: demoRiderSandbox.mode,
+        rememberMe: true,
+        permissions: { ...DEFAULT_RIDER_PERMS }
+      };
+      setAuthSessionCookie(res, req, demoUserObj, { rememberMe: true });
+      return res.json({ success: true, user: demoUserObj });
+    }
+
+    // 2. Tài khoản RIDER thật
+    if (entry.role === 'RIDER') {
+      const cleanId = String(entry.id || '').trim().toLowerCase();
+      const [resRiders, resAcc, resPerm] = await Promise.all([
+        sheets.spreadsheets.values.get({ spreadsheetId: SPREADSHEET_TONG_QUAN_ID, range: "'TỔNG QUAN RD'!P3:Q" }),
+        sheets.spreadsheets.values.get({ spreadsheetId: SPREADSHEET_ACCOUNT_ID, range: "'ACCOUNT_RIDER'!A2:F" }),
+        sheets.spreadsheets.values.get({ spreadsheetId: SPREADSHEET_ACCOUNT_ID, range: "'Sheet1'!A2:G" })
+      ]);
+      const foundRider = (resRiders.data.values || []).find(r => (r[0] || '').toString().trim().toLowerCase() === cleanId);
+      const accRow = (resAcc.data.values || []).find(r => (r[0] || '').toString().trim().toLowerCase() === cleanId);
+      if (!foundRider || !accRow) {
+        removeAccountFromRememberVault(res, req, accountKey);
+        return res.status(401).json({ success: false, message: 'Tài khoản Rider không còn tồn tại trên hệ thống!' });
+      }
+      const liveStoredPass = (accRow[1] || '').toString().trim();
+      if (!entry.pf || entry.pf !== makePassFingerprint(liveStoredPass)) {
+        removeAccountFromRememberVault(res, req, accountKey);
+        return res.status(401).json({ success: false, message: 'Mật khẩu tài khoản này vừa thay đổi hoặc vừa được cấp lại — vui lòng đăng nhập bằng mật khẩu mới!' });
+      }
+      let riderCustomPerms = { ...DEFAULT_RIDER_PERMS };
+      try {
+        const rDefault = (resPerm.data.values || []).find(r => (r[3] || '').trim() === 'RIDER_DEFAULT');
+        if (rDefault && rDefault[6]) riderCustomPerms = JSON.parse(rDefault[6]);
+      } catch (e) {}
+
+      const riderUserObj = {
+        role: 'RIDER',
+        id: String(foundRider[0]).trim(),
+        name: String(foundRider[1] || foundRider[0]).trim(),
+        phone: chuanHoaSdtVN(accRow[3] || ''),
+        quanO: (accRow[4] || '').toString().trim(),
+        bienSoXe: (accRow[5] || '').toString().trim(),
+        rememberMe: true,
+        permissions: riderCustomPerms
+      };
+      setAuthSessionCookie(res, req, riderUserObj, { rememberMe: true });
+      saveAccountToRememberVault(res, req, { role: 'RIDER', id: riderUserObj.id, username: riderUserObj.id, name: riderUserObj.name, passFingerprint: entry.pf });
+      return res.json({ success: true, user: riderUserObj });
+    }
+
+    // 3. Tài khoản FTE / SUPER_ADMIN
+    const cleanU = String(entry.username || entry.id || '').trim().toLowerCase();
+    const resUsers = await sheets.spreadsheets.values.get({ spreadsheetId: SPREADSHEET_ACCOUNT_ID, range: "'Sheet1'!A2:G" });
+    const users = resUsers.data.values || [];
+    const foundUser = users.find(u => (u[0] || '').toString().trim().toLowerCase() === cleanU);
+    if (!foundUser) {
+      removeAccountFromRememberVault(res, req, accountKey);
+      return res.status(401).json({ success: false, message: 'Tài khoản không còn tồn tại trên hệ thống!' });
+    }
+    const savedUser = (foundUser[0] || '').toString().trim();
+    const savedPass = (foundUser[1] || '').toString().trim();
+    const savedName = (foundUser[2] || savedUser).toString().trim();
+    const savedRole = (foundUser[3] || 'FTE').toString().trim();
+    const trangThai = (foundUser[4] || 'Chờ duyệt').toString().trim();
+
+    if (trangThai !== 'Đã duyệt') {
+      removeAccountFromRememberVault(res, req, accountKey);
+      return res.status(403).json({ success: false, message: `Tài khoản hiện đang ở trạng thái [${trangThai}]!` });
+    }
+    if (!entry.pf || entry.pf !== makePassFingerprint(savedPass)) {
+      removeAccountFromRememberVault(res, req, accountKey);
+      return res.status(401).json({ success: false, message: 'Mật khẩu tài khoản này đã thay đổi — vui lòng nhập lại mật khẩu mới!' });
+    }
+
+    let fteOtherCommonPerms = { ...DEFAULT_FTE_OTHER_PERMS };
+    const fteOtherDefaultRow = users.find(r => (r[3] || '').trim() === 'FTE_OTHER_DEFAULT');
+    if (fteOtherDefaultRow && fteOtherDefaultRow[6]) {
+      try { fteOtherCommonPerms = JSON.parse(fteOtherDefaultRow[6]); } catch (e) {}
+    }
+
+    let userPerms = null;
+    if (savedRole === 'FTE_OTHER_KV') {
+      userPerms = fteOtherCommonPerms;
+    } else {
+      try { userPerms = foundUser[6] ? JSON.parse(foundUser[6]) : null; } catch (e) {}
+      if (!userPerms) userPerms = getDefaultKv2FtePerms(savedRole === 'FTE');
+    }
+
+    let userCoverage = savedRole === 'FTE' ? 'KV 2' : '';
+    try {
+      const fteListCheck = await layDanhSachDataFte();
+      const matchedFte = timFteTrongDataFte(fteListCheck, savedUser, savedName);
+      if (matchedFte && matchedFte.coverage) userCoverage = matchedFte.coverage;
+    } catch (e) {}
+
+    const fteUserObj = { role: savedRole, username: savedUser, id: savedUser, name: savedName, coverage: userCoverage, rememberMe: true, permissions: userPerms };
+    setAuthSessionCookie(res, req, fteUserObj, { rememberMe: true });
+    saveAccountToRememberVault(res, req, { role: savedRole, id: savedUser, username: savedUser, name: savedName, passFingerprint: entry.pf });
+    return res.json({ success: true, user: fteUserObj });
+  } catch (err) {
+    console.error('Lỗi quick-login:', err.message);
+    return res.status(500).json({ success: false, message: 'Không thể tự động đăng nhập lúc này, vui lòng nhập mật khẩu!' });
+  }
+});
+
+// API đồng bộ phiên đăng nhập: xác thực bắt buộc qua JWT HttpOnly Cookie & cập nhật quyền mới nhất + tự gia hạn phiên Lưu đăng nhập
 app.get('/api/auth/sync-session', async (req, res) => {
   try {
     if (!req.authUser) {
@@ -4812,7 +5059,12 @@ app.get('/api/auth/sync-session', async (req, res) => {
       return res.json({ success: false, requireLogin: true });
     }
 
+    const isRemember = req.authUser.rememberMe !== false;
+
     if (access.role === 'RIDER') {
+      if (isRemember) {
+        setAuthSessionCookie(res, req, { id: access.id, username: access.id, role: 'RIDER', name: access.name }, { rememberMe: true });
+      }
       if (isDemoRiderId(access.id)) {
         return res.json({
           success: true,
@@ -4824,14 +5076,31 @@ app.get('/api/auth/sync-session', async (req, res) => {
           bienSoXe: demoRiderSandbox.bienSoXe,
           isDemo: true,
           demoMode: demoRiderSandbox.mode,
+          rememberMe: isRemember,
           permissions: access.permissions
         });
       }
+      let extraProfile = { phone: '', quanO: '', bienSoXe: '' };
+      try {
+        const resAcc = await sheets.spreadsheets.values.get({ spreadsheetId: SPREADSHEET_ACCOUNT_ID, range: "'ACCOUNT_RIDER'!A2:F" });
+        const accRow = (resAcc.data.values || []).find(r => (r[0] || '').toString().trim().toLowerCase() === String(access.id).trim().toLowerCase());
+        if (accRow) {
+          extraProfile = {
+            phone: chuanHoaSdtVN(accRow[3] || ''),
+            quanO: (accRow[4] || '').toString().trim(),
+            bienSoXe: (accRow[5] || '').toString().trim()
+          };
+        }
+      } catch (e) {}
       return res.json({
         success: true,
         role: 'RIDER',
         id: access.id,
         name: access.name,
+        phone: extraProfile.phone,
+        quanO: extraProfile.quanO,
+        bienSoXe: extraProfile.bienSoXe,
+        rememberMe: isRemember,
         permissions: access.permissions
       });
     }
@@ -4843,9 +5112,9 @@ app.get('/api/auth/sync-session', async (req, res) => {
       if (matched && matched.coverage) fteCoverage = matched.coverage;
     } catch (e) {}
 
-    // Nếu Admin vừa đổi role trên Sheet -> cập nhật lại JWT cookie
-    if (access.role !== req.authUser.role || access.name !== req.authUser.name) {
-      setAuthSessionCookie(res, req, { id: access.id, username: access.username, role: access.role, name: access.name });
+    // Tự động gia hạn cookie 90 ngày khi bật Lưu đăng nhập, hoặc cập nhật nếu Admin đổi role/tên
+    if (isRemember || access.role !== req.authUser.role || access.name !== req.authUser.name) {
+      setAuthSessionCookie(res, req, { id: access.id, username: access.username, role: access.role, name: access.name }, { rememberMe: isRemember });
     }
 
     return res.json({
@@ -4855,6 +5124,7 @@ app.get('/api/auth/sync-session', async (req, res) => {
       username: access.username,
       name: access.name,
       coverage: fteCoverage,
+      rememberMe: isRemember,
       permissions: access.permissions
     });
   } catch (e) {
@@ -4867,6 +5137,7 @@ app.get('/api/auth/sync-session', async (req, res) => {
 app.post('/api/auth/login', async (req, res) => {
   try {
     const { loaiDangNhap, username, password, riderId } = req.body;
+    const rememberMe = req.body?.rememberMe !== false;
 
     // A. RIDER: Đăng nhập bằng ID & Mật khẩu
     if (loaiDangNhap === 'RIDER') {
@@ -4888,12 +5159,17 @@ app.post('/api/auth/login', async (req, res) => {
           bienSoXe: demoRiderSandbox.bienSoXe,
           isDemo: true,
           demoMode: demoRiderSandbox.mode,
+          rememberMe,
           permissions: { ...DEFAULT_RIDER_PERMS }
         };
-        setAuthSessionCookie(res, req, demoUserObj);
+        setAuthSessionCookie(res, req, demoUserObj, { rememberMe });
+        if (rememberMe) {
+          saveAccountToRememberVault(res, req, { role: 'RIDER', id: DEMO_RIDER_ID, username: DEMO_RIDER_ID, name: DEMO_RIDER_NAME, passFingerprint: makePassFingerprint(DEMO_RIDER_PASS) });
+        }
         return res.json({
           success: true,
           requirePasswordChange: false,
+          rememberMe,
           user: demoUserObj
         });
       }
@@ -4938,12 +5214,14 @@ app.post('/api/auth/login', async (req, res) => {
         });
       }
 
+      const riderPassRef = {};
       const isRiderPassValid = await verifyPasswordAndMigrate({
         inputPass: password,
         storedPass: currentPassword,
         isDefaultPass: isFirstTime,
         sheetTab: 'ACCOUNT_RIDER',
-        rowNumber: riderAccIndex !== -1 ? (riderAccIndex + 2) : -1
+        rowNumber: riderAccIndex !== -1 ? (riderAccIndex + 2) : -1,
+        outRef: riderPassRef
       });
       if (!isRiderPassValid) {
         return res.status(401).json({ success: false, message: 'Sai mật khẩu!' });
@@ -4957,12 +5235,16 @@ app.post('/api/auth/login', async (req, res) => {
         if (rDefault && rDefault[6]) riderCustomPerms = JSON.parse(rDefault[6]);
       } catch (e) {}
 
-      const riderUserObj = { role: 'RIDER', id: foundRider[0], name: foundRider[1] || foundRider[0], phone: currentPhone, quanO: currentQuanO, bienSoXe: currentBienSoXe, permissions: riderCustomPerms };
-      setAuthSessionCookie(res, req, riderUserObj);
+      const riderUserObj = { role: 'RIDER', id: foundRider[0], name: foundRider[1] || foundRider[0], phone: currentPhone, quanO: currentQuanO, bienSoXe: currentBienSoXe, rememberMe, permissions: riderCustomPerms };
+      setAuthSessionCookie(res, req, riderUserObj, { rememberMe });
+      if (rememberMe && !isFirstTime) {
+        saveAccountToRememberVault(res, req, { role: 'RIDER', id: riderUserObj.id, username: riderUserObj.id, name: riderUserObj.name, passFingerprint: makePassFingerprint(riderPassRef.finalStoredPass || currentPassword) });
+      }
 
       return res.json({
         success: true,
         requirePasswordChange: isFirstTime,
+        rememberMe,
         user: riderUserObj
       });
     }
@@ -5015,12 +5297,14 @@ app.post('/api/auth/login', async (req, res) => {
       }
 
       const isPassDefaultOps = !isBcryptHash(savedPass) && savedPass.toLowerCase() === cleanUser && /^ops\d+/i.test(cleanUser);
+      const ftePassRef = {};
       const isPasswordValid = await verifyPasswordAndMigrate({
         inputPass: cleanPass,
         storedPass: savedPass,
         isDefaultPass: isPassDefaultOps,
         sheetTab: 'Sheet1',
-        rowNumber: foundUserIdx + 2
+        rowNumber: foundUserIdx + 2,
+        outRef: ftePassRef
       });
 
       if (!isPasswordValid) {
@@ -5049,12 +5333,16 @@ app.post('/api/auth/login', async (req, res) => {
         if (matchedFte && matchedFte.coverage) userCoverage = matchedFte.coverage;
       } catch (e) {}
 
-      const fteUserObj = { role: savedRole, username: savedUser, id: savedUser, name: savedName, coverage: userCoverage, permissions: userPerms };
-      setAuthSessionCookie(res, req, fteUserObj);
+      const fteUserObj = { role: savedRole, username: savedUser, id: savedUser, name: savedName, coverage: userCoverage, rememberMe, permissions: userPerms };
+      setAuthSessionCookie(res, req, fteUserObj, { rememberMe });
+      if (rememberMe && !isPassDefaultOps) {
+        saveAccountToRememberVault(res, req, { role: savedRole, id: savedUser, username: savedUser, name: savedName, passFingerprint: makePassFingerprint(ftePassRef.finalStoredPass || savedPass) });
+      }
 
       return res.json({
         success: true,
         requirePasswordChange: isPassDefaultOps,
+        rememberMe,
         user: fteUserObj
       });
     }
@@ -5120,13 +5408,15 @@ app.post('/api/auth/login', async (req, res) => {
       id: fteInfo.opsId,
       name: fteInfo.fullName,
       coverage: fteInfo.coverage,
+      rememberMe,
       permissions: finalPerms
     };
-    setAuthSessionCookie(res, req, newFteUserObj);
+    setAuthSessionCookie(res, req, newFteUserObj, { rememberMe });
 
     return res.json({
       success: true,
       requirePasswordChange: true,
+      rememberMe,
       user: newFteUserObj
     });
   } catch (err) {
@@ -5270,9 +5560,19 @@ app.post('/api/auth/change-password', async (req, res) => {
       requestBody: { values: [[hashedNewPass]] }
     });
 
-    // Gia hạn lại JWT cookie ngay nếu tài khoản đang có phiên
+    // Gia hạn lại JWT cookie & cập nhật vân tay mật khẩu mới trong Remember Vault nếu tài khoản đang chọn Lưu đăng nhập
     if (req.authUser) {
-      setAuthSessionCookie(res, req, req.authUser);
+      const keepRemember = req.body?.rememberMe !== undefined ? Boolean(req.body.rememberMe) : (req.authUser.rememberMe !== false);
+      setAuthSessionCookie(res, req, req.authUser, { rememberMe: keepRemember });
+      if (keepRemember) {
+        saveAccountToRememberVault(res, req, {
+          role: req.authUser.role,
+          id: req.authUser.id,
+          username: req.authUser.username || req.authUser.id,
+          name: req.authUser.name,
+          passFingerprint: makePassFingerprint(hashedNewPass)
+        });
+      }
     }
 
     res.json({ success: true, message: 'Đổi mật khẩu thành công!' });

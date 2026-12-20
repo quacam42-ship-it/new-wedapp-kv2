@@ -986,12 +986,16 @@ window.renderBangDuyetOffDaLoc = function() {
     });
   }
 
+  const mobileWrap = document.getElementById('mobileCardsDanhSachXinOff');
   if (filtered.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="12" class="text-center py-4 text-muted">${cntAll === 0 ? 'Tuyệt vời! Không còn đơn nào chờ duyệt.' : 'Không có đơn chờ duyệt nào khớp bộ lọc đang chọn.'}</td></tr>`;
+    const emptyMsg = cntAll === 0 ? 'Tuyệt vời! Không còn đơn nào chờ duyệt.' : 'Không có đơn chờ duyệt nào khớp bộ lọc đang chọn.';
+    tbody.innerHTML = `<tr><td colspan="12" class="text-center py-4 text-muted">${emptyMsg}</td></tr>`;
+    if (mobileWrap) mobileWrap.innerHTML = `<div class="bg-white rounded-3 border p-4 text-center text-muted small">${emptyMsg}</div>`;
     return;
   }
 
   let html = '';
+  let mobileHtml = '';
   filtered.forEach(item => {
     const rdInfo = rdListRef.find(r => String(r.id).trim() === String(item.riderId).trim());
     const caStr = (rdInfo && rdInfo.ca) ? rdInfo.ca.trim() : '—';
@@ -1026,6 +1030,7 @@ window.renderBangDuyetOffDaLoc = function() {
     window._duyetOffItemsMap[item.rowIndex] = item;
     const safeRdIdPrev = String(item.riderId || '').replace(/'/g, "\\'");
     const safeNgayPrev = String(item.ngayNghi || '').replace(/'/g, "\\'");
+    const ngayNghiKemThu = dinhDangChuoiNgayNghiKemThu(item.ngayNghi, item.timestamp);
 
     // Nhãn cảnh báo chống lách luật hiển thị ngay dưới tên Rider
     const alertTags = [];
@@ -1057,7 +1062,7 @@ window.renderBangDuyetOffDaLoc = function() {
         <td>${caHtml}</td>
         <td class="small">${quanHtml}</td>
         <td class="text-start small text-secondary fw-semibold">${escapeHtmlOffTip(phuongDeliStr)}</td>
-        <td class="fw-bold text-danger">${escapeHtmlOffTip(dinhDangChuoiNgayNghiKemThu(item.ngayNghi, item.timestamp))}</td>
+        <td class="fw-bold text-danger">${escapeHtmlOffTip(ngayNghiKemThu)}</td>
         <td class="fw-bold text-primary">${escapeHtmlOffTip(item.tongNgay)}</td>
         <td class="text-start small">${escapeHtmlOffTip(item.lyDo)}</td>
         <td>
@@ -1074,8 +1079,63 @@ window.renderBangDuyetOffDaLoc = function() {
         <td>${statusHtml}</td>
         <td>${anhHtml}</td>
       </tr>`;
+
+    const cardBorderCls = isItemConflict(item)
+      ? 'border-danger border-2'
+      : (isItemOverLimit(item) ? 'border-warning border-2' : 'border-secondary-subtle');
+    const cardBgStyle = isItemConflict(item)
+      ? 'background:#fff5f5;'
+      : (isItemOverLimit(item) ? 'background:#fffbeb;' : 'background:#ffffff;');
+
+    mobileHtml += `
+      <div class="rounded-3 border ${cardBorderCls} shadow-sm p-2" style="${cardBgStyle}">
+        <div class="d-flex justify-content-between align-items-start gap-2">
+          <div style="min-width:0;">
+            <div class="fw-bold text-dark" style="font-size:0.9rem; line-height:1.3;">${escapeHtmlOffTip(item.riderName)}</div>
+            <div class="small text-muted d-flex flex-wrap align-items-center gap-1 mt-0" style="font-size:11px;">
+              <span class="font-monospace fw-bold text-dark">${escapeHtmlOffTip(item.riderId)}</span>
+              <span>•</span>
+              ${quanHtml}${phuongDeliStr !== '—' ? ` <span class="text-secondary">(P.${escapeHtmlOffTip(phuongDeliStr)})</span>` : ''}
+            </div>
+            ${alertRowHtml}
+          </div>
+          <div class="text-end flex-shrink-0">
+            <div>${caHtml}</div>
+            <div class="text-muted font-monospace mt-1" style="font-size:10px;">${escapeHtmlOffTip(item.timestamp)}</div>
+          </div>
+        </div>
+
+        <div class="mt-2 p-2 rounded-2 bg-light border d-flex flex-wrap align-items-center justify-content-between gap-1">
+          <div>
+            <span class="small text-muted">Ngày nghỉ: </span>
+            <span class="fw-bold text-danger" style="font-size:13px;">${escapeHtmlOffTip(ngayNghiKemThu)}</span>
+            <span class="badge bg-primary ms-1" style="font-size:10px;">${escapeHtmlOffTip(item.tongNgay)}</span>
+          </div>
+          <span class="badge ${hopLeBadge}" style="font-size:10px;">${escapeHtmlOffTip(hopLeDisplay)}</span>
+        </div>
+
+        <div class="mt-2 small text-dark px-1" style="font-size:12px; line-height:1.4; word-break:break-word;">
+          <span class="text-muted fw-semibold">Lý do:</span> ${escapeHtmlOffTip(item.lyDo || '—')}
+        </div>
+
+        <div class="d-flex flex-wrap gap-1 mt-2 pt-2 border-top">
+          <button type="button" class="btn btn-sm btn-outline-primary bg-white fw-bold py-1 px-2" style="font-size:11.5px;" onclick="window.moPreviewTuanCuaDon('${safeRdIdPrev}', '${safeNgayPrev}')">
+            <i class="bi bi-calendar2-week me-1"></i>Preview
+          </button>
+          ${item.hinhAnh ? `<button type="button" class="btn btn-sm btn-outline-info text-dark bg-white fw-bold py-1 px-2" style="font-size:11.5px;" onclick="window.xemAnhDuyetOffTheoRow(${item.rowIndex})"><i class="bi bi-image me-1"></i>Xem ảnh</button>` : ''}
+          <div class="d-flex gap-1 ms-auto flex-grow-1 justify-content-end">
+            <button type="button" class="btn btn-sm btn-success fw-bold py-1 px-3 flex-fill" style="max-width:120px; font-size:12px;" onclick="chotDuyetOff(${item.rowIndex}, 'Đã duyệt')">
+              <i class="bi bi-check-lg me-1"></i>Duyệt
+            </button>
+            <button type="button" class="btn btn-sm btn-danger fw-bold py-1 px-3 flex-fill" style="max-width:120px; font-size:12px;" onclick="chotDuyetOff(${item.rowIndex}, 'Từ chối')">
+              <i class="bi bi-x-lg me-1"></i>Từ chối
+            </button>
+          </div>
+        </div>
+      </div>`;
   });
   tbody.innerHTML = html;
+  if (mobileWrap) mobileWrap.innerHTML = mobileHtml;
 };
 
 async function moBangDuyetOff(initialFilter = 'ALL') {
@@ -1085,8 +1145,10 @@ async function moBangDuyetOff(initialFilter = 'ALL') {
   bootstrap.Modal.getOrCreateInstance(modalEl).show();
 
   const tbody = document.getElementById('tbodyDanhSachXinOff');
+  const mobileWrap = document.getElementById('mobileCardsDanhSachXinOff');
   if (!tbody) return;
   tbody.innerHTML = '<tr><td colspan="12" class="text-center py-4 text-muted"><div class="spinner-border spinner-border-sm text-warning me-1"></div> Đang tải danh sách...</td></tr>';
+  if (mobileWrap) mobileWrap.innerHTML = '<div class="bg-white rounded-3 border p-4 text-center text-muted small"><div class="spinner-border spinner-border-sm text-warning me-1"></div> Đang tải danh sách...</div>';
 
   // Đảm bảo dữ liệu Rider đã được nạp để tra cứu COT, Quận Deli, Phường Deli
   if ((!window.ridersData || window.ridersData.length === 0) && typeof loadRiderData === 'function') {
@@ -8202,9 +8264,12 @@ function damBaoModalTongHopDonXinPhep() {
               </div>
             </div>
 
-            <!-- BẢNG TỔNG HỢP -->
-            <div class="modal-body p-2 bg-light" style="max-height: 62vh;">
-              <div class="table-responsive bg-white rounded shadow-sm border" style="max-height: 59vh;">
+            <!-- BẢNG TỔNG HỢP (THẺ MOBILE + BẢNG DESKTOP) -->
+            <div class="modal-body p-2 bg-light" style="max-height: 62vh; overflow-y: auto;">
+              <div id="mobileCardsTongHopDonXinPhep" class="d-lg-none d-flex flex-column gap-2">
+                <div class="bg-white rounded-3 border p-4 text-center text-muted small">Đang tải tổng hợp đơn xin phép...</div>
+              </div>
+              <div class="table-responsive bg-white rounded shadow-sm border d-none d-lg-block" style="max-height: 59vh;">
                 <table class="table table-sm table-hover table-bordered align-middle text-center mb-0" style="font-size: 12.5px;">
                   <thead class="sticky-top">
                     <tr>
@@ -8421,11 +8486,14 @@ window.renderBangTongHopDonXinPhep = function() {
     footer.innerText = `Hiển thị ${filtered.length} / ${all.length} đơn xin phép • Chờ duyệt: ${cCho} • Đã duyệt: ${cDuyet} • Từ chối: ${cTuChoi} • OFF đột xuất: ${cDx}`;
   }
 
+  const mobThWrap = document.getElementById('mobileCardsTongHopDonXinPhep');
   if (filtered.length === 0) {
     tbody.innerHTML = '<tr><td colspan="12" class="text-center py-5 text-muted">Không có đơn xin phép nào phù hợp bộ lọc hiện tại.</td></tr>';
+    if (mobThWrap) mobThWrap.innerHTML = '<div class="bg-white rounded-3 border p-4 text-center text-muted small">Không có đơn xin phép nào phù hợp bộ lọc hiện tại.</div>';
     return;
   }
 
+  let mobThHtml = '';
   tbody.innerHTML = filtered.map((it, idx) => {
     const caBadge = it.caStr.includes('1') ? 'badge-cot1' : (it.caStr.includes('2') ? 'badge-cot2' : 'bg-secondary');
     const caHtml = it.caStr !== '—' ? `<span class="badge ${caBadge}">${escapeHtmlOffTip(it.caStr)}</span>` : '<span class="text-muted">—</span>';
@@ -8434,8 +8502,10 @@ window.renderBangTongHopDonXinPhep = function() {
       : `<span class="fw-semibold text-primary">${escapeHtmlOffTip(it.quanDeliStr)}</span>`;
     const safeRdId = String(it.riderId || '').replace(/'/g, "\\'");
     const safeNgay = String(it.ngayNghi || '').replace(/'/g, "\\'");
+    const ngayHienThi = dinhDangChuoiNgayNghiKemThu(it.ngayNghi, it.timestamp);
 
     let statusCellHtml = '';
+    let mobActionHtml = '';
     if (it.statusKey === 'CHO') {
       statusCellHtml = `
         <span class="badge bg-warning text-dark border border-danger mb-1">⏳ Chờ duyệt</span>
@@ -8444,17 +8514,59 @@ window.renderBangTongHopDonXinPhep = function() {
           <button type="button" class="btn btn-xs btn-success py-0 px-2 fw-bold" onclick="window.xuLyDonTrongTongHop(${it.rowIndex}, 'Đã duyệt')" title="Duyệt đơn"><i class="bi bi-check-lg"></i></button>
           <button type="button" class="btn btn-xs btn-danger py-0 px-2 fw-bold" onclick="window.xuLyDonTrongTongHop(${it.rowIndex}, 'Từ chối')" title="Từ chối đơn"><i class="bi bi-x-lg"></i></button>
         </div>`;
+      mobActionHtml = `
+        <div class="d-flex flex-wrap gap-1 mt-2 pt-2 border-top">
+          <button type="button" class="btn btn-sm btn-outline-primary bg-white fw-bold py-1 px-2" style="font-size:11px;" onclick="window.moPreviewTuanCuaDon('${safeRdId}', '${safeNgay}')"><i class="bi bi-calendar2-week me-1"></i>Preview</button>
+          ${it.hinhAnh ? `<button type="button" class="btn btn-sm btn-outline-info text-dark bg-white fw-bold py-1 px-2" style="font-size:11px;" onclick="window.xemAnhTongHopOffTheoRow(${it.rowIndex})"><i class="bi bi-image me-1"></i>Ảnh</button>` : ''}
+          <div class="d-flex gap-1 ms-auto">
+            <button type="button" class="btn btn-sm btn-success fw-bold py-1 px-2" style="font-size:11.5px;" onclick="window.xuLyDonTrongTongHop(${it.rowIndex}, 'Đã duyệt')"><i class="bi bi-check-lg me-1"></i>Duyệt</button>
+            <button type="button" class="btn btn-sm btn-danger fw-bold py-1 px-2" style="font-size:11.5px;" onclick="window.xuLyDonTrongTongHop(${it.rowIndex}, 'Từ chối')"><i class="bi bi-x-lg me-1"></i>Từ chối</button>
+          </div>
+        </div>`;
     } else if (it.statusKey === 'DUYET') {
       statusCellHtml = `<span class="badge bg-success px-2 py-1"><i class="bi bi-check-circle-fill me-1"></i>Đã duyệt</span>`;
+      mobActionHtml = it.hinhAnh
+        ? `<div class="mt-2 pt-1 border-top d-flex justify-content-end"><button type="button" class="btn btn-xs btn-outline-primary py-0 px-2 fw-bold" style="font-size:11px;" onclick="window.xemAnhTongHopOffTheoRow(${it.rowIndex})"><i class="bi bi-image me-1"></i>Xem ảnh minh chứng</button></div>`
+        : '';
     } else {
       statusCellHtml = `
         <span class="badge bg-danger px-2 py-1"><i class="bi bi-x-circle-fill me-1"></i>Từ chối</span>
         ${it.lyDoTuChoi ? `<div class="text-danger text-start mt-1 px-1 rounded bg-danger-subtle" style="font-size:10.5px; line-height:1.25;">${escapeHtmlOffTip(it.lyDoTuChoi)}</div>` : ''}`;
+      mobActionHtml = `
+        ${it.lyDoTuChoi ? `<div class="mt-1 p-1 px-2 rounded bg-danger-subtle text-danger small" style="font-size:11px;"><b>Lý do từ chối:</b> ${escapeHtmlOffTip(it.lyDoTuChoi)}</div>` : ''}
+        ${it.hinhAnh ? `<div class="mt-1 d-flex justify-content-end"><button type="button" class="btn btn-xs btn-outline-primary py-0 px-2 fw-bold" style="font-size:11px;" onclick="window.xemAnhTongHopOffTheoRow(${it.rowIndex})"><i class="bi bi-image me-1"></i>Xem ảnh</button></div>` : ''}`;
     }
 
     const imgHtml = it.hinhAnh
       ? `<button type="button" class="btn btn-xs btn-primary py-0 px-2 fw-bold" onclick="window.xemAnhTongHopOffTheoRow(${it.rowIndex})">Xem</button>`
       : '<span class="text-muted small">—</span>';
+
+    if (idx < 100) {
+      const mobStatusBadge = it.statusKey === 'CHO'
+        ? '<span class="badge bg-warning text-dark">⏳ Chờ duyệt</span>'
+        : (it.statusKey === 'DUYET' ? '<span class="badge bg-success">✅ Đã duyệt</span>' : '<span class="badge bg-danger">❌ Từ chối</span>');
+      mobThHtml += `
+        <div class="rounded-3 border ${it.statusKey === 'CHO' ? 'border-warning' : 'border-secondary-subtle'} bg-white shadow-sm p-2">
+          <div class="d-flex justify-content-between align-items-start gap-2">
+            <div style="min-width:0;">
+              <div class="fw-bold text-dark" style="font-size:0.88rem;">${escapeHtmlOffTip(it.riderName)}</div>
+              <div class="small text-muted" style="font-size:11px;">
+                <span class="font-monospace fw-bold text-primary">${escapeHtmlOffTip(it.riderId)}</span> • ${caHtml} • ${quanHtml}${it.phuongDeliStr && it.phuongDeliStr !== '—' ? ` (P.${escapeHtmlOffTip(it.phuongDeliStr)})` : ''}
+              </div>
+            </div>
+            <div class="text-end flex-shrink-0">
+              ${mobStatusBadge}
+              <div class="text-muted font-monospace mt-1" style="font-size:10px;">${escapeHtmlOffTip(it.timestamp)}</div>
+            </div>
+          </div>
+          <div class="mt-2 p-2 rounded bg-light border d-flex flex-wrap justify-content-between align-items-center gap-1">
+            <div><span class="fw-bold ${it.isFull ? 'text-success' : 'text-danger'}" style="font-size:12.5px;">${escapeHtmlOffTip(ngayHienThi)}</span> <span class="badge bg-primary ms-1" style="font-size:10px;">${escapeHtmlOffTip(it.tongNgay)}</span></div>
+            <span class="badge ${it.loaiBadgeCls}" style="font-size:10px;">${escapeHtmlOffTip(it.loaiBadgeText)}</span>
+          </div>
+          <div class="mt-1 small text-dark" style="font-size:11.5px; line-height:1.35;"><span class="text-muted">Lý do:</span> ${escapeHtmlOffTip(it.lyDoClean || '—')}</div>
+          ${mobActionHtml}
+        </div>`;
+    }
 
     const rowCls = it.statusKey === 'CHO' ? 'table-warning' : (it.statusKey === 'TU_CHOI' ? 'table-light' : '');
     return `
@@ -8465,7 +8577,7 @@ window.renderBangTongHopDonXinPhep = function() {
         <td class="text-start fw-bold text-dark">${escapeHtmlOffTip(it.riderName)}</td>
         <td>${caHtml}</td>
         <td class="text-start small">${quanHtml}<div class="text-secondary" style="font-size:11px;">P.${escapeHtmlOffTip(it.phuongDeliStr)}</div></td>
-        <td class="fw-bold ${it.isFull ? 'text-success' : 'text-danger'}">${escapeHtmlOffTip(dinhDangChuoiNgayNghiKemThu(it.ngayNghi, it.timestamp))}</td>
+        <td class="fw-bold ${it.isFull ? 'text-success' : 'text-danger'}">${escapeHtmlOffTip(ngayHienThi)}</td>
         <td class="fw-bold text-primary">${escapeHtmlOffTip(it.tongNgay)}</td>
         <td>
           <span class="badge ${it.loaiBadgeCls}">${escapeHtmlOffTip(it.loaiBadgeText)}</span>
@@ -8476,4 +8588,10 @@ window.renderBangTongHopDonXinPhep = function() {
         <td>${imgHtml}</td>
       </tr>`;
   }).join('');
+  if (mobThWrap) {
+    if (filtered.length > 100) {
+      mobThHtml += `<div class="text-center small text-muted py-2">Đang hiển thị 100 đơn mới nhất (dùng bộ lọc hoặc ô tìm kiếm để lọc nhanh thêm).</div>`;
+    }
+    mobThWrap.innerHTML = mobThHtml;
+  }
 };
