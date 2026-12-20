@@ -170,7 +170,11 @@
    return false;
  }
 
-    async function loadRiders() {
+    let isLoadingRiders = false;
+    async function loadRiders(forceReload = false) {
+      if (isLoadingRiders) return;
+      if (!forceReload && ridersList.length > 0) return;
+      isLoadingRiders = true;
       try {
         const res = await fetch(`${API_BASE}/rider-data`);
         const data = await res.json();
@@ -178,9 +182,13 @@
         // Tự động kiểm tra lại ngay nếu Rider đã gõ sẵn Mã ID trong lúc chờ tải
         const inp = document.getElementById('inputRiderId');
         if (inp && inp.value.trim()) timKiemRiderTheoId();
-      } catch (e) {}
+      } catch (e) {
+        console.warn('Lỗi tải danh sách Rider:', e);
+      } finally {
+        isLoadingRiders = false;
+      }
     }
-    // Gọi tải danh sách Rider song song ngay khi mở trang (không cần chờ API kiểm tra cổng)
+    // Gọi tải danh sách Rider 1 lần duy nhất ngay khi mở trang
     loadRiders();
 
     function capNhatTrangThaiNutGui() {
@@ -370,15 +378,14 @@
       const videoEl = document.getElementById('videoLive');
       const canvas = document.getElementById('canvasSnap');
 
-      // Ép kích thước vừa đủ để gửi cực nhanh, không lo nghẽn mạng
-      canvas.width = 480;
-      canvas.height = 360;
+      // Ép kích thước 400x300 + JPEG 0.38 (~22-38KB Base64) để gửi cực nhanh và luôn dưới giới hạn 50.000 ký tự/ô Google Sheets
+      canvas.width = 400;
+      canvas.height = 300;
 
       const ctx = canvas.getContext('2d');
-      ctx.drawImage(videoEl, 0, 0, 480, 360);
+      ctx.drawImage(videoEl, 0, 0, 400, 300);
 
-      // Nén chất lượng 0.45 (dung lượng chỉ ~60KB)
-      anhDaChupBase64 = canvas.toDataURL('image/jpeg', 0.45);
+      anhDaChupBase64 = canvas.toDataURL('image/jpeg', 0.38);
 
       if (mediaStreamHienTai) {
         mediaStreamHienTai.getTracks().forEach(t => t.stop());
@@ -549,85 +556,35 @@
         console.warn("Không kiểm tra được cổng:", e);
       }
 
-      // Nếu đang mở thì tải danh sách rider bình thường
-      loadRiders();
+      // Nếu danh sách rider chưa tải xong (hoặc lỗi mạng lúc đầu) mới thử tải lại 1 lần
+      if (ridersList.length === 0) {
+        loadRiders();
+      }
     };
   </script>
 
 <script>
-// ================= FIX TRIỆT ĐỂ LỖI KHÔNG TÌM THẤY MÃ ID KHI ĐIỂM DANH =================
+// ================= TỰ ĐỘNG LÀM SẠCH KHOẢNG TRẮNG & TẢI DỰ PHÒNG AN TOÀN (KHÔNG SPAM API) =================
 (function() {
-  let checkTimer = null;
-  let retryFetchCount = 0;
-
-  // Tìm ô nhập ID trên giao diện Điểm danh
-  function layOInputId() {
-    return document.querySelector('input[type="text"], input[type="number"], input[type="tel"], #riderId, #txtRiderId, #inputRiderId');
-  }
-
-  // Kiểm tra xem màn hình có đang hiện lỗi "Không tìm thấy Mã ID" không
-  function dangBaoLoiKhongTimThay() {
-    return document.body.innerText.includes('Không tìm thấy Mã ID');
-  }
-
-  // Hàm ép kích hoạt lại kiểm tra ID mà không cần Rider phải xóa đi gõ lại
-  function kichHoatKiemTraLai(inputEl) {
-    if (!inputEl) return;
-    // Làm sạch khoảng trắng hoặc ký tự ẩn do bàn phím điện thoại tự chèn
-    const cleanVal = (inputEl.value || '').replace(/[\s\u200B-\u200D\uFEFF\u00A0]+/g, '').trim();
-    if (inputEl.value !== cleanVal) inputEl.value = cleanVal;
-    if (!cleanVal) return;
-
-    // Bắn lại các sự kiện để hàm dò tên Rider trong trang tự động chạy lại
-    inputEl.dispatchEvent(new Event('input', { bubbles: true }));
-    inputEl.dispatchEvent(new Event('change', { bubbles: true }));
-    inputEl.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true }));
-  }
-
-  // Hàm tự động nạp dự phòng nếu lần tải đầu tiên lúc mở trang bị nghẽn mạng
-  async function taiDuPhongVaKiemTra(inputEl) {
-    try {
-      const res = await fetch('/api/rider-data');
-      const data = await res.json();
-      if (data && Array.isArray(data.riders) && data.riders.length > 0) {
-        // Cập nhật vào các tên biến danh sách Rider phổ biến trong trang
-        window.ridersData = data.riders;
-        window.danhSachRiders = data.riders;
-        window.riders = data.riders;
-        try { if (typeof ridersData !== 'undefined') ridersData = data.riders; } catch(e) {}
-        try { if (typeof danhSachRiders !== 'undefined') danhSachRiders = data.riders; } catch(e) {}
-        try { if (typeof riders !== 'undefined') riders = data.riders; } catch(e) {}
-
-        kichHoatKiemTraLai(inputEl);
-      }
-    } catch (e) {}
-  }
+  let retryCount = 0;
 
   document.addEventListener('DOMContentLoaded', () => {
-    const inputEl = layOInputId();
+    const inputEl = document.getElementById('inputRiderId');
     if (!inputEl) return;
 
-    // 1. Tự động cắt bỏ khoảng trắng thừa ngay khi Rider gõ hoặc dán mã
+    // 1. Tự động cắt bỏ khoảng trắng / ký tự ẩn do bàn phím điện thoại tự chèn
     inputEl.addEventListener('input', () => {
       const cleaned = inputEl.value.replace(/[\s\u200B-\u200D\uFEFF\u00A0]+/g, '');
-      if (inputEl.value !== cleaned) inputEl.value = cleaned;
-    });
-
-    // 2. Vòng lặp thông minh (quét mỗi 0.6 giây):
-    // Nếu ô nhập đã có Mã ID mà vẫn báo "Không tìm thấy Mã ID" (do dữ liệu tải trễ),
-    // hệ thống sẽ tự động nạp lại và kích hoạt nhận diện ngay lập tức!
-    checkTimer = setInterval(() => {
-      const val = (inputEl.value || '').trim();
-      if (val.length >= 4 && dangBaoLoiKhongTimThay()) {
-        kichHoatKiemTraLai(inputEl);
-        
-        // Nếu sau khi kích hoạt lại mà vẫn báo lỗi (do mạng chưa tải xong danh sách), tự gọi API nạp lại
-        if (dangBaoLoiKhongTimThay() && retryFetchCount < 8) {
-          retryFetchCount++;
-          taiDuPhongVaKiemTra(inputEl);
-        }
+      if (inputEl.value !== cleaned) {
+        inputEl.value = cleaned;
+        timKiemRiderTheoId();
       }
-    }, 600);
+      // 2. Chỉ thử nạp lại danh sách Rider nếu lần tải đầu tiên bị rỗng do mạng yếu (tối đa 2 lần)
+      if (cleaned.length >= 4 && ridersList.length === 0 && retryCount < 2) {
+        retryCount++;
+        loadRiders(true);
+      }
+    });
   });
 })();
 </script>
