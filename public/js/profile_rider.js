@@ -3,6 +3,14 @@ function escProfileHtml(str) {
     return String(str ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
+function chuanHoaSdtClient(raw) {
+    let s = String(raw ?? '').trim().replace(/^'+/, '').replace(/[\s.\-()]+/g, '');
+    if (s.startsWith('+84')) s = '0' + s.slice(3);
+    else if (/^84[35789]\d{8}$/.test(s)) s = '0' + s.slice(2);
+    else if (/^[35789]\d{8}$/.test(s)) s = '0' + s;
+    return s;
+}
+
 // KIỂM TRA THÔNG BÁO CỦA RIDER
 window.checkThongBaoRider = async function(riderId) {
     try {
@@ -45,6 +53,9 @@ window.checkDonChuaDuyet = async function(showTopBanner = true) {
                     banner.style.display = 'none';
                 }
             }
+            if (typeof window.capNhatKpiAdminControlCenter === 'function') {
+                window.capNhatKpiAdminControlCenter({ pendingOffList: data.data });
+            }
         }
     } catch(e){}
 };
@@ -75,7 +86,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 const phoneInput = document.getElementById('profPhone');
                 const quanOInput = document.getElementById('profQuanO');
                 const bsxInput = document.getElementById('profBienSoXe');
-                if (phoneInput) phoneInput.value = user.phone || '';
+                if (phoneInput) phoneInput.value = chuanHoaSdtClient(user.phone || '');
                 if (quanOInput) quanOInput.value = user.quanO || '';
                 if (bsxInput) bsxInput.value = user.bienSoXe || '';
 
@@ -116,12 +127,16 @@ async function loadLichSuCuaRider(riderId) {
                     editBtn = `<button class="btn btn-xs btn-outline-primary mt-1 py-0 px-2 shadow-sm" style="font-size:10px;" onclick="window.moSuaDonXinOffTheoDong(${rowIdxNum})"><i class="bi bi-pencil-square me-1"></i>Sửa đơn</button>`;
                 }
                 
+                const reasonNote = (item.trangThai === 'Từ chối' && item.lyDoTuChoi)
+                    ? `<div class="text-danger mt-1" style="font-size:10.5px;"><i class="bi bi-chat-left-text me-1"></i>${escProfileHtml(item.lyDoTuChoi)}</div>`
+                    : '';
                 html += `<tr>
                     <td class="small text-muted">${escProfileHtml(item.timestamp)}</td>
                     <td class="fw-bold text-dark">${escProfileHtml(item.ngayNghi)} <br><span class="badge bg-primary mt-1" style="font-size:10px;">${escProfileHtml(item.tongNgay)}</span></td>
                     <td>
-                      <span class="badge ${badgeClass}">${escProfileHtml(item.trangThai)}</span><br>
-                      ${editBtn}
+                      <span class="badge ${badgeClass}">${escProfileHtml(item.trangThai)}</span>
+                      ${reasonNote}
+                      ${editBtn ? '<br>' + editBtn : ''}
                     </td>
                 </tr>`;
             });
@@ -194,11 +209,13 @@ window.capNhatHoSoRider = async function() {
     
     if (!user) return alert("Vui lòng đăng nhập lại!");
     
-    const phoneInput = (document.getElementById('profPhone')?.value || '').trim();
+    const phoneInput = chuanHoaSdtClient(document.getElementById('profPhone')?.value || '');
     const quanOInput = (document.getElementById('profQuanO')?.value || '').trim();
     const bsxInput = (document.getElementById('profBienSoXe')?.value || '').trim().toUpperCase();
 
-    if (!phoneInput) return alert("Vui lòng nhập số điện thoại hợp lệ!");
+    if (!phoneInput || phoneInput.length < 9) return alert("Vui lòng nhập số điện thoại hợp lệ (VD: 0901234567)!");
+    const phoneEl = document.getElementById('profPhone');
+    if (phoneEl) phoneEl.value = phoneInput;
 
     try {
         const res = await fetch(`${window.API_BASE}/auth/update-profile`, {
@@ -214,10 +231,16 @@ window.capNhatHoSoRider = async function() {
         if (data.success) {
             alert("✅ " + data.message);
             window.khoaHoSoRiderLai();
-            user.phone = phoneInput;
+            user.phone = data.phone || phoneInput;
             user.quanO = quanOInput;
             user.bienSoXe = bsxInput;
             localStorage.setItem('KV2_LOGGED_USER', JSON.stringify(user));
+            const summaryInline = document.getElementById('profSummaryMiniLine');
+            if (summaryInline) {
+                const parts = [user.phone || 'Chưa có SĐT', user.quanO || '', user.bienSoXe || ''].filter(Boolean);
+                summaryInline.innerText = parts.join(' • ');
+            }
+            if (typeof window.toggleDrawerHoSoRider === 'function') window.toggleDrawerHoSoRider(false);
         } else alert("❌ Lỗi: " + data.message);
     } catch (e) {
         alert("Lỗi kết nối máy chủ!");
@@ -375,7 +398,20 @@ window.moChiTietLichOffProfile = function() {
     bootstrap.Modal.getOrCreateInstance(document.getElementById('modalChiTietLichOffRider')).show();
 };
 
-// Chỉnh sửa lại sự kiện Chuyển Tab để nạp SĐT và Lịch OFF
+// Chỉnh sửa lại sự kiện Chuyển Tab để nạp SĐT (giữ số 0 đầu), Thu gọn Drawer Hồ sơ & Lịch OFF
+window.toggleDrawerHoSoRider = function(forceOpen) {
+    const drawer = document.getElementById('drawerHoSoCaNhanRider');
+    const btn = document.getElementById('btnToggleHoSoCaNhanRider');
+    if (!drawer) return;
+    const willShow = typeof forceOpen === 'boolean' ? forceOpen : drawer.classList.contains('d-none');
+    drawer.classList.toggle('d-none', !willShow);
+    if (btn) {
+        btn.innerHTML = willShow
+            ? '<i class="bi bi-chevron-up me-1"></i>Ẩn hồ sơ'
+            : '<i class="bi bi-person-vcard me-1"></i>Hồ sơ';
+    }
+};
+
 document.addEventListener('DOMContentLoaded', () => {
     const originalChuyenTab = window.chuyenTab;
     window.chuyenTab = function(tabId) {
@@ -389,22 +425,33 @@ document.addEventListener('DOMContentLoaded', () => {
             try { const saved = localStorage.getItem('KV2_LOGGED_USER'); if (saved) user = JSON.parse(saved); } catch(e) {}
             
             if (user) {
+                const normPhone = chuanHoaSdtClient(user.phone || '');
                 document.getElementById('profName').innerText = user.name;
                 document.getElementById('profId').innerText = user.id;
                 
-                // Đổ SĐT nếu có
                 const phoneInput = document.getElementById('profPhone');
-                if (phoneInput) {
-                    phoneInput.value = user.phone || '';
-                    if (user.phone && user.phone.trim() !== '') {
-                        window.khoaSDTRiderLai(); // SĐT đã lưu thì Khóa mờ ngay
-                    } else {
-                        window.moKhoaSDTRider(); // Chưa lưu thì mở ra cho nhập
-                    }
+                const quanOInput = document.getElementById('profQuanO');
+                const bsxInput = document.getElementById('profBienSoXe');
+                if (phoneInput) phoneInput.value = normPhone;
+                if (quanOInput) quanOInput.value = user.quanO || '';
+                if (bsxInput) bsxInput.value = user.bienSoXe || '';
+
+                const summaryInline = document.getElementById('profSummaryMiniLine');
+                if (summaryInline) {
+                    const parts = [normPhone || 'Chưa có SĐT', user.quanO || '', user.bienSoXe || ''].filter(Boolean);
+                    summaryInline.innerText = parts.join(' • ');
+                }
+
+                if (normPhone) {
+                    window.khoaHoSoRiderLai();
+                    // Thu gọn form SĐT/Quận ở/BSX để màn hình điện thoại hiển thị ngay thông tin quan trọng
+                    window.toggleDrawerHoSoRider(false);
+                } else {
+                    window.moKhoaHoSoRider();
+                    window.toggleDrawerHoSoRider(true);
                 }
 
                 loadLichSuCuaRider(user.id);
-                // Kích hoạt tìm lịch OFF
                 window.hienThiLichOffThucTe(user.id);
             }
         }

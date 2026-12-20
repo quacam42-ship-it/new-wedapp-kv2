@@ -131,9 +131,10 @@
     let anhDaChupBase64 = '';
     let mediaStreamHienTai = null;
 
-    // Đọc ca từ URL (?ca=COT1 hoặc ?ca=COT2)
+    // Đọc ca & mã QR động từ URL (?ca=COT1&token=R3_...)
     const urlParams = new URLSearchParams(window.location.search);
     const caParam = (urlParams.get('ca') || 'COT 1').toUpperCase();
+    const qrTokenParam = (urlParams.get('token') || '').trim();
     caDiemDanhHienTai = caParam.includes('2') ? 'COT 2' : 'COT 1';
 
     if (caDiemDanhHienTai === 'COT 2') {
@@ -179,9 +180,15 @@
     function capNhatTrangThaiNutGui() {
       const btn = document.getElementById('btnSubmitDiemDanh');
       if (riderHienTai && riderCoLichLamHomNay && riderDungCa && !riderDaDiemDanhHomNay) {
-        btn.disabled = false;
-        btn.className = 'btn btn-success w-100 py-2 fw-bold shadow-sm mt-3';
-        btn.innerHTML = '<i class="bi bi-check-circle-fill me-1"></i> XÁC NHẬN ĐIỂM DANH NGAY';
+        if (!anhDaChupBase64) {
+          btn.disabled = true;
+          btn.className = 'btn btn-warning text-dark w-100 py-2 fw-bold shadow-sm mt-3';
+          btn.innerHTML = '<i class="bi bi-camera-fill me-1"></i> BƯỚC 2: CHỤP ẢNH CAMERA ĐỂ MỞ KHÓA ĐIỂM DANH';
+        } else {
+          btn.disabled = false;
+          btn.className = 'btn btn-success w-100 py-2 fw-bold shadow-sm mt-3';
+          btn.innerHTML = '<i class="bi bi-check-circle-fill me-1"></i> XÁC NHẬN ĐIỂM DANH NGAY';
+        }
       } else if (riderHienTai && riderDaDiemDanhHomNay) {
         btn.disabled = true;
         btn.className = 'btn btn-secondary w-100 py-2 fw-bold shadow-sm mt-3';
@@ -371,6 +378,16 @@
       const ctx = canvas.getContext('2d');
       ctx.drawImage(videoEl, 0, 0, 400, 300);
 
+      // Đóng dấu watermark thời gian + Mã RD + Ca trực tiếp lên ảnh chống dùng lại ảnh cũ
+      const nowSnap = new Date();
+      const tsMark = `${nowSnap.toLocaleTimeString('vi-VN')} ${nowSnap.toLocaleDateString('vi-VN')}`;
+      const idMark = riderHienTai ? `ID ${riderHienTai.id}` : 'KV2';
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+      ctx.fillRect(0, 270, 400, 30);
+      ctx.fillStyle = '#fef08a';
+      ctx.font = 'bold 12px monospace';
+      ctx.fillText(`KV2 | ${idMark} | ${caDiemDanhHienTai} | ${tsMark}`, 8, 289);
+
       anhDaChupBase64 = canvas.toDataURL('image/jpeg', 0.38);
 
       if (mediaStreamHienTai) {
@@ -413,19 +430,24 @@
         alert("Vui lòng nhập Mã ID Rider!");
         return;
       }
+      if (!anhDaChupBase64) {
+        alert("📸 Bắt buộc mở Camera sau chụp ảnh trực tiếp tại trạm trước khi gửi điểm danh!");
+        return;
+      }
 
       const btn = document.getElementById('btnSubmitDiemDanh');
       btn.disabled = true;
       btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Đang lấy vị trí & gửi...';
 
-      // Lấy vị trí GPS
-      let viDo = '', kinhDo = '';
+      // Lấy vị trí GPS kèm độ chính xác (accuracy)
+      let viDo = '', kinhDo = '', gpsAccuracy = null;
       try {
         const pos = await new Promise((resolve, reject) => {
           navigator.geolocation.getCurrentPosition(resolve, reject, { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
         });
         viDo = pos.coords.latitude;
         kinhDo = pos.coords.longitude;
+        gpsAccuracy = pos.coords.accuracy;
       } catch (err) {
         alert("Bạn đã từ chối cung cấp vị trí. Vui lòng bật GPS/Location và cấp quyền để điểm danh!");
         btn.disabled = true;
@@ -441,10 +463,13 @@
         caDiemDanh: caDiemDanhHienTai,
         caThucTe: riderHienTai.ca,
         coLichLam: (typeof riderCoLichLamHomNay !== 'undefined') ? riderCoLichLamHomNay : true,
-        anhBase64: anhDaChupBase64 || '',
+        anhBase64: anhDaChupBase64,
         ghiChu: `Quét di động (${riderHienTai.quanDeli || ''})`,
         viDo: viDo,
-        kinhDo: kinhDo
+        kinhDo: kinhDo,
+        gpsAccuracy: gpsAccuracy,
+        qrToken: qrTokenParam,
+        deviceId: layDeviceId()
       };
 
       try {
@@ -548,6 +573,23 @@
               <div class="small text-secondary mt-3">Vui lòng liên hệ FTE khu vực nếu cần mở cổng bổ sung.</div>
             `;
           }
+          return;
+        }
+
+        // 3. XÁC THỰC MÃ QR ĐỘNG (XOAY VÒNG 3 PHÚT — CHẶN LINK CHỤP GỬI QUA ZALO)
+        const resTok = await fetch(`${API_BASE}/diem-danh/verify-token?ca=${encodeURIComponent(caKey)}&token=${encodeURIComponent(qrTokenParam)}`);
+        const tokData = await resTok.json();
+        if (!tokData || !tokData.valid) {
+          document.getElementById('formDiemDanh').style.display = 'none';
+          const box = document.getElementById('boxDaDiemDanh');
+          box.style.display = 'block';
+          box.className = 'alert alert-warning border-danger text-center p-4';
+          box.innerHTML = `
+            <i class="bi bi-qr-code-scan fs-1 text-danger d-block mb-2"></i>
+            <h5 class="fw-bold text-danger mb-1">MÃ QR ĐÃ HẾT HẠN HOẶC KHÔNG HỢP LỆ!</h5>
+            <div class="small text-dark mb-3">${(tokData && tokData.message) || 'Mã QR tự đổi mỗi 3 phút để chống gửi link từ xa.'}</div>
+            <div class="badge bg-danger py-2 px-3" style="font-size:0.82rem;">Vui lòng quét trực tiếp mã QR mới trên màn hình tại kho</div>
+          `;
           return;
         }
 

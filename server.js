@@ -135,6 +135,56 @@ function isBcryptHash(str) {
   return /^\$2[aby]\$\d{2}\$/.test(String(str || ''));
 }
 
+// Chuẩn hóa Số điện thoại Việt Nam — tự khôi phục số 0 đầu bị Google Sheets ăn mất (VD: 703123217 -> 0703123217)
+function chuanHoaSdtVN(raw) {
+  let s = String(raw ?? '').trim();
+  if (!s) return '';
+  s = s.replace(/^'+/, '').replace(/[\s.\-()]+/g, '');
+  if (s.startsWith('+84')) s = '0' + s.slice(3);
+  else if (/^84[35789]\d{8}$/.test(s)) s = '0' + s.slice(2);
+  else if (/^[35789]\d{8}$/.test(s)) s = '0' + s;
+  return s;
+}
+
+function chuanHoaTenNhomServer(rd) {
+  let nhomRaw = (rd?.nhomOff || '').toString().trim();
+  const caStr = (rd?.ca || '').toString().trim().toUpperCase();
+  if (!nhomRaw) {
+    return `${rd?.quanDeli || 'Chưa phân nhóm'} - ${rd?.ca || ''}`.trim();
+  }
+  if (caStr.includes('COT 2') && /COT\s*1/i.test(nhomRaw)) {
+    nhomRaw = nhomRaw.replace(/COT\s*1/gi, 'COT 2');
+  } else if (caStr.includes('COT 1') && /COT\s*2/i.test(nhomRaw)) {
+    nhomRaw = nhomRaw.replace(/COT\s*2/gi, 'COT 1');
+  }
+  return nhomRaw;
+}
+
+function boDauChuanServer(str) {
+  return String(str || '')
+    .normalize('NFC')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function laQuanXetTheoPhuongDeli(quanRaw, nhomRaw = '') {
+  const q = boDauChuanServer(quanRaw);
+  const n = boDauChuanServer(nhomRaw);
+  return /(quan\s*2|\bq2\b|quan\s*7|\bq7\b)/.test(q) || /(quan\s*2|\bq2\b|quan\s*7|\bq7\b)/.test(n);
+}
+
+function chuanHoaPhuongKeyServer(phuongRaw) {
+  const s = boDauChuanServer(phuongRaw)
+    .replace(/^(phuong|p\.|p\s+)/i, '')
+    .replace(/^0+(?=\d)/, '')
+    .trim();
+  return s;
+}
+
 function setAuthSessionCookie(res, req, userPayload, maxAgeMs = JWT_MAX_AGE_MS) {
   const tokenPayload = {
     id: String(userPayload.id || userPayload.username || '').trim(),
@@ -225,7 +275,7 @@ function getDefaultKv2FtePerms(isFte) {
   };
 }
 
-// Xác thực mật khẩu hỗ trợ song song bcrypt + tự động nâng cấp mật khẩu plaintext cũ lên bcrypt ngầm
+// Xác thực mật khẩu hỗ trợ song song bcrypt + tự động nâng cấp mật khẩu plaintext cũ lên bcrypt ngầm (hỗ trợ cả MK bị Sheet ăn mất số 0 đầu)
 async function verifyPasswordAndMigrate({ inputPass, storedPass, isDefaultPass, sheetTab, rowNumber }) {
   const cleanIn = String(inputPass || '').trim();
   const cleanStored = String(storedPass || '').trim();
@@ -235,11 +285,18 @@ async function verifyPasswordAndMigrate({ inputPass, storedPass, isDefaultPass, 
     return bcrypt.compare(cleanIn, cleanStored);
   }
 
-  const matched = isDefaultPass
+  let matched = isDefaultPass
     ? cleanIn.toLowerCase() === cleanStored.toLowerCase()
     : cleanIn === cleanStored;
 
-  // Tự động mã hóa mật khẩu plaintext cũ thành bcrypt hash (bỏ qua pass mặc định để vẫn nhắc đổi pass lần đầu)
+  // Khôi phục tương thích cho MK số có số 0 ở đầu trước đây bị Google Sheets (USER_ENTERED) tự cắt mất số 0 (VD: 012345 -> 12345)
+  if (!matched && !isDefaultPass && /^\d+$/.test(cleanStored) && /^0+\d+$/.test(cleanIn)) {
+    if (cleanIn.replace(/^0+/, '') === cleanStored) {
+      matched = true;
+    }
+  }
+
+  // Tự động mã hóa mật khẩu plaintext cũ (giữ nguyên đúng số 0 đầu của cleanIn!) thành bcrypt hash bằng RAW
   if (matched && !isDefaultPass && sheetTab && rowNumber >= 2) {
     (async () => {
       try {
@@ -1022,7 +1079,7 @@ async function fetchRiderDataCached(force = false) {
           const aId = (ar[0] || '').toString().trim();
           if (!aId) return;
           freshExtra[aId] = {
-            phone: (ar[3] || '').toString().trim(),
+            phone: chuanHoaSdtVN(ar[3] || ''),
             quanO: (ar[4] || '').toString().trim(),
             bienSoXe: (ar[5] || '').toString().trim(),
           };
@@ -1188,7 +1245,7 @@ async function fetchRiderDataCached(force = false) {
   return job;
 }
 
-// 1. API: Tuyến Rider & Lịch OFF (Yêu cầu đăng nhập; ẩn PII của 299 Rider khác đối với tài khoản RIDER)
+// 1. API: Tuyến Rider & Lịch OFF (Yêu cầu đăng nhập; với RIDER chỉ trả bản thân + đồng đội cùng nhóm và ẩn toàn bộ SĐT/BSX người khác)
 app.get('/api/rider-data', requireAuth, async (req, res) => {
   try {
     const pack = await fetchRiderDataCached(Boolean(req.query.force));
@@ -1196,12 +1253,19 @@ app.get('/api/rider-data', requireAuth, async (req, res) => {
       const ownId = String(req.authAccess.id).trim();
       const canViewAll = Boolean(req.authAccess.permissions?.tuyenRider?.view || req.authAccess.permissions?.lichOff?.view);
       const allRiders = pack?.data?.riders || [];
-      if (!canViewAll) {
-        const ownRd = allRiders.find(r => String(r.id).trim() === ownId);
-        return res.json({ riders: ownRd ? [ownRd] : [], dateHeaders: pack?.data?.dateHeaders || [] });
-      }
-      const sanitized = allRiders.map(r => {
-        if (String(r.id).trim() === ownId) return r;
+      const ownRd = allRiders.find(r => String(r.id).trim() === ownId) || null;
+      const myGroupName = ownRd ? chuanHoaTenNhomServer(ownRd) : '';
+
+      const visibleList = canViewAll
+        ? allRiders
+        : allRiders.filter(r => {
+            if (String(r.id).trim() === ownId) return true;
+            if (!myGroupName) return false;
+            return chuanHoaTenNhomServer(r) === myGroupName;
+          });
+
+      const sanitized = visibleList.map(r => {
+        if (String(r.id).trim() === ownId) return { ...r, phone: chuanHoaSdtVN(r.phone) };
         return { ...r, phone: '', quanO: '', bienSoXe: '', offDetails: {} };
       });
       return res.json({ riders: sanitized, dateHeaders: pack?.data?.dateHeaders || [] });
@@ -2866,12 +2930,51 @@ app.get('/api/danh-sach-bk-da-gan', requireAuth, async (req, res) => {
 });
 
 
-// 5. Cấu hình đóng/mở cổng điểm danh
+// 5. Cấu hình đóng/mở cổng điểm danh (MẶC ĐỊNH KHÓA HẲN KHI ĐẨY LÊN RENDER + QR XOAY VÒNG 3 PHÚT)
 // trangThaiThuCong: 'DONG' (Khóa hẳn QR, bỏ qua giờ) | 'MO' (Theo khung giờ) | 'EP_MO' (Mở tự do, bỏ qua giờ)
+const CA_CONFIG_VERSION = 2; // Phiên bản >= 2: mặc định khóa hẳn cả 2 QR khi khởi động mới
+const QR_ROTATE_INTERVAL_SEC = 180; // Đổi token mã QR tự động mỗi 3 phút (chống chụp gửi link qua Zalo)
+
 let cauHinhHaiCa = {
-  COT1: { trangThaiThuCong: 'MO', gioMo: '11:40', gioDong: '12:15' },
-  COT2: { trangThaiThuCong: 'MO', gioMo: '15:30', gioDong: '16:15' },
+  COT1: { trangThaiThuCong: 'DONG', gioMo: '11:40', gioDong: '12:15' },
+  COT2: { trangThaiThuCong: 'DONG', gioMo: '15:30', gioDong: '16:15' },
 };
+
+function taoQrTokenDong(caKey, bucketOffset = 0, nowMs = Date.now()) {
+  const ca = caKey === 'COT2' ? 'COT2' : 'COT1';
+  const intervalMs = QR_ROTATE_INTERVAL_SEC * 1000;
+  const bucket = Math.floor(nowMs / intervalMs) + bucketOffset;
+  const sig = crypto
+    .createHmac('sha256', JWT_SECRET)
+    .update(`KV2_QR_V2:${ca}:${bucket}`)
+    .digest('hex')
+    .slice(0, 14);
+  const expiresAtMs = (bucket + 1) * intervalMs;
+  const remainingSec = Math.max(0, Math.ceil((expiresAtMs - nowMs) / 1000));
+  return {
+    token: `R3_${bucket}_${sig}`,
+    bucket,
+    expiresAtMs,
+    remainingSec,
+    rotateIntervalSec: QR_ROTATE_INTERVAL_SEC
+  };
+}
+
+function xacThucQrTokenDong(caKey, rawToken) {
+  const clean = String(rawToken || '').trim();
+  if (!clean) return { valid: false, reason: 'Thiếu mã xác thực QR động! Vui lòng quét trực tiếp mã QR tại kho.' };
+  const nowMs = Date.now();
+  // Chấp nhận cửa sổ 3 phút hiện tại HOẶC 3 phút liền trước (tránh Rider vừa quét ở giây 02:58 bị hụt khi chụp ảnh)
+  const curr = taoQrTokenDong(caKey, 0, nowMs).token;
+  const prev = taoQrTokenDong(caKey, -1, nowMs).token;
+  if (clean === curr || clean === prev) {
+    return { valid: true };
+  }
+  return {
+    valid: false,
+    reason: 'Mã QR điểm danh đã hết hạn (mã tự động đổi mới mỗi 3 phút để chống gửi link từ xa). Vui lòng quét lại mã QR mới nhất trực tiếp tại trạm!'
+  };
+}
 
 function chuanHoaHHMM(str) {
   if (!str) return '';
@@ -2956,11 +3059,31 @@ async function taiCauHinhHaiCaTuSheet() {
     if (raw) {
       const parsed = JSON.parse(raw);
       if (parsed && parsed.COT1 && parsed.COT2) {
-        cauHinhHaiCa = {
-          COT1: { ...cauHinhHaiCa.COT1, ...parsed.COT1 },
-          COT2: { ...cauHinhHaiCa.COT2, ...parsed.COT2 }
-        };
+        if (Number(parsed.configVersion || 0) >= CA_CONFIG_VERSION) {
+          cauHinhHaiCa = {
+            COT1: { ...cauHinhHaiCa.COT1, ...parsed.COT1 },
+            COT2: { ...cauHinhHaiCa.COT2, ...parsed.COT2 }
+          };
+        } else {
+          // Lần nâng cấp đầu tiên lên bản khóa mặc định: giữ nguyên khung giờ Admin từng chỉnh nhưng ép KHÓA HẲN cả 2 QR
+          cauHinhHaiCa = {
+            COT1: {
+              gioMo: parsed.COT1.gioMo || cauHinhHaiCa.COT1.gioMo,
+              gioDong: parsed.COT1.gioDong || cauHinhHaiCa.COT1.gioDong,
+              trangThaiThuCong: 'DONG'
+            },
+            COT2: {
+              gioMo: parsed.COT2.gioMo || cauHinhHaiCa.COT2.gioMo,
+              gioDong: parsed.COT2.gioDong || cauHinhHaiCa.COT2.gioDong,
+              trangThaiThuCong: 'DONG'
+            }
+          };
+          luuCauHinhHaiCaLenSheetNgam();
+        }
       }
+    } else {
+      // Chưa có cấu hình lưu -> ghi mặc định KHÓA HẲN cả 2 QR
+      luuCauHinhHaiCaLenSheetNgam();
     }
   } catch (e) {}
 }
@@ -2969,12 +3092,13 @@ function luuCauHinhHaiCaLenSheetNgam() {
   (async () => {
     try {
       await damBaoVapidKeys(); // Đảm bảo tab PUSH_SUBSCRIPTIONS tồn tại
+      const payloadToSave = { configVersion: CA_CONFIG_VERSION, ...cauHinhHaiCa };
       await sheets.spreadsheets.values.update({
         spreadsheetId: SPREADSHEET_ACCOUNT_ID,
         range: "'PUSH_SUBSCRIPTIONS'!F1:F2",
         valueInputOption: 'RAW',
         requestBody: {
-          values: [['CA_CONFIG_JSON'], [JSON.stringify(cauHinhHaiCa)]]
+          values: [['CA_CONFIG_JSON'], [JSON.stringify(payloadToSave)]]
         }
       });
     } catch (e) {
@@ -2983,11 +3107,69 @@ function luuCauHinhHaiCaLenSheetNgam() {
   })();
 }
 
-app.get('/api/cau-hinh-diem-danh', (req, res) => {
-  res.json(dongGoiCauHinhHaiCa());
+async function buildQrTokensForStaff(req) {
+  const origin = `${req.protocol}://${req.get('host')}`;
+  const t1 = taoQrTokenDong('COT1');
+  const t2 = taoQrTokenDong('COT2');
+  const url1 = `${origin}/diem-danh?ca=COT1&token=${encodeURIComponent(t1.token)}`;
+  const url2 = `${origin}/diem-danh?ca=COT2&token=${encodeURIComponent(t2.token)}`;
+  const [qrDataUrl1, qrDataUrl2] = await Promise.all([
+    QRCode.toDataURL(url1, { width: 220, margin: 1 }).catch(() => ''),
+    QRCode.toDataURL(url2, { width: 220, margin: 1 }).catch(() => '')
+  ]);
+  return {
+    COT1: { ...t1, qrUrl: url1, qrDataUrl: qrDataUrl1 },
+    COT2: { ...t2, qrUrl: url2, qrDataUrl: qrDataUrl2 }
+  };
+}
+
+app.get('/api/cau-hinh-diem-danh', async (req, res) => {
+  const data = dongGoiCauHinhHaiCa();
+  // CHỈ tài khoản FTE / Admin có quyền Xem mục Điểm danh mới được cấp token QR động (chặn Rider lấy token từ xa)
+  try {
+    if (req.authUser && req.authUser.role !== 'RIDER') {
+      const access = await resolveLiveUserAccess(req.authUser);
+      const canViewQr = access && !access.locked && (access.role === 'SUPER_ADMIN' || Boolean(access.permissions?.diemDanh?.view));
+      if (canViewQr) {
+        data.qrTokens = await buildQrTokensForStaff(req);
+      }
+    }
+  } catch (e) {}
+  res.json(data);
 });
 
-app.post('/api/cap-nhat-cau-hinh-ca', requireMenuEdit('diemDanh'), (req, res) => {
+// Kiểm tra nhanh token QR động khi Rider vừa mở trang /diem-danh
+app.get('/api/diem-danh/verify-token', (req, res) => {
+  const caKey = String(req.query.ca || 'COT1').toUpperCase().includes('2') ? 'COT2' : 'COT1';
+  const checkCong = kiemTraCaDangMo(caKey);
+  if (!checkCong.dangMo) {
+    return res.json({ valid: false, gateClosed: true, message: checkCong.lyDo });
+  }
+  const checkTok = xacThucQrTokenDong(caKey, req.query.token);
+  return res.json({
+    valid: checkTok.valid,
+    gateClosed: false,
+    message: checkTok.valid ? 'Mã QR hợp lệ' : checkTok.reason
+  });
+});
+
+// Đồng bộ nhanh danh sách Pick thế từ 'DATA BK PICK OPS 1-2' cho FTE trước giờ mở ca
+app.post('/api/diem-danh/sync-pick-the', requireMenuView('diemDanh'), async (req, res) => {
+  try {
+    const todayInfo = getTodayVNInfo();
+    const map = await layVaLuuPickTheHomNay(todayInfo.vn, true);
+    const count = Object.keys(map || {}).length;
+    return res.json({
+      success: true,
+      count,
+      message: `Đã đồng bộ xong ${count} Rider Pick thế cho ngày ${todayInfo.vn}!`
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: 'Lỗi đồng bộ Pick thế: ' + err.message });
+  }
+});
+
+app.post('/api/cap-nhat-cau-hinh-ca', requireMenuEdit('diemDanh'), async (req, res) => {
   const { caKey, trangThaiThuCong, gioMo, gioDong } = req.body;
   const targets = caKey === 'ALL' ? ['COT1', 'COT2'] : [caKey === 'COT2' ? 'COT2' : 'COT1'];
 
@@ -3011,10 +3193,13 @@ app.post('/api/cap-nhat-cau-hinh-ca', requireMenuEdit('diemDanh'), (req, res) =>
     actionMsg = `⏰ Đã chuyển ${labelTarget} về chế độ tự động theo khung giờ!`;
   }
 
+  const cauHinhMoi = dongGoiCauHinhHaiCa();
+  try { cauHinhMoi.qrTokens = await buildQrTokensForStaff(req); } catch (e) {}
+
   res.json({
     success: true,
     message: actionMsg,
-    cauHinhMoi: dongGoiCauHinhHaiCa(),
+    cauHinhMoi,
   });
 });
 
@@ -3360,6 +3545,7 @@ setTimeout(() => { recheckKhoangCachDiemDanhSheet(); }, 5000);
 const todayCheckinRegistry = {
   dateIso: '',
   keys: new Map(), // `${riderId}|${caTag}` -> { id, name, ca, gio }
+  devices: new Map(), // `${deviceId}|${caTag}` -> { id, name, ca, gio } (chống 1 máy điểm danh hộ nhiều người)
   pendingRows: [], // [{ key, row }] các dòng vừa điểm danh đang đợi batch flush lên Sheet
   loadedFromSheet: false,
   loadInFlight: null
@@ -3378,6 +3564,7 @@ function resetCheckinRegistryIfNewDay(dateIso) {
   if (todayCheckinRegistry.dateIso !== dateIso) {
     todayCheckinRegistry.dateIso = dateIso;
     todayCheckinRegistry.keys.clear();
+    todayCheckinRegistry.devices.clear();
     todayCheckinRegistry.pendingRows = [];
     todayCheckinRegistry.loadedFromSheet = false;
     todayCheckinRegistry.loadInFlight = null;
@@ -3518,15 +3705,39 @@ app.get('/api/diem-danh/check-rider', async (req, res) => {
   }
 });
 
-// 6. API: Điểm danh Rider (Ghi theo lô chống 429 cho 300+ Rider, xác thực lịch làm & chống trùng phía Server)
+// 6. API: Điểm danh Rider (QR xoay vòng 3 phút + bắt buộc ảnh + chống điểm danh hộ + Batch Append cho 300+ Rider)
 app.post('/api/diem-danh', async (req, res) => {
   try {
-    const { riderId, riderName, caDiemDanh, caThucTe, anhBase64, ghiChu, coLichLam, viDo, kinhDo } = req.body;
+    const { riderId, riderName, caDiemDanh, caThucTe, anhBase64, ghiChu, coLichLam, viDo, kinhDo, qrToken, deviceId, gpsAccuracy } = req.body;
     if (!riderId) return res.status(400).json({ success: false, message: 'Thiếu mã Rider' });
 
     const caCheckKey = (caDiemDanh || '').toUpperCase().includes('2') ? 'COT2' : 'COT1';
     const checkCong = kiemTraCaDangMo(caCheckKey);
     if (!checkCong.dangMo) return res.status(403).json({ success: false, message: checkCong.lyDo });
+
+    // 1. XÁC THỰC MÃ QR ĐỘNG (XOAY VÒNG 3 PHÚT — CHẶN CHỤP GỬI LINK QUA ZALO)
+    const isStaffHelping = Boolean(req.authUser && ['SUPER_ADMIN', 'FTE'].includes(req.authUser.role));
+    const checkQr = xacThucQrTokenDong(caCheckKey, qrToken);
+    if (!checkQr.valid && !isStaffHelping) {
+      return res.status(403).json({ success: false, qrExpired: true, message: checkQr.reason });
+    }
+
+    // 2. BẮT BUỘC ẢNH CHỤP TRỰC TIẾP TẠI TRẠM (CHẶN BỎ QUA CAMERA)
+    const cleanAnh = String(anhBase64 || '').trim();
+    if (!cleanAnh || !cleanAnh.startsWith('data:image/') || cleanAnh.length < 1500) {
+      return res.status(400).json({
+        success: false,
+        message: 'Bắt buộc chụp ảnh trực tiếp bằng Camera sau tại trạm mới được xác nhận điểm danh!'
+      });
+    }
+
+    // 3. BẮT BUỘC CÓ TỌA ĐỘ GPS
+    if (viDo === undefined || kinhDo === undefined || viDo === '' || kinhDo === '') {
+      return res.status(400).json({
+        success: false,
+        message: 'Thiếu dữ liệu vị trí GPS! Vui lòng bật định vị (Location) để điểm danh.'
+      });
+    }
 
     if (coLichLam === false) {
       return res.status(400).json({ success: false, message: 'Hôm nay bạn không có lịch làm, vui lòng check lại với FTE khu vực!' });
@@ -3537,6 +3748,14 @@ app.post('/api/diem-danh', async (req, res) => {
     const tenTabAnhNgay = `ảnh - ${p.day}/${p.month}/${p.year}`;
     const cleanRiderId = String(riderId).trim();
 
+    // 4. CHỐNG ĐIỂM DANH HỘ: Nếu máy đang đăng nhập tài khoản Rider khác -> chặn ngay
+    if (req.authUser && req.authUser.role === 'RIDER' && String(req.authUser.id).trim() !== cleanRiderId) {
+      return res.status(403).json({
+        success: false,
+        message: `Chặn điểm danh hộ: Máy này đang đăng nhập tài khoản Rider ${req.authUser.name} (${req.authUser.id}), không thể điểm danh thay cho Mã RD ${cleanRiderId}!`
+      });
+    }
+
     // Đảm bảo nạp sổ chống trùng hôm nay + danh sách Rider (từ RAM cache, <1ms)
     const [riderPack] = await Promise.all([
       fetchRiderDataCached(false).catch(() => null),
@@ -3545,15 +3764,34 @@ app.post('/api/diem-danh', async (req, res) => {
 
     const rosterRiders = riderPack?.data?.riders || cachedRiderDataResponse?.riders || [];
     const foundRd = rosterRiders.find(r => String(r.id).trim() === cleanRiderId) || null;
+    if (!foundRd) {
+      return res.status(404).json({ success: false, message: `Không tìm thấy Mã Rider ${cleanRiderId} trong danh sách KV2!` });
+    }
 
     // Xác thực lại lịch làm phía Server (chống client bỏ qua kiểm tra)
-    if (foundRd && !kiemTraLichLamHomNayServer(foundRd, todayInfo)) {
+    if (!kiemTraLichLamHomNayServer(foundRd, todayInfo)) {
       return res.status(400).json({ success: false, message: 'Hôm nay bạn có lịch OFF / không có ca làm việc, vui lòng kiểm tra với FTE khu vực!' });
     }
 
     const caChuan = (foundRd?.ca || caThucTe || caDiemDanh || 'COT 1').toUpperCase().includes('2') ? 'COT 2' : 'COT 1';
     const caTag = caChuan === 'COT 2' ? 'COT2' : 'COT1';
+    if (caTag !== caCheckKey) {
+      return res.status(400).json({ success: false, message: `Bạn thuộc ${caChuan}, không thể điểm danh vào mã QR của ${caCheckKey === 'COT2' ? 'COT 2' : 'COT 1'}!` });
+    }
     const finalRiderName = foundRd?.name || riderName || cleanRiderId;
+
+    // 5. CHỐNG 1 THIẾT BỊ ĐIỂM DANH HỘ NHIỀU RIDER TRONG CÙNG CA/NGÀY (trừ khi FTE/Admin hỗ trợ)
+    const cleanDeviceId = String(deviceId || '').trim().slice(0, 80);
+    const devKey = cleanDeviceId ? `${cleanDeviceId}|${caTag}` : '';
+    if (devKey && !isStaffHelping) {
+      const devUsed = todayCheckinRegistry.devices.get(devKey);
+      if (devUsed && devUsed.id !== cleanRiderId) {
+        return res.status(409).json({
+          success: false,
+          message: `Chặn điểm danh hộ: Thiết bị này đã điểm danh cho Rider ${devUsed.name} (${devUsed.id}) lúc ${devUsed.gio}. Mỗi điện thoại chỉ được điểm danh cho 1 Rider/ca!`
+        });
+      }
+    }
 
     // Chống điểm danh trùng 2 lần trong cùng 1 ca/ngày phía Server (kể cả mở tab ẩn danh)
     const dupKey = `${cleanRiderId}|${caTag}`;
@@ -3572,6 +3810,12 @@ app.post('/api/diem-danh', async (req, res) => {
     if (distanceMet !== null) {
       viTri = distanceMet <= MAX_KHO_DISTANCE_MET ? 'Trong kho' : 'Ngoài kho';
       khoangCachStr = `${distanceMet}m`;
+    }
+    const accNum = (gpsAccuracy !== undefined && gpsAccuracy !== null && gpsAccuracy !== '') ? Number(gpsAccuracy) : null;
+    let gpsFlagNote = '';
+    if (accNum !== null && !isNaN(accNum)) {
+      if (accNum === 0) gpsFlagNote = ' [CẢNH BÁO: GPS accuracy=0 bất thường]';
+      else if (accNum > 250) gpsFlagNote = ` [GPS sai số ±${Math.round(accNum)}m]`;
     }
 
     // 1. Kiểm tra Pick cố định từ TỔNG QUAN RD
@@ -3593,17 +3837,14 @@ app.post('/api/diem-danh', async (req, res) => {
     const maAnh = `IMG_${cleanRiderId}_${Date.now()}`;
     const tsNow = Date.now();
 
-    if (anhBase64) {
-      const anhToSave = String(anhBase64);
-      if (anhToSave.length > MAX_SHEET_CELL_CHARS) {
-        console.warn(`Ảnh điểm danh của Rider ${cleanRiderId} vượt giới hạn ô Google Sheets (${anhToSave.length} ký tự), bỏ qua ghi Base64.`);
-      } else {
-        const rowAnh = [maAnh, cleanRiderId, finalRiderName, caChuan, gioDiemDanh, ngayDiemDanh, keyNgayIso, tuanKey, tsNow.toString(), anhToSave];
-        anhDiemDanhWriteQueue.enqueue(`'${tenTabAnhNgay}'!A:J`, rowAnh, { riderId: cleanRiderId });
-      }
+    if (cleanAnh.length > MAX_SHEET_CELL_CHARS) {
+      console.warn(`Ảnh điểm danh của Rider ${cleanRiderId} vượt giới hạn ô Google Sheets (${cleanAnh.length} ký tự), bỏ qua ghi Base64.`);
+    } else {
+      const rowAnh = [maAnh, cleanRiderId, finalRiderName, caChuan, gioDiemDanh, ngayDiemDanh, keyNgayIso, tuanKey, tsNow.toString(), cleanAnh];
+      anhDiemDanhWriteQueue.enqueue(`'${tenTabAnhNgay}'!A:J`, rowAnh, { riderId: cleanRiderId });
     }
 
-    const ghiChuFinal = anhBase64 ? 'Đã chụp ảnh xác thực tại trạm' : (ghiChu || 'Quét QR');
+    const ghiChuFinal = `Đã chụp ảnh xác thực tại trạm${gpsFlagNote}`;
     const newRow = [
       timestamp, ngayDiemDanh, gioDiemDanh, cleanRiderId, finalRiderName, caChuan,
       trangThaiDiemDanh, ghiChuFinal, viDo || '', kinhDo || '', viTri, khoangCachStr,
@@ -3617,6 +3858,14 @@ app.post('/api/diem-danh', async (req, res) => {
       ca: caChuan,
       gio: gioDiemDanh
     });
+    if (devKey) {
+      todayCheckinRegistry.devices.set(devKey, {
+        id: cleanRiderId,
+        name: finalRiderName,
+        ca: caChuan,
+        gio: gioDiemDanh
+      });
+    }
     todayCheckinRegistry.pendingRows.push({ key: dupKey, row: newRow });
     invalidateLichSuDiemDanhCache();
 
@@ -4067,7 +4316,7 @@ app.post('/api/auth/login', async (req, res) => {
       if (riderAccIndex !== -1) {
         currentPassword = (accRows[riderAccIndex][1] || '').toString().trim();
         if (currentPassword.toLowerCase() === cleanInputId) isFirstTime = true;
-        currentPhone = (accRows[riderAccIndex][3] || '').toString().trim();
+        currentPhone = chuanHoaSdtVN(accRows[riderAccIndex][3] || '');
         currentQuanO = (accRows[riderAccIndex][4] || '').toString().trim();
         currentBienSoXe = (accRows[riderAccIndex][5] || '').toString().trim();
       } else {
@@ -4075,8 +4324,8 @@ app.post('/api/auth/login', async (req, res) => {
         await sheets.spreadsheets.values.append({
           spreadsheetId: SPREADSHEET_ACCOUNT_ID,
           range: "'ACCOUNT_RIDER'!A:C",
-          valueInputOption: 'USER_ENTERED',
-          requestBody: { values: [[foundRider[0], foundRider[0], foundRider[1] || foundRider[0]]] }
+          valueInputOption: 'RAW',
+          requestBody: { values: [[String(foundRider[0]), String(foundRider[0]), String(foundRider[1] || foundRider[0])]] }
         });
       }
 
@@ -4091,7 +4340,7 @@ app.post('/api/auth/login', async (req, res) => {
         return res.status(401).json({ success: false, message: 'Sai mật khẩu!' });
       }
 
-      let riderCustomPerms = { tuyenRider: { view: true, edit: false }, lichOff: { view: false, edit: false }, performance: { view: false, edit: false }, hangHoa: { view: false, edit: false }, diemDanh: { view: true, edit: false }, thongTinRider: { view: true, edit: false }, doiDes: { view: false, edit: false } };
+      let riderCustomPerms = { ...DEFAULT_RIDER_PERMS };
       try {
         const resPerm = await sheets.spreadsheets.values.get({ spreadsheetId: SPREADSHEET_ACCOUNT_ID, range: "'Sheet1'!A2:G" });
         const pRows = resPerm.data.values || [];
@@ -4203,6 +4452,13 @@ app.post('/api/auth/login', async (req, res) => {
     const fteInfo = fteList.find(f => f.opsIdLower === cleanUser);
 
     if (!fteInfo) {
+      if (/^\d{4,12}$/.test(cleanUser)) {
+        return res.status(401).json({
+          success: false,
+          wrongTabRider: true,
+          message: `Bạn đang nhập Mã ID số [${username}] ở mục FTE / Admin! Nếu bạn là Rider, vui lòng chuyển sang tab [RIDER] để đăng nhập (mục FTE dùng mã có chữ "Ops...").`
+        });
+      }
       return res.status(401).json({ success: false, message: `Không tìm thấy Mã Ops / Tài khoản [${username}] trong hệ thống!` });
     }
 
@@ -4227,17 +4483,17 @@ app.post('/api/auth/login', async (req, res) => {
     };
     const finalPerms = assignedRole === 'FTE_OTHER_KV' ? fteOtherCommonPerms : defaultKv2Perms;
 
-    // Tự động cấp tài khoản mới lên Sheet1 (trạng thái Đã duyệt, pass mặc định = Mã Ops)
+    // Tự động cấp tài khoản mới lên Sheet1 (trạng thái Đã duyệt, pass mặc định = Mã Ops, dùng RAW tránh đổi định dạng)
     const nowStr = new Date().toLocaleDateString('vi-VN');
     await sheets.spreadsheets.values.append({
       spreadsheetId: SPREADSHEET_ACCOUNT_ID,
       range: "'Sheet1'!A:G",
-      valueInputOption: 'USER_ENTERED',
+      valueInputOption: 'RAW',
       requestBody: {
         values: [[
-          fteInfo.opsId,
-          fteInfo.opsId,
-          fteInfo.fullName,
+          String(fteInfo.opsId),
+          String(fteInfo.opsId),
+          String(fteInfo.fullName),
           assignedRole,
           'Đã duyệt',
           nowStr,
@@ -4267,12 +4523,13 @@ app.post('/api/auth/login', async (req, res) => {
   }
 });
 
-// 9.8 API CẬP NHẬT SỐ ĐIỆN THOẠI RIDER LÊN CỘT D (ACCOUNT_RIDER — CHỐNG IDOR)
+// 9.8 API CẬP NHẬT SỐ ĐIỆN THOẠI RIDER LÊN CỘT D (ACCOUNT_RIDER — DÙNG RAW ĐỂ GIỮ NGUYÊN SỐ 0 ĐẦU)
 app.post('/api/auth/update-phone', requireAuth, async (req, res) => {
   try {
     const { riderId, phone } = req.body;
     const targetRiderId = req.authAccess.role === 'RIDER' ? req.authAccess.id : String(riderId || '').trim();
     if (!targetRiderId) return res.status(400).json({ success: false, message: 'Thiếu mã Rider!' });
+    const cleanPhone = chuanHoaSdtVN(phone);
     const response = await sheets.spreadsheets.values.get({
       spreadsheetId: SPREADSHEET_ACCOUNT_ID, range: "'ACCOUNT_RIDER'!A2:D"
     });
@@ -4283,22 +4540,26 @@ app.post('/api/auth/update-phone', requireAuth, async (req, res) => {
       await sheets.spreadsheets.values.update({
         spreadsheetId: SPREADSHEET_ACCOUNT_ID,
         range: `'ACCOUNT_RIDER'!D${index + 2}`,
-        valueInputOption: 'USER_ENTERED',
-        requestBody: { values: [[phone]] }
+        valueInputOption: 'RAW',
+        requestBody: { values: [[cleanPhone]] }
       });
-      res.json({ success: true, message: 'Đã lưu số điện thoại thành công!' });
+      cachedRiderExtraMap = null;
+      cachedRiderDataResponse = null;
+      cachedRiderDetailPack = null;
+      res.json({ success: true, phone: cleanPhone, message: 'Đã lưu số điện thoại thành công!' });
     } else {
       res.status(404).json({ success: false, message: 'Không tìm thấy tài khoản!' });
     }
   } catch (err) { res.status(500).json({ success: false, message: err.message }); }
 });
 
-// 9.9 API CẬP NHẬT HỒ SƠ RIDER (SĐT, QUẬN Ở, BIỂN SỐ XE — RIDER CHỈ SỬA ĐƯỢC CHÍNH MÌNH)
+// 9.9 API CẬP NHẬT HỒ SƠ RIDER (SĐT, QUẬN Ở, BIỂN SỐ XE — DÙNG RAW GIỮ NGUYÊN SỐ 0 ĐẦU SĐT)
 app.post('/api/auth/update-profile', requireAuth, async (req, res) => {
   try {
     const { riderId, phone, quanO, bienSoXe } = req.body;
     const targetRiderId = req.authAccess.role === 'RIDER' ? req.authAccess.id : String(riderId || '').trim();
     if (!targetRiderId) return res.status(400).json({ success: false, message: 'Thiếu mã Rider!' });
+    const cleanPhone = chuanHoaSdtVN(phone);
     const response = await sheets.spreadsheets.values.get({
       spreadsheetId: SPREADSHEET_ACCOUNT_ID,
       range: "'ACCOUNT_RIDER'!A2:F"
@@ -4310,10 +4571,13 @@ app.post('/api/auth/update-profile', requireAuth, async (req, res) => {
       await sheets.spreadsheets.values.update({
         spreadsheetId: SPREADSHEET_ACCOUNT_ID,
         range: `'ACCOUNT_RIDER'!D${index + 2}:F${index + 2}`,
-        valueInputOption: 'USER_ENTERED',
-        requestBody: { values: [[phone || '', quanO || '', (bienSoXe || '').toUpperCase()]] }
+        valueInputOption: 'RAW',
+        requestBody: { values: [[cleanPhone, String(quanO || '').trim(), String(bienSoXe || '').trim().toUpperCase()]] }
       });
-      return res.json({ success: true, message: 'Đã lưu SĐT, Quận ở & Biển số xe thành công!' });
+      cachedRiderExtraMap = null;
+      cachedRiderDataResponse = null;
+      cachedRiderDetailPack = null;
+      return res.json({ success: true, phone: cleanPhone, message: 'Đã lưu SĐT, Quận ở & Biển số xe thành công!' });
     }
     res.status(404).json({ success: false, message: 'Không tìm thấy tài khoản Rider!' });
   } catch (err) {
@@ -4395,6 +4659,13 @@ app.post('/api/auth/register-fte', async (req, res) => {
     const { username, password, fullName } = req.body;
     if (!username || !password || !fullName) {
       return res.status(400).json({ success: false, message: 'Vui lòng điền đầy đủ thông tin!' });
+    }
+    if (/^\d{4,12}$/.test(String(username).trim())) {
+      return res.status(400).json({
+        success: false,
+        wrongTabRider: true,
+        message: 'Mã ID số là tài khoản RIDER (không cần đăng ký FTE)! Vui lòng quay lại và chọn mục [RIDER] để đăng nhập bằng Mã ID của bạn.'
+      });
     }
     if (String(password).trim().length < 4) {
       return res.status(400).json({ success: false, message: 'Mật khẩu cần tối thiểu 4 ký tự!' });
@@ -4712,15 +4983,125 @@ async function layDuLieuSheetXinOff(forceRefresh = false) {
   return merged;
 }
 
+function parseTimestampMsVN(tsStr, fallbackIdx = 0) {
+  const s = String(tsStr || '').trim();
+  // Hỗ trợ: "23:15:02 20/12/2026", "20/12/2026 23:15:02", "20/12/2026, 23:15:02"
+  let m = s.match(/(\d{1,2}):(\d{2})(?::(\d{2}))?\s*[,\s]\s*(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})/);
+  if (m) {
+    const y = m[6].length === 2 ? 2000 + parseInt(m[6], 10) : parseInt(m[6], 10);
+    return new Date(y, parseInt(m[5], 10) - 1, parseInt(m[4], 10), parseInt(m[1], 10), parseInt(m[2], 10), parseInt(m[3] || '0', 10)).getTime();
+  }
+  m = s.match(/(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})\s*[,\s]\s*(\d{1,2}):(\d{2})(?::(\d{2}))?/);
+  if (m) {
+    const y = m[3].length === 2 ? 2000 + parseInt(m[3], 10) : parseInt(m[3], 10);
+    return new Date(y, parseInt(m[2], 10) - 1, parseInt(m[1], 10), parseInt(m[4], 10), parseInt(m[5], 10), parseInt(m[6] || '0', 10)).getTime();
+  }
+  m = s.match(/(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})/);
+  if (m) {
+    const y = m[3].length === 2 ? 2000 + parseInt(m[3], 10) : parseInt(m[3], 10);
+    return new Date(y, parseInt(m[2], 10) - 1, parseInt(m[1], 10)).getTime() + fallbackIdx;
+  }
+  return fallbackIdx;
+}
+
+function getWeekKeyFromDateObj(dt) {
+  const wk = layKhungTuanMonSun(dt);
+  const mon = wk.mon;
+  return `${mon.getFullYear()}-${String(mon.getMonth() + 1).padStart(2, '0')}-${String(mon.getDate()).padStart(2, '0')}`;
+}
+
+function tachLyDoThucTeKhongTag(lyDoRaw) {
+  const s = String(lyDoRaw || '')
+    .replace(/\[[^\]]*\]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const low = boDauChuanServer(s);
+  if (!s || low === 'dang ky lich off tuan sau' || low === 'dang ky lam full tuan sau') return '';
+  return s;
+}
+
+// Tính thống kê chống lách luật toàn bộ bảng XIN_OFF: số đơn OFF đột xuất trong tháng + số ngày OFF cộng dồn theo tuần của mỗi Rider
+function tinhThongKeXinOffChoAllRows(rows) {
+  const todayVN = getTodayVNDateObj();
+  const currMonth = todayVN.getMonth() + 1;
+  const currYear = todayVN.getFullYear();
+
+  const suddenCountThisMonthByRider = new Map();
+  const weekDaysByRiderWeek = new Map(); // `${riderId}|${weekKey}` -> Set<dd/mm>
+
+  (rows || []).forEach((r) => {
+    const rId = String(r[1] || '').trim();
+    if (!rId) return;
+    const ts = String(r[0] || '').trim();
+    const ngayNghi = String(r[3] || '').trim();
+    const lyDo = String(r[5] || '').trim();
+    const hopLe = String(r[6] || '').trim().toLowerCase();
+    const trangThai = String(r[7] || 'Chờ duyệt').trim().toLowerCase();
+    const isRejected = trangThai.includes('từ chối');
+    const isFull = ngayNghi.toUpperCase().startsWith('FULL') || lyDo.toUpperCase().includes('[LÀM FULL]');
+
+    const refDt = parseRefDateFromTimestampVN(ts);
+
+    // 1. Đếm đơn OFF đột xuất trong tháng hiện tại (chỉ tính đơn Chờ duyệt hoặc Đã duyệt)
+    if (!isRejected && !isFull) {
+      const isSudden = hopLe.includes('đột xuất') || hopLe.includes('trong tuần') || hopLe.includes('trong ngày') || hopLe.includes('gấp');
+      const datesList = tachChuoiNgayNghi(ngayNghi);
+      const inCurrentMonth = (refDt.getMonth() + 1 === currMonth && refDt.getFullYear() === currYear) ||
+        datesList.some(ddmm => {
+          const dt = ddmmToDateWithRef(ddmm, refDt);
+          return dt && (dt.getMonth() + 1 === currMonth) && (dt.getFullYear() === currYear);
+        });
+      if (isSudden && inCurrentMonth) {
+        suddenCountThisMonthByRider.set(rId, (suddenCountThisMonthByRider.get(rId) || 0) + 1);
+      }
+
+      // 2. Gom tổng số ngày OFF của Rider trong từng tuần (chặn lách bằng cách tách 2 đơn 1 ngày)
+      datesList.forEach(ddmm => {
+        const dt = ddmmToDateWithRef(ddmm, refDt);
+        if (!dt) return;
+        const wkKey = getWeekKeyFromDateObj(dt);
+        const mapKey = `${rId}|${wkKey}`;
+        if (!weekDaysByRiderWeek.has(mapKey)) weekDaysByRiderWeek.set(mapKey, new Set());
+        weekDaysByRiderWeek.get(mapKey).add(ddmm);
+      });
+    }
+  });
+
+  return { suddenCountThisMonthByRider, weekDaysByRiderWeek };
+}
+
+function ganThongKeVaoItemXinOff(item, stats) {
+  const rId = String(item.riderId || '').trim();
+  const lyDoStr = String(item.lyDo || '');
+  const refDt = parseRefDateFromTimestampVN(item.timestamp);
+  const datesList = tachChuoiNgayNghi(item.ngayNghi);
+  let maxWeekDays = 0;
+  datesList.forEach(ddmm => {
+    const dt = ddmmToDateWithRef(ddmm, refDt);
+    if (!dt) return;
+    const wkKey = getWeekKeyFromDateObj(dt);
+    const set = stats.weekDaysByRiderWeek.get(`${rId}|${wkKey}`);
+    if (set && set.size > maxWeekDays) maxWeekDays = set.size;
+  });
+  return {
+    ...item,
+    soDonDotXuatThang: stats.suddenCountThisMonthByRider.get(rId) || 0,
+    soNgayOffTuanCuaDon: maxWeekDays,
+    hasSlotConflictTag: lyDoStr.toUpperCase().includes('TRÙNG SLOT'),
+    hasOverLimitTag: maxWeekDays >= 2 || lyDoStr.toUpperCase().includes('VƯỢT 1 NGÀY')
+  };
+}
+
 app.get('/api/xin-off/list', requireStaff, async (req, res) => {
   try {
     res.setHeader('Cache-Control', 'no-cache');
     const rows = await layDuLieuSheetXinOff(req.query.force === '1');
-    const list = rows.map((r, i) => ({
+    const stats = tinhThongKeXinOffChoAllRows(rows);
+    const list = rows.map((r, i) => ganThongKeVaoItemXinOff({
       rowIndex: i + 2, requestId: r[10] || '', timestamp: r[0] || '', riderId: r[1] || '', riderName: r[2] || '',
       ngayNghi: r[3] || '', tongNgay: r[4] || '', lyDo: r[5] || '', hopLe: r[6] || '',
       trangThai: r[7] || 'Chờ duyệt', hinhAnh: r[8] || ''
-    }))
+    }, stats))
     .filter(item => (item.riderId || item.riderName) && item.trangThai.toLowerCase().includes('chờ'))
     .reverse();
 
@@ -4733,7 +5114,8 @@ app.get('/api/xin-off/all', requireStaff, async (req, res) => {
   try {
     res.setHeader('Cache-Control', 'no-cache');
     const rows = await layDuLieuSheetXinOff(req.query.force === '1');
-    const list = rows.map((r, i) => ({
+    const stats = tinhThongKeXinOffChoAllRows(rows);
+    const list = rows.map((r, i) => ganThongKeVaoItemXinOff({
       rowIndex: i + 2,
       requestId: r[10] || '',
       timestamp: r[0] || '',
@@ -4746,12 +5128,198 @@ app.get('/api/xin-off/all', requireStaff, async (req, res) => {
       trangThai: r[7] || 'Chờ duyệt',
       hinhAnh: r[8] || '',
       lyDoTuChoi: r[9] || ''
-    }))
+    }, stats))
     .filter(item => item.riderId || item.riderName)
     .reverse();
 
     res.json({ success: true, data: list });
   } catch (error) { res.status(500).json({ success: false, message: error.message }); }
+});
+
+// API MỚI: KIỂM TRA SLOT ĐĂNG KÝ OFF TUẦN SAU THEO NHÓM (VÀ XÉT PHƯỜNG DELI RIÊNG CHO QUẬN 2 & QUẬN 7)
+app.get('/api/xin-off/group-next-week', requireAuth, async (req, res) => {
+  try {
+    res.setHeader('Cache-Control', 'no-cache');
+    const targetRiderId = req.authAccess.role === 'RIDER'
+      ? String(req.authAccess.id).trim()
+      : String(req.query.riderId || req.authAccess.id || '').trim();
+
+    const [riderPack, allOffRows] = await Promise.all([
+      fetchRiderDataCached(false),
+      layDuLieuSheetXinOff(false)
+    ]);
+
+    const allRiders = riderPack?.data?.riders || [];
+    const myRd = allRiders.find(r => String(r.id).trim() === targetRiderId) || null;
+    if (!myRd) {
+      return res.json({ success: true, scopeType: 'GROUP', scopeLabel: '', maxDaysPerWeek: 1, slotsByDate: {}, groupPendingList: [] });
+    }
+
+    const myGroupName = chuanHoaTenNhomServer(myRd);
+    const myQuan = String(myRd.quanDeli || '').trim();
+    const myPhuong = String(myRd.phuongDeli || '').trim();
+    const myPhuongKey = chuanHoaPhuongKeyServer(myPhuong);
+    const myCaTag = String(myRd.ca || '').toUpperCase().includes('2') ? 'COT 2' : 'COT 1';
+    const isByWard = laQuanXetTheoPhuongDeli(myQuan, myGroupName) && Boolean(myPhuongKey);
+
+    // Tính 7 ngày tuần sau chuẩn giờ VN (Thứ 2 -> Chủ nhật)
+    const todayVN = getTodayVNDateObj();
+    const dow = todayVN.getDay(); // 0=CN, 1=T2 ... 6=T7
+    const diffToThisMon = dow === 0 ? -6 : 1 - dow;
+    const nextMon = new Date(todayVN.getFullYear(), todayVN.getMonth(), todayVN.getDate() + diffToThisMon + 7);
+    const nextWeekDates = [];
+    const nextWeekSet = new Set();
+    for (let i = 0; i < 7; i++) {
+      const dt = new Date(nextMon.getFullYear(), nextMon.getMonth(), nextMon.getDate() + i);
+      const ddmm = `${String(dt.getDate()).padStart(2, '0')}/${String(dt.getMonth() + 1).padStart(2, '0')}`;
+      nextWeekDates.push(ddmm);
+      nextWeekSet.add(ddmm);
+    }
+
+    // Lập danh sách đồng đội trong cùng nhóm (cho popup Xem nhóm) & đồng đội cùng phạm vi tính slot (Nhóm hoặc Phường Deli cho Q2/Q7)
+    const groupTeammates = allRiders.filter(r => chuanHoaTenNhomServer(r) === myGroupName);
+    const groupIdSet = new Set(groupTeammates.map(r => String(r.id).trim()));
+
+    const slotPeerMap = new Map();
+    allRiders.forEach(r => {
+      const rid = String(r.id).trim();
+      if (!rid) return;
+      if (isByWard) {
+        const sameQuan = boDauChuanServer(r.quanDeli) === boDauChuanServer(myQuan);
+        const sameCa = (String(r.ca || '').toUpperCase().includes('2') ? 'COT 2' : 'COT 1') === myCaTag;
+        const samePhuong = chuanHoaPhuongKeyServer(r.phuongDeli) === myPhuongKey;
+        if ((sameQuan && sameCa && samePhuong) || (chuanHoaTenNhomServer(r) === myGroupName && samePhuong)) {
+          slotPeerMap.set(rid, r);
+        }
+      } else if (groupIdSet.has(rid)) {
+        slotPeerMap.set(rid, r);
+      }
+    });
+
+    const slotsByDate = {};
+    nextWeekDates.forEach(d => { slotsByDate[d] = []; });
+    const seenSlotKeys = new Set();
+
+    const addSlotHolder = (ddmm, entry) => {
+      if (!nextWeekSet.has(ddmm)) return;
+      if (String(entry.riderId).trim() === targetRiderId) return; // Không tự xung đột với chính mình
+      const dedupKey = `${ddmm}|${entry.riderId}`;
+      if (seenSlotKeys.has(dedupKey)) return;
+      seenSlotKeys.add(dedupKey);
+      slotsByDate[ddmm].push(entry);
+    };
+
+    // 1. Quét lịch OFF đã duyệt sẵn trên TỔNG QUAN RD
+    slotPeerMap.forEach((rd, rid) => {
+      const sched = rd.dailySchedule || {};
+      nextWeekDates.forEach(ddmm => {
+        const hitKey = Object.keys(sched).find(k => String(k).startsWith(ddmm));
+        const val = hitKey ? String(sched[hitKey] || '').trim() : '';
+        if (val.toLowerCase().includes('off')) {
+          addSlotHolder(ddmm, {
+            riderId: rid,
+            riderName: rd.name || rid,
+            phuongDeli: rd.phuongDeli || '',
+            status: 'Đã duyệt',
+            loai: val,
+            timestamp: 'Đã duyệt trên lịch'
+          });
+        }
+      });
+    });
+
+    // 2. Quét các đơn đang chờ duyệt (SẮP XẾP THEO THỜI GIAN GỬI/ĐỔI NGÀY THỰC TẾ -> CHỐNG SỬA NGÀY GIỮ CHỖ ĐẦU)
+    const groupPendingList = [];
+    const myExistingNextWeekSet = new Set();
+    // Ghi nhận ngày OFF đã duyệt của chính mình trên TỔNG QUAN RD tuần sau
+    if (myRd && myRd.dailySchedule) {
+      nextWeekDates.forEach(ddmm => {
+        const hitKey = Object.keys(myRd.dailySchedule).find(k => String(k).startsWith(ddmm));
+        const val = hitKey ? String(myRd.dailySchedule[hitKey] || '').trim() : '';
+        if (val.toLowerCase().includes('off')) myExistingNextWeekSet.add(ddmm);
+      });
+    }
+
+    const sortedPendingIndexed = allOffRows
+      .map((r, idx) => ({ r, idx, tsMs: parseTimestampMsVN(r[0], idx) }))
+      .sort((a, b) => a.tsMs - b.tsMs);
+
+    sortedPendingIndexed.forEach(({ r, idx }) => {
+      const rId = String(r[1] || '').trim();
+      const rName = String(r[2] || '').trim();
+      const ngayNghi = String(r[3] || '').trim();
+      const lyDoRaw = String(r[5] || '').trim();
+      const trangThai = String(r[7] || 'Chờ duyệt').trim();
+      const ts = String(r[0] || '').trim();
+      const stLower = trangThai.toLowerCase();
+      if (!rId || stLower.includes('từ chối')) return;
+
+      const isFullReq = ngayNghi.toUpperCase().startsWith('FULL') || lyDoRaw.toUpperCase().includes('[LÀM FULL]');
+      const matchLoai = lyDoRaw.match(/^\[(.*?)\]/);
+      const loaiTag = isFullReq ? 'LÀM FULL' : (matchLoai ? matchLoai[1].trim() : 'OFF');
+
+      // Ghi nhận ngày OFF tuần sau mà chính Rider này đã nộp (Chờ duyệt / Đã duyệt) để chặn tách nhiều đơn 1 ngày
+      if (!isFullReq && rId === targetRiderId) {
+        tachChuoiNgayNghi(ngayNghi).forEach(ddmm => {
+          if (nextWeekSet.has(ddmm)) myExistingNextWeekSet.add(ddmm);
+        });
+      }
+
+      if (!stLower.includes('chờ')) return;
+
+      if (groupIdSet.has(rId)) {
+        // Không trả hinhAnh hoặc nội dung lyDo cá nhân của đồng đội để bảo mật quyền riêng tư
+        groupPendingList.push({
+          rowIndex: idx + 2,
+          timestamp: ts,
+          riderId: rId,
+          riderName: rName,
+          ngayNghi,
+          tongNgay: r[4] || '',
+          lyDo: `[${loaiTag}]`,
+          trangThai
+        });
+      }
+
+      if (!isFullReq && slotPeerMap.has(rId)) {
+        const peerRd = slotPeerMap.get(rId);
+        const datesList = tachChuoiNgayNghi(ngayNghi);
+        datesList.forEach(ddmm => {
+          if (nextWeekSet.has(ddmm)) {
+            addSlotHolder(ddmm, {
+              riderId: rId,
+              riderName: rName || peerRd?.name || rId,
+              phuongDeli: peerRd?.phuongDeli || '',
+              status: 'Chờ duyệt',
+              loai: loaiTag,
+              timestamp: ts
+            });
+          }
+        });
+      }
+    });
+
+    const scopeLabel = isByWard
+      ? `Phường ${myPhuong} (${myQuan} • ${myCaTag})`
+      : `Nhóm ${myGroupName}`;
+
+    return res.json({
+      success: true,
+      scopeType: isByWard ? 'WARD' : 'GROUP',
+      scopeLabel,
+      myGroupName,
+      myQuan,
+      myPhuong,
+      maxDaysPerWeek: 1,
+      peerCount: slotPeerMap.size,
+      myExistingNextWeekDates: [...myExistingNextWeekSet],
+      slotsByDate,
+      groupPendingList: groupPendingList.reverse()
+    });
+  } catch (err) {
+    console.warn('Lỗi kiểm tra slot OFF nhóm tuần sau:', err.message);
+    return res.status(500).json({ success: false, message: err.message });
+  }
 });
 
 // API MỚI: Dành cho Rider xem lịch sử và thông báo của riêng mình (CHỐNG IDOR)
@@ -4924,7 +5492,173 @@ function buildXinOffDateInfo(ngayBatDau, ngayKetThuc, selectedDates, tongNgay, i
 }
 
 
-// API MỚI: Ghi đè (Chỉnh sửa) đơn xin OFF cũ (CHỐNG IDOR + MUTEX + KHỚP REQUEST ID / ROW)
+// HÀM CHỐNG LÁCH LUẬT OFF PHÍA SERVER:
+// 1. Chặn gửi trùng ngày đang Chờ duyệt / Đã duyệt
+// 2. Cộng dồn tổng số ngày OFF trong cùng tuần (chặn tách 2 đơn 1 ngày né luật 1 ngày/tuần)
+// 3. Kiểm tra trùng slot cùng phạm vi (Phường Deli cho Q2/Q7, Nhóm cho quận khác) theo thứ tự thời gian nộp
+function kiemTraHopLeVaChongLachLuatOff({ allOffRows, allRiders, riderId, ngayNghiHienThi, lyDo, isFullWeek, excludeRowIndex = -1 }) {
+  const cleanId = String(riderId || '').trim();
+  let finalLyDo = String(lyDo || '').trim();
+  if (isFullWeek) return { ok: true, finalLyDo };
+
+  const todayVN = getTodayVNDateObj();
+  const reqDates = tachChuoiNgayNghi(ngayNghiHienThi);
+  if (reqDates.length === 0) return { ok: true, finalLyDo };
+
+  const cleanUserReason = tachLyDoThucTeKhongTag(finalLyDo);
+
+  // Gom các ngày OFF đã có (Chờ duyệt / Đã duyệt) của chính Rider theo từng tuần
+  const existingByWeek = new Map(); // weekKey -> Set<dd/mm>
+  const existingAllDates = new Set();
+  (allOffRows || []).forEach((r, idx) => {
+    const rowIdx = idx + 2;
+    if (excludeRowIndex >= 2 && rowIdx === excludeRowIndex) return;
+    if (String(r[1] || '').trim() !== cleanId) return;
+    const st = String(r[7] || 'Chờ duyệt').trim().toLowerCase();
+    if (st.includes('từ chối')) return;
+    const nn = String(r[3] || '').trim();
+    const ld = String(r[5] || '').trim();
+    if (nn.toUpperCase().startsWith('FULL') || ld.toUpperCase().includes('[LÀM FULL]')) return;
+    const refDt = parseRefDateFromTimestampVN(r[0]);
+    tachChuoiNgayNghi(nn).forEach(ddmm => {
+      const dt = ddmmToDateWithRef(ddmm, refDt);
+      if (!dt) return;
+      const wkKey = getWeekKeyFromDateObj(dt);
+      if (!existingByWeek.has(wkKey)) existingByWeek.set(wkKey, new Set());
+      existingByWeek.get(wkKey).add(ddmm);
+      existingAllDates.add(`${wkKey}|${ddmm}`);
+    });
+  });
+
+  // Kiểm tra trùng ngày chính mình đã nộp + tính tổng ngày cộng dồn trong tuần
+  let maxCumulativeInWeek = reqDates.length;
+  let existingCountInMaxWeek = 0;
+  const reqByWeek = new Map();
+  for (const ddmm of reqDates) {
+    const dt = ddmmToDateWithRef(ddmm, todayVN);
+    if (!dt) continue;
+    const wkKey = getWeekKeyFromDateObj(dt);
+    if (existingAllDates.has(`${wkKey}|${ddmm}`)) {
+      return {
+        ok: false,
+        status: 400,
+        message: `Bạn đã có đơn xin nghỉ ngày ${ddmm} đang Chờ duyệt hoặc Đã duyệt rồi, không thể gửi trùng!`
+      };
+    }
+    if (!reqByWeek.has(wkKey)) reqByWeek.set(wkKey, new Set());
+    reqByWeek.get(wkKey).add(ddmm);
+  }
+
+  reqByWeek.forEach((newSet, wkKey) => {
+    const oldSet = existingByWeek.get(wkKey) || new Set();
+    const combined = new Set([...oldSet, ...newSet]);
+    if (combined.size > maxCumulativeInWeek || (oldSet.size > 0 && combined.size >= 2)) {
+      maxCumulativeInWeek = Math.max(maxCumulativeInWeek, combined.size);
+      existingCountInMaxWeek = Math.max(existingCountInMaxWeek, oldSet.size);
+    }
+  });
+
+  // Chặn lách luật tách đơn 1 ngày để lấy >= 2 ngày/tuần mà không ghi lý do rõ ràng
+  if (maxCumulativeInWeek >= 2) {
+    if (cleanUserReason.length < 5) {
+      return {
+        ok: false,
+        status: 400,
+        message: existingCountInMaxWeek > 0
+          ? `⚠️ CHẶN TÁCH ĐƠN VƯỢT HẠN MỨC TUẦN!\nBạn đã có ${existingCountInMaxWeek} ngày OFF trong tuần này (tổng sẽ thành ${maxCumulativeInWeek} ngày, vượt chuẩn 1 ngày/tuần).\nBắt buộc ghi rõ lý do (tối thiểu 5 ký tự) + đính kèm ảnh bằng chứng (nếu có)!`
+          : `⚠️ Quy định nhóm tiêu chuẩn tối đa 1 ngày OFF/tuần! Bạn đang chọn ${maxCumulativeInWeek} ngày, bắt buộc ghi rõ lý do (tối thiểu 5 ký tự) + đính kèm bằng chứng (nếu có)!`
+      };
+    }
+    if (!finalLyDo.toUpperCase().includes('VƯỢT 1 NGÀY/TUẦN')) {
+      finalLyDo = `[VƯỢT 1 NGÀY/TUẦN: TỔNG ${maxCumulativeInWeek} NGÀY${existingCountInMaxWeek > 0 ? ' - ĐÃ TÁCH ĐƠN' : ''}] ${finalLyDo}`;
+    }
+  }
+
+  // Kiểm tra trùng slot cùng phạm vi (Phường Deli cho Q2/Q7, Nhóm cho quận khác) cho các ngày tuần sau
+  const myRd = (allRiders || []).find(r => String(r.id).trim() === cleanId) || null;
+  if (myRd) {
+    const myGroupName = chuanHoaTenNhomServer(myRd);
+    const myQuan = String(myRd.quanDeli || '').trim();
+    const myPhuong = String(myRd.phuongDeli || '').trim();
+    const myPhuongKey = chuanHoaPhuongKeyServer(myPhuong);
+    const myCaTag = String(myRd.ca || '').toUpperCase().includes('2') ? 'COT 2' : 'COT 1';
+    const isByWard = laQuanXetTheoPhuongDeli(myQuan, myGroupName) && Boolean(myPhuongKey);
+
+    const peerIdMap = new Map();
+    (allRiders || []).forEach(r => {
+      const rid = String(r.id).trim();
+      if (!rid || rid === cleanId) return;
+      if (isByWard) {
+        const sameQuan = boDauChuanServer(r.quanDeli) === boDauChuanServer(myQuan);
+        const sameCa = (String(r.ca || '').toUpperCase().includes('2') ? 'COT 2' : 'COT 1') === myCaTag;
+        const samePhuong = chuanHoaPhuongKeyServer(r.phuongDeli) === myPhuongKey;
+        if ((sameQuan && sameCa && samePhuong) || (chuanHoaTenNhomServer(r) === myGroupName && samePhuong)) {
+          peerIdMap.set(rid, r);
+        }
+      } else if (chuanHoaTenNhomServer(r) === myGroupName) {
+        peerIdMap.set(rid, r);
+      }
+    });
+
+    const conflicts = [];
+    const sortedRows = (allOffRows || [])
+      .map((r, idx) => ({ r, idx, tsMs: parseTimestampMsVN(r[0], idx) }))
+      .sort((a, b) => a.tsMs - b.tsMs);
+
+    reqDates.forEach(ddmm => {
+      const hitHolders = [];
+      const seenH = new Set();
+      // 1. Kiểm tra lịch OFF đã duyệt trên TỔNG QUAN RD
+      peerIdMap.forEach((peerRd, pid) => {
+        const sched = peerRd.dailySchedule || {};
+        const hitKey = Object.keys(sched).find(k => String(k).startsWith(ddmm));
+        const val = hitKey ? String(sched[hitKey] || '').trim() : '';
+        if (val.toLowerCase().includes('off') && !seenH.has(pid)) {
+          seenH.add(pid);
+          hitHolders.push(`${peerRd.name || pid} (${pid})`);
+        }
+      });
+      // 2. Kiểm tra đơn đang Chờ duyệt nộp sớm hơn
+      sortedRows.forEach(({ r, idx }) => {
+        const rowIdx = idx + 2;
+        if (excludeRowIndex >= 2 && rowIdx === excludeRowIndex) return;
+        const pid = String(r[1] || '').trim();
+        if (!peerIdMap.has(pid) || seenH.has(pid)) return;
+        const st = String(r[7] || 'Chờ duyệt').trim().toLowerCase();
+        if (!st.includes('chờ')) return;
+        const nn = String(r[3] || '').trim();
+        const ld = String(r[5] || '').trim();
+        if (nn.toUpperCase().startsWith('FULL') || ld.toUpperCase().includes('[LÀM FULL]')) return;
+        if (tachChuoiNgayNghi(nn).includes(ddmm)) {
+          seenH.add(pid);
+          hitHolders.push(`${String(r[2] || peerIdMap.get(pid)?.name || pid).trim()} (${pid})`);
+        }
+      });
+      if (hitHolders.length > 0) {
+        conflicts.push({ ddmm, holders: hitHolders });
+      }
+    });
+
+    if (conflicts.length > 0) {
+      if (cleanUserReason.length < 5) {
+        const first = conflicts[0];
+        return {
+          ok: false,
+          status: 400,
+          message: `⚠️ TRÙNG SLOT NGÀY ${first.ddmm}!\nBạn đăng ký SAU Rider ${first.holders.join(', ')} (cùng ${isByWard ? 'Phường ' + myPhuong : 'Nhóm ' + myGroupName}).\nBắt buộc ghi rõ lý do (tối thiểu 5 ký tự) + đính kèm bằng chứng (nếu có)!`
+        };
+      }
+      if (!finalLyDo.toUpperCase().includes('TRÙNG SLOT')) {
+        const tagSummary = conflicts.map(c => `${c.ddmm}: sau ${c.holders.join(', ')}`).join('; ');
+        finalLyDo = `${finalLyDo} [TRÙNG SLOT - ĐK SAU: ${tagSummary}]`;
+      }
+    }
+  }
+
+  return { ok: true, finalLyDo };
+}
+
+// API MỚI: Ghi đè (Chỉnh sửa) đơn xin OFF cũ (CHỐNG IDOR + MUTEX + RESET THỨ TỰ NẾU ĐỔI NGÀY + CHẶN TÁCH ĐƠN)
 app.post('/api/xin-off/update', requireAuth, async (req, res) => {
   try {
     const out = await withWriteLock('XIN_OFF', async () => {
@@ -4932,7 +5666,10 @@ app.post('/api/xin-off/update', requireAuth, async (req, res) => {
     const { rowIndex, requestId, riderId: bodyRiderId, riderName: bodyRiderName, ngayBatDau, ngayKetThuc, selectedDates, tongNgay, lyDo, hinhAnhBase64, isFullWeek } = req.body;
     let parsedRowIdx = parseInt(rowIndex, 10) || -1;
 
-    const existingRows = await layDuLieuSheetXinOff(true);
+    const [existingRows, riderPack] = await Promise.all([
+      layDuLieuSheetXinOff(true),
+      fetchRiderDataCached(false).catch(() => null)
+    ]);
     if (requestId) {
       const byReqIdx = existingRows.findIndex(r => String(r[10] || '').trim() === String(requestId).trim());
       if (byReqIdx !== -1) parsedRowIdx = byReqIdx + 2;
@@ -4961,18 +5698,53 @@ app.post('/api/xin-off/update', requireAuth, async (req, res) => {
     const { ngayNghiHienThi, totalDaysFinal, tongNgayText, hopLe } = buildXinOffDateInfo(
       ngayBatDau, ngayKetThuc, selectedDates, tongNgay, Boolean(isFullWeek)
     );
-    const timestamp = new Date().toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }) + ' (Đã sửa)';
-    const updatedRow = [timestamp, riderId, riderName, ngayNghiHienThi, tongNgayText || `${totalDaysFinal} ngày`, lyDo, hopLe, 'Chờ duyệt', hinhAnhBase64 || '', '', keptRequestId];
+
+    // Xác thực chống tách đơn + chống trùng slot phía Server
+    const checkRule = kiemTraHopLeVaChongLachLuatOff({
+      allOffRows: existingRows,
+      allRiders: riderPack?.data?.riders || [],
+      riderId,
+      ngayNghiHienThi,
+      lyDo,
+      isFullWeek: Boolean(isFullWeek),
+      excludeRowIndex: parsedRowIdx
+    });
+    if (!checkRule.ok) {
+      return { status: checkRule.status || 400, body: { success: false, message: checkRule.message } };
+    }
+
+    // CHỐNG LÁCH "GIỮ CHỖ SỚM RỒI SỬA NGÀY": Nếu đổi ngày nghỉ -> reset mốc thời gian về hiện tại (đẩy xuống cuối hàng đợi!)
+    const oldDatesSorted = tachChuoiNgayNghi(existingRow[3] || '').sort().join(',');
+    const newDatesSorted = tachChuoiNgayNghi(ngayNghiHienThi).sort().join(',');
+    const datesChanged = oldDatesSorted !== newDatesSorted;
+    const oldTsClean = String(existingRow[0] || '').replace(/\s*\([^)]*\)\s*$/g, '').trim();
+    const nowTsStr = new Date().toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' });
+    const timestamp = datesChanged
+      ? `${nowTsStr} (Đổi ngày - xếp lại thứ tự)`
+      : `${oldTsClean || nowTsStr} (Đã sửa lý do)`;
+
+    const keptImg = hinhAnhBase64 || existingRow[8] || '';
+    const updatedRow = [timestamp, riderId, riderName, ngayNghiHienThi, tongNgayText || `${totalDaysFinal} ngày`, checkRule.finalLyDo, hopLe, 'Chờ duyệt', keptImg, '', keptRequestId];
 
     await sheets.spreadsheets.values.update({
       spreadsheetId: SPREADSHEET_XIN_OFF_ID,
       range: `'Sheet1'!A${parsedRowIdx}:K${parsedRowIdx}`,
-      valueInputOption: 'USER_ENTERED',
+      valueInputOption: 'RAW',
       requestBody: { values: [updatedRow] }
     });
 
     xoaCacheXinOff();
-    return { status: 200, body: { success: true, requestId: keptRequestId, message: 'Đã cập nhật đơn xin OFF thành công!' } };
+    return {
+      status: 200,
+      body: {
+        success: true,
+        requestId: keptRequestId,
+        datesChanged,
+        message: datesChanged
+          ? 'Đã cập nhật ngày nghỉ mới (lưu ý: thời điểm nộp đã được cập nhật lại theo thứ tự mới)!'
+          : 'Đã cập nhật đơn xin OFF thành công!'
+      }
+    };
     });
     res.status(out.status).json(out.body);
   } catch (error) { res.status(500).json({ success: false, message: error.message }); }
@@ -5000,9 +5772,27 @@ app.post('/api/xin-off/create', requireAuth, async (req, res) => {
     const { ngayNghiHienThi, totalDaysFinal, tongNgayText, hopLe } = buildXinOffDateInfo(
       ngayBatDau, ngayKetThuc, selectedDates, tongNgay, Boolean(isFullWeek)
     );
+
+    // Xác thực chống tách đơn 1 ngày & kiểm tra trùng slot phía Server (từ RAM cache < 1ms)
+    const [allOffRows, riderPack] = await Promise.all([
+      layDuLieuSheetXinOff(false).catch(() => []),
+      fetchRiderDataCached(false).catch(() => null)
+    ]);
+    const checkRule = kiemTraHopLeVaChongLachLuatOff({
+      allOffRows,
+      allRiders: riderPack?.data?.riders || [],
+      riderId,
+      ngayNghiHienThi,
+      lyDo,
+      isFullWeek: Boolean(isFullWeek)
+    });
+    if (!checkRule.ok) {
+      return res.status(checkRule.status || 400).json({ success: false, message: checkRule.message });
+    }
+
     const timestamp = new Date().toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' });
     const requestId = `REQ_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
-    const newRow = [timestamp, riderId, riderName, ngayNghiHienThi, tongNgayText || `${totalDaysFinal} ngày`, lyDo, hopLe, 'Chờ duyệt', hinhAnhBase64 || '', '', requestId];
+    const newRow = [timestamp, riderId, riderName, ngayNghiHienThi, tongNgayText || `${totalDaysFinal} ngày`, checkRule.finalLyDo, hopLe, 'Chờ duyệt', hinhAnhBase64 || '', '', requestId];
 
     // Đưa vào hàng đợi ghi theo lô (gom tối đa 25 đơn / 2s = 1 lệnh Google Sheets -> chịu được 300 Rider tối Thứ 5 không lỗi 429!)
     pendingXinOffQueueRows.push({ requestId, row: newRow });
@@ -7955,7 +8745,7 @@ app.get('/api/rider-detail-stats', requireAuth, async (req, res) => {
     const accMap = {};
     accRows.forEach(r => {
       const id = (r[0] || '').toString().trim();
-      if (id) accMap[id] = { phone: (r[3] || '').toString().trim(), quanO: (r[4] || '').toString().trim(), bienSoXe: (r[5] || '').toString().trim() };
+      if (id) accMap[id] = { phone: chuanHoaSdtVN(r[3] || ''), quanO: (r[4] || '').toString().trim(), bienSoXe: (r[5] || '').toString().trim() };
     });
 
     // 2. Performance từng ngày từ FILTER DATA

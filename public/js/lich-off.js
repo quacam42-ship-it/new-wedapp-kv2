@@ -918,9 +918,170 @@ window.xacNhanChotGuiDonXinOff = async function() {
 };
 
 
-async function moBangDuyetOff() {
+window._duyetOffAllList = [];
+window._duyetOffTriageFilter = 'ALL'; // ALL | CONFLICT | OVER_LIMIT | DOT_XUAT | PHEP
+window._duyetOffSearchQuery = '';
+
+window.chonBoLocDuyetOff = function(filterKey) {
+  window._duyetOffTriageFilter = filterKey || 'ALL';
+  window.renderBangDuyetOffDaLoc();
+};
+
+window.timKiemTrongDuyetOff = function(val) {
+  window._duyetOffSearchQuery = (val || '').trim().toLowerCase();
+  window.renderBangDuyetOffDaLoc();
+};
+
+window.renderBangDuyetOffDaLoc = function() {
+  const tbody = document.getElementById('tbodyDanhSachXinOff');
+  if (!tbody) return;
+  const rdListRef = (typeof ridersData !== 'undefined' && ridersData.length > 0)
+    ? ridersData
+    : (window.ridersData || []);
+  const allItems = window._duyetOffAllList || [];
+
+  const isItemConflict = (it) => Boolean(it.hasSlotConflictTag || String(it.lyDo || '').toUpperCase().includes('TRÙNG SLOT'));
+  const isItemOverLimit = (it) => Boolean(it.hasOverLimitTag || Number(it.soNgayOffTuanCuaDon || 0) >= 2 || String(it.lyDo || '').toUpperCase().includes('VƯỢT 1 NGÀY'));
+  const isItemDotXuat = (it) => {
+    const hl = String(it.hopLe || '').toLowerCase();
+    return hl.includes('đột xuất') || hl.includes('trong tuần') || hl.includes('trong ngày') || kiemTraDonTrongTuanGuiClient(it.ngayNghi, it.timestamp);
+  };
+  const isItemPhep = (it) => String(it.lyDo || '').toUpperCase().includes('[OFF PHÉP]');
+
+  const cntAll = allItems.length;
+  const cntConflict = allItems.filter(isItemConflict).length;
+  const cntOver = allItems.filter(isItemOverLimit).length;
+  const cntDotXuat = allItems.filter(isItemDotXuat).length;
+  const cntPhep = allItems.filter(isItemPhep).length;
+
+  const triageBar = document.getElementById('barLocNhanhDuyetOff');
+  if (triageBar) {
+    const act = window._duyetOffTriageFilter || 'ALL';
+    const mkBtn = (key, label, cnt, activeCls, idleCls) => `
+      <button type="button" class="btn btn-xs fw-bold py-1 px-2 rounded-pill ${act === key ? activeCls : idleCls}" style="font-size:11.5px;" onclick="window.chonBoLocDuyetOff('${key}')">
+        ${label} <span class="badge ${act === key ? 'bg-white text-dark' : 'bg-secondary'} ms-1">${cnt}</span>
+      </button>`;
+    triageBar.innerHTML = [
+      mkBtn('ALL', 'Tất cả', cntAll, 'btn-dark text-white', 'btn-outline-dark bg-white'),
+      mkBtn('CONFLICT', '🚨 Trùng slot', cntConflict, 'btn-danger text-white', 'btn-outline-danger bg-white'),
+      mkBtn('OVER_LIMIT', '📌 Vượt 1 ngày/tuần', cntOver, 'btn-warning text-dark', 'btn-outline-warning text-dark bg-white'),
+      mkBtn('DOT_XUAT', '⚡ OFF đột xuất', cntDotXuat, 'btn-danger text-white', 'btn-outline-danger bg-white'),
+      mkBtn('PHEP', '📋 OFF Phép', cntPhep, 'btn-primary text-white', 'btn-outline-primary bg-white')
+    ].join('');
+  }
+
+  let filtered = allItems.slice();
+  const f = window._duyetOffTriageFilter || 'ALL';
+  if (f === 'CONFLICT') filtered = filtered.filter(isItemConflict);
+  else if (f === 'OVER_LIMIT') filtered = filtered.filter(isItemOverLimit);
+  else if (f === 'DOT_XUAT') filtered = filtered.filter(isItemDotXuat);
+  else if (f === 'PHEP') filtered = filtered.filter(isItemPhep);
+
+  const q = window._duyetOffSearchQuery || '';
+  if (q) {
+    filtered = filtered.filter(it => {
+      const rdInfo = rdListRef.find(r => String(r.id).trim() === String(it.riderId).trim());
+      const hay = `${it.riderId} ${it.riderName} ${it.ngayNghi} ${it.lyDo} ${rdInfo?.quanDeli || ''} ${rdInfo?.phuongDeli || ''}`.toLowerCase();
+      return hay.includes(q);
+    });
+  }
+
+  if (filtered.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="12" class="text-center py-4 text-muted">${cntAll === 0 ? 'Tuyệt vời! Không còn đơn nào chờ duyệt.' : 'Không có đơn chờ duyệt nào khớp bộ lọc đang chọn.'}</td></tr>`;
+    return;
+  }
+
+  let html = '';
+  filtered.forEach(item => {
+    const rdInfo = rdListRef.find(r => String(r.id).trim() === String(item.riderId).trim());
+    const caStr = (rdInfo && rdInfo.ca) ? rdInfo.ca.trim() : '—';
+    const caBadgeClass = caStr.includes('1') ? 'badge-cot1' : (caStr.includes('2') ? 'badge-cot2' : 'bg-secondary');
+    const caHtml = caStr !== '—'
+      ? `<span class="badge ${caBadgeClass}">${caStr}</span>`
+      : '<span class="text-muted">—</span>';
+
+    const quanDeliStr = (rdInfo && rdInfo.quanDeli) ? rdInfo.quanDeli.trim() : '—';
+    const isBK = quanDeliStr.toUpperCase().includes('BK') || (rdInfo && rdInfo.isBackup);
+    const quanHtml = isBK
+      ? `<span class="badge bg-success-subtle text-success border border-success-subtle fw-bold">${quanDeliStr}</span>`
+      : `<span class="fw-semibold text-primary">${quanDeliStr}</span>`;
+
+    const phuongDeliStr = (rdInfo && rdInfo.phuongDeli && rdInfo.phuongDeli !== '-')
+      ? rdInfo.phuongDeli.trim()
+      : '—';
+
+    if (item.hinhAnh) window._duyetOffImgMap[item.rowIndex] = item.hinhAnh;
+    const anhHtml = item.hinhAnh
+      ? `<button type="button" class="btn btn-xs btn-primary py-0 px-2 fw-bold" onclick="window.xemAnhDuyetOffTheoRow(${item.rowIndex})">Xem Ảnh</button>`
+      : '<span class="text-muted small">Không</span>';
+
+    const isTrongTuanGui = kiemTraDonTrongTuanGuiClient(item.ngayNghi, item.timestamp);
+    const hopLeDisplay = (isTrongTuanGui && !String(item.hopLe || '').toLowerCase().includes('đột xuất'))
+      ? 'OFF đột xuất (Trong tuần)'
+      : (item.hopLe || '—');
+    const hopLeLower = hopLeDisplay.toLowerCase();
+    const hopLeBadge = hopLeLower.includes('đột xuất') || hopLeLower.includes('gấp') || hopLeLower.includes('trong tuần')
+      ? 'bg-danger'
+      : (hopLeLower.includes('hợp lệ') || hopLeLower.includes('full') ? 'bg-success' : 'bg-warning text-dark');
+    window._duyetOffItemsMap[item.rowIndex] = item;
+    const safeRdIdPrev = String(item.riderId || '').replace(/'/g, "\\'");
+    const safeNgayPrev = String(item.ngayNghi || '').replace(/'/g, "\\'");
+
+    // Nhãn cảnh báo chống lách luật hiển thị ngay dưới tên Rider
+    const alertTags = [];
+    if (isItemConflict(item)) {
+      alertTags.push('<span class="badge bg-danger mt-1 me-1" style="font-size:9.5px;">🚨 TRÙNG SLOT</span>');
+    }
+    if (isItemOverLimit(item)) {
+      const totalWk = Number(item.soNgayOffTuanCuaDon || 0);
+      alertTags.push(`<span class="badge bg-warning text-dark border border-danger mt-1 me-1" style="font-size:9.5px;">📌 ${totalWk >= 2 ? `TỔNG ${totalWk} NGÀY/TUẦN` : 'VƯỢT 1 NGÀY/TUẦN'}</span>`);
+    }
+    if (Number(item.soDonDotXuatThang || 0) >= 1) {
+      alertTags.push(`<span class="badge bg-danger-subtle text-danger border border-danger-subtle mt-1" style="font-size:9.5px;" title="Số đơn OFF đột xuất trong tháng này của Rider">⚡ ${item.soDonDotXuatThang} đột xuất/tháng</span>`);
+    }
+    const alertRowHtml = alertTags.length > 0 ? `<div class="mt-0">${alertTags.join('')}</div>` : '';
+
+    let statusHtml = `
+      <div class="btn-group w-100 shadow-sm">
+        <button class="btn btn-sm btn-success py-0 px-2 fw-bold" onclick="chotDuyetOff(${item.rowIndex}, 'Đã duyệt')" title="Duyệt đơn"><i class="bi bi-check-lg"></i></button>
+        <button class="btn btn-sm btn-danger py-0 px-2 fw-bold" onclick="chotDuyetOff(${item.rowIndex}, 'Từ chối')" title="Từ chối đơn"><i class="bi bi-x-lg"></i></button>
+      </div>
+    `;
+
+    const rowHighlight = isItemConflict(item) ? 'table-danger' : (isItemOverLimit(item) ? 'table-warning' : '');
+    html += `
+      <tr class="${rowHighlight}">
+        <td class="small text-muted">${escapeHtmlOffTip(item.timestamp)}</td>
+        <td class="fw-bold font-monospace">${escapeHtmlOffTip(item.riderId)}</td>
+        <td class="text-start fw-bold text-dark">${escapeHtmlOffTip(item.riderName)}${alertRowHtml}</td>
+        <td>${caHtml}</td>
+        <td class="small">${quanHtml}</td>
+        <td class="text-start small text-secondary fw-semibold">${escapeHtmlOffTip(phuongDeliStr)}</td>
+        <td class="fw-bold text-danger">${escapeHtmlOffTip(dinhDangChuoiNgayNghiKemThu(item.ngayNghi, item.timestamp))}</td>
+        <td class="fw-bold text-primary">${escapeHtmlOffTip(item.tongNgay)}</td>
+        <td class="text-start small">${escapeHtmlOffTip(item.lyDo)}</td>
+        <td>
+          <span class="badge ${hopLeBadge}">${escapeHtmlOffTip(hopLeDisplay)}</span>
+          <div class="mt-1">
+            <button type="button" class="btn btn-xs btn-outline-info text-dark fw-bold py-0 px-2 shadow-sm"
+                    style="font-size: 11px;"
+                    onclick="window.moPreviewTuanCuaDon('${safeRdIdPrev}', '${safeNgayPrev}')"
+                    title="Xem tuần Rider xin OFF theo nhóm">
+              <i class="bi bi-calendar2-week text-primary me-1"></i>Preview
+            </button>
+          </div>
+        </td>
+        <td>${statusHtml}</td>
+        <td>${anhHtml}</td>
+      </tr>`;
+  });
+  tbody.innerHTML = html;
+};
+
+async function moBangDuyetOff(initialFilter = 'ALL') {
   const modalEl = document.getElementById('modalDuyetOff');
   if (!modalEl) return;
+  window._duyetOffTriageFilter = initialFilter || 'ALL';
   bootstrap.Modal.getOrCreateInstance(modalEl).show();
 
   const tbody = document.getElementById('tbodyDanhSachXinOff');
@@ -931,99 +1092,29 @@ async function moBangDuyetOff() {
   if ((!window.ridersData || window.ridersData.length === 0) && typeof loadRiderData === 'function') {
     try { await loadRiderData(); } catch (e) {}
   }
-  const rdListRef = (typeof ridersData !== 'undefined' && ridersData.length > 0)
-    ? ridersData
-    : (window.ridersData || []);
 
   try {
-        const res = await fetch(`${API_BASE}/xin-off/list?_t=${Date.now()}`, { cache: 'no-store' });
-
+    const res = await fetch(`${API_BASE}/xin-off/list?_t=${Date.now()}`, { cache: 'no-store' });
     const data = await res.json();
-    if (data.success && data.data.length > 0) {
-      let html = '';
-      let pendingCount = data.data.length;
-window._duyetOffImgMap = {};
-window._duyetOffItemsMap = {};
-      data.data.forEach(item => {
-        const rdInfo = rdListRef.find(r => String(r.id).trim() === String(item.riderId).trim());
-        const caStr = (rdInfo && rdInfo.ca) ? rdInfo.ca.trim() : '—';
-        const caBadgeClass = caStr.includes('1') ? 'badge-cot1' : (caStr.includes('2') ? 'badge-cot2' : 'bg-secondary');
-        const caHtml = caStr !== '—'
-          ? `<span class="badge ${caBadgeClass}">${caStr}</span>`
-          : '<span class="text-muted">—</span>';
+    window._duyetOffImgMap = {};
+    window._duyetOffItemsMap = {};
+    if (data.success && Array.isArray(data.data)) {
+      window._duyetOffAllList = data.data;
+      const pendingCount = data.data.length;
+      window.renderBangDuyetOffDaLoc();
 
-        const quanDeliStr = (rdInfo && rdInfo.quanDeli) ? rdInfo.quanDeli.trim() : '—';
-        const isBK = quanDeliStr.toUpperCase().includes('BK') || (rdInfo && rdInfo.isBackup);
-        const quanHtml = isBK
-          ? `<span class="badge bg-success-subtle text-success border border-success-subtle fw-bold">${quanDeliStr}</span>`
-          : `<span class="fw-semibold text-primary">${quanDeliStr}</span>`;
-
-        const phuongDeliStr = (rdInfo && rdInfo.phuongDeli && rdInfo.phuongDeli !== '-')
-          ? rdInfo.phuongDeli.trim()
-          : '—';
-
-                if (item.hinhAnh) window._duyetOffImgMap[item.rowIndex] = item.hinhAnh;
-        const anhHtml = item.hinhAnh
-          ? `<button type="button" class="btn btn-xs btn-primary py-0 px-2 fw-bold" onclick="window.xemAnhDuyetOffTheoRow(${item.rowIndex})">Xem Ảnh</button>`
-          : '<span class="text-muted small">Không</span>';
-
-        const isTrongTuanGui = kiemTraDonTrongTuanGuiClient(item.ngayNghi, item.timestamp);
-        const hopLeDisplay = (isTrongTuanGui && !String(item.hopLe || '').toLowerCase().includes('đột xuất'))
-          ? 'OFF đột xuất (Trong tuần)'
-          : (item.hopLe || '—');
-        const hopLeLower = hopLeDisplay.toLowerCase();
-        const hopLeBadge = hopLeLower.includes('đột xuất') || hopLeLower.includes('gấp') || hopLeLower.includes('trong tuần')
-          ? 'bg-danger'
-          : (hopLeLower.includes('hợp lệ') || hopLeLower.includes('full') ? 'bg-success' : 'bg-warning text-dark');
-        window._duyetOffItemsMap[item.rowIndex] = item;
-        const safeRdIdPrev = String(item.riderId || '').replace(/'/g, "\\'");
-        const safeNgayPrev = String(item.ngayNghi || '').replace(/'/g, "\\'");
-
-        let statusHtml = `
-          <div class="btn-group w-100 shadow-sm">
-            <button class="btn btn-sm btn-success py-0 px-2 fw-bold" onclick="chotDuyetOff(${item.rowIndex}, 'Đã duyệt')" title="Duyệt đơn"><i class="bi bi-check-lg"></i></button>
-            <button class="btn btn-sm btn-danger py-0 px-2 fw-bold" onclick="chotDuyetOff(${item.rowIndex}, 'Từ chối')" title="Từ chối đơn"><i class="bi bi-x-lg"></i></button>
-          </div>
-        `;
-
-        html += `
-          <tr>
-            <td class="small text-muted">${escapeHtmlOffTip(item.timestamp)}</td>
-            <td class="fw-bold font-monospace">${escapeHtmlOffTip(item.riderId)}</td>
-            <td class="text-start fw-bold text-dark">${escapeHtmlOffTip(item.riderName)}</td>
-            <td>${caHtml}</td>
-            <td class="small">${quanHtml}</td>
-            <td class="text-start small text-secondary fw-semibold">${escapeHtmlOffTip(phuongDeliStr)}</td>
-                        <td class="fw-bold text-danger">${escapeHtmlOffTip(dinhDangChuoiNgayNghiKemThu(item.ngayNghi, item.timestamp))}</td>
-
-            <td class="fw-bold text-primary">${escapeHtmlOffTip(item.tongNgay)}</td>
-            <td class="text-start small">${escapeHtmlOffTip(item.lyDo)}</td>
-                        <td>
-              <span class="badge ${hopLeBadge}">${escapeHtmlOffTip(hopLeDisplay)}</span>
-              <div class="mt-1">
-                <button type="button" class="btn btn-xs btn-outline-info text-dark fw-bold py-0 px-2 shadow-sm"
-                        style="font-size: 11px;"
-                        onclick="window.moPreviewTuanCuaDon('${safeRdIdPrev}', '${safeNgayPrev}')"
-                        title="Xem tuần Rider xin OFF theo nhóm">
-                  <i class="bi bi-calendar2-week text-primary me-1"></i>Preview
-                </button>
-              </div>
-            </td>
-
-            <td>${statusHtml}</td>
-            <td>${anhHtml}</td>
-          </tr>`;
-      });
-      tbody.innerHTML = html;
-
-            const badge = document.getElementById('badgePendingOff');
+      const badge = document.getElementById('badgePendingOff');
       if (badge) {
         badge.innerText = pendingCount;
         badge.style.display = pendingCount > 0 ? 'inline-block' : 'none';
       }
       window.dongBoThongBaoDonChoDuyet(data.data || []);
+      if (typeof window.capNhatKpiAdminControlCenter === 'function') {
+        window.capNhatKpiAdminControlCenter({ pendingOffList: data.data });
+      }
     } else {
-      tbody.innerHTML = '<tr><td colspan="12" class="text-center py-4 text-muted">Tuyệt vời! Không còn đơn nào chờ duyệt.</td></tr>';
+      window._duyetOffAllList = [];
+      window.renderBangDuyetOffDaLoc();
       const badge = document.getElementById('badgePendingOff');
       if (badge) badge.style.display = 'none';
       window.dongBoThongBaoDonChoDuyet([]);
@@ -5382,6 +5473,91 @@ window.capNhatODangKyTuanSauRider = function() {
 };
 
 window.riderNextWeekMode = 'OFF'; // 'OFF' | 'FULL'
+window._riderNextWeekSlotInfo = null; // Dữ liệu slot nhóm/phường từ /api/xin-off/group-next-week
+
+async function taiSlotNhomTuanSauChoRider() {
+  try {
+    const res = await fetch(`${API_BASE}/xin-off/group-next-week`, { credentials: 'same-origin' });
+    const data = await res.json();
+    if (data && data.success) {
+      window._riderNextWeekSlotInfo = data;
+      const lblRule = document.getElementById('lblQuyDinhSlotTuanSauRider');
+      if (lblRule && data.scopeLabel) {
+        const myBooked = Array.isArray(data.myExistingNextWeekDates) ? data.myExistingNextWeekDates : [];
+        const myBookedNote = myBooked.length > 0
+          ? `<div class="mt-1 text-danger">📌 <b>Bạn đã có đơn OFF tuần sau (${myBooked.length} ngày):</b> ${myBooked.map(d => escapeHtmlOffTip(d)).join(', ')}. Nếu đăng ký thêm sẽ vượt mức 1 ngày/tuần (bắt buộc lý do + bằng chứng).</div>`
+          : '';
+        const scopeNote = data.scopeType === 'WARD'
+          ? `📍 <b>Xét theo Phường Deli (Quận 2 / Quận 7):</b> <b>${escapeHtmlOffTip(data.scopeLabel)}</b> — Giới hạn chuẩn <b>1 ngày OFF/tuần</b>, Rider chung phường không được OFF trùng ngày.${myBookedNote}`
+          : `👥 <b>Xét theo Nhóm phường:</b> <b>${escapeHtmlOffTip(data.scopeLabel)}</b> — Giới hạn chuẩn <b>1 ngày OFF/tuần</b>, mỗi ngày nhóm chỉ tối đa 1 người OFF.${myBookedNote}`;
+        lblRule.innerHTML = scopeNote;
+        lblRule.classList.remove('d-none');
+      }
+      window.renderThanhNgayModalTuanSauRider();
+      if (typeof window.renderSlotTuanSauTrenHoSoRider === 'function') {
+        window.renderSlotTuanSauTrenHoSoRider(data);
+      }
+    }
+  } catch (e) {}
+}
+
+window.renderSlotTuanSauTrenHoSoRider = function(slotData) {
+  const strip = document.getElementById('riderHomeSlotStrip');
+  if (!strip) return;
+  const data = slotData || window._riderNextWeekSlotInfo;
+  const days = lay7NgayTuanSauChuan();
+  if (!days || days.length !== 7) return;
+
+  const scopeBadge = document.getElementById('riderHomeSlotScopeBadge');
+  if (scopeBadge && data && data.scopeLabel) {
+    scopeBadge.innerText = data.scopeType === 'WARD' ? `📍 ${data.scopeLabel}` : `👥 ${data.scopeLabel}`;
+    scopeBadge.classList.remove('d-none');
+  }
+
+  const slotsByDate = (data && data.slotsByDate) || {};
+  const myExisting = new Set((data && Array.isArray(data.myExistingNextWeekDates)) ? data.myExistingNextWeekDates : []);
+
+  strip.innerHTML = days.map(d => {
+    const holders = slotsByDate[d.dateStr] || [];
+    const isMine = myExisting.has(d.dateStr);
+    const spec = kiemTraNgayDacBiet(d.dateStr, d.thu);
+    let cls = 'rider-slot-pill slot-free';
+    let sub = 'Trống';
+    if (isMine) {
+      cls = 'rider-slot-pill slot-mine';
+      sub = 'Của bạn';
+    } else if (holders.length > 0) {
+      cls = 'rider-slot-pill slot-busy';
+      sub = `${holders.length} RD`;
+    } else if (spec) {
+      cls = 'rider-slot-pill slot-spec';
+      sub = 'Trống!';
+    }
+    return `
+      <button type="button" class="${cls}" onclick="window.moModalDangKyLichTuanSauRider()" title="${d.thu} (${d.dateStr})${holders.length ? ' — Đã có: ' + holders.map(h => h.riderName).join(', ') : ''}">
+        <div class="fw-bold">${d.thuNgan}${spec ? '!' : ''}</div>
+        <div class="slot-sub">${sub}</div>
+      </button>`;
+  }).join('');
+};
+
+function layDanhSachTrungSlotChoCacNgayDaChon() {
+  const slotInfo = window._riderNextWeekSlotInfo;
+  if (!slotInfo || !slotInfo.slotsByDate) return [];
+  const days = lay7NgayTuanSauChuan();
+  const byIso = {};
+  days.forEach(d => { byIso[d.iso] = d; });
+  const conflicts = [];
+  (window.riderSelectedNextWeekDates || []).forEach(iso => {
+    const d = byIso[iso];
+    if (!d) return;
+    const holders = slotInfo.slotsByDate[d.dateStr] || [];
+    if (holders.length > 0) {
+      conflicts.push({ day: d, holders });
+    }
+  });
+  return conflicts;
+}
 
 function damBaoModalDangKyTuanSauRider() {
   let modalEl = document.getElementById('modalDangKyLichTuanSauRider');
@@ -5430,13 +5606,15 @@ function damBaoModalDangKyTuanSauRider() {
 
               <!-- KHỐI CHỌN NGÀY OFF TUẦN SAU -->
               <div id="wrapChonNgayOffTuanSauRider">
+                <div id="lblQuyDinhSlotTuanSauRider" class="alert alert-info py-1 px-2 mb-2 d-none" style="font-size: 11.5px; line-height: 1.35;"></div>
                 <div class="d-flex justify-content-between align-items-center mb-1">
                   <span class="small fw-bold text-dark">Chọn ngày muốn nghỉ (<span id="lblRangeModalTuanSauRider">--/-- ➔ --/--</span>):</span>
                   <span class="badge bg-danger-subtle text-danger border border-danger" id="badgeCountModalTuanSauRider">Đã chọn: 0 ngày</span>
                 </div>
                 <div id="barModalNgayTuanSauRider" class="d-flex flex-wrap gap-1 p-2 bg-light border border-success-subtle rounded justify-content-between mb-2"></div>
+                <div id="alertTrungSlotTuanSauRider" class="alert alert-danger py-2 px-2 mb-2 d-none" style="font-size: 11.5px; line-height: 1.4;"></div>
                 <div class="small text-muted mb-2" style="font-size: 11px;">
-                  💡 Bấm trực tiếp các ngày muốn nghỉ. Rê chuột vào từng ô để xem chú thích. Đăng ký từ <b>2 ngày trở lên</b> hoặc ngày đặc biệt <span class="badge bg-warning text-dark" style="font-size:9px;">!</span> bắt buộc nhập rõ lý do.
+                  💡 Quy định chuẩn: <b>1 ngày OFF/tuần</b> và <b>không OFF trùng ngày</b> trong nhóm (riêng Q2 &amp; Q7 xét theo Phường Deli). Ngày đã có người đăng ký trước sẽ hiện nhãn <span class="badge bg-warning text-dark" style="font-size:9px;">Đã ĐK</span>.
                 </div>
 
                 <div class="mb-2 p-2 bg-light border rounded">
@@ -5556,11 +5734,43 @@ window.renderThanhNgayModalTuanSauRider = function() {
   if (badgeCnt) badgeCnt.innerText = `Đã chọn: ${pickedCount} ngày`;
 
     const isOffPhep = window.riderNextWeekMode === 'OFF' && (document.getElementById('selLoaiOffModalTuanSauRider')?.value || '') === 'OFF PHÉP';
-  const isTwoOrMore = window.riderNextWeekMode === 'OFF' && pickedCount >= 2;
-  const needProof = isTwoOrMore || isOffPhep;
+  const myExistingDates = (window._riderNextWeekSlotInfo && Array.isArray(window._riderNextWeekSlotInfo.myExistingNextWeekDates))
+    ? window._riderNextWeekSlotInfo.myExistingNextWeekDates
+    : [];
+  const totalCumulativeWeekDays = pickedCount + myExistingDates.length;
+  const isTwoOrMore = window.riderNextWeekMode === 'OFF' && (pickedCount >= 2 || (pickedCount >= 1 && totalCumulativeWeekDays >= 2));
+  const slotConflicts = window.riderNextWeekMode === 'OFF' ? layDanhSachTrungSlotChoCacNgayDaChon() : [];
+  const hasSlotConflict = slotConflicts.length > 0;
+  const needProof = isTwoOrMore || isOffPhep || hasSlotConflict;
 
   const alertPhepNW = document.getElementById('alertOffPhepTuanSauRider');
   if (alertPhepNW) alertPhepNW.classList.toggle('d-none', !isOffPhep);
+
+  const alertTrungEl = document.getElementById('alertTrungSlotTuanSauRider');
+  if (alertTrungEl) {
+    const warnParts = [];
+    if (hasSlotConflict) {
+      slotConflicts.forEach(cf => {
+        const firstHolder = cf.holders[0];
+        const namesList = cf.holders.map(h =>
+          `<b>${escapeHtmlOffTip(h.riderName)} (${escapeHtmlOffTip(h.riderId)})</b>${h.phuongDeli ? ` • P.${escapeHtmlOffTip(h.phuongDeli)}` : ''} <span class="badge ${h.status === 'Đã duyệt' ? 'bg-danger' : 'bg-warning text-dark'}" style="font-size:9.5px;">${escapeHtmlOffTip(h.status)}</span>`
+        ).join('; ');
+        warnParts.push(`⚠️ <b>Trùng ngày ${cf.day.thu} (${cf.day.dateStr}):</b> Bạn đã đăng ký <b>SAU</b> Rider ${namesList}${firstHolder?.timestamp && firstHolder.status === 'Chờ duyệt' ? ` (gửi lúc ${escapeHtmlOffTip(firstHolder.timestamp)})` : ''}.<br>👉 <b>Vui lòng ghi rõ lý do + tải ảnh bằng chứng (nếu có)</b> để FTE xem xét!`);
+      });
+    }
+    if (isTwoOrMore) {
+      warnParts.push(myExistingDates.length > 0
+        ? `⚠️ <b>Vượt giới hạn 1 ngày OFF/tuần (Chặn tách đơn):</b> Bạn đã có <b>${myExistingDates.length} ngày</b> (${myExistingDates.join(', ')}) + chọn thêm <b>${pickedCount} ngày</b> = tổng <b>${totalCumulativeWeekDays} ngày/tuần</b> — bắt buộc ghi rõ lý do + bằng chứng (nếu có).`
+        : `⚠️ <b>Vượt giới hạn 1 ngày OFF/tuần:</b> Bạn đang chọn <b>${pickedCount} ngày</b> — vui lòng ghi rõ lý do + đính kèm bằng chứng (nếu có).`);
+    }
+    if (warnParts.length > 0) {
+      alertTrungEl.innerHTML = warnParts.join('<hr class="my-1 border-danger-subtle">');
+      alertTrungEl.classList.remove('d-none');
+    } else {
+      alertTrungEl.innerHTML = '';
+      alertTrungEl.classList.add('d-none');
+    }
+  }
 
   if (boxAnh) {
     boxAnh.classList.toggle('d-none', !needProof);
@@ -5568,19 +5778,24 @@ window.renderThanhNgayModalTuanSauRider = function() {
     if (lblAnhNW) {
       lblAnhNW.innerHTML = isOffPhep
         ? '<i class="bi bi-camera-fill me-1"></i>Ảnh chụp màn hình App đã đăng ký phép (BẮT BUỘC):'
-        : '<i class="bi bi-image-fill me-1"></i>Tải hình ảnh chứng minh (nếu có):';
+        : (hasSlotConflict
+          ? '<i class="bi bi-image-fill me-1"></i>Tải ảnh bằng chứng bổ sung khi đăng ký trùng ngày (nếu có):'
+          : '<i class="bi bi-image-fill me-1"></i>Tải hình ảnh chứng minh (nếu có):');
     }
   }
   if (lblLyDo && window.riderNextWeekMode === 'OFF') {
     if (isOffPhep) {
       lblLyDo.className = 'form-label small fw-bold text-danger';
       lblLyDo.innerHTML = '⚠️ Lý do nghỉ OFF PHÉP (BẮT BUỘC ghi rõ + đính kèm ảnh màn hình App đã đăng ký phép):';
+    } else if (hasSlotConflict) {
+      lblLyDo.className = 'form-label small fw-bold text-danger';
+      lblLyDo.innerHTML = '⚠️ Lý do xin nghỉ TRÙNG NGÀY (BẮT BUỘC ghi rõ vì bạn đăng ký sau Rider khác):';
     } else if (isTwoOrMore) {
       lblLyDo.className = 'form-label small fw-bold text-danger';
-      lblLyDo.innerHTML = '⚠️ Lý do nghỉ (BẮT BUỘC nhập rõ vì đăng ký từ 2 ngày trở lên):';
+      lblLyDo.innerHTML = '⚠️ Lý do nghỉ (BẮT BUỘC nhập rõ vì vượt mức 1 ngày OFF/tuần):';
     } else {
       lblLyDo.className = 'form-label small fw-bold text-dark';
-      lblLyDo.innerText = 'Ghi chú / Lý do (bắt buộc nếu chọn ≥ 2 ngày hoặc ngày đặc biệt):';
+      lblLyDo.innerText = 'Ghi chú / Lý do (bắt buộc nếu trùng ngày, chọn ≥ 2 ngày hoặc ngày đặc biệt):';
     }
   }
   if (txtLyDo) txtLyDo.classList.toggle('border-danger', needProof);
@@ -5608,38 +5823,50 @@ window.renderThanhNgayModalTuanSauRider = function() {
       }
     }
 
+    const slotHolders = (window._riderNextWeekSlotInfo?.slotsByDate?.[d.dateStr]) || [];
+    const hasPeerBooked = slotHolders.length > 0;
+
     let btnCls = 'btn-outline-secondary bg-white text-dark';
     if (isPicked) btnCls = 'btn-danger text-white border-primary border-2 shadow-sm';
     else if (alreadySheetOff) btnCls = 'btn-danger text-white opacity-75';
+    else if (hasPeerBooked) btnCls = 'btn-outline-danger bg-danger-subtle text-dark';
     else if (dacBiet) btnCls = 'btn-outline-warning text-dark bg-warning-subtle';
 
     const specDot = dacBiet
       ? `<span class="position-absolute top-0 end-0 translate-middle-y badge rounded-pill bg-warning text-dark" style="font-size:8px; padding:1px 3px;">!</span>`
       : '';
+    const slotSubHtml = hasPeerBooked
+      ? `<div class="mt-1"><span class="badge ${isPicked ? 'bg-warning text-dark' : 'bg-danger'}" style="font-size:8px; padding:1px 4px;">Đã ĐK (${slotHolders.length})</span></div>`
+      : (window._riderNextWeekSlotInfo ? `<div style="font-size:8.5px; color:${isPicked ? '#fef08a' : '#16a34a'}; font-weight:700;">Trống</div>` : '');
 
         const tk = `rd_nw_${d.iso}`;
     const det = (rdInfo && rdInfo.offDetails && rdInfo.offDetails[d.dateStr]) || {};
     const isOffPhep = String(det.loai || '').toUpperCase().includes('PHÉP') || String(det.loai || '').toUpperCase().includes('PHEP');
+    const peerTipStr = hasPeerBooked
+      ? `⚠️ Đã có Rider ĐK trước: ${slotHolders.map(h => `${h.riderName} (${h.riderId} - ${h.status})`).join(', ')}`
+      : '';
     window._previewTooltipDataMap[tk] = {
-      title: `📅 ${d.thu} (${d.dateStr}) • ${isPicked ? 'Đã chọn nghỉ (chờ gửi)' : (alreadySheetOff ? (isOffPhep ? 'Đơn xin OFF PHÉP đã được duyệt' : 'Đã có lịch OFF trên Sheet') : 'Chưa chọn nghỉ')}`,
-      titleColor: isPicked ? '#fda4af' : (alreadySheetOff && isOffPhep ? '#4ade80' : (dacBiet ? '#fbbf24' : '#38bdf8')),
-      loai: alreadySheetOff ? (isOffPhep ? 'OFF PHÉP (Phép năm) — Đã duyệt' : sheetValStr) : (dacBiet ? dacBiet.label : 'Ngày thường'),
-      loaiColor: (alreadySheetOff && isOffPhep) || dacBiet ? '#fde047' : '#e2e8f0',
-      lyDo: alreadySheetOff ? (det.lyDo || 'Đã điền trên hệ thống') : (isPicked ? 'Bấm lần nữa để bỏ chọn' : 'Bấm vào để chọn ngày OFF'),
-      extra: alreadySheetOff && isOffPhep && det.nguoiDien
-        ? `✅ Duyệt bởi: ${det.nguoiDien}${det.thoiGian ? ' • ' + det.thoiGian : ''}`
-        : (dacBiet ? '⚠️ Ngày hạn chế OFF — bắt buộc ghi lý do' : '')
+      title: `📅 ${d.thu} (${d.dateStr}) • ${isPicked ? 'Đã chọn nghỉ (chờ gửi)' : (alreadySheetOff ? (isOffPhep ? 'Đơn xin OFF PHÉP đã được duyệt' : 'Đã có lịch OFF trên Sheet') : (hasPeerBooked ? 'Đã có người chung nhóm/phường ĐK' : 'Slot còn trống'))}`,
+      titleColor: isPicked ? '#fda4af' : (hasPeerBooked ? '#fb923c' : (alreadySheetOff && isOffPhep ? '#4ade80' : (dacBiet ? '#fbbf24' : '#38bdf8'))),
+      loai: alreadySheetOff ? (isOffPhep ? 'OFF PHÉP (Phép năm) — Đã duyệt' : sheetValStr) : (hasPeerBooked ? `Đã hết slot chuẩn (${slotHolders.length} RD)` : (dacBiet ? dacBiet.label : 'Slot trống')),
+      loaiColor: (alreadySheetOff && isOffPhep) || dacBiet || hasPeerBooked ? '#fde047' : '#e2e8f0',
+      lyDo: peerTipStr || (alreadySheetOff ? (det.lyDo || 'Đã điền trên hệ thống') : (isPicked ? 'Bấm lần nữa để bỏ chọn' : 'Bấm vào để chọn ngày OFF')),
+      extra: hasPeerBooked
+        ? 'Nếu chọn ngày này bắt buộc ghi rõ lý do + bằng chứng (nếu có)'
+        : (alreadySheetOff && isOffPhep && det.nguoiDien
+          ? `✅ Duyệt bởi: ${det.nguoiDien}${det.thoiGian ? ' • ' + det.thoiGian : ''}`
+          : (dacBiet ? '⚠️ Ngày hạn chế OFF — bắt buộc ghi lý do' : ''))
     };
 
     return `
       <button type="button" class="btn ${btnCls} position-relative p-1 text-center flex-fill"
-              style="font-size: 11px; min-width: 52px; line-height: 1.25;"
+              style="font-size: 11px; min-width: 52px; line-height: 1.2;"
               ${isOpen ? '' : 'disabled'}
               onmouseenter="window.hienTooltipPreviewTheoKey(event, '${tk}')"
               onmousemove="window.diChuyenTooltipOffO(event)"
               onmouseleave="window.anTooltipOffO()"
               onclick="window.anTooltipOffO(); window.toggleNgayTrongModalTuanSauRider('${d.iso}')">
-        ${d.thuNgan}<br><span class="fw-bold">${d.dateStr}${isPicked ? ' *' : ''}</span>${specDot}
+        ${d.thuNgan}<br><span class="fw-bold">${d.dateStr}${isPicked ? ' *' : ''}</span>${slotSubHtml}${specDot}
       </button>`;
   }).join('');
 };
@@ -5702,6 +5929,7 @@ window.moModalDangKyLichTuanSauRider = function() {
 
   window.doiCheDoDangKyTuanSauRider('OFF');
   bootstrap.Modal.getOrCreateInstance(modalEl).show();
+  taiSlotNhomTuanSauChoRider();
 };
 
 window.guiDangKyLichTuanSauRider = async function() {
@@ -5763,17 +5991,31 @@ window.guiDangKyLichTuanSauRider = async function() {
     return;
   }
 
-  // Bắt buộc nhập rõ lý do nếu đăng ký từ 2 ngày trở lên
-    const loaiOffRider = document.getElementById('selLoaiOffModalTuanSauRider')?.value || 'OFF';
+  const loaiOffRider = document.getElementById('selLoaiOffModalTuanSauRider')?.value || 'OFF';
   const isOffPhep = loaiOffRider === 'OFF PHÉP';
+  const slotConflicts = layDanhSachTrungSlotChoCacNgayDaChon();
+  const hasSlotConflict = slotConflicts.length > 0;
 
   if (isOffPhep && lydo.length < 3) {
     alert('⚠️ Nghỉ OFF PHÉP (Phép năm): Bắt buộc ghi rõ lí do trước khi gửi!');
     document.getElementById('txtLyDoModalTuanSauRider')?.focus();
     return;
   }
-  if (pickedIsos.length >= 2 && lydo.length < 3) {
-    alert('⚠️ Bạn đăng ký từ 2 ngày OFF trở lên, bắt buộc phải nhập rõ lý do trước khi gửi!');
+  if (hasSlotConflict && lydo.length < 5) {
+    const cfFirst = slotConflicts[0];
+    const hFirst = cfFirst.holders[0];
+    alert(`⚠️ CẢNH BÁO TRÙNG NGÀY OFF (${cfFirst.day.dateStr})!\n\nBạn đã đăng ký SAU Rider ${hFirst.riderName} (${hFirst.riderId}).\nVui lòng ghi rõ lý do (tối thiểu 5 ký tự) và đính kèm ảnh bằng chứng (nếu có) trước khi gửi!`);
+    document.getElementById('txtLyDoModalTuanSauRider')?.focus();
+    return;
+  }
+  const myExistingDatesNW = (window._riderNextWeekSlotInfo && Array.isArray(window._riderNextWeekSlotInfo.myExistingNextWeekDates))
+    ? window._riderNextWeekSlotInfo.myExistingNextWeekDates
+    : [];
+  const totalCumulativeNW = pickedIsos.length + myExistingDatesNW.length;
+  if ((pickedIsos.length >= 2 || totalCumulativeNW >= 2) && lydo.length < 5) {
+    alert(myExistingDatesNW.length > 0
+      ? `⚠️ CHẶN TÁCH ĐƠN VƯỢT HẠN MỨC TUẦN!\nBạn đã có đơn OFF tuần sau (${myExistingDatesNW.join(', ')}), đăng ký thêm sẽ thành ${totalCumulativeNW} ngày/tuần.\nBắt buộc nhập rõ lý do (tối thiểu 5 ký tự) + bằng chứng (nếu có) trước khi gửi!`
+      : '⚠️ Quy định nhóm chỉ đăng ký tiêu chuẩn 1 ngày OFF/tuần!\nBạn đang chọn từ 2 ngày trở lên, bắt buộc nhập rõ lý do (và ảnh bằng chứng nếu có) trước khi gửi!');
     document.getElementById('txtLyDoModalTuanSauRider')?.focus();
     return;
   }
@@ -5793,10 +6035,10 @@ window.guiDangKyLichTuanSauRider = async function() {
   }
   if (!lydo) lydo = 'Đăng ký lịch OFF tuần sau';
 
-  // Đọc & nén ảnh minh chứng (bắt buộc nếu chọn OFF PHÉP, hoặc đính kèm nếu chọn >= 2 ngày)
+  // Đọc & nén ảnh minh chứng (bắt buộc nếu chọn OFF PHÉP; đính kèm nếu trùng slot hoặc chọn >= 2 ngày)
   let base64Img = '';
   const fileInput = document.getElementById('fileAnhMinhChungTuanSauRider');
-  const file = ((pickedIsos.length >= 2 || isOffPhep) && fileInput && fileInput.files) ? fileInput.files[0] : null;
+  const file = ((pickedIsos.length >= 2 || isOffPhep || hasSlotConflict) && fileInput && fileInput.files) ? fileInput.files[0] : null;
   if (isOffPhep && !file) {
     alert('⚠️ Nghỉ OFF PHÉP (Phép năm): Bắt buộc chụp và tải lên Ảnh màn hình App đã đăng ký phép!');
     return;
@@ -5805,6 +6047,11 @@ window.guiDangKyLichTuanSauRider = async function() {
     if (file) {
     base64Img = await nenAnhMinhChungSacNet(file);
   }
+
+  const conflictTagStr = hasSlotConflict
+    ? ` [TRÙNG SLOT - ĐK SAU ${slotConflicts.map(cf => `${cf.day.dateStr}: ${cf.holders.map(h => `${h.riderName}(${h.riderId})`).join(',')}`).join(' | ')}]`
+    : '';
+  const lydoGuiServer = `[${loaiOffRider}] ${lydo}${conflictTagStr}`;
 
 
     const ngayHienThi = pickedIsos.map(iso => {
@@ -5824,7 +6071,7 @@ window.guiDangKyLichTuanSauRider = async function() {
       ngayKetThuc: pickedIsos[pickedIsos.length - 1],
       selectedDates: pickedIsos,
       tongNgay: pickedIsos.length,
-      lyDo: `[${loaiOffRider}] ${lydo}`,
+      lyDo: lydoGuiServer,
       hinhAnhBase64: base64Img,
       isWeeklyNextWeek: true,
       isFullWeek: false
@@ -5945,9 +6192,10 @@ window.moModalTongQuanLichOffNhomRider = async function(isRefreshOnly = false) {
     if ((!ridersData || ridersData.length === 0 || isRefreshOnly) && typeof loadRiderData === 'function') {
       await loadRiderData(isRefreshOnly);
     }
-    const res = await fetch(`${API_BASE}/xin-off/list?_t=${Date.now()}`, { cache: 'no-store' });
+    const res = await fetch(`${API_BASE}/xin-off/group-next-week`, { credentials: 'same-origin' });
     const data = await res.json();
-    window._riderGroupOverviewPendingCache = (data && data.success && Array.isArray(data.data)) ? data.data : [];
+    window._riderNextWeekSlotInfo = (data && data.success) ? data : window._riderNextWeekSlotInfo;
+    window._riderGroupOverviewPendingCache = (data && data.success && Array.isArray(data.groupPendingList)) ? data.groupPendingList : [];
     window.renderTongQuanLichOffNhomRider();
   } catch (err) {
     if (bodyEl) bodyEl.innerHTML = `<div class="alert alert-danger m-2">❌ Lỗi tải dữ liệu nhóm: ${err.message}</div>`;
@@ -7260,6 +7508,7 @@ window.taiDuLieuHoSoBoSungRider = async function(forceReload = false) {
 
     window.renderBoxNhomHoacTuyenBkRider();
     window.capNhatDonTonHoSoRider();
+    taiSlotNhomTuanSauChoRider();
   } catch (e) {}
 };
 
