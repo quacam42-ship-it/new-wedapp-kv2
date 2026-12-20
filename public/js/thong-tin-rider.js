@@ -317,7 +317,7 @@ function filterHubToHub(immediate = false) {
     return `<b>${escHubHtml(pCu)}</b>`;
   };
 
-  const buildMapsUrl = (h) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(h.diaChiTram || h.hubTraHang || '')}`;
+  const buildMapsUrl = (h) => `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(h.diaChiTram || h.hubTraHang || '')}`;
   const jsArg = (s) => escHubHtml(String(s || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'"));
 
   if (mobileWrap) {
@@ -340,12 +340,13 @@ function filterHubToHub(immediate = false) {
           ${fmtWardPair(h)}
         </div>
         ${h.diaChiTram ? `
-          <div class="d-flex justify-content-between align-items-center gap-2 mt-1 pt-1 border-top" style="font-size: 0.73rem;">
-            <span class="text-muted"><i class="bi bi-geo-alt-fill text-danger me-1"></i>${escHubHtml(h.diaChiTram)}</span>
-            <a href="${buildMapsUrl(h)}" target="_blank" rel="noopener" class="btn btn-xs btn-success py-0 px-2 fw-bold flex-shrink-0" style="font-size: 0.7rem;">
-              <i class="bi bi-map-fill me-1"></i>Maps
-            </a>
-          </div>` : ''}
+          <a href="${buildMapsUrl(h)}" target="_blank" rel="noopener noreferrer" class="kv2-hub-map-card d-block text-decoration-none mt-1 p-2 rounded-3 bg-light border border-success-subtle" style="font-size: 0.73rem;">
+            <div class="text-muted"><i class="bi bi-geo-alt-fill text-danger me-1"></i>${escHubHtml(h.diaChiTram)}</div>
+            <div class="kv2-hub-map-hint mt-1 pt-1 border-top border-success-subtle d-flex align-items-center justify-content-between gap-1">
+              <span><i class="bi bi-sign-turn-right-fill me-1"></i>Chạm vào đây để mở Google Maps chỉ đường</span>
+              <i class="bi bi-box-arrow-up-right"></i>
+            </div>
+          </a>` : ''}
       </div>
     `).join('');
   }
@@ -362,7 +363,7 @@ function filterHubToHub(immediate = false) {
           <div class="fw-bold text-success">${escHubHtml(h.hubTraHang)}</div>
           ${h.maTram ? `<div class="small font-monospace text-muted">Mã trạm: <b>${escHubHtml(h.maTram)}</b></div>` : ''}
         </td>
-        <td class="text-start small">${escHubHtml(h.diaChiTram || '—')}</td>
+        <td class="text-start small">${h.diaChiTram ? `<a href="${buildMapsUrl(h)}" target="_blank" rel="noopener noreferrer" class="text-decoration-none text-dark" title="Nhấn để mở Google Maps chỉ đường">${escHubHtml(h.diaChiTram)} <span class="text-primary fw-semibold d-block" style="font-size:10px;"><i class="bi bi-sign-turn-right-fill me-1"></i>Nhấn mở Google Maps chỉ đường</span></a>` : '—'}</td>
         <td class="text-center text-nowrap">
           <button type="button" class="btn btn-xs btn-outline-primary py-0 px-2 fw-bold me-1" style="font-size:0.7rem;" onclick="window.saoChepThongTinHub('${jsArg(h.zoneId)}','${jsArg(h.hubTraHang)}','${jsArg(h.maTram)}','${jsArg(h.diaChiTram)}')" title="Sao chép nhanh">
             <i class="bi bi-clipboard"></i>

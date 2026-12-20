@@ -6874,6 +6874,12 @@ function traCuuZoneVaHubChoTuyen(idGoc, tenGoc, tuyenGan) {
   return { rdGoc, quan, phuong, zones, hubs: hubsGrouped };
 }
 
+function taoLinkGoogleMapsChiDuong(h) {
+  const dest = String(h?.diaChiTram || h?.hubTraHang || '').trim();
+  if (!dest) return '';
+  return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(dest)}`;
+}
+
 function renderHtmlZoneVaHub(info) {
   const zoneHtml = (info.zones && info.zones.length > 0)
     ? info.zones.map(z => `<span class="badge bg-primary-subtle text-primary border border-primary-subtle font-monospace me-1" style="font-size:10.5px;">${escapeHtmlOffTip(z)}</span>`).join('')
@@ -6881,14 +6887,23 @@ function renderHtmlZoneVaHub(info) {
 
   let hubHtml = '<div class="text-muted small mt-1">Chưa tìm thấy Hub trả hàng</div>';
   if (info.hubs && info.hubs.length > 0) {
-    hubHtml = info.hubs.map(h => `
-      <div class="mt-1 p-1 rounded bg-white border border-success-subtle" style="font-size:11px; line-height:1.3;">
+    hubHtml = info.hubs.map(h => {
+      const mapsUrl = taoLinkGoogleMapsChiDuong(h);
+      const innerHtml = `
         <div class="fw-bold text-success">
           <i class="bi bi-building-fill-check me-1"></i>${escapeHtmlOffTip(h.hubTraHang || '—')}
           ${h.maTram ? `<span class="badge bg-success ms-1 font-monospace" style="font-size:9.5px;">${escapeHtmlOffTip(h.maTram)}</span>` : ''}
         </div>
-        ${h.diaChiTram ? `<div class="text-secondary" style="font-size:10.5px;"><i class="bi bi-geo-alt me-1"></i>${escapeHtmlOffTip(h.diaChiTram)}</div>` : ''}
-      </div>`).join('');
+        ${h.diaChiTram ? `<div class="text-secondary mt-1" style="font-size:10.5px;"><i class="bi bi-geo-alt-fill text-danger me-1"></i>${escapeHtmlOffTip(h.diaChiTram)}</div>` : ''}
+        ${mapsUrl ? `<div class="kv2-hub-map-hint mt-1 pt-1 border-top border-success-subtle d-flex align-items-center justify-content-between gap-1">
+          <span><i class="bi bi-sign-turn-right-fill me-1"></i>Chạm vào ô này để mở Google Maps chỉ đường</span>
+          <i class="bi bi-box-arrow-up-right flex-shrink-0"></i>
+        </div>` : ''}`;
+      if (mapsUrl) {
+        return `<a href="${mapsUrl}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation();" title="Nhấn để mở Google Maps chỉ đường đến ${escapeHtmlOffTip(h.hubTraHang || 'Hub trả hàng')}" class="kv2-hub-map-card d-block text-decoration-none mt-1 p-2 rounded-3 bg-white border border-success-subtle" style="font-size:11px; line-height:1.32;">${innerHtml}</a>`;
+      }
+      return `<div class="mt-1 p-2 rounded-3 bg-white border border-success-subtle" style="font-size:11px; line-height:1.32;">${innerHtml}</div>`;
+    }).join('');
   }
   return `<div>${zoneHtml}</div>${hubHtml}`;
 }
@@ -7238,9 +7253,9 @@ function timBackupTheTuyenChoRider(riderId, riderName, bkTodayData) {
   return found;
 }
 
-function demDonTonTheoZoneVaPhuong(zonesArr, quanPhuongPairs) {
+function layDanhSachDonTonTheoZoneVaPhuong(zonesArr, quanPhuongPairs) {
   const rawOrders = window.cachedInboundOrders || (typeof cachedInboundOrders !== 'undefined' ? cachedInboundOrders : []) || [];
-  if (rawOrders.length === 0) return { total: 0, mp: 0, wh: 0, hv: 0 };
+  if (rawOrders.length === 0) return { total: 0, mp: 0, wh: 0, hv: 0, orders: [] };
 
   const uniqueOrders = [...new Map(rawOrders.map(o => [o.shipmentId, o])).values()];
   const zStrictSet = new Set((zonesArr || []).map(normZoneStrict).filter(Boolean));
@@ -7261,13 +7276,272 @@ function demDonTonTheoZoneVaPhuong(zonesArr, quanPhuongPairs) {
     });
   });
 
+  // Sắp xếp ưu tiên đơn HV lên đầu, sau đó theo Zone và Mã vận đơn
+  matched.sort((a, b) => {
+    const aHv = String(a.isHv || '').toLowerCase() === 'yes' ? 0 : 1;
+    const bHv = String(b.isHv || '').toLowerCase() === 'yes' ? 0 : 1;
+    if (aHv !== bHv) return aHv - bHv;
+    const zCmp = String(a.zoneId || '').localeCompare(String(b.zoneId || ''));
+    if (zCmp !== 0) return zCmp;
+    return String(a.shipmentId || '').localeCompare(String(b.shipmentId || ''));
+  });
+
   return {
     total: matched.length,
     mp: matched.filter(o => String(o.loaiHang || '').toUpperCase() === 'MP').length,
     wh: matched.filter(o => String(o.loaiHang || '').toUpperCase() === 'WH').length,
-    hv: matched.filter(o => String(o.isHv || '').toLowerCase() === 'yes').length
+    hv: matched.filter(o => String(o.isHv || '').toLowerCase() === 'yes').length,
+    orders: matched
   };
 }
+
+function demDonTonTheoZoneVaPhuong(zonesArr, quanPhuongPairs) {
+  return layDanhSachDonTonTheoZoneVaPhuong(zonesArr, quanPhuongPairs);
+}
+
+// ================= POPUP DANH SÁCH MÃ ĐƠN CHƯA QUÉT CỦA RIDER (KHI NHẤN Ô ĐƠN TỒN TUYẾN) =================
+window._kv2RiderDonTonModalState = {
+  filter: 'ALL',
+  keyword: '',
+  zoneFilter: '',
+  orders: [],
+  labelTuyen: '',
+  wardInfoLines: [],
+  isUnassignedBk: false
+};
+
+function damBaoModalDonTonCuaRider() {
+  let modalEl = document.getElementById('modalDonTonCuaRider');
+  if (!modalEl) {
+    const wrap = document.createElement('div');
+    wrap.innerHTML = `
+      <div class="modal fade" id="modalDonTonCuaRider" tabindex="-1" aria-hidden="true" style="z-index: 1085;">
+        <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable" style="max-width: 96vw;">
+          <div class="modal-content border-0 shadow-lg" style="border-radius: 16px;">
+            <div class="modal-header bg-primary text-white py-2 px-3">
+              <div style="min-width:0;">
+                <h6 class="modal-title fw-bold mb-0" id="titleModalDonTonRider">
+                  <i class="bi bi-box-seam-fill text-warning me-2"></i>MÃ ĐƠN CHƯA QUÉT TUYẾN CỦA BẠN
+                </h6>
+                <div class="small opacity-90" id="subTitleModalDonTonRider" style="font-size:11.5px;"></div>
+              </div>
+              <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="px-3 py-2 bg-white border-bottom">
+              <div id="barLocDonTonRider" class="d-flex flex-wrap gap-1 mb-2"></div>
+              <div class="input-group input-group-sm">
+                <span class="input-group-text bg-light border-end-0"><i class="bi bi-search text-muted"></i></span>
+                <input type="text" id="txtTimMaDonTonRider" class="form-control border-start-0 font-monospace" placeholder="Tìm nhanh mã đơn, zone..." oninput="window.locDanhSachDonTonRider()">
+              </div>
+              <div class="small text-muted mt-1" style="font-size:10.5px;">
+                <i class="bi bi-shield-lock-fill text-secondary me-1"></i><b>Chỉ xem đối chiếu:</b> không hỗ trợ sao chép mã — vui lòng quét trực tiếp mã vạch trên kiện hàng thực tế.
+              </div>
+            </div>
+            <div class="modal-body p-2 p-md-3 bg-light kv2-no-copy-order" id="bodyModalDonTonRider" style="max-height: 62vh;" oncopy="return false;" oncut="return false;" oncontextmenu="return false;" onselectstart="return false;"></div>
+            <div class="modal-footer bg-white border-top py-2 px-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+              <div class="d-flex gap-1">
+                <button type="button" class="btn btn-sm btn-outline-primary fw-bold" onclick="window.moModalDonTonCuaRider(true)">
+                  <i class="bi bi-arrow-clockwise me-1"></i>Tải lại
+                </button>
+                <button type="button" class="btn btn-sm btn-outline-secondary fw-bold" onclick="bootstrap.Modal.getInstance(document.getElementById('modalDonTonCuaRider'))?.hide(); if (typeof chuyenSubTabHangHoa === 'function') chuyenSubTabHangHoa('PENDING');">
+                  <i class="bi bi-grid-fill me-1"></i>Hàng hóa KV2
+                </button>
+              </div>
+              <button type="button" class="btn btn-sm btn-secondary fw-bold px-3" data-bs-dismiss="modal">Đóng</button>
+            </div>
+          </div>
+        </div>
+      </div>`;
+    document.body.appendChild(wrap.firstElementChild);
+    modalEl = document.getElementById('modalDonTonCuaRider');
+  }
+  return modalEl;
+}
+
+window.chonBoLocDonTonRider = function(fKey) {
+  window._kv2RiderDonTonModalState.filter = fKey || 'ALL';
+  window.renderDanhSachDonTonRiderModal();
+};
+
+window.locDanhSachDonTonRider = function() {
+  window._kv2RiderDonTonModalState.keyword = String(document.getElementById('txtTimMaDonTonRider')?.value || '').trim().toLowerCase();
+  window.renderDanhSachDonTonRiderModal();
+};
+
+window.renderDanhSachDonTonRiderModal = function() {
+  const st = window._kv2RiderDonTonModalState;
+  const barEl = document.getElementById('barLocDonTonRider');
+  const bodyEl = document.getElementById('bodyModalDonTonRider');
+  if (!bodyEl) return;
+
+  const all = Array.isArray(st.orders) ? st.orders : [];
+  const hvCnt = all.filter(o => String(o.isHv || '').toLowerCase() === 'yes').length;
+  const mpCnt = all.filter(o => String(o.loaiHang || '').toUpperCase() === 'MP').length;
+  const whCnt = all.filter(o => String(o.loaiHang || '').toUpperCase() === 'WH').length;
+
+  if (barEl) {
+    const mkChip = (key, label, colorCls) =>
+      `<button type="button" class="kv2-chip ${colorCls} ${st.filter === key ? 'is-active' : ''}" style="font-size:11.5px; padding:4px 10px;" onclick="window.chonBoLocDonTonRider('${key}')">${label}</button>`;
+    barEl.innerHTML = [
+      mkChip('ALL', `Tất cả (${all.length})`, 'chip-blue'),
+      mkChip('HV', `🚨 Đơn HV (${hvCnt})`, 'chip-red'),
+      mkChip('MP', `MP (${mpCnt})`, 'chip-green'),
+      mkChip('WH', `WH (${whCnt})`, 'chip-amber')
+    ].join('');
+  }
+
+  if (st.isUnassignedBk) {
+    window._kv2RiderDonTonModalVisible = [];
+    bodyEl.innerHTML = `
+      <div class="text-center py-4 px-3 bg-white rounded-3 border">
+        <div class="fs-2 mb-1">⏳</div>
+        <div class="fw-bold text-dark">Chưa có tuyến Backup Deli được gán hôm nay</div>
+        <div class="small text-muted mt-1">Khi điều phối xếp tuyến Backup Deli cho bạn, toàn bộ mã đơn chưa quét (kèm cảnh báo đơn HV) sẽ tự động hiển thị tại đây.</div>
+      </div>`;
+    return;
+  }
+
+  let visible = all.filter(o => {
+    if (st.filter === 'HV' && String(o.isHv || '').toLowerCase() !== 'yes') return false;
+    if (st.filter === 'MP' && String(o.loaiHang || '').toUpperCase() !== 'MP') return false;
+    if (st.filter === 'WH' && String(o.loaiHang || '').toUpperCase() !== 'WH') return false;
+    if (st.keyword) {
+      const hay = `${o.shipmentId || ''} ${o.zoneId || ''} ${o.phuong || ''} ${o.quan || ''}`.toLowerCase();
+      if (!hay.includes(st.keyword)) return false;
+    }
+    return true;
+  });
+
+  window._kv2RiderDonTonModalVisible = visible;
+
+  if (all.length === 0) {
+    bodyEl.innerHTML = `
+      <div class="text-center py-4 px-3 bg-white rounded-3 border border-success-subtle">
+        <div class="fs-2 mb-1">✅</div>
+        <div class="fw-bold text-success">Tuyến của bạn đã sạch đơn (0 đơn chưa quét)!</div>
+        <div class="small text-muted mt-1">${escapeHtmlOffTip(st.labelTuyen || '')}${st.wardInfoLines?.length ? ' • ' + escapeHtmlOffTip(st.wardInfoLines.join(' | ')) : ''}</div>
+      </div>`;
+    return;
+  }
+
+  if (visible.length === 0) {
+    bodyEl.innerHTML = '<div class="text-center py-4 text-muted bg-white rounded-3 border">Không có mã đơn nào khớp bộ lọc hiện tại.</div>';
+    return;
+  }
+
+  bodyEl.innerHTML = visible.map((ord, idx) => {
+    const isHv = String(ord.isHv || '').toLowerCase() === 'yes';
+    const loai = String(ord.loaiHang || 'MP').toUpperCase();
+    return `
+      <div class="p-2 mb-2 rounded-3 bg-white border ${isHv ? 'border-danger border-2 shadow-sm' : 'border-secondary-subtle'} kv2-no-copy-order" style="${isHv ? 'background:#fff5f5 !important;' : ''}">
+        <div class="d-flex align-items-center justify-content-between flex-wrap gap-1">
+          <div class="d-flex align-items-center flex-wrap gap-1">
+            <span class="badge bg-light text-secondary border font-monospace" style="font-size:10px;">#${idx + 1}</span>
+            <span class="fw-bold font-monospace ${isHv ? 'text-danger' : 'text-dark'}" style="font-size:13.5px; letter-spacing:0.3px; word-break:break-all;">${escapeHtmlOffTip(ord.shipmentId || '—')}</span>
+          </div>
+          <div class="d-flex align-items-center gap-1">
+            ${isHv ? '<span class="badge bg-danger" style="font-size:10px;">🚨 HV CẦN QUÉT</span>' : ''}
+            <span class="badge ${loai === 'WH' ? 'bg-warning text-dark' : 'bg-info-subtle text-primary border border-info-subtle'}" style="font-size:9.5px;">${escapeHtmlOffTip(loai)}</span>
+          </div>
+        </div>
+        <div class="small text-muted mt-1 d-flex flex-wrap gap-2" style="font-size:11px;">
+          ${ord.zoneId ? `<span class="font-monospace text-primary fw-semibold"><i class="bi bi-diagram-3-fill me-1"></i>${escapeHtmlOffTip(ord.zoneId)}</span>` : ''}
+          ${(ord.phuong || ord.quan) ? `<span><i class="bi bi-geo-alt me-1"></i>${escapeHtmlOffTip([ord.phuong, ord.quan].filter(Boolean).join(' • '))}</span>` : ''}
+          ${ord.receivedTime ? `<span><i class="bi bi-clock me-1"></i>${escapeHtmlOffTip(ord.receivedTime)}</span>` : ''}
+        </div>
+      </div>`;
+  }).join('');
+};
+
+window.moModalDonTonCuaRider = async function(forceReload = false, filterZoneOpt = '') {
+  const modalEl = damBaoModalDonTonCuaRider();
+  const bodyEl = document.getElementById('bodyModalDonTonRider');
+  const subEl = document.getElementById('subTitleModalDonTonRider');
+  const searchInp = document.getElementById('txtTimMaDonTonRider');
+
+  if (!forceReload) bootstrap.Modal.getOrCreateInstance(modalEl).show();
+  if (bodyEl) {
+    bodyEl.innerHTML = '<div class="text-center py-4 text-muted"><span class="spinner-border spinner-border-sm text-primary me-2"></span>Đang tải danh sách mã đơn chưa quét tuyến của bạn...</div>';
+  }
+
+  if (forceReload || !window.cachedInboundOrders || window.cachedInboundOrders.length === 0) {
+    try {
+      const hhRes = await fetch(`${API_BASE}/hang-hoa-data?_t=${Date.now()}`, { credentials: 'same-origin' });
+      const hhData = await hhRes.json();
+      if (hhData && Array.isArray(hhData.cachedInboundOrders)) {
+        window.cachedInboundOrders = hhData.cachedInboundOrders;
+        if (typeof cachedInboundOrders !== 'undefined') cachedInboundOrders = hhData.cachedInboundOrders;
+      }
+    } catch (e) {}
+  }
+
+  await window.taiDuLieuHoSoBoSungRider(forceReload);
+
+  let user = window.currentUser;
+  if (!user) { try { user = JSON.parse(localStorage.getItem('KV2_LOGGED_USER') || 'null'); } catch (e) {} }
+  const rdList = (typeof ridersData !== 'undefined' && Array.isArray(ridersData)) ? ridersData : (window.ridersData || []);
+  const myRd = rdList.find(r => String(r.id).trim() === String(user?.id || '').trim());
+  if (!myRd) {
+    if (bodyEl) bodyEl.innerHTML = '<div class="alert alert-warning m-2">Không tìm thấy thông tin tuyến của bạn.</div>';
+    return;
+  }
+
+  const isBk = laRiderBackupBatKy(myRd);
+  let targetZones = [];
+  let targetPairs = [];
+  let labelTuyen = '';
+  let wardInfoLines = [];
+  let isUnassignedBk = false;
+
+  const pushWardUnique = (txt) => {
+    const clean = String(txt || '').trim();
+    if (clean && !wardInfoLines.includes(clean)) wardInfoLines.push(clean);
+  };
+
+  if (filterZoneOpt) {
+    targetZones = tachZoneListSafe(filterZoneOpt);
+    labelTuyen = `Zone ${targetZones.join(', ')}`;
+  } else if (isBk) {
+    const myBkRoutes = gomDanhSachTuyenCua1Backup(myRd.id, window._kv2ProfileBkTodayCache).filter(x => x.loai === 'DELI');
+    if (myBkRoutes.length === 0) {
+      isUnassignedBk = true;
+      labelTuyen = 'Chưa xếp tuyến Backup Deli';
+    } else {
+      myBkRoutes.forEach(rt => {
+        const info = traCuuZoneVaHubChoTuyen(rt.idGoc, rt.tenGoc, rt.tuyenGan);
+        info.zones.forEach(z => { if (!targetZones.includes(z)) targetZones.push(z); });
+        targetPairs.push({ quan: info.quan, phuongTokens: tachTokenPhuongSafe(info.phuong) });
+        if (info.phuong || info.quan) pushWardUnique([info.phuong ? `P.${info.phuong}` : '', info.quan].filter(Boolean).join(' • '));
+      });
+      labelTuyen = targetZones.length > 0 ? `Zone ${targetZones.join(', ')}` : `Tuyến BK hôm nay (${myBkRoutes.length} tuyến)`;
+    }
+  } else {
+    targetZones = tachZoneListSafe(myRd.zoneDeli || myRd.nhom || '');
+    targetPairs = [{ quan: myRd.quanDeli || '', phuongTokens: tachTokenPhuongSafe(myRd.phuongDeli || '') }];
+    labelTuyen = targetZones.length > 0 ? `Zone ${targetZones.join(', ')}` : `${myRd.quanDeli || ''} (P.${myRd.phuongDeli || '-'})`;
+    if (myRd.phuongDeli || myRd.quanDeli) pushWardUnique([myRd.phuongDeli ? `P.${myRd.phuongDeli}` : '', myRd.quanDeli].filter(Boolean).join(' • '));
+  }
+
+  const stRes = isUnassignedBk ? { total: 0, mp: 0, wh: 0, hv: 0, orders: [] } : layDanhSachDonTonTheoZoneVaPhuong(targetZones, targetPairs);
+
+  window._kv2RiderDonTonModalState = {
+    filter: 'ALL',
+    keyword: '',
+    zoneFilter: filterZoneOpt || '',
+    orders: stRes.orders,
+    labelTuyen,
+    wardInfoLines,
+    isUnassignedBk
+  };
+  if (searchInp) searchInp.value = '';
+  if (subEl) {
+    subEl.innerText = isUnassignedBk
+      ? 'Backup chưa được gán tuyến Deli hôm nay'
+      : `${labelTuyen}${wardInfoLines.length ? ' • ' + wardInfoLines.join(' | ') : ''} — Tổng ${stRes.total} đơn (${stRes.hv} HV • ${stRes.mp} MP • ${stRes.wh} WH)`;
+  }
+
+  window.renderDanhSachDonTonRiderModal();
+};
 
 window.capNhatDonTonHoSoRider = function() {
   const cntEl = document.getElementById('profDonTonCount');
@@ -7485,11 +7759,12 @@ window.renderBoxNhomHoacTuyenBkRider = function() {
           ? demDonTonTheoZoneVaPhuong(info.zones, [{ quan: info.quan, phuongTokens: tachTokenPhuongSafe(info.phuong) }])
           : null;
 
+        const safeZoneArg = String((info.zones || []).join(',')).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
         return `
           <div class="p-2 rounded bg-white border border-success-subtle ${idx > 0 ? 'mt-2' : ''} shadow-sm">
             <div class="d-flex justify-content-between align-items-center mb-1 gap-1">
               <div class="fw-bold text-dark" style="font-size:12px;">${loaiBadge}${escapeHtmlOffTip(rdGocLabel)}</div>
-              ${tonTuyen ? `<span class="badge ${tonTuyen.hv > 0 ? 'bg-danger' : 'bg-danger-subtle text-danger border border-danger-subtle'}" style="font-size:10px;">${tonTuyen.total} đơn tồn${tonTuyen.hv > 0 ? ' • ' + tonTuyen.hv + ' HV' : ''}</span>` : ''}
+              ${tonTuyen ? `<button type="button" class="badge border-0 ${tonTuyen.hv > 0 ? 'bg-danger text-white' : 'bg-danger-subtle text-danger border border-danger-subtle'}" style="font-size:10px; cursor:pointer;" onclick="window.moModalDonTonCuaRider(false, '${safeZoneArg}')" title="Nhấn để xem danh sách mã đơn chưa quét của tuyến này">${tonTuyen.total} đơn tồn${tonTuyen.hv > 0 ? ' • ' + tonTuyen.hv + ' HV' : ''} <i class="bi bi-chevron-right"></i></button>` : ''}
             </div>
             <div class="small text-primary fw-semibold mb-1"><i class="bi bi-geo-alt-fill me-1"></i>${escapeHtmlOffTip(rt.tuyenGan)}</div>
             ${renderHtmlZoneVaHub(info)}

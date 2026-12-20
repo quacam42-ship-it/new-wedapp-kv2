@@ -683,15 +683,43 @@
       border-color: #86efac;
     }
     .rider-hv-alert-blink {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
+      display: block;
+      text-align: center;
       width: 100%;
-      padding: 3px 6px;
+      padding: 4px 7px;
       border-radius: 7px;
-      font-size: 0.68rem;
+      font-size: 0.7rem;
+      line-height: 1.3;
       font-weight: 800;
       animation: kv2HvFlash 1.2s ease-in-out infinite;
+    }
+    .kv2-hub-map-card {
+      cursor: pointer;
+      transition: transform 0.14s ease, box-shadow 0.14s ease, border-color 0.14s ease, background-color 0.14s ease;
+    }
+    .kv2-hub-map-card:hover, .kv2-hub-map-card:active {
+      border-color: #16a34a !important;
+      background-color: #f0fdf4 !important;
+      box-shadow: 0 4px 12px rgba(22, 163, 74, 0.16);
+      transform: translateY(-1px);
+    }
+    .kv2-hub-map-hint {
+      font-size: 10px;
+      font-weight: 700;
+      color: #1d4ed8;
+    }
+    /* Chặn Rider bôi đen / sao chép mã đơn (bắt buộc quét trực tiếp mã vạch trên kiện hàng thực tế) */
+    .kv2-no-copy-order,
+    body.role-rider #modalDonTbody,
+    body.role-rider #canvasHvPreviewList,
+    body.role-rider #tbodyBanGiaoHv {
+      -webkit-user-select: none !important;
+      -moz-user-select: none !important;
+      user-select: none !important;
+      -webkit-touch-callout: none !important;
+    }
+    body.role-rider .btn-copy-shipment-staff-only {
+      display: none !important;
     }
     .rider-live-dot {
       display: inline-block;
@@ -2331,8 +2359,8 @@
                   </div>
                 </div>
 
-                <!-- Ô 2: ĐƠN TỒN TUYẾN (NHẤP NHÁY XANH KHI < 3 ĐƠN + CẢNH BÁO ĐƠN HV CẦN QUÉT) -->
-                <div id="boxDonTonTuyenRider" class="rider-info-card" onclick="chuyenSubTabHangHoa('PENDING')" title="Nhấn để mở mục Hàng Hóa xem chi tiết đơn tồn">
+                <!-- Ô 2: ĐƠN TỒN TUYẾN (NHẤP NHÁY XANH KHI < 3 ĐƠN + CẢNH BÁO ĐƠN HV + BẤM MỞ DANH SÁCH MÃ ĐƠN CHƯA QUÉT) -->
+                <div id="boxDonTonTuyenRider" class="rider-info-card" onclick="window.moModalDonTonCuaRider()" title="Nhấn để xem danh sách mã đơn chưa quét tuyến của bạn">
                   <div>
                     <div class="rider-card-head">
                       <span class="rider-stat-title"><i class="bi bi-box-seam-fill text-primary me-1"></i>Đơn tồn tuyến</span>
@@ -2346,6 +2374,9 @@
                     <div id="profDonTonHvAlert" class="small text-muted mt-1" style="font-size:10px;">Đang kiểm tra đơn HV...</div>
                   </div>
                   <div id="profDonTonBreakdown" class="mt-1 pt-1 border-top border-secondary-subtle">Đang kiểm tra...</div>
+                  <div class="text-primary fw-semibold mt-1 pt-1 border-top border-secondary-subtle d-flex justify-content-between align-items-center" style="font-size:10px;">
+                    <span>Xem mã đơn chưa quét</span><i class="bi bi-chevron-right"></i>
+                  </div>
                 </div>
               </div>
 
@@ -2864,7 +2895,7 @@
                       <span class="badge bg-danger-subtle text-danger border border-danger-subtle fw-bold" id="modalCountBadge">0 đơn</span>
                       <span id="lblActiveRiderFilterChip"></span>
                     </div>
-                    <button type="button" class="btn btn-sm btn-outline-primary fw-semibold py-0 px-2" style="height: 28px; font-size: 0.76rem;" onclick="copyAllShipmentIds()">
+                    <button type="button" class="btn btn-sm btn-outline-primary fw-semibold py-0 px-2 btn-copy-shipment-staff-only" style="height: 28px; font-size: 0.76rem;" onclick="copyAllShipmentIds()">
                       <i class="bi bi-clipboard me-1"></i>Sao chép mã đơn
                     </button>
                   </div>
@@ -3543,9 +3574,9 @@
 
 
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-  <script src="/js/lich-off.js?v=20261221c"></script>
-  <script src="/js/thong-tin-rider.js?v=20261221c"></script>
-  <script src="/js/profile_rider.js?v=20261221c"></script>
+  <script src="/js/lich-off.js?v=20261221e"></script>
+  <script src="/js/thong-tin-rider.js?v=20261221e"></script>
+  <script src="/js/profile_rider.js?v=20261221e"></script>
   <script src="/js/performance_rider.js?v=20261110"></script>
   <script src="/js/doi-des.js?v=20261220"></script>
   <script src="/js/lich-xe.js?v=20261220"></script>
@@ -5153,6 +5184,7 @@ let currentModalAllOrders = [];
     }
 
     function copyAllShipmentIds() {
+      if (String(window.currentUser?.role || '').toUpperCase() === 'RIDER') return;
       if (currentModalShipmentIds.length === 0) { alert("Không có mã đơn để sao chép!"); return; }
       navigator.clipboard.writeText(currentModalShipmentIds.join('\n')).then(() => { alert(`Đã sao chép ${currentModalShipmentIds.length} mã đơn vào bộ nhớ tạm!`); }).catch(err => alert("Lỗi sao chép: " + err));
     }
@@ -7614,6 +7646,7 @@ loadTodayBackupDeliAssignments().then(() => veKhungAnhBaoCaoPending());
 
     function copyMaDonHvPreview(shipId, ev) {
       if (ev) ev.stopPropagation();
+      if (String(window.currentUser?.role || '').toUpperCase() === 'RIDER') return;
       if (!shipId) return;
       navigator.clipboard.writeText(shipId)
         .then(() => {
@@ -7766,9 +7799,9 @@ loadTodayBackupDeliAssignments().then(() => veKhungAnhBaoCaoPending());
                 <div class="d-flex align-items-center flex-wrap gap-1" style="font-size:0.72rem;">
                   <span class="fw-bold text-primary"><i class="bi bi-people-fill me-1"></i>RD phụ trách (${rdsShown.length})</span>
                   ${item.zoneId ? `<span class="badge bg-light text-secondary border font-monospace" style="font-size:0.67rem;">Zone: ${item.zoneId}</span>` : ''}
-                  <button type="button" class="btn btn-xs btn-outline-secondary py-0 px-1" style="font-size:0.66rem;" onclick="copyMaDonHvPreview('${safeBaseId}', event)">
+                  ${String(window.currentUser?.role || '').toUpperCase() !== 'RIDER' ? `<button type="button" class="btn btn-xs btn-outline-secondary py-0 px-1 btn-copy-shipment-staff-only" style="font-size:0.66rem;" onclick="copyMaDonHvPreview('${safeBaseId}', event)">
                     <i class="bi bi-clipboard"></i> Copy mã
-                  </button>
+                  </button>` : ''}
                 </div>
                 <div class="btn-group btn-group-sm" role="group">
                   <button type="button" class="btn btn-xs py-0 px-2 fw-bold ${activeCa === 'COT1' ? 'btn-primary' : 'btn-outline-primary'}" style="font-size:0.66rem;" onclick="doiCaRdTrongHvPreview('COT1', event)">COT 1 (${c1Count})</button>
@@ -8105,6 +8138,15 @@ loadTodayBackupDeliAssignments().then(() => veKhungAnhBaoCaoPending());
       }
     };
 
+
+      ['copy', 'cut', 'contextmenu'].forEach(evName => {
+        document.addEventListener(evName, (ev) => {
+          if (!document.body.classList.contains('role-rider')) return;
+          if (ev.target && ev.target.closest('#modalDonTbody, #canvasHvPreviewList, #tbodyBanGiaoHv, #bodyModalDonTonRider, .kv2-no-copy-order')) {
+            ev.preventDefault();
+          }
+        });
+      });
 
     
   </script>
