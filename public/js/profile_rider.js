@@ -368,10 +368,14 @@ window.hienThiLichOffThucTe = function(riderId) {
         boxOff.innerHTML = `<div class="d-flex flex-wrap gap-1 mt-1">${pillsHtml}</div>`;
     }
 
-    // 2. HIỂN THỊ CA
+    // 2. HIỂN THỊ CA + NHÃN BACKUP (HỖ TRỢ CẢ BK CHUNG & BK BÌNH THẠNH)
+    const isBK = Boolean(rd.isBackup || rd.isBK) || (rd.quanDeli || '').toUpperCase().includes('BK') || (rd.phuongDeli || '').toUpperCase().includes('BACKUP');
     if (badgeCa) {
-        badgeCa.innerText = rd.ca || 'Chưa phân ca';
-        badgeCa.className = rd.ca.includes('1') ? 'badge badge-cot1 font-monospace' : (rd.ca.includes('2') ? 'badge badge-cot2 font-monospace' : 'badge bg-secondary font-monospace');
+        const caLabel = rd.ca || 'Chưa phân ca';
+        badgeCa.innerText = isBK ? `${caLabel} • BK` : caLabel;
+        badgeCa.className = isBK
+            ? 'badge bg-warning text-dark font-monospace flex-shrink-0 shadow-sm'
+            : (rd.ca.includes('1') ? 'badge badge-cot1 font-monospace flex-shrink-0' : (rd.ca.includes('2') ? 'badge badge-cot2 font-monospace flex-shrink-0' : 'badge bg-secondary font-monospace flex-shrink-0'));
     }
     
     // 3. HIỂN THỊ QUẬN PICK, PHƯỜNG PICK, TUYẾN PICK (BỔ SUNG 7H/11H CHO BACKUP)
@@ -380,10 +384,9 @@ window.hienThiLichOffThucTe = function(riderId) {
         if (rd.quanPick && rd.quanPick !== '-') pickParts.push(rd.quanPick);
         if (rd.phuongPick && rd.phuongPick !== '-') pickParts.push(`P.${rd.phuongPick}`);
         
-        const isBK = (rd.quanDeli || '').toUpperCase().includes('BK');
         if (isBK) {
             const gioLay = rd.ca.includes('1') ? '7H' : (rd.ca.includes('2') ? '11H' : '');
-            if (gioLay) pickParts.push(`Lấy hàng: <b class="text-danger">${gioLay}</b>`);
+            if (gioLay) pickParts.push(`Lấy hàng: <b class="text-warning">${gioLay}</b>`);
         } else if (rd.tuyenPick) {
             pickParts.push(`Tuyến: ${rd.tuyenPick}`);
         }

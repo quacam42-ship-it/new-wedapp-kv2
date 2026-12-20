@@ -7324,12 +7324,31 @@ window.capNhatDonTonHoSoRider = function() {
     return foundWards;
   };
 
+  const boxTon = document.getElementById('boxDonTonTuyenRider');
+  const hvAlertEl = document.getElementById('profDonTonHvAlert');
+  const statusPillEl = document.getElementById('profDonTonStatusPill');
+
   if (isBk) {
     const myBkRoutes = gomDanhSachTuyenCua1Backup(myRd.id, window._kv2ProfileBkTodayCache).filter(x => x.loai === 'DELI');
     if (myBkRoutes.length === 0) {
       cntEl.innerText = '0';
+      cntEl.className = 'fw-bold font-monospace text-secondary';
+      cntEl.style.fontSize = '1.65rem';
+      cntEl.style.lineHeight = '1.05';
+      if (boxTon) boxTon.classList.remove('rider-ton-safe-blink', 'rider-ton-warn-blink');
+      if (statusPillEl) {
+        statusPillEl.className = 'badge bg-secondary';
+        statusPillEl.innerText = 'Chờ xếp tuyến';
+      }
       if (badgeEl) badgeEl.innerText = 'Chưa xếp tuyến';
-      if (subEl) subEl.innerText = 'Hôm nay chưa có tuyến Backup Deli được gán';
+      if (hvAlertEl) {
+        hvAlertEl.className = 'small text-muted mt-1';
+        hvAlertEl.style.fontSize = '10.5px';
+        hvAlertEl.innerHTML = '<i class="bi bi-hourglass-split me-1"></i>Chưa có tuyến Deli gán hôm nay';
+      }
+      if (subEl) {
+        subEl.innerHTML = '<div class="text-muted" style="font-size:10px; line-height:1.3;">Khi điều phối xếp tuyến Backup Deli, số đơn tồn &amp; đơn HV sẽ tự cập nhật tại đây.</div>';
+      }
       return;
     }
     myBkRoutes.forEach(rt => {
@@ -7351,10 +7370,6 @@ window.capNhatDonTonHoSoRider = function() {
       : `${myRd.quanDeli || ''} (P.${myRd.phuongDeli || '-'})`;
     wardInfoLines = traPhuongTuZoneList(targetZones, myRd.phuongDeli, myRd.quanDeli);
   }
-
-  const boxTon = document.getElementById('boxDonTonTuyenRider');
-  const hvAlertEl = document.getElementById('profDonTonHvAlert');
-  const statusPillEl = document.getElementById('profDonTonStatusPill');
 
   const st = demDonTonTheoZoneVaPhuong(targetZones, targetPairs);
   const isUnder3 = st.total < 3;
@@ -7430,15 +7445,35 @@ window.renderBoxNhomHoacTuyenBkRider = function() {
     boxBk.classList.remove('d-none');
 
     const myRoutes = gomDanhSachTuyenCua1Backup(myRd.id, bkToday);
+    const bkGrp = layNhomBackupRider(myRd);
+    const grpTagHtml = bkGrp.isQuanBK
+      ? `<span class="badge bg-success ms-1" style="font-size:9.5px;">${escapeHtmlOffTip(bkGrp.shortBadge)}</span>`
+      : `<span class="badge bg-warning text-dark ms-1" style="font-size:9.5px;">${escapeHtmlOffTip(bkGrp.shortBadge)}</span>`;
+
     if (myRoutes.length === 0) {
       if (bodyBkEl) {
-        bodyBkEl.innerHTML = `<div class="text-muted fst-italic">Ngày ${today.ddmm}: Hiện chưa có tuyến Backup nào được điều phối xếp cho bạn.</div>`;
+        bodyBkEl.innerHTML = `
+          <div class="p-2 rounded bg-white border border-secondary-subtle text-muted">
+            <div class="fw-semibold text-dark mb-1" style="font-size:11.5px;"><i class="bi bi-hourglass-split text-warning me-1"></i>Chờ điều phối xếp tuyến ${grpTagHtml}</div>
+            <div class="fst-italic" style="font-size:11px;">Ngày ${today.ddmm}: Hiện chưa có tuyến Backup nào được điều phối xếp cho bạn. Hãy bấm <b>Làm mới</b> khi nhận thông báo từ điều phối.</div>
+          </div>`;
       }
       return;
     }
 
+    const pickCnt = myRoutes.filter(r => r.loai === 'PICK').length;
+    const deliCnt = myRoutes.filter(r => r.loai === 'DELI').length;
+    const summaryParts = [];
+    if (pickCnt > 0) summaryParts.push(`<span class="badge bg-warning text-dark">${pickCnt} tuyến PICK</span>`);
+    if (deliCnt > 0) summaryParts.push(`<span class="badge bg-success">${deliCnt} tuyến DELI</span>`);
+
     if (bodyBkEl) {
-      bodyBkEl.innerHTML = myRoutes.map((rt, idx) => {
+      bodyBkEl.innerHTML = `
+        <div class="d-flex flex-wrap align-items-center gap-1 mb-2">
+          <span class="small fw-semibold text-success">Ngày ${today.ddmm}:</span>
+          ${summaryParts.join('')}
+          ${grpTagHtml}
+        </div>` + myRoutes.map((rt, idx) => {
         const info = traCuuZoneVaHubChoTuyen(rt.idGoc, rt.tenGoc, rt.tuyenGan);
         const loaiBadge = rt.loai === 'PICK'
           ? '<span class="badge bg-warning text-dark me-1" style="font-size:10px;">PICK</span>'
@@ -7452,9 +7487,9 @@ window.renderBoxNhomHoacTuyenBkRider = function() {
 
         return `
           <div class="p-2 rounded bg-white border border-success-subtle ${idx > 0 ? 'mt-2' : ''} shadow-sm">
-            <div class="d-flex justify-content-between align-items-center mb-1">
+            <div class="d-flex justify-content-between align-items-center mb-1 gap-1">
               <div class="fw-bold text-dark" style="font-size:12px;">${loaiBadge}${escapeHtmlOffTip(rdGocLabel)}</div>
-              ${tonTuyen ? `<span class="badge bg-danger-subtle text-danger border border-danger-subtle" style="font-size:10px;">${tonTuyen.total} đơn tồn</span>` : ''}
+              ${tonTuyen ? `<span class="badge ${tonTuyen.hv > 0 ? 'bg-danger' : 'bg-danger-subtle text-danger border border-danger-subtle'}" style="font-size:10px;">${tonTuyen.total} đơn tồn${tonTuyen.hv > 0 ? ' • ' + tonTuyen.hv + ' HV' : ''}</span>` : ''}
             </div>
             <div class="small text-primary fw-semibold mb-1"><i class="bi bi-geo-alt-fill me-1"></i>${escapeHtmlOffTip(rt.tuyenGan)}</div>
             ${renderHtmlZoneVaHub(info)}

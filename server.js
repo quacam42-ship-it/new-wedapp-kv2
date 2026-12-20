@@ -1262,17 +1262,58 @@ async function fetchRiderDataCached(force = false) {
   return job;
 }
 
-// ================= TÀI KHOẢN RIDER GIẢ (SANDBOX TEST — KHÔNG GHI RÁC GOOGLE SHEETS THẬT) =================
+// ================= TÀI KHOẢN RIDER GIẢ (SANDBOX TEST 6 CHẾ ĐỘ — KHÔNG GHI RÁC GOOGLE SHEETS THẬT) =================
 const DEMO_RIDER_ID = '999999';
 const DEMO_RIDER_PASS = 'test1234';
 const DEMO_RIDER_NAME = 'TRẦN QUỐC TEST (ACC DEMO)';
 
-const demoRiderSandbox = {
-  phone: '0909999999',
-  quanO: 'Quận 2',
-  bienSoXe: '59T1-999.99',
-  nextRowIdx: 99004,
-  requests: [
+const DEMO_RIDER_MODE_LIST = [
+  {
+    key: 'RIDER_THUONG',
+    shortLabel: 'Rider Tuyến',
+    icon: '🏍️',
+    title: 'Rider Tuyến (Bình thường)',
+    desc: 'COT 1 • Q2 P.An Phú • 2 đơn tồn (<3 xanh nhấp nháy) • 1 ngày OFF tuần • Đủ hồ sơ'
+  },
+  {
+    key: 'RIDER_CANH_BAO',
+    shortLabel: 'Tồn cao + HV + Thiếu HS',
+    icon: '🚨',
+    title: 'Rider Tồn cao + Đơn HV + Thiếu hồ sơ',
+    desc: 'COT 2 • Q7 P.Tân Hưng • 5 đơn (2 HV cần quét) • Hôm nay OFF có BK gánh • Thiếu SĐT/BSX'
+  },
+  {
+    key: 'BK_CHUA_XEP',
+    shortLabel: 'BK Chưa xếp tuyến',
+    icon: '🛡️',
+    title: 'Backup (Chưa xếp tuyến)',
+    desc: 'COT 1 • BK Lấy hàng 7H • Chưa được điều phối gán tuyến nào hôm nay'
+  },
+  {
+    key: 'BK_XEP_DELI',
+    shortLabel: 'BK Xếp 1 tuyến Deli',
+    icon: '🚚',
+    title: 'Backup (Đã xếp 1 tuyến Deli + Hub trả)',
+    desc: 'COT 1 • BK thế tuyến DELI Q2 • Hiện Mã Zone + Hub Trả Hàng + 3 đơn tồn (1 HV)'
+  },
+  {
+    key: 'BK_XEP_KEP',
+    shortLabel: 'BK Xếp kép Pick+2 Deli',
+    icon: '⚡',
+    title: 'Backup (Xếp kép PICK + 2 tuyến DELI)',
+    desc: 'COT 2 • BK Lấy hàng 11H • Gánh kép 1 tuyến PICK + 2 tuyến DELI (Q2 & Q7) • 5 đơn tồn (2 HV)'
+  },
+  {
+    key: 'BK_BINH_THANH',
+    shortLabel: 'BK Bình Thạnh (Đã xếp)',
+    icon: '📍',
+    title: 'Backup Bình Thạnh (Đã xếp tuyến BT)',
+    desc: 'COT 1 • BK Bình Thạnh Lấy hàng 7H • Xếp 1 tuyến DELI Bình Thạnh • 1 đơn tồn (<3 xanh)'
+  }
+];
+
+function createDefaultDemoRequests() {
+  return [
     {
       rowIndex: 99001,
       requestId: 'DEMO_REQ_1',
@@ -1315,42 +1356,409 @@ const demoRiderSandbox = {
       hinhAnh: '',
       lyDoTuChoi: 'Nhóm đã đủ số lượng OFF trong ngày, vui lòng chọn ngày khác nhé!'
     }
-  ]
+  ];
+}
+
+const demoRiderSandbox = {
+  mode: 'RIDER_THUONG',
+  phone: '0909999999',
+  quanO: 'Quận 2',
+  bienSoXe: '59T1-999.99',
+  savedPhone: '0909999999',
+  savedQuanO: 'Quận 2',
+  savedBienSoXe: '59T1-999.99',
+  nextRowIdx: 99004,
+  requests: createDefaultDemoRequests()
 };
 
 function isDemoRiderId(id) {
   return String(id || '').trim() === DEMO_RIDER_ID;
 }
 
-function buildDemoRiderObject(dateHeaders = []) {
+function getDemoModeInfo(modeKey) {
+  return DEMO_RIDER_MODE_LIST.find(m => m.key === modeKey) || DEMO_RIDER_MODE_LIST[0];
+}
+
+function setDemoRiderMode(nextMode, doReset = false) {
+  if (doReset) {
+    demoRiderSandbox.mode = 'RIDER_THUONG';
+    demoRiderSandbox.savedPhone = '0909999999';
+    demoRiderSandbox.savedQuanO = 'Quận 2';
+    demoRiderSandbox.savedBienSoXe = '59T1-999.99';
+    demoRiderSandbox.phone = '0909999999';
+    demoRiderSandbox.quanO = 'Quận 2';
+    demoRiderSandbox.bienSoXe = '59T1-999.99';
+    demoRiderSandbox.nextRowIdx = 99004;
+    demoRiderSandbox.requests = createDefaultDemoRequests();
+    return getDemoModeInfo(demoRiderSandbox.mode);
+  }
+  const valid = DEMO_RIDER_MODE_LIST.find(m => m.key === String(nextMode || '').trim().toUpperCase());
+  if (!valid) return null;
+
+  // Nếu đang ở chế độ khác và có thông tin hợp lệ -> lưu giữ để khôi phục khi rời chế độ thiếu hồ sơ
+  if (demoRiderSandbox.mode !== 'RIDER_CANH_BAO') {
+    if (demoRiderSandbox.phone) demoRiderSandbox.savedPhone = demoRiderSandbox.phone;
+    if (demoRiderSandbox.quanO) demoRiderSandbox.savedQuanO = demoRiderSandbox.quanO;
+    if (demoRiderSandbox.bienSoXe) demoRiderSandbox.savedBienSoXe = demoRiderSandbox.bienSoXe;
+  }
+
+  demoRiderSandbox.mode = valid.key;
+  if (valid.key === 'RIDER_CANH_BAO') {
+    demoRiderSandbox.phone = '';
+    demoRiderSandbox.quanO = '';
+    demoRiderSandbox.bienSoXe = '';
+  } else {
+    demoRiderSandbox.phone = demoRiderSandbox.savedPhone || '0909999999';
+    demoRiderSandbox.quanO = demoRiderSandbox.savedQuanO || 'Quận 2';
+    demoRiderSandbox.bienSoXe = demoRiderSandbox.savedBienSoXe || '59T1-999.99';
+  }
+  return valid;
+}
+
+// Trích xuất mã Zone/Phường thật từ danh sách KV2 (ẩn toàn bộ tên/SĐT thật) để tự động tra ra Hub Trả Hàng thật trên HUB TO HUB
+function resolveDemoZoneSamples(allRiders = []) {
+  const pickDistrictSample = (quanKey, fallback) => {
+    const found = (allRiders || []).find(r => {
+      if (!r || r.isBackup) return false;
+      const q = boDauChuanServer(r.quanDeli);
+      const z = String(r.zoneDeli || r.nhom || '').trim();
+      const p = String(r.phuongDeli || '').trim();
+      return q.includes(quanKey) && z && z !== '-' && p && p !== '-';
+    });
+    if (!found) return fallback;
+    const firstZone = String(found.zoneDeli || found.nhom || '').split(/[,;\n/|]+/).map(s => s.trim()).filter(Boolean)[0] || fallback.zoneDeli;
+    return {
+      quanDeli: found.quanDeli || fallback.quanDeli,
+      phuongDeli: found.phuongDeli || fallback.phuongDeli,
+      zoneDeli: firstZone,
+      nhomOff: chuanHoaTenNhomServer(found) || fallback.nhomOff
+    };
+  };
+
+  return {
+    q2: pickDistrictSample('quan 2', { quanDeli: 'Quận 2', phuongDeli: 'An Phú', zoneDeli: 'Z2.02.AK.03', nhomOff: 'Quận 2 - COT 1 - AK' }),
+    q7: pickDistrictSample('quan 7', { quanDeli: 'Quận 7', phuongDeli: 'Tân Hưng', zoneDeli: 'Z2.07.TH.02', nhomOff: 'Quận 7 - COT 2 - TH' }),
+    bt: pickDistrictSample('binh thanh', { quanDeli: 'Bình Thạnh', phuongDeli: '25', zoneDeli: 'Z2.BT.25.01', nhomOff: 'Bình Thạnh - COT 1 - P.25' })
+  };
+}
+
+function buildDemoRiderObject(dateHeaders = [], allRiders = []) {
+  const mode = demoRiderSandbox.mode || 'RIDER_THUONG';
+  const samples = resolveDemoZoneSamples(allRiders);
   const dailySchedule = {};
   const todayVN = getTodayVNDateObj();
+  const todayDdmm = `${String(todayVN.getDate()).padStart(2, '0')}/${String(todayVN.getMonth() + 1).padStart(2, '0')}`;
   const wk = layKhungTuanMonSun(todayVN);
   const thu5 = new Date(wk.mon.getFullYear(), wk.mon.getMonth(), wk.mon.getDate() + 3);
   const thu5Ddmm = `${String(thu5.getDate()).padStart(2, '0')}/${String(thu5.getMonth() + 1).padStart(2, '0')}`;
-  const hitDh = (dateHeaders || []).find(d => String(d.date || '').startsWith(thu5Ddmm));
-  dailySchedule[hitDh ? hitDh.date : thu5Ddmm] = 'OFF';
+  const hitTodayDh = (dateHeaders || []).find(d => String(d.date || '').startsWith(todayDdmm));
+  const hitThu5Dh = (dateHeaders || []).find(d => String(d.date || '').startsWith(thu5Ddmm));
 
-  return {
+  const base = {
     id: DEMO_RIDER_ID,
     name: DEMO_RIDER_NAME,
-    ca: 'COT 1',
-    quanPick: 'Quận 2',
-    phuongPick: 'An Phú',
-    tuyenPick: 'PK-Q2-DEMO',
-    quanDeli: 'Quận 2',
-    phuongDeli: 'An Phú',
-    zoneDeli: 'Z2.02.AK.03',
-    nhom: 'Z2.02.AK.03',
-    nhomOff: 'Quận 2 - COT 1 - AK',
     phone: demoRiderSandbox.phone,
     quanO: demoRiderSandbox.quanO,
     bienSoXe: demoRiderSandbox.bienSoXe,
-    dailySchedule,
     offDetails: {},
-    isDemo: true
+    isDemo: true,
+    demoMode: mode
+  };
+
+  if (mode === 'RIDER_CANH_BAO') {
+    dailySchedule[hitTodayDh ? hitTodayDh.date : todayDdmm] = 'OFF';
+    return {
+      ...base,
+      ca: 'COT 2',
+      quanPick: samples.q7.quanDeli,
+      phuongPick: samples.q7.phuongDeli,
+      tuyenPick: 'PK-Q7-DEMO',
+      quanDeli: samples.q7.quanDeli,
+      phuongDeli: samples.q7.phuongDeli,
+      zoneDeli: samples.q7.zoneDeli,
+      nhom: samples.q7.zoneDeli,
+      nhomOff: samples.q7.nhomOff,
+      isBackup: false,
+      isBK: false,
+      dailySchedule
+    };
+  }
+
+  if (mode === 'BK_CHUA_XEP' || mode === 'BK_XEP_DELI') {
+    dailySchedule[hitThu5Dh ? hitThu5Dh.date : thu5Ddmm] = 'OFF';
+    return {
+      ...base,
+      ca: 'COT 1',
+      quanPick: '',
+      phuongPick: '',
+      tuyenPick: '',
+      quanDeli: 'BK',
+      phuongDeli: 'BACKUP',
+      zoneDeli: 'BACKUP',
+      nhom: 'BACKUP',
+      nhomOff: 'BK - COT 1',
+      isBackup: true,
+      isBK: true,
+      dailySchedule
+    };
+  }
+
+  if (mode === 'BK_XEP_KEP') {
+    // Full tuần (0 OFF) để test luôn hiệu ứng "Đi làm Full (0 OFF)" màu xanh
+    return {
+      ...base,
+      ca: 'COT 2',
+      quanPick: '',
+      phuongPick: '',
+      tuyenPick: '',
+      quanDeli: 'BK',
+      phuongDeli: 'BACKUP',
+      zoneDeli: 'BACKUP',
+      nhom: 'BACKUP',
+      nhomOff: 'BK - COT 2',
+      isBackup: true,
+      isBK: true,
+      dailySchedule
+    };
+  }
+
+  if (mode === 'BK_BINH_THANH') {
+    dailySchedule[hitThu5Dh ? hitThu5Dh.date : thu5Ddmm] = 'OFF';
+    return {
+      ...base,
+      ca: 'COT 1',
+      quanPick: '',
+      phuongPick: '',
+      tuyenPick: '',
+      quanDeli: 'Bình Thạnh',
+      phuongDeli: 'BACKUP',
+      zoneDeli: 'BACKUP',
+      nhom: 'BACKUP',
+      nhomOff: 'Bình Thạnh - COT 1 - BK',
+      isBackup: true,
+      isBK: true,
+      dailySchedule
+    };
+  }
+
+  // Mặc định: RIDER_THUONG
+  dailySchedule[hitThu5Dh ? hitThu5Dh.date : thu5Ddmm] = 'OFF';
+  return {
+    ...base,
+    ca: 'COT 1',
+    quanPick: samples.q2.quanDeli,
+    phuongPick: samples.q2.phuongDeli,
+    tuyenPick: 'PK-Q2-DEMO',
+    quanDeli: samples.q2.quanDeli,
+    phuongDeli: samples.q2.phuongDeli,
+    zoneDeli: samples.q2.zoneDeli,
+    nhom: samples.q2.zoneDeli,
+    nhomOff: samples.q2.nhomOff,
+    isBackup: false,
+    isBK: false,
+    dailySchedule
   };
 }
+
+// Tạo các Rider gốc giả (dùng Zone/Phường thật để tra Hub Trả Hàng, không lộ PII ai) & dữ liệu ghép tuyến Backup sandbox
+function buildDemoContextExtras(dateHeaders = [], allRiders = []) {
+  const mode = demoRiderSandbox.mode || 'RIDER_THUONG';
+  const samples = resolveDemoZoneSamples(allRiders);
+  const todayVN = getTodayVNDateObj();
+  const todayDdmm = `${String(todayVN.getDate()).padStart(2, '0')}/${String(todayVN.getMonth() + 1).padStart(2, '0')}`;
+  const hitTodayDh = (dateHeaders || []).find(d => String(d.date || '').startsWith(todayDdmm));
+  const offTodayMap = {};
+  offTodayMap[hitTodayDh ? hitTodayDh.date : todayDdmm] = 'OFF';
+
+  const makeMockRd = (id, name, ca, sp, isOffToday = true, isBkFlag = false) => ({
+    id,
+    name,
+    ca,
+    quanPick: sp.quanDeli,
+    phuongPick: sp.phuongDeli,
+    tuyenPick: '',
+    quanDeli: isBkFlag ? 'BK' : sp.quanDeli,
+    phuongDeli: isBkFlag ? 'BACKUP' : sp.phuongDeli,
+    zoneDeli: isBkFlag ? 'BACKUP' : sp.zoneDeli,
+    nhom: isBkFlag ? 'BACKUP' : sp.zoneDeli,
+    nhomOff: isBkFlag ? `BK - ${ca}` : sp.nhomOff,
+    phone: '',
+    quanO: '',
+    bienSoXe: '',
+    isBackup: isBkFlag,
+    isBK: isBkFlag,
+    dailySchedule: isOffToday ? { ...offTodayMap } : {},
+    offDetails: {}
+  });
+
+  const rdGocQ2 = makeMockRd('990101', 'NGUYỄN VĂN MẪU (Q2)', 'COT 1', samples.q2, true, false);
+  const rdGocQ7 = makeMockRd('990102', 'LÊ THỊ MẪU (Q7)', 'COT 2', samples.q7, true, false);
+  const rdGocBT = makeMockRd('990103', 'PHẠM VĂN MẪU (BT)', 'COT 1', samples.bt, true, false);
+  const bkSupport = makeMockRd('990888', 'TRẦN VĂN BACKUP MẪU', 'COT 1', samples.q2, false, true);
+
+  let extraRiders = [];
+  let deliAssignments = [];
+  let pickAssignments = [];
+  let demoOrders = [];
+
+  const mkOrder = (idx, sp, loaiHang, isHv) => ({
+    shipmentId: `SPXVN999DEMO0${idx}`,
+    zoneId: sp.zoneDeli,
+    idRd: DEMO_RIDER_ID,
+    tenRd: DEMO_RIDER_NAME,
+    receivedTime: '07:30',
+    quan: sp.quanDeli,
+    phuong: sp.phuongDeli,
+    loaiHang,
+    isHv: isHv ? 'Yes' : 'No'
+  });
+
+  if (mode === 'RIDER_THUONG') {
+    extraRiders = [rdGocQ2, bkSupport];
+    deliAssignments = [{
+      idBk: bkSupport.id,
+      tenBk: bkSupport.name,
+      routes: [`${samples.q2.quanDeli} (P.${samples.q2.phuongDeli})`],
+      originalIds: [rdGocQ2.id],
+      items: [{ idGoc: rdGocQ2.id, tenGoc: rdGocQ2.name, tuyenGan: `${samples.q2.quanDeli} (P.${samples.q2.phuongDeli})`, nguoiGan: 'Admin Demo', thoiGian: '07:15' }],
+      nguoiGan: 'Admin Demo'
+    }];
+    demoOrders = [
+      mkOrder(1, samples.q2, 'MP', false),
+      mkOrder(2, samples.q2, 'WH', false)
+    ];
+  } else if (mode === 'RIDER_CANH_BAO') {
+    extraRiders = [bkSupport];
+    deliAssignments = [{
+      idBk: bkSupport.id,
+      tenBk: bkSupport.name,
+      routes: [`${samples.q7.quanDeli} (P.${samples.q7.phuongDeli})`],
+      originalIds: [DEMO_RIDER_ID],
+      items: [{ idGoc: DEMO_RIDER_ID, tenGoc: DEMO_RIDER_NAME, tuyenGan: `${samples.q7.quanDeli} (P.${samples.q7.phuongDeli})`, nguoiGan: 'Admin Demo', thoiGian: '07:10' }],
+      nguoiGan: 'Admin Demo'
+    }];
+    demoOrders = [
+      mkOrder(1, samples.q7, 'MP', true),
+      mkOrder(2, samples.q7, 'MP', true),
+      mkOrder(3, samples.q7, 'MP', false),
+      mkOrder(4, samples.q7, 'WH', false),
+      mkOrder(5, samples.q7, 'WH', false)
+    ];
+  } else if (mode === 'BK_CHUA_XEP') {
+    extraRiders = [];
+    deliAssignments = [];
+    pickAssignments = [];
+    demoOrders = [];
+  } else if (mode === 'BK_XEP_DELI') {
+    extraRiders = [rdGocQ2];
+    const rtQ2 = `${samples.q2.quanDeli} (P.${samples.q2.phuongDeli})`;
+    deliAssignments = [{
+      idBk: DEMO_RIDER_ID,
+      tenBk: DEMO_RIDER_NAME,
+      routes: [rtQ2],
+      originalIds: [rdGocQ2.id],
+      items: [{ idGoc: rdGocQ2.id, tenGoc: rdGocQ2.name, tuyenGan: rtQ2, nguoiGan: 'Điều phối KV2', thoiGian: '07:05' }],
+      nguoiGan: 'Điều phối KV2'
+    }];
+    demoOrders = [
+      mkOrder(1, samples.q2, 'MP', true),
+      mkOrder(2, samples.q2, 'MP', false),
+      mkOrder(3, samples.q2, 'WH', false)
+    ];
+  } else if (mode === 'BK_XEP_KEP') {
+    extraRiders = [rdGocQ2, rdGocQ7];
+    const rtQ2 = `${samples.q2.quanDeli} (P.${samples.q2.phuongDeli})`;
+    const rtQ7 = `${samples.q7.quanDeli} (P.${samples.q7.phuongDeli})`;
+    pickAssignments = [{
+      idBk: DEMO_RIDER_ID,
+      tenBk: DEMO_RIDER_NAME,
+      routes: [`Pick ${rtQ7}`],
+      originalIds: [rdGocQ7.id],
+      items: [{ idGoc: rdGocQ7.id, tenGoc: rdGocQ7.name, tuyenGan: rtQ7, nguoiGan: 'Điều phối KV2', thoiGian: '10:30' }],
+      nguoiGan: 'Điều phối KV2'
+    }];
+    deliAssignments = [{
+      idBk: DEMO_RIDER_ID,
+      tenBk: DEMO_RIDER_NAME,
+      routes: [rtQ2, rtQ7],
+      originalIds: [rdGocQ2.id, rdGocQ7.id],
+      items: [
+        { idGoc: rdGocQ2.id, tenGoc: rdGocQ2.name, tuyenGan: rtQ2, nguoiGan: 'Điều phối KV2', thoiGian: '10:35' },
+        { idGoc: rdGocQ7.id, tenGoc: rdGocQ7.name, tuyenGan: rtQ7, nguoiGan: 'Điều phối KV2', thoiGian: '10:36' }
+      ],
+      nguoiGan: 'Điều phối KV2'
+    }];
+    demoOrders = [
+      mkOrder(1, samples.q2, 'MP', true),
+      mkOrder(2, samples.q2, 'WH', false),
+      mkOrder(3, samples.q7, 'MP', true),
+      mkOrder(4, samples.q7, 'MP', false),
+      mkOrder(5, samples.q7, 'WH', false)
+    ];
+  } else if (mode === 'BK_BINH_THANH') {
+    extraRiders = [rdGocBT];
+    const rtBT = `${samples.bt.quanDeli} (P.${samples.bt.phuongDeli})`;
+    deliAssignments = [{
+      idBk: DEMO_RIDER_ID,
+      tenBk: DEMO_RIDER_NAME,
+      routes: [rtBT],
+      originalIds: [rdGocBT.id],
+      items: [{ idGoc: rdGocBT.id, tenGoc: rdGocBT.name, tuyenGan: rtBT, nguoiGan: 'Điều phối KV2', thoiGian: '07:10' }],
+      nguoiGan: 'Điều phối KV2'
+    }];
+    demoOrders = [
+      mkOrder(1, samples.bt, 'MP', false)
+    ];
+  }
+
+  return { samples, extraRiders, deliAssignments, pickAssignments, demoOrders };
+}
+
+// API đổi chế độ Sandbox cho riêng tài khoản giả Rider 999999 (chặn 403 mọi tài khoản khác)
+app.get('/api/demo-rider/mode', requireAuth, (req, res) => {
+  if (req.authAccess.role !== 'RIDER' || !isDemoRiderId(req.authAccess.id)) {
+    return res.status(403).json({ success: false, message: 'API này chỉ dành cho tài khoản Rider Demo (999999)!' });
+  }
+  return res.json({
+    success: true,
+    mode: demoRiderSandbox.mode,
+    modeInfo: getDemoModeInfo(demoRiderSandbox.mode),
+    modes: DEMO_RIDER_MODE_LIST,
+    profile: {
+      phone: demoRiderSandbox.phone,
+      quanO: demoRiderSandbox.quanO,
+      bienSoXe: demoRiderSandbox.bienSoXe
+    }
+  });
+});
+
+app.post('/api/demo-rider/mode', requireAuth, (req, res) => {
+  if (req.authAccess.role !== 'RIDER' || !isDemoRiderId(req.authAccess.id)) {
+    return res.status(403).json({ success: false, message: 'API này chỉ dành cho tài khoản Rider Demo (999999)!' });
+  }
+  const { mode, reset } = req.body || {};
+  const info = setDemoRiderMode(mode, Boolean(reset));
+  if (!info) {
+    return res.status(400).json({ success: false, message: 'Chế độ test không hợp lệ!' });
+  }
+  return res.json({
+    success: true,
+    mode: demoRiderSandbox.mode,
+    modeInfo: info,
+    modes: DEMO_RIDER_MODE_LIST,
+    user: {
+      role: 'RIDER',
+      id: DEMO_RIDER_ID,
+      name: DEMO_RIDER_NAME,
+      phone: demoRiderSandbox.phone,
+      quanO: demoRiderSandbox.quanO,
+      bienSoXe: demoRiderSandbox.bienSoXe,
+      isDemo: true,
+      demoMode: demoRiderSandbox.mode,
+      permissions: { ...DEFAULT_RIDER_PERMS }
+    }
+  });
+});
 
 const feedbackLimiter = rateLimit({
   windowMs: 10 * 60 * 1000,
@@ -1374,11 +1782,12 @@ app.get('/api/rider-data', requireAuth, async (req, res) => {
       const allRiders = pack?.data?.riders || [];
 
       if (isDemoRiderId(ownId)) {
-        const demoRd = buildDemoRiderObject(dateHeaders);
+        const demoRd = buildDemoRiderObject(dateHeaders, allRiders);
+        const extras = buildDemoContextExtras(dateHeaders, allRiders);
         const teammates = allRiders
           .filter(r => chuanHoaTenNhomServer(r) === demoRd.nhomOff)
           .map(r => ({ ...r, phone: '', quanO: '', bienSoXe: '', offDetails: {} }));
-        return res.json({ riders: [demoRd, ...teammates], dateHeaders });
+        return res.json({ riders: [demoRd, ...extras.extraRiders, ...teammates], dateHeaders, demoMode: demoRiderSandbox.mode });
       }
 
       const canViewAll = Boolean(req.authAccess.permissions?.tuyenRider?.view || req.authAccess.permissions?.lichOff?.view);
@@ -2070,16 +2479,38 @@ function chuanHoaTrangThaiBanGiaoHv(rawStatus, idRd, tenRd) {
   return rawStatus || 'Chờ bàn giao';
 }
 
+async function sendHangHoaForRequest(req, res, pack) {
+  if (req.authAccess?.role === 'RIDER' && isDemoRiderId(req.authAccess.id)) {
+    try {
+      const rPack = await fetchRiderDataCached(false).catch(() => null);
+      const extras = buildDemoContextExtras(rPack?.data?.dateHeaders || [], rPack?.data?.riders || []);
+      const demoZoneSet = new Set(extras.demoOrders.map(o => String(o.zoneId || '').trim().toUpperCase()).filter(Boolean));
+      const baseData = pack?.data || lastValidHangHoaResponse || {};
+      const realOrders = Array.isArray(baseData.cachedInboundOrders) ? baseData.cachedInboundOrders : [];
+      // Loại bỏ đơn thật trùng chính xác Zone demo để số lượng đơn test (2 / 5 / 3 / 1 / 0) luôn chuẩn xác 100%
+      const filteredReal = demoZoneSet.size > 0
+        ? realOrders.filter(o => !demoZoneSet.has(String(o.zoneId || '').trim().toUpperCase()))
+        : realOrders;
+      return res.json({
+        ...baseData,
+        cachedInboundOrders: [...extras.demoOrders, ...filteredReal],
+        demoMode: demoRiderSandbox.mode
+      });
+    } catch (e) {}
+  }
+  return sendJsonPack(req, res, pack);
+}
+
 // 3. API: HÀNG HÓA - ĐỌC ĐỒNG THỜI "DATA INBOUND" & BẢNG "BÀN GIAO HV" TRÊN "PENDING ATTEMPT"
 app.get('/api/hang-hoa-data', requireAuth, async (req, res) => {
   try {
     const nowMs = Date.now();
     if (!req.query.force && lastValidHangHoaPack && (nowMs - lastHangHoaComputeTime < 20000)) {
-      return sendJsonPack(req, res, lastValidHangHoaPack);
+      return await sendHangHoaForRequest(req, res, lastValidHangHoaPack);
     }
     if (!req.query.force && hangHoaComputeInFlight) {
       const sharedPack = await hangHoaComputeInFlight;
-      return sendJsonPack(req, res, sharedPack);
+      return await sendHangHoaForRequest(req, res, sharedPack);
     }
 
     const computeJob = (async () => {
@@ -2320,7 +2751,7 @@ app.get('/api/hang-hoa-data', requireAuth, async (req, res) => {
     });
     hangHoaComputeInFlight = computeJob;
     const finalPack = await computeJob;
-    return sendJsonPack(req, res, finalPack);
+    return await sendHangHoaForRequest(req, res, finalPack);
   } catch (error) {
     console.warn('Lỗi đọc DATA PENDING, trả về dữ liệu lưu ngầm:', error.message);
     if (lastValidHangHoaResponse) {
@@ -2995,6 +3426,17 @@ app.get('/api/danh-sach-bk-da-gan', requireAuth, async (req, res) => {
     if (!ngay) return res.json({ success: true, bkDaGan: [], tuyenDaGan: [], lichSuGan: [] });
 
     const keyLoai = loai === 'PICK' ? 'PICK' : 'DELI';
+
+    // Trả dữ liệu ghép tuyến Backup sandbox riêng cho acc giả 999999 (không đọc/ghi ảnh hưởng Sheet thật)
+    if (req.authAccess?.role === 'RIDER' && isDemoRiderId(req.authAccess.id)) {
+      const rPack = await fetchRiderDataCached(false).catch(() => null);
+      const extras = buildDemoContextExtras(rPack?.data?.dateHeaders || [], rPack?.data?.riders || []);
+      const lichSuGan = keyLoai === 'PICK' ? extras.pickAssignments : extras.deliAssignments;
+      const bkDaGan = lichSuGan.map(x => String(x.idBk));
+      const tuyenDaGan = [];
+      lichSuGan.forEach(x => (x.originalIds || []).forEach(idG => { if (idG && !tuyenDaGan.includes(idG)) tuyenDaGan.push(idG); }));
+      return res.json({ success: true, bkDaGan, tuyenDaGan, lichSuGan, demoMode: demoRiderSandbox.mode });
+    }
     const sheetTab = keyLoai === 'PICK' ? 'KV2 PICK' : 'KV2 DELI';
     const SPREADSHEET_BACKUP_ID = '1S9kl-xKSygGsjQeQOUZD_7o42gBE34psk6lXFje57xw';
 
@@ -4371,6 +4813,20 @@ app.get('/api/auth/sync-session', async (req, res) => {
     }
 
     if (access.role === 'RIDER') {
+      if (isDemoRiderId(access.id)) {
+        return res.json({
+          success: true,
+          role: 'RIDER',
+          id: DEMO_RIDER_ID,
+          name: DEMO_RIDER_NAME,
+          phone: demoRiderSandbox.phone,
+          quanO: demoRiderSandbox.quanO,
+          bienSoXe: demoRiderSandbox.bienSoXe,
+          isDemo: true,
+          demoMode: demoRiderSandbox.mode,
+          permissions: access.permissions
+        });
+      }
       return res.json({
         success: true,
         role: 'RIDER',
@@ -4431,6 +4887,7 @@ app.post('/api/auth/login', async (req, res) => {
           quanO: demoRiderSandbox.quanO,
           bienSoXe: demoRiderSandbox.bienSoXe,
           isDemo: true,
+          demoMode: demoRiderSandbox.mode,
           permissions: { ...DEFAULT_RIDER_PERMS }
         };
         setAuthSessionCookie(res, req, demoUserObj);
@@ -4517,7 +4974,7 @@ app.post('/api/auth/login', async (req, res) => {
 
     const cleanUser = username.toString().trim().toLowerCase();
     if (isDemoRiderId(cleanUser)) {
-      return res.json({ success: true, message: '[CHẾ ĐỘ TEST DEMO] Tài khoản giả giữ nguyên MK cố định (test1234) để Admin test bất cứ lúc nào!' });
+      return res.status(400).json({ success: false, message: 'Tài khoản Rider Demo (999999) cần đăng nhập ở tab RIDER (mật khẩu: test1234)!' });
     }
     const cleanPass = password.toString().trim();
 
@@ -4687,6 +5144,7 @@ app.post('/api/auth/update-phone', requireAuth, async (req, res) => {
     const cleanPhone = chuanHoaSdtVN(phone);
     if (isDemoRiderId(targetRiderId)) {
       demoRiderSandbox.phone = cleanPhone;
+      demoRiderSandbox.savedPhone = cleanPhone;
       return res.json({ success: true, phone: cleanPhone, message: '[CHẾ ĐỘ TEST DEMO] Đã lưu SĐT thử nghiệm (không ghi lên Google Sheets thật)!' });
     }
     const response = await sheets.spreadsheets.values.get({
@@ -4723,6 +5181,9 @@ app.post('/api/auth/update-profile', requireAuth, async (req, res) => {
       demoRiderSandbox.phone = cleanPhone;
       demoRiderSandbox.quanO = String(quanO || '').trim();
       demoRiderSandbox.bienSoXe = String(bienSoXe || '').trim().toUpperCase();
+      demoRiderSandbox.savedPhone = demoRiderSandbox.phone;
+      demoRiderSandbox.savedQuanO = demoRiderSandbox.quanO;
+      demoRiderSandbox.savedBienSoXe = demoRiderSandbox.bienSoXe;
       return res.json({ success: true, phone: cleanPhone, message: '[CHẾ ĐỘ TEST DEMO] Đã lưu hồ sơ thử nghiệm (không ghi lên Google Sheets thật)!' });
     }
     const response = await sheets.spreadsheets.values.get({
@@ -5654,7 +6115,7 @@ app.get('/api/xin-off/group-next-week', requireAuth, async (req, res) => {
 
     const allRiders = riderPack?.data?.riders || [];
     const myRd = isDemoRiderId(targetRiderId)
-      ? buildDemoRiderObject(riderPack?.data?.dateHeaders || [])
+      ? buildDemoRiderObject(riderPack?.data?.dateHeaders || [], allRiders)
       : (allRiders.find(r => String(r.id).trim() === targetRiderId) || null);
     if (!myRd) {
       return res.json({ success: true, scopeType: 'GROUP', scopeLabel: '', maxDaysPerWeek: 1, slotsByDate: {}, groupPendingList: [] });

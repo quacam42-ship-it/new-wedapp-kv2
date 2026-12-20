@@ -2193,6 +2193,33 @@
 
 <!-- ==================== 7. HỒ SƠ RIDER (PROFILE — TINH GỌN MOBILE-FIRST, ẨN MENU TRÊN & ĐIỂM DANH QR) ==================== -->
     <div id="section-profile" class="content-section px-2 px-md-3">
+      <!-- BẢNG CHUYỂN CHẾ ĐỘ TEST SANDBOX (CHỈ HIỆN RIÊNG CHO ACC GIẢ RIDER 999999 — ẨN HOÀN TOÀN VỚI RIDER THẬT) -->
+      <div id="demoRiderSandboxBar" class="d-none mb-2" style="max-width: 1480px; margin: 0 auto;">
+        <div class="p-2 p-md-3 rounded-4 border border-2 border-primary shadow-sm" style="background: linear-gradient(135deg, #eff6ff 0%, #f5f3ff 100%);">
+          <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+            <div class="d-flex align-items-center flex-wrap gap-2">
+              <span class="badge bg-dark font-monospace"><i class="bi bi-flask-fill text-warning me-1"></i>SANDBOX ACC 999999</span>
+              <span class="fw-bold text-primary" style="font-size: 12.5px;">Chuyển nhanh kịch bản Rider &amp; Backup (Không ghi Google Sheets thật)</span>
+              <span id="demoRiderModeStatus" class="badge bg-success-subtle text-success border border-success-subtle" style="font-size: 10.5px;">Sẵn sàng</span>
+            </div>
+            <button type="button" class="btn btn-xs btn-outline-danger bg-white fw-bold py-1 px-2" style="font-size: 11px;" onclick="window.chuyenCheDoDemoRider('RIDER_THUONG', true)">
+              <i class="bi bi-arrow-counterclockwise me-1"></i>Reset Sandbox
+            </button>
+          </div>
+          <div id="demoRiderModeChips" class="d-flex flex-wrap gap-2">
+            <button type="button" class="kv2-chip chip-blue is-active" data-demo-mode="RIDER_THUONG" onclick="window.chuyenCheDoDemoRider('RIDER_THUONG')">🏍️ Rider Tuyến</button>
+            <button type="button" class="kv2-chip chip-red" data-demo-mode="RIDER_CANH_BAO" onclick="window.chuyenCheDoDemoRider('RIDER_CANH_BAO')">🚨 Tồn cao + HV + Thiếu HS</button>
+            <button type="button" class="kv2-chip" data-demo-mode="BK_CHUA_XEP" onclick="window.chuyenCheDoDemoRider('BK_CHUA_XEP')">🛡️ BK Chưa xếp tuyến</button>
+            <button type="button" class="kv2-chip chip-green" data-demo-mode="BK_XEP_DELI" onclick="window.chuyenCheDoDemoRider('BK_XEP_DELI')">🚚 BK Xếp 1 Deli</button>
+            <button type="button" class="kv2-chip chip-amber" data-demo-mode="BK_XEP_KEP" onclick="window.chuyenCheDoDemoRider('BK_XEP_KEP')">⚡ BK Xếp kép Pick+2 Deli</button>
+            <button type="button" class="kv2-chip chip-green" data-demo-mode="BK_BINH_THANH" onclick="window.chuyenCheDoDemoRider('BK_BINH_THANH')">📍 BK Bình Thạnh</button>
+          </div>
+          <div id="demoRiderModeDesc" class="small text-secondary mt-2 pt-2 border-top border-primary-subtle" style="font-size: 11.5px; line-height: 1.35;">
+            <b>Đang test:</b> COT 1 • Q2 P.An Phú • 2 đơn tồn (&lt;3 xanh nhấp nháy) • 1 ngày OFF tuần • Đủ hồ sơ
+          </div>
+        </div>
+      </div>
+
       <div class="row g-2" style="max-width: 1480px; margin: 0 auto;">
         <div class="col-12 col-lg-5">
           <div class="rider-profile-shell shadow-sm h-100 d-flex flex-column">
@@ -3516,9 +3543,9 @@
 
 
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-  <script src="/js/lich-off.js?v=20261221b"></script>
-  <script src="/js/thong-tin-rider.js?v=20261221b"></script>
-  <script src="/js/profile_rider.js?v=20261221b"></script>
+  <script src="/js/lich-off.js?v=20261221c"></script>
+  <script src="/js/thong-tin-rider.js?v=20261221c"></script>
+  <script src="/js/profile_rider.js?v=20261221c"></script>
   <script src="/js/performance_rider.js?v=20261110"></script>
   <script src="/js/doi-des.js?v=20261220"></script>
   <script src="/js/lich-xe.js?v=20261220"></script>
@@ -5739,6 +5766,11 @@ let currentUser = null;
           username: data.username || user.username,
           role: data.role || user.role,
           name: data.name || user.name,
+          phone: data.isDemo ? (data.phone ?? '') : (data.phone !== undefined ? data.phone : user.phone),
+          quanO: data.isDemo ? (data.quanO ?? '') : (data.quanO !== undefined ? data.quanO : user.quanO),
+          bienSoXe: data.isDemo ? (data.bienSoXe ?? '') : (data.bienSoXe !== undefined ? data.bienSoXe : user.bienSoXe),
+          isDemo: Boolean(data.isDemo || String(data.id || user.id || '').trim() === '999999'),
+          demoMode: data.demoMode || user.demoMode || 'RIDER_THUONG',
           coverage: data.coverage !== undefined ? data.coverage : user.coverage,
           permissions: data.permissions || user.permissions
         };
@@ -5976,6 +6008,7 @@ let currentUser = null;
         if (btnZalo) btnZalo.style.display = 'none';
 
         if (typeof window.checkThongBaoRider === 'function') window.checkThongBaoRider(user.id);
+        if (typeof window.khoiTaoThanhDemoRider === 'function') window.khoiTaoThanhDemoRider(user);
         khoiTaoAdminControlCenter(false);
       } else {
         if (btnRiderProfile) btnRiderProfile.style.display = 'none';
@@ -7976,6 +8009,101 @@ loadTodayBackupDeliAssignments().then(() => veKhungAnhBaoCaoPending());
       await tuDongDongBoPushNeuDaCapQuyen(u);
       alert('✅ Đã bật thông báo duyệt đơn OFF về điện thoại thành công!');
     }
+
+    // ==================== BỘ CHUYỂN CHẾ ĐỘ SANDBOX CHO RIÊNG ACC GIẢ RIDER 999999 ====================
+    const DEMO_RIDER_MODE_DESCRIPTIONS = {
+      RIDER_THUONG: 'Rider Tuyến (COT 1 • Q2) — 2 đơn tồn (<3 nhấp nháy xanh), 0 HV, 1 ngày OFF tuần, đủ hồ sơ, có Nhóm của tôi.',
+      RIDER_CANH_BAO: 'Rider Tồn cao + HV + Thiếu HS (COT 2 • Q7) — 5 đơn tồn (>=3 nhấp nháy đỏ), 2 đơn HV cần quét, Hôm nay OFF có Backup gánh tuyến, tạm trống SĐT/BSX để test cảnh báo hồ sơ.',
+      BK_CHUA_XEP: 'Backup Chưa xếp tuyến (COT 1 • Lấy hàng 7H) — Ẩn Nhóm của tôi, hiện ô Tuyến Backup hôm nay đang chờ điều phối xếp tuyến & 0 đơn tồn.',
+      BK_XEP_DELI: 'Backup Xếp 1 tuyến DELI (COT 1 • Lấy hàng 7H) — Hiện thẻ tuyến DELI được gán kèm Mã Zone + Hub Trả Hàng thật + 3 đơn tồn (1 HV).',
+      BK_XEP_KEP: 'Backup Xếp kép PICK + 2 tuyến DELI (COT 2 • Lấy hàng 11H) — Gánh kép 1 PICK + 2 DELI, hiện nhiều thẻ Hub trả riêng biệt + cộng dồn 5 đơn tồn (2 HV) + Lịch Full tuần (0 OFF).',
+      BK_BINH_THANH: 'Backup Bình Thạnh Đã xếp (COT 1 • Lấy hàng 7H) — Nhãn BK Bình Thạnh riêng, xếp 1 tuyến DELI Bình Thạnh + Hub trả BT + 1 đơn tồn (<3 nhấp nháy xanh).'
+    };
+
+    window.capNhatGiaoDienThanhDemoRider = function(activeMode) {
+      const modeKey = String(activeMode || 'RIDER_THUONG').toUpperCase();
+      document.querySelectorAll('#demoRiderModeChips .kv2-chip').forEach(btn => {
+        btn.classList.toggle('is-active', btn.getAttribute('data-demo-mode') === modeKey);
+      });
+      const descEl = document.getElementById('demoRiderModeDesc');
+      if (descEl) {
+        const txt = DEMO_RIDER_MODE_DESCRIPTIONS[modeKey] || DEMO_RIDER_MODE_DESCRIPTIONS.RIDER_THUONG;
+        descEl.innerHTML = `<b>Đang test:</b> ${txt}`;
+      }
+    };
+
+    window.khoiTaoThanhDemoRider = function(userObj) {
+      const bar = document.getElementById('demoRiderSandboxBar');
+      if (!bar) return;
+      const u = userObj || window.currentUser;
+      const isDemo = Boolean(u && String(u.role || '').toUpperCase() === 'RIDER' && (u.isDemo || String(u.id || '').trim() === '999999'));
+      bar.classList.toggle('d-none', !isDemo);
+      if (isDemo) {
+        window.capNhatGiaoDienThanhDemoRider(u.demoMode || 'RIDER_THUONG');
+      }
+    };
+
+    window.chuyenCheDoDemoRider = async function(modeKey, doReset = false) {
+      const stEl = document.getElementById('demoRiderModeStatus');
+      if (stEl) {
+        stEl.className = 'badge bg-warning text-dark';
+        stEl.innerHTML = '<span class="spinner-border spinner-border-sm me-1" style="width:10px;height:10px;"></span>Đang chuyển...';
+      }
+      window.capNhatGiaoDienThanhDemoRider(doReset ? 'RIDER_THUONG' : modeKey);
+
+      try {
+        const res = await fetch(`${API_BASE}/demo-rider/mode`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'same-origin',
+          body: JSON.stringify(doReset ? { reset: true } : { mode: modeKey })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+          throw new Error(data.message || 'Không thể chuyển chế độ Sandbox');
+        }
+
+        if (data.user) {
+          currentUser = data.user;
+          window.currentUser = data.user;
+          localStorage.setItem('KV2_LOGGED_USER', JSON.stringify(data.user));
+        }
+
+        // Xóa sạch cache cục bộ và nạp tươi dữ liệu theo chế độ Sandbox mới
+        ridersData = window.ridersData = [];
+        cachedInboundOrders = window.cachedInboundOrders = [];
+        window._kv2ProfileBkTodayCache = { dateStr: '', fullDate: '', ts: 0, deli: [], pick: [] };
+
+        const [rdRes, hhRes] = await Promise.all([
+          fetch(`${API_BASE}/rider-data?force=1&_t=${Date.now()}`, { credentials: 'same-origin' }).then(r => r.json()).catch(() => null),
+          fetch(`${API_BASE}/hang-hoa-data?_t=${Date.now()}`, { credentials: 'same-origin' }).then(r => r.json()).catch(() => null)
+        ]);
+
+        if (rdRes && Array.isArray(rdRes.riders)) {
+          ridersData = window.ridersData = rdRes.riders;
+          dateHeadersGlobal = window.dateHeadersGlobal = rdRes.dateHeaders || [];
+        }
+        if (hhRes && Array.isArray(hhRes.cachedInboundOrders)) {
+          cachedInboundOrders = window.cachedInboundOrders = hhRes.cachedInboundOrders;
+        }
+
+        window.capNhatGiaoDienThanhDemoRider(data.mode || modeKey);
+        if (typeof window.chuyenTab === 'function') window.chuyenTab('profile');
+        if (typeof window.hienThiLichOffThucTe === 'function') window.hienThiLichOffThucTe('999999');
+        if (typeof window.taiDuLieuHoSoBoSungRider === 'function') await window.taiDuLieuHoSoBoSungRider(true);
+
+        if (stEl) {
+          stEl.className = 'badge bg-success text-white';
+          stEl.innerText = doReset ? '✓ Đã Reset Sandbox' : `✓ ${data.modeInfo?.shortLabel || data.mode}`;
+        }
+      } catch (err) {
+        if (stEl) {
+          stEl.className = 'badge bg-danger text-white';
+          stEl.innerText = 'Lỗi chuyển chế độ';
+        }
+        alert('❌ ' + (err.message || 'Lỗi chuyển chế độ test'));
+      }
+    };
 
 
     
