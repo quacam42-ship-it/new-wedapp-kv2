@@ -174,11 +174,8 @@ function capNhatNutLocQuanHub() {
   document.querySelectorAll('#hubQuickFilterBar .hub-chip-btn').forEach(btn => {
     const k = btn.getAttribute('data-q');
     const isAct = k === activeHubQuanFilter;
-    if (k === 'MY_ROUTE') {
-      btn.className = `btn btn-xs rounded-pill fw-bold hub-chip-btn px-2 py-1 ${isAct ? 'btn-success text-white shadow-sm' : 'btn-outline-success bg-white'}`;
-    } else {
-      btn.className = `btn btn-xs rounded-pill fw-bold hub-chip-btn px-2 py-1 ${isAct ? 'btn-primary text-white shadow-sm' : 'btn-outline-secondary bg-white'}`;
-    }
+    const tone = k === 'MY_ROUTE' ? 'chip-green' : 'chip-blue';
+    btn.className = `kv2-chip ${tone} hub-chip-btn ${isAct ? 'is-active' : ''}`;
   });
 }
 
@@ -223,14 +220,14 @@ function renderHubToHub(list) {
           <button type="button" class="btn btn-outline-secondary" onclick="window.xoaTuKhoaTraHub()" title="Xóa từ khóa"><i class="bi bi-x-lg"></i></button>
         </div>
       </div>
-      <div id="hubQuickFilterBar" class="d-flex flex-wrap gap-1" style="font-size: 0.72rem;">
-        <button type="button" data-q="ALL" onclick="window.chonBoLocQuanHub('ALL')" class="btn btn-xs rounded-pill fw-bold hub-chip-btn px-2 py-1 btn-primary text-white">Tất cả</button>
-        ${hasMyRoute ? `<button type="button" data-q="MY_ROUTE" onclick="window.chonBoLocQuanHub('MY_ROUTE')" class="btn btn-xs rounded-pill fw-bold hub-chip-btn px-2 py-1 btn-outline-success bg-white">🎯 Tuyến của tôi</button>` : ''}
-        <button type="button" data-q="Quận 2" onclick="window.chonBoLocQuanHub('Quận 2')" class="btn btn-xs rounded-pill fw-bold hub-chip-btn px-2 py-1 btn-outline-secondary bg-white">Quận 2</button>
-        <button type="button" data-q="Quận 4" onclick="window.chonBoLocQuanHub('Quận 4')" class="btn btn-xs rounded-pill fw-bold hub-chip-btn px-2 py-1 btn-outline-secondary bg-white">Quận 4</button>
-        <button type="button" data-q="Quận 7" onclick="window.chonBoLocQuanHub('Quận 7')" class="btn btn-xs rounded-pill fw-bold hub-chip-btn px-2 py-1 btn-outline-secondary bg-white">Quận 7</button>
-        <button type="button" data-q="Quận 9" onclick="window.chonBoLocQuanHub('Quận 9')" class="btn btn-xs rounded-pill fw-bold hub-chip-btn px-2 py-1 btn-outline-secondary bg-white">Quận 9</button>
-        <button type="button" data-q="Bình Thạnh" onclick="window.chonBoLocQuanHub('Bình Thạnh')" class="btn btn-xs rounded-pill fw-bold hub-chip-btn px-2 py-1 btn-outline-secondary bg-white">Bình Thạnh</button>
+      <div id="hubQuickFilterBar" class="d-flex flex-wrap gap-1">
+        <button type="button" data-q="ALL" onclick="window.chonBoLocQuanHub('ALL')" class="kv2-chip chip-blue hub-chip-btn is-active">Tất cả</button>
+        ${hasMyRoute ? `<button type="button" data-q="MY_ROUTE" onclick="window.chonBoLocQuanHub('MY_ROUTE')" class="kv2-chip chip-green hub-chip-btn">🎯 Tuyến của tôi</button>` : ''}
+        <button type="button" data-q="Quận 2" onclick="window.chonBoLocQuanHub('Quận 2')" class="kv2-chip chip-blue hub-chip-btn">Quận 2</button>
+        <button type="button" data-q="Quận 4" onclick="window.chonBoLocQuanHub('Quận 4')" class="kv2-chip chip-blue hub-chip-btn">Quận 4</button>
+        <button type="button" data-q="Quận 7" onclick="window.chonBoLocQuanHub('Quận 7')" class="kv2-chip chip-blue hub-chip-btn">Quận 7</button>
+        <button type="button" data-q="Quận 9" onclick="window.chonBoLocQuanHub('Quận 9')" class="kv2-chip chip-blue hub-chip-btn">Quận 9</button>
+        <button type="button" data-q="Bình Thạnh" onclick="window.chonBoLocQuanHub('Bình Thạnh')" class="kv2-chip chip-blue hub-chip-btn">Bình Thạnh</button>
       </div>
     </div>
 

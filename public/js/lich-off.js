@@ -957,16 +957,16 @@ window.renderBangDuyetOffDaLoc = function() {
   const triageBar = document.getElementById('barLocNhanhDuyetOff');
   if (triageBar) {
     const act = window._duyetOffTriageFilter || 'ALL';
-    const mkBtn = (key, label, cnt, activeCls, idleCls) => `
-      <button type="button" class="btn btn-xs fw-bold py-1 px-2 rounded-pill ${act === key ? activeCls : idleCls}" style="font-size:11.5px;" onclick="window.chonBoLocDuyetOff('${key}')">
-        ${label} <span class="badge ${act === key ? 'bg-white text-dark' : 'bg-secondary'} ms-1">${cnt}</span>
+    const mkBtn = (key, label, cnt, toneCls) => `
+      <button type="button" class="kv2-chip ${toneCls} ${act === key ? 'is-active' : ''}" onclick="window.chonBoLocDuyetOff('${key}')">
+        ${label} <span class="badge ${act === key ? 'bg-light text-dark' : 'bg-secondary'} ms-1">${cnt}</span>
       </button>`;
     triageBar.innerHTML = [
-      mkBtn('ALL', 'Tất cả', cntAll, 'btn-dark text-white', 'btn-outline-dark bg-white'),
-      mkBtn('CONFLICT', '🚨 Trùng slot', cntConflict, 'btn-danger text-white', 'btn-outline-danger bg-white'),
-      mkBtn('OVER_LIMIT', '📌 Vượt 1 ngày/tuần', cntOver, 'btn-warning text-dark', 'btn-outline-warning text-dark bg-white'),
-      mkBtn('DOT_XUAT', '⚡ OFF đột xuất', cntDotXuat, 'btn-danger text-white', 'btn-outline-danger bg-white'),
-      mkBtn('PHEP', '📋 OFF Phép', cntPhep, 'btn-primary text-white', 'btn-outline-primary bg-white')
+      mkBtn('ALL', 'Tất cả', cntAll, ''),
+      mkBtn('CONFLICT', '🚨 Trùng slot', cntConflict, 'chip-red'),
+      mkBtn('OVER_LIMIT', '📌 Vượt 1 ngày/tuần', cntOver, 'chip-amber'),
+      mkBtn('DOT_XUAT', '⚡ OFF đột xuất', cntDotXuat, 'chip-red'),
+      mkBtn('PHEP', '📋 OFF Phép', cntPhep, 'chip-blue')
     ].join('');
   }
 

@@ -1262,14 +1262,126 @@ async function fetchRiderDataCached(force = false) {
   return job;
 }
 
+// ================= TÀI KHOẢN RIDER GIẢ (SANDBOX TEST — KHÔNG GHI RÁC GOOGLE SHEETS THẬT) =================
+const DEMO_RIDER_ID = '999999';
+const DEMO_RIDER_PASS = 'test1234';
+const DEMO_RIDER_NAME = 'TRẦN QUỐC TEST (ACC DEMO)';
+
+const demoRiderSandbox = {
+  phone: '0909999999',
+  quanO: 'Quận 2',
+  bienSoXe: '59T1-999.99',
+  nextRowIdx: 99004,
+  requests: [
+    {
+      rowIndex: 99001,
+      requestId: 'DEMO_REQ_1',
+      timestamp: '09:15:00 18/12/2026',
+      riderId: DEMO_RIDER_ID,
+      riderName: DEMO_RIDER_NAME,
+      ngayNghi: '25/12',
+      tongNgay: '1 ngày',
+      lyDo: '[OFF] Đơn mẫu đang chờ duyệt (bấm Sửa đơn để test)',
+      hopLe: 'Hợp lệ (>= 3 ngày)',
+      trangThai: 'Chờ duyệt',
+      hinhAnh: '',
+      lyDoTuChoi: ''
+    },
+    {
+      rowIndex: 99002,
+      requestId: 'DEMO_REQ_2',
+      timestamp: '10:30:00 14/12/2026',
+      riderId: DEMO_RIDER_ID,
+      riderName: DEMO_RIDER_NAME,
+      ngayNghi: '24/12',
+      tongNgay: '1 ngày',
+      lyDo: '[OFF] Đơn mẫu đã được duyệt',
+      hopLe: 'Hợp lệ (>= 3 ngày)',
+      trangThai: 'Đã duyệt',
+      hinhAnh: '',
+      lyDoTuChoi: ''
+    },
+    {
+      rowIndex: 99003,
+      requestId: 'DEMO_REQ_3',
+      timestamp: '15:50:00 19/12/2026',
+      riderId: DEMO_RIDER_ID,
+      riderName: DEMO_RIDER_NAME,
+      ngayNghi: '31/12',
+      tongNgay: '1 ngày',
+      lyDo: '[OFF] Đơn mẫu bị từ chối để test hiển thị 1 ô lí do',
+      hopLe: 'Hợp lệ (>= 3 ngày)',
+      trangThai: 'Từ chối',
+      hinhAnh: '',
+      lyDoTuChoi: 'Nhóm đã đủ số lượng OFF trong ngày, vui lòng chọn ngày khác nhé!'
+    }
+  ]
+};
+
+function isDemoRiderId(id) {
+  return String(id || '').trim() === DEMO_RIDER_ID;
+}
+
+function buildDemoRiderObject(dateHeaders = []) {
+  const dailySchedule = {};
+  const todayVN = getTodayVNDateObj();
+  const wk = layKhungTuanMonSun(todayVN);
+  const thu5 = new Date(wk.mon.getFullYear(), wk.mon.getMonth(), wk.mon.getDate() + 3);
+  const thu5Ddmm = `${String(thu5.getDate()).padStart(2, '0')}/${String(thu5.getMonth() + 1).padStart(2, '0')}`;
+  const hitDh = (dateHeaders || []).find(d => String(d.date || '').startsWith(thu5Ddmm));
+  dailySchedule[hitDh ? hitDh.date : thu5Ddmm] = 'OFF';
+
+  return {
+    id: DEMO_RIDER_ID,
+    name: DEMO_RIDER_NAME,
+    ca: 'COT 1',
+    quanPick: 'Quận 2',
+    phuongPick: 'An Phú',
+    tuyenPick: 'PK-Q2-DEMO',
+    quanDeli: 'Quận 2',
+    phuongDeli: 'An Phú',
+    zoneDeli: 'Z2.02.AK.03',
+    nhom: 'Z2.02.AK.03',
+    nhomOff: 'Quận 2 - COT 1 - AK',
+    phone: demoRiderSandbox.phone,
+    quanO: demoRiderSandbox.quanO,
+    bienSoXe: demoRiderSandbox.bienSoXe,
+    dailySchedule,
+    offDetails: {},
+    isDemo: true
+  };
+}
+
+const feedbackLimiter = rateLimit({
+  windowMs: 10 * 60 * 1000,
+  limit: 10,
+  keyGenerator: (req) => {
+    const uid = String(req.authUser?.id || '').trim().toLowerCase();
+    return uid ? `fb:${uid}` : `fb-ip:${ipKeyGenerator(req.ip || '')}`;
+  },
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { success: false, message: 'Bạn gửi góp ý quá nhanh, vui lòng đợi ít phút rồi thử lại!' }
+});
+
 // 1. API: Tuyến Rider & Lịch OFF (Yêu cầu đăng nhập; với RIDER chỉ trả bản thân + đồng đội cùng nhóm và ẩn toàn bộ SĐT/BSX người khác)
 app.get('/api/rider-data', requireAuth, async (req, res) => {
   try {
     const pack = await fetchRiderDataCached(Boolean(req.query.force));
     if (req.authAccess.role === 'RIDER') {
       const ownId = String(req.authAccess.id).trim();
-      const canViewAll = Boolean(req.authAccess.permissions?.tuyenRider?.view || req.authAccess.permissions?.lichOff?.view);
+      const dateHeaders = pack?.data?.dateHeaders || [];
       const allRiders = pack?.data?.riders || [];
+
+      if (isDemoRiderId(ownId)) {
+        const demoRd = buildDemoRiderObject(dateHeaders);
+        const teammates = allRiders
+          .filter(r => chuanHoaTenNhomServer(r) === demoRd.nhomOff)
+          .map(r => ({ ...r, phone: '', quanO: '', bienSoXe: '', offDetails: {} }));
+        return res.json({ riders: [demoRd, ...teammates], dateHeaders });
+      }
+
+      const canViewAll = Boolean(req.authAccess.permissions?.tuyenRider?.view || req.authAccess.permissions?.lichOff?.view);
       const ownRd = allRiders.find(r => String(r.id).trim() === ownId) || null;
       const myGroupName = ownRd ? chuanHoaTenNhomServer(ownRd) : '';
 
@@ -1285,7 +1397,7 @@ app.get('/api/rider-data', requireAuth, async (req, res) => {
         if (String(r.id).trim() === ownId) return { ...r, phone: chuanHoaSdtVN(r.phone) };
         return { ...r, phone: '', quanO: '', bienSoXe: '', offDetails: {} };
       });
-      return res.json({ riders: sanitized, dateHeaders: pack?.data?.dateHeaders || [] });
+      return res.json({ riders: sanitized, dateHeaders });
     }
     return sendJsonPack(req, res, pack);
   } catch (error) {
@@ -4306,6 +4418,29 @@ app.post('/api/auth/login', async (req, res) => {
 
       const cleanInputId = riderId.toString().trim().toLowerCase();
 
+      // ACC GIẢ RIDER TEST (ID: 999999 / MK: test1234 — chạy trong RAM sandbox, không ghi rác Google Sheets thật)
+      if (isDemoRiderId(cleanInputId)) {
+        if (String(password).trim() !== DEMO_RIDER_PASS) {
+          return res.status(401).json({ success: false, message: 'Sai mật khẩu tài khoản Rider Demo! (MK test là: test1234)' });
+        }
+        const demoUserObj = {
+          role: 'RIDER',
+          id: DEMO_RIDER_ID,
+          name: DEMO_RIDER_NAME,
+          phone: demoRiderSandbox.phone,
+          quanO: demoRiderSandbox.quanO,
+          bienSoXe: demoRiderSandbox.bienSoXe,
+          isDemo: true,
+          permissions: { ...DEFAULT_RIDER_PERMS }
+        };
+        setAuthSessionCookie(res, req, demoUserObj);
+        return res.json({
+          success: true,
+          requirePasswordChange: false,
+          user: demoUserObj
+        });
+      }
+
       const resRiders = await sheets.spreadsheets.values.get({
         spreadsheetId: SPREADSHEET_TONG_QUAN_ID,
         range: "'TỔNG QUAN RD'!P3:Q",
@@ -4381,6 +4516,9 @@ app.post('/api/auth/login', async (req, res) => {
     }
 
     const cleanUser = username.toString().trim().toLowerCase();
+    if (isDemoRiderId(cleanUser)) {
+      return res.json({ success: true, message: '[CHẾ ĐỘ TEST DEMO] Tài khoản giả giữ nguyên MK cố định (test1234) để Admin test bất cứ lúc nào!' });
+    }
     const cleanPass = password.toString().trim();
 
     const resUsers = await sheets.spreadsheets.values.get({
@@ -4547,6 +4685,10 @@ app.post('/api/auth/update-phone', requireAuth, async (req, res) => {
     const targetRiderId = req.authAccess.role === 'RIDER' ? req.authAccess.id : String(riderId || '').trim();
     if (!targetRiderId) return res.status(400).json({ success: false, message: 'Thiếu mã Rider!' });
     const cleanPhone = chuanHoaSdtVN(phone);
+    if (isDemoRiderId(targetRiderId)) {
+      demoRiderSandbox.phone = cleanPhone;
+      return res.json({ success: true, phone: cleanPhone, message: '[CHẾ ĐỘ TEST DEMO] Đã lưu SĐT thử nghiệm (không ghi lên Google Sheets thật)!' });
+    }
     const response = await sheets.spreadsheets.values.get({
       spreadsheetId: SPREADSHEET_ACCOUNT_ID, range: "'ACCOUNT_RIDER'!A2:D"
     });
@@ -4577,6 +4719,12 @@ app.post('/api/auth/update-profile', requireAuth, async (req, res) => {
     const targetRiderId = req.authAccess.role === 'RIDER' ? req.authAccess.id : String(riderId || '').trim();
     if (!targetRiderId) return res.status(400).json({ success: false, message: 'Thiếu mã Rider!' });
     const cleanPhone = chuanHoaSdtVN(phone);
+    if (isDemoRiderId(targetRiderId)) {
+      demoRiderSandbox.phone = cleanPhone;
+      demoRiderSandbox.quanO = String(quanO || '').trim();
+      demoRiderSandbox.bienSoXe = String(bienSoXe || '').trim().toUpperCase();
+      return res.json({ success: true, phone: cleanPhone, message: '[CHẾ ĐỘ TEST DEMO] Đã lưu hồ sơ thử nghiệm (không ghi lên Google Sheets thật)!' });
+    }
     const response = await sheets.spreadsheets.values.get({
       spreadsheetId: SPREADSHEET_ACCOUNT_ID,
       range: "'ACCOUNT_RIDER'!A2:F"
@@ -4615,6 +4763,9 @@ app.post('/api/auth/change-password', async (req, res) => {
     }
 
     const cleanUser = username.toString().trim().toLowerCase();
+    if (isDemoRiderId(cleanUser)) {
+      return res.json({ success: true, message: '[CHẾ ĐỘ TEST DEMO] Tài khoản giả giữ nguyên MK cố định (test1234) để Admin test bất cứ lúc nào!' });
+    }
     // Nếu đang đăng nhập (không phải Super Admin) thì chỉ được đổi mật khẩu của chính mình
     if (req.authUser && req.authUser.role !== 'SUPER_ADMIN') {
       const ownKey = String(req.authUser.username || req.authUser.id || '').trim().toLowerCase();
@@ -5502,7 +5653,9 @@ app.get('/api/xin-off/group-next-week', requireAuth, async (req, res) => {
     ]);
 
     const allRiders = riderPack?.data?.riders || [];
-    const myRd = allRiders.find(r => String(r.id).trim() === targetRiderId) || null;
+    const myRd = isDemoRiderId(targetRiderId)
+      ? buildDemoRiderObject(riderPack?.data?.dateHeaders || [])
+      : (allRiders.find(r => String(r.id).trim() === targetRiderId) || null);
     if (!myRd) {
       return res.json({ success: true, scopeType: 'GROUP', scopeLabel: '', maxDaysPerWeek: 1, slotsByDate: {}, groupPendingList: [] });
     }
@@ -5682,6 +5835,9 @@ app.get('/api/xin-off/my-requests', requireAuth, async (req, res) => {
       ? String(req.authAccess.id).trim()
       : String(req.query.riderId || '').trim();
     if (!riderId) return res.json({ success: false, message: 'Thiếu ID' });
+    if (isDemoRiderId(riderId)) {
+      return res.json({ success: true, data: [...demoRiderSandbox.requests].reverse() });
+    }
 
     const rows = await layDuLieuSheetXinOff(false);
     const list = rows.map((r, i) => ({
@@ -6016,6 +6172,19 @@ app.post('/api/xin-off/update', requireAuth, async (req, res) => {
     const out = await withWriteLock('XIN_OFF', async () => {
     if (xinOffCreateQueue.size() > 0) await xinOffCreateQueue.flushAll();
     const { rowIndex, requestId, riderId: bodyRiderId, riderName: bodyRiderName, ngayBatDau, ngayKetThuc, selectedDates, tongNgay, lyDo, hinhAnhBase64, isFullWeek } = req.body;
+    if (isDemoRiderId(req.authAccess.id) || isDemoRiderId(bodyRiderId)) {
+      const { ngayNghiHienThi, totalDaysFinal, tongNgayText, hopLe } = buildXinOffDateInfo(
+        ngayBatDau, ngayKetThuc, selectedDates, tongNgay, Boolean(isFullWeek)
+      );
+      const targetDemo = demoRiderSandbox.requests.find(r => Number(r.rowIndex) === Number(rowIndex));
+      if (!targetDemo) return { status: 404, body: { success: false, message: '[DEMO] Không tìm thấy đơn mẫu!' } };
+      targetDemo.ngayNghi = ngayNghiHienThi;
+      targetDemo.tongNgay = tongNgayText || `${totalDaysFinal} ngày`;
+      targetDemo.lyDo = lyDo;
+      targetDemo.hopLe = hopLe;
+      targetDemo.timestamp = new Date().toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }) + ' (Đã sửa - DEMO)';
+      return { status: 200, body: { success: true, requestId: targetDemo.requestId, message: '[CHẾ ĐỘ TEST DEMO] Đã sửa đơn mẫu thành công (không ghi lên Sheet thật)!' } };
+    }
     let parsedRowIdx = parseInt(rowIndex, 10) || -1;
 
     const [existingRows, riderPack] = await Promise.all([
@@ -6140,6 +6309,30 @@ app.post('/api/xin-off/create', requireAuth, async (req, res) => {
     });
     if (!checkRule.ok) {
       return res.status(checkRule.status || 400).json({ success: false, message: checkRule.message });
+    }
+
+    if (isDemoRiderId(riderId)) {
+      const demoTs = new Date().toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' });
+      const demoReqId = `DEMO_REQ_${Date.now()}`;
+      demoRiderSandbox.requests.push({
+        rowIndex: demoRiderSandbox.nextRowIdx++,
+        requestId: demoReqId,
+        timestamp: demoTs,
+        riderId,
+        riderName,
+        ngayNghi: ngayNghiHienThi,
+        tongNgay: tongNgayText || `${totalDaysFinal} ngày`,
+        lyDo: checkRule.finalLyDo,
+        hopLe,
+        trangThai: 'Chờ duyệt',
+        hinhAnh: '',
+        lyDoTuChoi: ''
+      });
+      return res.json({
+        success: true,
+        requestId: demoReqId,
+        message: '[CHẾ ĐỘ TEST DEMO] Đã gửi đơn thử nghiệm thành công (chỉ lưu tạm trong RAM, KHÔNG ghi lên Sheet thật)!'
+      });
     }
 
     const timestamp = new Date().toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' });
@@ -9408,6 +9601,153 @@ async function guiThongBaoPushHangLoatRiders(items) {
   } catch (e) {}
 }
 
+
+// ================= HỆ THỐNG HỘP GÓP Ý CẢI TIẾN WEB (RIDER & FTE GỬI -> SUPER ADMIN QUẢN LÝ) =================
+const GOP_Y_TAB_NAME = 'GOP_Y_WEB';
+let gopYTabChecked = false;
+
+async function damBaoTabGopYWeb() {
+  if (gopYTabChecked) return;
+  const meta = await sheets.spreadsheets.get({
+    spreadsheetId: SPREADSHEET_ACCOUNT_ID,
+    fields: 'sheets.properties.title'
+  });
+  const titles = (meta.data.sheets || []).map(s => s.properties.title);
+  if (!titles.includes(GOP_Y_TAB_NAME)) {
+    await sheets.spreadsheets.batchUpdate({
+      spreadsheetId: SPREADSHEET_ACCOUNT_ID,
+      requestBody: { requests: [{ addSheet: { properties: { title: GOP_Y_TAB_NAME } } }] }
+    });
+    await sheets.spreadsheets.values.update({
+      spreadsheetId: SPREADSHEET_ACCOUNT_ID,
+      range: `'${GOP_Y_TAB_NAME}'!A1:K1`,
+      valueInputOption: 'RAW',
+      requestBody: {
+        values: [['Mã Góp Ý', 'Thời Gian', 'Vai Trò', 'ID', 'Họ Tên', 'Ẩn Danh', 'Danh Mục', 'Đánh Giá (Sao)', 'Nội Dung', 'Trạng Thái', 'Ghi Chú Admin']]
+      }
+    });
+  }
+  gopYTabChecked = true;
+}
+
+app.post('/api/gop-y/create', requireAuth, feedbackLimiter, async (req, res) => {
+  try {
+    const { category, rating, content, anonymous } = req.body || {};
+    const cleanContent = String(content || '').trim();
+    if (cleanContent.length < 5) {
+      return res.status(400).json({ success: false, message: 'Vui lòng nhập nội dung góp ý rõ ràng (tối thiểu 5 ký tự)!' });
+    }
+    if (cleanContent.length > 1500) {
+      return res.status(400).json({ success: false, message: 'Nội dung góp ý tối đa 1.500 ký tự!' });
+    }
+    const allowedCats = ['Báo lỗi', 'Đề xuất tính năng', 'Giao diện', 'Tốc độ / Khác'];
+    const cleanCat = allowedCats.includes(String(category || '').trim()) ? String(category).trim() : 'Đề xuất tính năng';
+    const numRating = Math.min(5, Math.max(1, parseInt(rating, 10) || 5));
+    const isAnon = Boolean(anonymous);
+    const fbId = `GY_${Date.now().toString(36).toUpperCase()}_${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
+    const tsVN = new Date().toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' });
+
+    const senderRole = req.authAccess.role || 'RIDER';
+    const senderId = isAnon ? 'Ẩn danh' : String(req.authAccess.id || req.authAccess.username || '');
+    const senderName = isAnon ? 'Người dùng ẩn danh' : String(req.authAccess.name || senderId);
+
+    await withWriteLock('GOP_Y_WEB', async () => {
+      await damBaoTabGopYWeb();
+      await sheets.spreadsheets.values.append({
+        spreadsheetId: SPREADSHEET_ACCOUNT_ID,
+        range: `'${GOP_Y_TAB_NAME}'!A:K`,
+        valueInputOption: 'RAW',
+        requestBody: {
+          values: [[fbId, tsVN, senderRole, senderId, senderName, isAnon ? 'Có' : 'Không', cleanCat, String(numRating), cleanContent, 'Chưa xem', '']]
+        }
+      });
+    });
+
+    return res.json({
+      success: true,
+      id: fbId,
+      message: 'Cảm ơn bạn đã gửi góp ý! Ban điều hành KV2 đã tiếp nhận để cải tiến web ngày càng mượt hơn.'
+    });
+  } catch (err) {
+    console.error('Lỗi gửi góp ý web:', err.message);
+    return res.status(500).json({ success: false, message: 'Lỗi lưu góp ý: ' + err.message });
+  }
+});
+
+app.get('/api/admin/gop-y/list', requireSuperAdmin, async (req, res) => {
+  try {
+    res.setHeader('Cache-Control', 'no-store');
+    await damBaoTabGopYWeb();
+    const r = await sheets.spreadsheets.values.get({
+      spreadsheetId: SPREADSHEET_ACCOUNT_ID,
+      range: `'${GOP_Y_TAB_NAME}'!A2:K`
+    });
+    const rows = r.data.values || [];
+    const list = rows
+      .map((row, idx) => ({
+        rowIndex: idx + 2,
+        id: String(row[0] || '').trim(),
+        timestamp: String(row[1] || '').trim(),
+        role: String(row[2] || '').trim(),
+        senderId: String(row[3] || '').trim(),
+        senderName: String(row[4] || '').trim(),
+        anonymous: String(row[5] || '').trim() === 'Có',
+        category: String(row[6] || 'Đề xuất tính năng').trim(),
+        rating: parseInt(row[7], 10) || 5,
+        content: String(row[8] || '').trim(),
+        status: String(row[9] || 'Chưa xem').trim(),
+        adminNote: String(row[10] || '').trim()
+      }))
+      .filter(it => it.content || it.id)
+      .reverse();
+
+    const stats = {
+      total: list.length,
+      chuaXem: list.filter(i => i.status === 'Chưa xem').length,
+      dangXuLy: list.filter(i => i.status === 'Đang xử lý').length,
+      daXong: list.filter(i => i.status === 'Đã xong').length,
+      avgRating: list.length ? Number((list.reduce((s, x) => s + x.rating, 0) / list.length).toFixed(1)) : 0
+    };
+    return res.json({ success: true, stats, data: list });
+  } catch (err) {
+    console.error('Lỗi tải danh sách góp ý web:', err.message);
+    return res.status(500).json({ success: false, message: 'Lỗi tải danh sách góp ý: ' + err.message });
+  }
+});
+
+app.post('/api/admin/gop-y/update-status', requireSuperAdmin, async (req, res) => {
+  try {
+    const out = await withWriteLock('GOP_Y_WEB', async () => {
+      await damBaoTabGopYWeb();
+      const { rowIndex, id, status, adminNote } = req.body || {};
+      const allowedSt = ['Chưa xem', 'Đang xử lý', 'Đã xong'];
+      const cleanSt = allowedSt.includes(String(status || '').trim()) ? String(status).trim() : 'Đã xong';
+      const cleanNote = String(adminNote || '').trim();
+
+      let targetRow = parseInt(rowIndex, 10) || -1;
+      if (id) {
+        const r = await sheets.spreadsheets.values.get({
+          spreadsheetId: SPREADSHEET_ACCOUNT_ID,
+          range: `'${GOP_Y_TAB_NAME}'!A2:A`
+        });
+        const idx = (r.data.values || []).findIndex(row => String(row[0] || '').trim() === String(id).trim());
+        if (idx !== -1) targetRow = idx + 2;
+      }
+      if (targetRow < 2) return { status: 404, body: { success: false, message: 'Không tìm thấy dòng góp ý!' } };
+
+      await sheets.spreadsheets.values.update({
+        spreadsheetId: SPREADSHEET_ACCOUNT_ID,
+        range: `'${GOP_Y_TAB_NAME}'!J${targetRow}:K${targetRow}`,
+        valueInputOption: 'RAW',
+        requestBody: { values: [[cleanSt, cleanNote]] }
+      });
+      return { status: 200, body: { success: true, message: `Đã cập nhật trạng thái góp ý thành "${cleanSt}"!` } };
+    });
+    return res.status(out.status).json(out.body);
+  } catch (err) {
+    return res.status(500).json({ success: false, message: 'Lỗi cập nhật trạng thái góp ý: ' + err.message });
+  }
+});
 
 // Bộ xử lý lỗi Express toàn cục (tránh crash server khi client gửi JSON sai cú pháp)
 app.use((err, req, res, next) => {

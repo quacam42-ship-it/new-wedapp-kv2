@@ -740,6 +740,68 @@
     .rider-slot-pill.slot-mine { background: #eff6ff; border-color: #93c5fd; color: #1d4ed8; }
     .rider-slot-pill.slot-spec { background: #fffbeb; border-color: #fde68a; color: #b45309; }
 
+    /* HỆ THỐNG CHIP / NÚT LỌC ĐANG CHỌN RÕ NÉT (ÁP DỤNG CHUNG TOÀN WEB) */
+    .kv2-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      border-radius: 999px;
+      padding: 5px 12px;
+      font-size: 0.76rem;
+      font-weight: 700;
+      line-height: 1.25;
+      border: 1.5px solid #cbd5e1;
+      background: #ffffff !important;
+      color: #334155 !important;
+      cursor: pointer;
+      transition: all 0.14s ease;
+    }
+    .kv2-chip:hover { border-color: #64748b; background: #f8fafc !important; }
+    .kv2-chip.chip-green { border-color: #16a34a; color: #15803d !important; }
+    .kv2-chip.chip-amber { border-color: #d97706; color: #b45309 !important; }
+    .kv2-chip.chip-red   { border-color: #dc2626; color: #b91c1c !important; }
+    .kv2-chip.chip-blue  { border-color: #2563eb; color: #1d4ed8 !important; }
+
+    .kv2-chip.is-active {
+      background: #0f172a !important;
+      border-color: #0f172a !important;
+      color: #ffffff !important;
+      box-shadow: 0 0 0 3px rgba(15, 23, 42, 0.2), 0 3px 8px rgba(15, 23, 42, 0.16);
+      transform: translateY(-1px);
+    }
+    .kv2-chip.is-active::before {
+      content: "✓ ";
+      font-weight: 900;
+    }
+    .kv2-chip.chip-green.is-active {
+      background: #15803d !important;
+      border-color: #15803d !important;
+      color: #ffffff !important;
+      box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.26);
+    }
+    .kv2-chip.chip-amber.is-active {
+      background: #d97706 !important;
+      border-color: #d97706 !important;
+      color: #ffffff !important;
+      box-shadow: 0 0 0 3px rgba(217, 119, 6, 0.28);
+    }
+    .kv2-chip.chip-red.is-active {
+      background: #dc2626 !important;
+      border-color: #dc2626 !important;
+      color: #ffffff !important;
+      box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.26);
+    }
+    .kv2-chip.chip-blue.is-active {
+      background: #1d4ed8 !important;
+      border-color: #1d4ed8 !important;
+      color: #ffffff !important;
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.26);
+    }
+    .kv2-chip.is-active .badge {
+      background: rgba(255, 255, 255, 0.24) !important;
+      color: #ffffff !important;
+    }
+
     /* THANH ĐIỀU HƯỚNG ĐÁY CHO RIDER TRÊN MỌI MÀN HÌNH (THAY THẾ MENU ĐỈNH — ẨN ĐIỂM DANH QR) */
     #riderMobileBottomNav {
       display: none;
@@ -772,6 +834,7 @@
     }
     #riderMobileBottomNav .rider-bnav-btn {
       border: none;
+      border-radius: 12px;
       background: transparent;
       color: #64748b;
       font-size: 0.7rem;
@@ -781,10 +844,15 @@
       align-items: center;
       justify-content: center;
       gap: 1px;
-      padding: 3px 2px;
+      padding: 4px 2px;
+      transition: all 0.14s ease;
     }
     #riderMobileBottomNav .rider-bnav-btn i { font-size: 1.05rem; line-height: 1.1; }
-    #riderMobileBottomNav .rider-bnav-btn.active { color: #1d4ed8; }
+    #riderMobileBottomNav .rider-bnav-btn.active {
+      color: #1d4ed8;
+      background: #dbeafe;
+      box-shadow: inset 0 2.5px 0 #1d4ed8;
+    }
     /* THANH MENU CUỘN NGANG + NÚT MŨI TÊN QUA LẠI */
     .menu-scroll-wrapper {
       display: flex;
@@ -960,6 +1028,9 @@
  <button class="btn btn-xs btn-outline-warning py-0 px-2 fw-bold shadow-sm" id="btnEnablePushPhone" style="font-size:0.74rem; height:26px;" onclick="dangKyThongBaoDienThoai()" title="Bật nhận thông báo duyệt đơn OFF về điện thoại">
    <i class="bi bi-bell-fill me-1"></i>Bật TB
  </button>
+      <button class="btn btn-xs btn-outline-info py-0 px-2 fw-bold shadow-sm" id="btnOpenFeedbackTop" style="font-size:0.74rem; height:26px;" onclick="moModalGopYWeb()" title="Gửi góp ý cải tiến web KV2">
+        <i class="bi bi-chat-heart-fill me-1"></i>Góp ý
+      </button>
 
       <span class="badge bg-light text-dark font-monospace" id="userDisplayBadge" style="font-size:0.75rem;">Chưa đăng nhập</span>
       <!-- Các nút Admin, Reload, Thoát giữ nguyên... -->
@@ -2169,6 +2240,9 @@
                 <button type="button" class="rider-util-pill" onclick="caiDatAppLenDienThoai()" title="Ghim App ra màn hình chính">
                   <i class="bi bi-download text-info"></i>Tải App
                 </button>
+                <button type="button" class="rider-util-pill" onclick="moModalGopYWeb()" title="Gửi góp ý cải tiến web KV2">
+                  <i class="bi bi-chat-heart-fill text-warning"></i>Góp ý Web
+                </button>
                 <button type="button" class="rider-util-pill ms-auto" onclick="moModalHuongDanRider()" title="Xem hướng dẫn nhanh cho Rider">
                   <i class="bi bi-question-circle-fill text-warning"></i>Hướng dẫn
                 </button>
@@ -2307,6 +2381,16 @@
                   <div class="text-center text-muted small py-1" style="grid-column: span 7;">Đang tải slot tuần sau...</div>
                 </div>
               </div>
+
+              <!-- Ô GÓP Ý CẢI TIẾN WEB KV2 NGAY DƯỚI HỒ SƠ RIDER -->
+              <div class="border rounded-3 p-2 bg-primary-subtle border-primary-subtle d-flex align-items-center justify-content-between gap-2"
+                   style="cursor: pointer;" onclick="moModalGopYWeb()">
+                <div class="small" style="line-height: 1.3;">
+                  <div class="fw-bold text-primary" style="font-size: 11.5px;"><i class="bi bi-lightbulb-fill text-warning me-1"></i>Góp ý cải tiến Web KV2</div>
+                  <div class="text-muted" style="font-size: 10px;">Báo lỗi, đề xuất tính năng hoặc góp ý giao diện (hỗ trợ ẩn danh)</div>
+                </div>
+                <span class="badge bg-primary px-2 py-2 flex-shrink-0" style="font-size: 10.5px;">Góp ý →</span>
+              </div>
             </div>
           </div>
         </div>
@@ -2366,6 +2450,55 @@
           </div>
           <div class="modal-footer py-2 px-3 bg-light">
             <button type="button" class="btn btn-sm btn-primary fw-bold px-4" data-bs-dismiss="modal">Đã hiểu!</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL GÓP Ý CẢI TIẾN WEB KV2 (DÀNH CHO CẢ RIDER & FTE/ADMIN) -->
+    <div class="modal fade" id="modalGopYWeb" tabindex="-1" aria-hidden="true">
+      <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg" style="border-radius: 16px;">
+          <div class="modal-header bg-primary text-white py-2 px-3">
+            <h6 class="modal-title fw-bold mb-0"><i class="bi bi-lightbulb-fill text-warning me-2"></i>GÓP Ý CẢI TIẾN WEB ĐIỀU PHỐI KV2</h6>
+            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+          </div>
+          <div class="modal-body p-3">
+            <div class="small text-muted mb-2">Ý kiến của bạn sẽ được gửi trực tiếp tới quản trị viên để hoàn thiện web nhanh và dễ dùng hơn!</div>
+
+            <label class="form-label small fw-bold text-dark mb-1">1. Chọn chủ đề góp ý:</label>
+            <div id="gopYCategoryBar" class="d-flex flex-wrap gap-1 mb-3">
+              <button type="button" class="kv2-chip chip-blue is-active" data-cat="Đề xuất tính năng" onclick="chonChuDeGopY('Đề xuất tính năng')">✨ Đề xuất tính năng</button>
+              <button type="button" class="kv2-chip chip-red" data-cat="Báo lỗi" onclick="chonChuDeGopY('Báo lỗi')">🐛 Báo lỗi</button>
+              <button type="button" class="kv2-chip chip-amber" data-cat="Giao diện" onclick="chonChuDeGopY('Giao diện')">📱 Giao diện</button>
+              <button type="button" class="kv2-chip chip-green" data-cat="Tốc độ / Khác" onclick="chonChuDeGopY('Tốc độ / Khác')">🚀 Tốc độ / Khác</button>
+            </div>
+
+            <label class="form-label small fw-bold text-dark mb-1">2. Mức độ hài lòng với web hiện tại:</label>
+            <div id="gopYStarsBar" class="d-flex align-items-center gap-1 mb-3">
+              <button type="button" class="btn btn-sm btn-warning fw-bold px-2 py-1" data-star="1" onclick="chonSaoGopY(1)">★</button>
+              <button type="button" class="btn btn-sm btn-warning fw-bold px-2 py-1" data-star="2" onclick="chonSaoGopY(2)">★</button>
+              <button type="button" class="btn btn-sm btn-warning fw-bold px-2 py-1" data-star="3" onclick="chonSaoGopY(3)">★</button>
+              <button type="button" class="btn btn-sm btn-warning fw-bold px-2 py-1" data-star="4" onclick="chonSaoGopY(4)">★</button>
+              <button type="button" class="btn btn-sm btn-warning fw-bold px-2 py-1" data-star="5" onclick="chonSaoGopY(5)">★</button>
+              <span class="small fw-bold text-primary ms-2" id="lblSaoGopY">5/5 — Rất tốt</span>
+            </div>
+
+            <label class="form-label small fw-bold text-dark mb-1">3. Nội dung góp ý chi tiết (tối thiểu 5 ký tự):</label>
+            <textarea id="txtNoiDungGopY" class="form-control form-control-sm mb-2" rows="4" maxlength="1500" placeholder="VD: Mong thêm nút xem nhanh lịch..., hoặc ở mục ... trên điện thoại bị ..."></textarea>
+
+            <div class="form-check small">
+              <input class="form-check-input" type="checkbox" id="chkGopYAnDanh">
+              <label class="form-check-label text-secondary fw-semibold" for="chkGopYAnDanh">
+                Gửi ẩn danh (không hiện Họ tên &amp; Mã ID của tôi)
+              </label>
+            </div>
+          </div>
+          <div class="modal-footer bg-light py-2 px-3 d-flex justify-content-between">
+            <button type="button" class="btn btn-sm btn-secondary fw-bold" data-bs-dismiss="modal">Đóng</button>
+            <button type="button" class="btn btn-sm btn-primary fw-bold px-4" id="btnSubmitGopYWeb" onclick="guiGopYWeb()">
+              <i class="bi bi-send-fill me-1"></i>Gửi góp ý ngay
+            </button>
           </div>
         </div>
       </div>
@@ -3383,9 +3516,9 @@
 
 
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-  <script src="/js/lich-off.js?v=20261221a"></script>
-  <script src="/js/thong-tin-rider.js?v=20261221a"></script>
-  <script src="/js/profile_rider.js?v=20261221a"></script>
+  <script src="/js/lich-off.js?v=20261221b"></script>
+  <script src="/js/thong-tin-rider.js?v=20261221b"></script>
+  <script src="/js/profile_rider.js?v=20261221b"></script>
   <script src="/js/performance_rider.js?v=20261110"></script>
   <script src="/js/doi-des.js?v=20261220"></script>
   <script src="/js/lich-xe.js?v=20261220"></script>
@@ -3395,6 +3528,76 @@
     window.moModalHuongDanRider = function() {
       const m = document.getElementById('modalHuongDanRider');
       if (m) bootstrap.Modal.getOrCreateInstance(m).show();
+    };
+
+    // ========= HỘP GÓP Ý CẢI TIẾN WEB KV2 =========
+    let _gopYCategory = 'Đề xuất tính năng';
+    let _gopYRating = 5;
+
+    window.moModalGopYWeb = function() {
+      const ta = document.getElementById('txtNoiDungGopY');
+      if (ta) ta.value = '';
+      const chk = document.getElementById('chkGopYAnDanh');
+      if (chk) chk.checked = false;
+      window.chonChuDeGopY('Đề xuất tính năng');
+      window.chonSaoGopY(5);
+      const m = document.getElementById('modalGopYWeb');
+      if (m) bootstrap.Modal.getOrCreateInstance(m).show();
+      setTimeout(() => ta?.focus(), 200);
+    };
+
+    window.chonChuDeGopY = function(cat) {
+      _gopYCategory = cat || 'Đề xuất tính năng';
+      document.querySelectorAll('#gopYCategoryBar .kv2-chip').forEach(btn => {
+        btn.classList.toggle('is-active', btn.getAttribute('data-cat') === _gopYCategory);
+      });
+    };
+
+    window.chonSaoGopY = function(n) {
+      _gopYRating = Math.min(5, Math.max(1, parseInt(n, 10) || 5));
+      const labels = { 1: '1/5 — Cần sửa gấp', 2: '2/5 — Chưa tiện', 3: '3/5 — Bình thường', 4: '4/5 — Khá tốt', 5: '5/5 — Rất tốt' };
+      document.querySelectorAll('#gopYStarsBar button[data-star]').forEach(btn => {
+        const s = parseInt(btn.getAttribute('data-star'), 10);
+        btn.className = s <= _gopYRating ? 'btn btn-sm btn-warning fw-bold px-2 py-1' : 'btn btn-sm btn-outline-secondary fw-bold px-2 py-1';
+      });
+      const lbl = document.getElementById('lblSaoGopY');
+      if (lbl) lbl.innerText = labels[_gopYRating] || `${_gopYRating}/5`;
+    };
+
+    window.guiGopYWeb = async function() {
+      const ta = document.getElementById('txtNoiDungGopY');
+      const content = (ta?.value || '').trim();
+      if (content.length < 5) {
+        alert('⚠️ Vui lòng nhập nội dung góp ý rõ ràng (tối thiểu 5 ký tự)!');
+        ta?.focus();
+        return;
+      }
+      const btn = document.getElementById('btnSubmitGopYWeb');
+      if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Đang gửi...'; }
+      try {
+        const res = await fetch(`${API_BASE}/gop-y/create`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'same-origin',
+          body: JSON.stringify({
+            category: _gopYCategory,
+            rating: _gopYRating,
+            content,
+            anonymous: Boolean(document.getElementById('chkGopYAnDanh')?.checked)
+          })
+        });
+        const data = await res.json();
+        if (res.ok && data.success) {
+          alert('✅ ' + data.message);
+          bootstrap.Modal.getInstance(document.getElementById('modalGopYWeb'))?.hide();
+        } else {
+          alert('❌ ' + (data.message || 'Không thể gửi góp ý lúc này!'));
+        }
+      } catch (e) {
+        alert('❌ Lỗi kết nối máy chủ khi gửi góp ý!');
+      } finally {
+        if (btn) { btn.disabled = false; btn.innerHTML = '<i class="bi bi-send-fill me-1"></i>Gửi góp ý ngay'; }
+      }
     };
 
     window.escapeHtmlSafe = function(str) {
