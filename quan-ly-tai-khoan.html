@@ -92,6 +92,14 @@
     .kv2-chip.chip-amber.is-active { background: #d97706 !important; border-color: #d97706 !important; color: #ffffff !important; box-shadow: 0 0 0 3px rgba(217, 119, 6, 0.28); }
     .kv2-chip.chip-red.is-active   { background: #dc2626 !important; border-color: #dc2626 !important; color: #ffffff !important; box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.26); }
     .kv2-chip.chip-blue.is-active  { background: #1d4ed8 !important; border-color: #1d4ed8 !important; color: #ffffff !important; box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.26); }
+    @media (max-width: 768px) {
+      .admin-topbar { padding: 8px 10px !important; }
+      .admin-topbar .topbar-title { font-size: 0.84rem !important; line-height: 1.3; }
+      .kpi-box { padding: 9px 10px !important; }
+      .kpi-val { font-size: 1.2rem !important; }
+      .acc-search-wrap { max-width: 100% !important; width: 100% !important; }
+      .kv2-chip { font-size: 0.72rem; padding: 5px 10px; }
+    }
   </style>
 </head>
 <body>
@@ -100,7 +108,7 @@
     <div class="container-fluid d-flex flex-wrap justify-content-between align-items-center gap-2" style="max-width: 1440px;">
       <div class="d-flex align-items-center gap-2">
         <span class="badge bg-warning text-dark fw-bold px-2 py-1"><i class="bi bi-shield-lock-fill me-1"></i>CHỈ SUPER ADMIN</span>
-        <div class="fw-bold" style="font-size: 0.96rem;">QUẢN LÝ TÀI KHOẢN &amp; CẤP LẠI MẬT KHẨU KV2</div>
+        <div class="fw-bold topbar-title" style="font-size: 0.96rem;">QUẢN LÝ TÀI KHOẢN &amp; CẤP LẠI MẬT KHẨU KV2</div>
       </div>
       <div class="d-flex align-items-center gap-2 flex-wrap">
         <span class="badge bg-light text-dark font-monospace" id="lblAdminIdentity">👑 SUPER ADMIN</span>
@@ -182,7 +190,7 @@
           <i class="bi bi-lightbulb-fill"></i>Hộp Góp Ý Web (<span id="cntTabFeedback">0</span>)
         </button>
       </div>
-      <div class="input-group input-group-sm" style="max-width: 380px;">
+      <div class="input-group input-group-sm acc-search-wrap" style="max-width: 380px;">
         <span class="input-group-text bg-white"><i class="bi bi-search text-primary"></i></span>
         <input type="text" id="txtSearchAcc" class="form-control fw-semibold" placeholder="Tìm nhanh Mã ID, Họ Tên (không dấu ok), SĐT, BSX..." oninput="renderActiveTab()">
         <button type="button" class="btn btn-outline-secondary" onclick="document.getElementById('txtSearchAcc').value=''; renderActiveTab();" title="Xóa tìm kiếm"><i class="bi bi-x-lg"></i></button>
@@ -235,7 +243,8 @@
 
     <!-- DANH SÁCH FTE -->
     <div id="panelFteList" class="d-none">
-      <div class="card border-0 shadow-sm rounded-4 overflow-hidden">
+      <div id="fteMobileCards" class="d-md-none d-flex flex-column gap-2"></div>
+      <div class="card border-0 shadow-sm rounded-4 overflow-hidden d-none d-md-block">
         <div class="table-responsive" style="max-height: calc(100vh - 300px); overflow-y: auto;">
           <table class="table table-hover table-bordered align-middle mb-0 text-center">
             <thead class="table-dark sticky-top">
@@ -551,8 +560,10 @@
           return kwTokens.every(tk => hay.includes(tk));
         });
         const tbody = document.getElementById('tbodyFtes');
+        const fteMobWrap = document.getElementById('fteMobileCards');
         if (filteredF.length === 0) {
           tbody.innerHTML = '<tr><td colspan="7" class="py-4 text-muted">Không tìm thấy tài khoản FTE nào!</td></tr>';
+          if (fteMobWrap) fteMobWrap.innerHTML = '<div class="acc-card-mobile text-center text-muted py-4">Không tìm thấy tài khoản FTE nào!</div>';
           return;
         }
         tbody.innerHTML = filteredF.map((f, idx) => {
@@ -576,6 +587,34 @@
               </td>
             </tr>`;
         }).join('');
+        if (fteMobWrap) {
+          fteMobWrap.innerHTML = filteredF.map(f => {
+            const safeU = esc(f.username).replace(/'/g, "\\'");
+            const safeN = esc(f.fullName).replace(/'/g, "\\'");
+            return `
+              <div class="acc-card-mobile">
+                <div class="d-flex justify-content-between align-items-start gap-2">
+                  <div style="min-width:0;">
+                    <div class="rider-name-clean">${esc(f.fullName)}</div>
+                    <div class="small font-monospace text-primary fw-bold">${esc(f.username)}</div>
+                    <div class="d-flex flex-wrap gap-1 mt-1">
+                      <span class="badge ${f.role === 'SUPER_ADMIN' ? 'bg-warning text-dark' : 'bg-info text-dark'}" style="font-size:10px;">${esc(f.role)}</span>
+                      <span class="badge ${f.status === 'Đã duyệt' ? 'bg-success' : (f.status === 'Bị khóa' ? 'bg-danger' : 'bg-secondary')}" style="font-size:10px;">${esc(f.status)}</span>
+                    </div>
+                  </div>
+                  <div class="flex-shrink-0">${passBadgeHtml(f.passwordStatus)}</div>
+                </div>
+                <div class="d-flex gap-1 mt-2 pt-2 border-top">
+                  <button type="button" class="btn btn-sm btn-outline-warning text-dark fw-bold flex-fill py-1" style="font-size:0.74rem;" onclick="resetDefaultFte('${safeU}','${safeN}')">
+                    <i class="bi bi-arrow-counterclockwise me-1"></i>Reset = User
+                  </button>
+                  <button type="button" class="btn btn-sm btn-primary fw-bold flex-fill py-1" style="font-size:0.74rem;" onclick="openIssueModal('FTE','${safeU}','${safeN}')">
+                    <i class="bi bi-key-fill me-1"></i>Cấp MK mới
+                  </button>
+                </div>
+              </div>`;
+          }).join('');
+        }
       } else {
         const wrap = document.getElementById('feedbackListWrap');
         const filteredFb = allFeedbacks.filter(it => {

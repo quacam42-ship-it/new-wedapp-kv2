@@ -42,6 +42,11 @@ window.checkDonChuaDuyet = async function(showTopBanner = true) {
                 badgeMenu.innerText = pending;
                 badgeMenu.style.display = pending > 0 ? 'inline-block' : 'none';
             }
+            const badgeStaffBottom = document.getElementById('badgeStaffBnavOff');
+            if (badgeStaffBottom) {
+                badgeStaffBottom.innerText = pending > 99 ? '99+' : pending;
+                badgeStaffBottom.style.display = pending > 0 ? 'inline-block' : 'none';
+            }
             const banner = document.getElementById('bannerDuyetOffDauTrang');
             const bannerTxt = document.getElementById('txtBannerDuyetOffDauTrang');
             if (banner && bannerTxt) {
