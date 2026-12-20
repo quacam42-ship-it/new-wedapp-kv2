@@ -964,6 +964,9 @@
       <span class="badge bg-light text-dark font-monospace" id="userDisplayBadge" style="font-size:0.75rem;">Chưa đăng nhập</span>
       <!-- Các nút Admin, Reload, Thoát giữ nguyên... -->
       <!-- Nút dành riêng cho Super Admin -->
+      <a class="btn btn-xs btn-outline-warning py-0 px-2 fw-bold text-decoration-none" id="btnAdminManageAccounts" href="/quan-ly-tai-khoan" style="display:none; font-size:0.72rem; height:26px; align-items:center;" title="Trang riêng chỉ Super Admin vô được để cấp lại mật khẩu Rider / FTE">
+        🔑 Cấp MK Acc
+      </a>
       <button class="btn btn-xs btn-warning py-0 px-2 fw-bold" id="btnAdminManageUsers" style="display:none; font-size:0.72rem; height:26px;" onclick="moModalQuanLyFTE()">
         👑 Quản Lý FTE
       </button>
@@ -5708,7 +5711,7 @@ let currentUser = null;
     }
 
     function apDungPhanQuyen(user) {
-      const badge = document.getElementById('userDisplayBadge'), btnAdmin = document.getElementById('btnAdminManageUsers'), perms = user.permissions || {};
+      const badge = document.getElementById('userDisplayBadge'), btnAdmin = document.getElementById('btnAdminManageUsers'), btnAccAdmin = document.getElementById('btnAdminManageAccounts'), perms = user.permissions || {};
       const roleUpper = (user.role || '').toString().trim().toUpperCase();
       const isRider = roleUpper === 'RIDER';
       const isOtherFte = roleUpper === 'FTE_OTHER_KV';
@@ -5721,6 +5724,7 @@ let currentUser = null;
           badge.innerText = `👑 ADMIN: ${user.name}`;
         }
         if (btnAdmin) btnAdmin.style.display = 'inline-block';
+        if (btnAccAdmin) btnAccAdmin.style.display = 'inline-flex';
         datTrangThaiMenuToanBo(true, true);
         setTimeout(capNhatMuiTenMenu, 100);
         if (typeof window.checkDonChuaDuyet === 'function') window.checkDonChuaDuyet(true);
@@ -5732,6 +5736,7 @@ let currentUser = null;
       }
 
       if (btnAdmin) btnAdmin.style.display = 'none';
+      if (btnAccAdmin) btnAccAdmin.style.display = 'none';
       if (badge) {
         const kvTxt = user.coverage ? user.coverage : (roleUpper === 'FTE' ? 'KV 2' : 'Khác KV2');
         if (roleUpper === 'FTE') {

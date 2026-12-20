@@ -1,0 +1,620 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Quản Lý Tài Khoản &amp; Cấp Lại Mật Khẩu — Chỉ Super Admin KV2</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css">
+  <style>
+    body {
+      background: #f1f5f9;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      color: #0f172a;
+    }
+    .admin-topbar {
+      background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+      color: #ffffff;
+      position: sticky;
+      top: 0;
+      z-index: 1030;
+      box-shadow: 0 4px 16px rgba(15, 23, 42, 0.18);
+    }
+    .kpi-box {
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 14px;
+      padding: 12px 14px;
+      height: 100%;
+    }
+    .kpi-label {
+      font-size: 0.72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      color: #64748b;
+    }
+    .kpi-val {
+      font-size: 1.45rem;
+      font-weight: 800;
+      line-height: 1.2;
+      margin-top: 2px;
+    }
+    .acc-card-mobile {
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 14px;
+      padding: 11px 13px;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+    }
+    .rider-name-clean {
+      font-weight: 800;
+      line-height: 1.45;
+      color: #0f172a;
+    }
+    .table th {
+      font-size: 0.76rem;
+      white-space: nowrap;
+    }
+    .table td {
+      font-size: 0.82rem;
+      vertical-align: middle;
+    }
+  </style>
+</head>
+<body>
+  <!-- TOPBAR CHỈ SUPER ADMIN -->
+  <div class="admin-topbar py-2 px-3">
+    <div class="container-fluid d-flex flex-wrap justify-content-between align-items-center gap-2" style="max-width: 1440px;">
+      <div class="d-flex align-items-center gap-2">
+        <span class="badge bg-warning text-dark fw-bold px-2 py-1"><i class="bi bi-shield-lock-fill me-1"></i>CHỈ SUPER ADMIN</span>
+        <div class="fw-bold" style="font-size: 0.96rem;">QUẢN LÝ TÀI KHOẢN &amp; CẤP LẠI MẬT KHẨU KV2</div>
+      </div>
+      <div class="d-flex align-items-center gap-2 flex-wrap">
+        <span class="badge bg-light text-dark font-monospace" id="lblAdminIdentity">👑 SUPER ADMIN</span>
+        <button type="button" class="btn btn-sm btn-outline-light fw-bold py-1 px-2" onclick="loadAccountsData(true)">
+          <i class="bi bi-arrow-clockwise me-1"></i>Tải lại
+        </button>
+        <a href="/" class="btn btn-sm btn-warning text-dark fw-bold py-1 px-3 text-decoration-none">
+          <i class="bi bi-arrow-left me-1"></i>Về Điều Phối KV2
+        </a>
+      </div>
+    </div>
+  </div>
+
+  <div class="container-fluid py-3 px-2 px-md-3" style="max-width: 1440px;">
+    <!-- HƯỚNG DẪN BẢO MẬT NHANH -->
+    <div class="alert alert-primary border-primary-subtle shadow-sm py-2 px-3 mb-3 small" style="border-radius: 12px; line-height: 1.45;">
+      <i class="bi bi-shield-check text-primary me-1"></i>
+      <b>Cơ chế bảo mật mật khẩu (bcrypt):</b> Mật khẩu Rider trên Google Sheet được mã hóa 1 chiều để không ai (kể cả khi lộ file) xem trộm được mật khẩu cũ.
+      Khi Rider quên mật khẩu, bạn chỉ cần gõ <b>Mã ID / Tên / SĐT</b> bên dưới → bấm <b>Reset = Mã ID</b> (Rider đăng nhập bằng Mã ID và tự đổi MK mới) hoặc bấm <b>Cấp MK mới</b> rồi bấm <b>Copy tin nhắn gửi Zalo</b> trong 1 chạm!
+    </div>
+
+    <!-- 4 Ô THỐNG KÊ NHANH -->
+    <div class="row g-2 mb-3">
+      <div class="col-6 col-md-3">
+        <div class="kpi-box">
+          <div class="kpi-label">Tổng Rider KV2</div>
+          <div class="kpi-val text-primary font-monospace" id="statTotalRiders">—</div>
+          <div class="small text-muted">Đồng bộ TỔNG QUAN RD</div>
+        </div>
+      </div>
+      <div class="col-6 col-md-3">
+        <div class="kpi-box">
+          <div class="kpi-label">Đã đổi mật khẩu</div>
+          <div class="kpi-val text-success font-monospace" id="statChangedPass">—</div>
+          <div class="small text-muted">Đang mã hóa bcrypt</div>
+        </div>
+      </div>
+      <div class="col-6 col-md-3">
+        <div class="kpi-box">
+          <div class="kpi-label">MK mặc định / Chưa kích hoạt</div>
+          <div class="kpi-val text-warning font-monospace" id="statDefaultPass">—</div>
+          <div class="small text-muted">Đăng nhập lần đầu = Mã ID</div>
+        </div>
+      </div>
+      <div class="col-6 col-md-3">
+        <div class="kpi-box">
+          <div class="kpi-label">Thiếu SĐT / Tổng FTE</div>
+          <div class="kpi-val text-danger font-monospace" id="statMissingAndFte">—</div>
+          <div class="small text-muted" id="subStatFte">Đang tải...</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- THANH CHUYỂN TAB RIDER / FTE -->
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+      <div class="btn-group shadow-sm" role="group">
+        <button type="button" id="btnTabRider" class="btn btn-sm btn-primary fw-bold px-3" onclick="switchAccTab('RIDER')">
+          <i class="bi bi-bicycle me-1"></i>Tài khoản Rider (<span id="cntTabRider">0</span>)
+        </button>
+        <button type="button" id="btnTabFte" class="btn btn-sm btn-outline-primary bg-white fw-bold px-3" onclick="switchAccTab('FTE')">
+          <i class="bi bi-person-badge-fill me-1"></i>Tài khoản FTE (<span id="cntTabFte">0</span>)
+        </button>
+      </div>
+      <div class="input-group input-group-sm" style="max-width: 380px;">
+        <span class="input-group-text bg-white"><i class="bi bi-search text-primary"></i></span>
+        <input type="text" id="txtSearchAcc" class="form-control fw-semibold" placeholder="Tìm nhanh Mã ID, Họ Tên (không dấu ok), SĐT, BSX..." oninput="renderActiveTab()">
+        <button type="button" class="btn btn-outline-secondary" onclick="document.getElementById('txtSearchAcc').value=''; renderActiveTab();" title="Xóa tìm kiếm"><i class="bi bi-x-lg"></i></button>
+      </div>
+    </div>
+
+    <!-- BỘ LỌC NHANH RIDER -->
+    <div id="barRiderFilters" class="d-flex flex-wrap gap-1 mb-2">
+      <button type="button" data-f="ALL" onclick="setRiderFilter('ALL')" class="btn btn-xs rounded-pill fw-bold px-3 py-1 btn-dark text-white filter-chip" style="font-size:0.75rem;">Tất cả</button>
+      <button type="button" data-f="CHANGED" onclick="setRiderFilter('CHANGED')" class="btn btn-xs rounded-pill fw-bold px-3 py-1 btn-outline-success bg-white filter-chip" style="font-size:0.75rem;">🔒 Đã đổi MK</button>
+      <button type="button" data-f="DEFAULT" onclick="setRiderFilter('DEFAULT')" class="btn btn-xs rounded-pill fw-bold px-3 py-1 btn-outline-warning text-dark bg-white filter-chip" style="font-size:0.75rem;">🔓 MK mặc định / Chưa kích hoạt</button>
+      <button type="button" data-f="NO_PHONE" onclick="setRiderFilter('NO_PHONE')" class="btn btn-xs rounded-pill fw-bold px-3 py-1 btn-outline-danger bg-white filter-chip" style="font-size:0.75rem;">📞 Thiếu SĐT</button>
+    </div>
+
+    <!-- DANH SÁCH RIDER -->
+    <div id="panelRiderList">
+      <div id="riderMobileCards" class="d-md-none d-flex flex-column gap-2"></div>
+      <div class="card border-0 shadow-sm rounded-4 overflow-hidden d-none d-md-block">
+        <div class="table-responsive" style="max-height: calc(100vh - 320px); overflow-y: auto;">
+          <table class="table table-hover table-bordered align-middle mb-0 text-center">
+            <thead class="table-dark sticky-top">
+              <tr>
+                <th style="width: 45px;">#</th>
+                <th style="width: 90px;">Mã ID</th>
+                <th class="text-start" style="min-width: 185px;">Họ và Tên</th>
+                <th style="width: 80px;">Ca</th>
+                <th class="text-start" style="min-width: 155px;">Quận / Phường Deli</th>
+                <th style="width: 120px;">SĐT</th>
+                <th style="width: 145px;">Trạng thái MK</th>
+                <th style="width: 270px;">Thao tác Super Admin</th>
+              </tr>
+            </thead>
+            <tbody id="tbodyRiders">
+              <tr><td colspan="8" class="py-4 text-muted"><span class="spinner-border spinner-border-sm me-2"></span>Đang tải danh sách tài khoản...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- DANH SÁCH FTE -->
+    <div id="panelFteList" class="d-none">
+      <div class="card border-0 shadow-sm rounded-4 overflow-hidden">
+        <div class="table-responsive" style="max-height: calc(100vh - 300px); overflow-y: auto;">
+          <table class="table table-hover table-bordered align-middle mb-0 text-center">
+            <thead class="table-dark sticky-top">
+              <tr>
+                <th style="width: 45px;">#</th>
+                <th class="text-start">Tài khoản / Mã Ops</th>
+                <th class="text-start">Họ và Tên</th>
+                <th>Vai trò</th>
+                <th>Trạng thái</th>
+                <th>Mật khẩu</th>
+                <th style="width: 250px;">Cấp lại mật khẩu</th>
+              </tr>
+            </thead>
+            <tbody id="tbodyFtes"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL CẤP MẬT KHẨU MỚI -->
+  <div class="modal fade" id="modalIssuePass" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content border-0 shadow-lg" style="border-radius: 16px;">
+        <div class="modal-header bg-primary text-white py-2 px-3">
+          <h6 class="modal-title fw-bold mb-0"><i class="bi bi-key-fill text-warning me-2"></i>CẤP MẬT KHẨU MỚI</h6>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body p-3">
+          <div id="issueTargetSummary" class="alert alert-info py-2 px-3 small fw-semibold mb-3"></div>
+          <label class="form-label small fw-bold">Nhập mật khẩu mới (hỗ trợ số 0 ở đầu, tối thiểu 4 ký tự):</label>
+          <div class="input-group mb-2">
+            <input type="text" id="txtIssueNewPass" class="form-control font-monospace fw-bold fs-5 text-primary" placeholder="VD: 084921">
+            <button type="button" class="btn btn-outline-primary fw-bold" onclick="generateRandom6Digits()">
+              <i class="bi bi-shuffle me-1"></i>Tự sinh 6 số
+            </button>
+          </div>
+          <div class="small text-muted">
+            Hệ thống tự mã hóa <b>bcrypt</b> và lưu bằng chế độ <b>RAW</b> nên giữ nguyên tuyệt đối số <b>0</b> ở đầu.
+          </div>
+        </div>
+        <div class="modal-footer bg-light py-2 px-3">
+          <button type="button" class="btn btn-sm btn-secondary fw-bold" data-bs-dismiss="modal">Hủy</button>
+          <button type="button" class="btn btn-sm btn-primary fw-bold px-4" id="btnConfirmIssuePass" onclick="submitCustomPass()">
+            <i class="bi bi-check-circle-fill me-1"></i>Xác nhận cấp MK
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL KẾT QUẢ + COPY TIN NHẮN ZALO -->
+  <div class="modal fade" id="modalPassResult" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content border-0 shadow-lg" style="border-radius: 16px;">
+        <div class="modal-header bg-success text-white py-2 px-3">
+          <h6 class="modal-title fw-bold mb-0"><i class="bi bi-check-circle-fill me-2"></i>ĐÃ CẤP LẠI MẬT KHẨU THÀNH CÔNG</h6>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body p-3">
+          <div class="text-center p-3 rounded-3 bg-success-subtle border border-success mb-3">
+            <div class="small text-muted fw-bold" id="resTargetLabel">Rider</div>
+            <div class="fs-2 fw-bold font-monospace text-success mt-1" id="resPasswordCode">------</div>
+            <div class="small text-dark mt-1" id="resPassNote"></div>
+          </div>
+          <label class="form-label small fw-bold text-secondary">Tin nhắn mẫu gửi Zalo cho nhân sự:</label>
+          <textarea id="txtZaloMessage" class="form-control form-control-sm bg-light" rows="4" readonly></textarea>
+        </div>
+        <div class="modal-footer bg-light py-2 px-3 d-flex justify-content-between">
+          <button type="button" class="btn btn-sm btn-secondary fw-bold" data-bs-dismiss="modal">Đóng</button>
+          <button type="button" class="btn btn-sm btn-success fw-bold px-4" onclick="copyZaloMessage()">
+            <i class="bi bi-clipboard-check-fill me-1"></i>Copy tin nhắn gửi Zalo
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL SỬA NHANH THÔNG TIN RIDER -->
+  <div class="modal fade" id="modalEditRiderInfo" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content border-0 shadow-lg" style="border-radius: 16px;">
+        <div class="modal-header bg-dark text-white py-2 px-3">
+          <h6 class="modal-title fw-bold mb-0"><i class="bi bi-pencil-square text-warning me-2"></i>CẬP NHẬT HỒ SƠ RIDER</h6>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body p-3">
+          <div id="editRiderLabel" class="fw-bold text-primary mb-2"></div>
+          <div class="mb-2">
+            <label class="form-label small fw-bold mb-1">Số điện thoại (giữ nguyên số 0 đầu):</label>
+            <input type="text" id="editRiderPhone" class="form-control form-control-sm font-monospace fw-bold text-success" placeholder="VD: 0901234567">
+          </div>
+          <div class="mb-2">
+            <label class="form-label small fw-bold mb-1">Quận ở hiện tại:</label>
+            <input type="text" id="editRiderQuanO" class="form-control form-control-sm" placeholder="VD: Quận 7, Bình Thạnh...">
+          </div>
+          <div class="mb-2">
+            <label class="form-label small fw-bold mb-1">Biển số xe:</label>
+            <input type="text" id="editRiderBsx" class="form-control form-control-sm font-monospace text-uppercase fw-bold" placeholder="VD: 59X3-123.45">
+          </div>
+        </div>
+        <div class="modal-footer bg-light py-2 px-3">
+          <button type="button" class="btn btn-sm btn-secondary fw-bold" data-bs-dismiss="modal">Hủy</button>
+          <button type="button" class="btn btn-sm btn-success fw-bold px-4" id="btnSaveRiderInfoAdmin" onclick="submitAdminRiderInfo()">
+            <i class="bi bi-floppy-fill me-1"></i>Lưu thay đổi
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+  <script>
+    let allRiders = [];
+    let allFtes = [];
+    let currentAccTab = 'RIDER';
+    let currentRiderFilter = 'ALL';
+    let issueTarget = null; // { type: 'RIDER' | 'FTE', id, name }
+    let editInfoRiderId = '';
+
+    function esc(s) {
+      return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+    function norm(s) {
+      return String(s || '').normalize('NFC').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/\s+/g, ' ').trim();
+    }
+
+    async function loadAccountsData(force = false) {
+      try {
+        const res = await fetch(`/api/admin/accounts-overview${force ? '?force=1' : ''}`, { credentials: 'same-origin', cache: 'no-store' });
+        if (res.status === 401 || res.status === 403) {
+          alert('⛔ Phiên Super Admin đã hết hạn hoặc bạn không có quyền truy cập!');
+          window.location.href = '/';
+          return;
+        }
+        const data = await res.json();
+        if (!data.success) throw new Error(data.message || 'Lỗi tải dữ liệu');
+
+        allRiders = data.riders || [];
+        allFtes = data.ftes || [];
+
+        document.getElementById('lblAdminIdentity').innerText = `👑 ADMIN: ${data.adminName || 'SUPER ADMIN'}`;
+        document.getElementById('statTotalRiders').innerText = data.stats?.totalRiders ?? allRiders.length;
+        document.getElementById('statChangedPass').innerText = data.stats?.changedPass ?? 0;
+        document.getElementById('statDefaultPass').innerText = data.stats?.defaultOrInactive ?? 0;
+        document.getElementById('statMissingAndFte').innerText = `${data.stats?.missingPhone ?? 0} / ${data.stats?.totalFtes ?? allFtes.length}`;
+        document.getElementById('subStatFte').innerText = `${data.stats?.missingPhone ?? 0} RD thiếu SĐT • ${data.stats?.totalFtes ?? allFtes.length} TK FTE`;
+        document.getElementById('cntTabRider').innerText = allRiders.length;
+        document.getElementById('cntTabFte').innerText = allFtes.length;
+
+        renderActiveTab();
+      } catch (err) {
+        document.getElementById('tbodyRiders').innerHTML = `<tr><td colspan="8" class="text-danger py-4">Lỗi tải dữ liệu: ${esc(err.message)}</td></tr>`;
+      }
+    }
+
+    function switchAccTab(tab) {
+      currentAccTab = tab;
+      const isR = tab === 'RIDER';
+      document.getElementById('panelRiderList').classList.toggle('d-none', !isR);
+      document.getElementById('barRiderFilters').classList.toggle('d-none', !isR);
+      document.getElementById('panelFteList').classList.toggle('d-none', isR);
+      document.getElementById('btnTabRider').className = `btn btn-sm fw-bold px-3 ${isR ? 'btn-primary' : 'btn-outline-primary bg-white'}`;
+      document.getElementById('btnTabFte').className = `btn btn-sm fw-bold px-3 ${!isR ? 'btn-primary' : 'btn-outline-primary bg-white'}`;
+      renderActiveTab();
+    }
+
+    function setRiderFilter(f) {
+      currentRiderFilter = f;
+      document.querySelectorAll('#barRiderFilters .filter-chip').forEach(btn => {
+        const act = btn.getAttribute('data-f') === f;
+        btn.classList.toggle('btn-dark', act);
+        btn.classList.toggle('text-white', act);
+        if (!act) {
+          btn.classList.remove('btn-dark', 'text-white');
+        }
+      });
+      renderActiveTab();
+    }
+
+    function passBadgeHtml(st) {
+      if (st === 'DA_DOI_BCRYPT') return '<span class="badge bg-success-subtle text-success border border-success-subtle"><i class="bi bi-lock-fill me-1"></i>Đã đổi MK (bcrypt)</span>';
+      if (st === 'DA_DOI_CU') return '<span class="badge bg-info-subtle text-info border border-info-subtle"><i class="bi bi-lock me-1"></i>Đã đổi MK (cũ)</span>';
+      if (st === 'MAC_DINH') return '<span class="badge bg-warning-subtle text-dark border border-warning"><i class="bi bi-unlock me-1"></i>Mặc định = Mã ID</span>';
+      return '<span class="badge bg-secondary-subtle text-secondary border">Chưa đăng nhập</span>';
+    }
+
+    function renderActiveTab() {
+      const kwTokens = norm(document.getElementById('txtSearchAcc')?.value || '').split(' ').filter(Boolean);
+      if (currentAccTab === 'RIDER') {
+        const filtered = allRiders.filter(r => {
+          if (currentRiderFilter === 'CHANGED' && r.passwordStatus !== 'DA_DOI_BCRYPT' && r.passwordStatus !== 'DA_DOI_CU') return false;
+          if (currentRiderFilter === 'DEFAULT' && r.passwordStatus !== 'MAC_DINH' && r.passwordStatus !== 'CHUA_KICH_HOAT') return false;
+          if (currentRiderFilter === 'NO_PHONE' && r.phone && r.phone.length >= 9) return false;
+          if (kwTokens.length === 0) return true;
+          const hay = norm(`${r.id} ${r.name} ${r.ca} ${r.quanDeli} ${r.phuongDeli} ${r.phone} ${r.quanO} ${r.bienSoXe}`);
+          return kwTokens.every(tk => hay.includes(tk));
+        });
+
+        const tbody = document.getElementById('tbodyRiders');
+        const mobileWrap = document.getElementById('riderMobileCards');
+        if (filtered.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="8" class="py-4 text-muted">Không tìm thấy Rider nào phù hợp!</td></tr>';
+          mobileWrap.innerHTML = '<div class="acc-card-mobile text-center text-muted py-4">Không tìm thấy Rider nào phù hợp!</div>';
+          return;
+        }
+
+        tbody.innerHTML = filtered.map((r, idx) => {
+          const safeId = esc(r.id).replace(/'/g, "\\'");
+          const safeName = esc(r.name).replace(/'/g, "\\'");
+          const caBadge = r.ca.includes('2') ? 'bg-warning text-dark' : (r.ca.includes('1') ? 'bg-primary' : 'bg-secondary');
+          return `
+            <tr>
+              <td class="text-muted small">${idx + 1}</td>
+              <td class="font-monospace fw-bold text-primary">${esc(r.id)}</td>
+              <td class="text-start rider-name-clean">${esc(r.name)}</td>
+              <td><span class="badge ${caBadge}">${esc(r.ca || '—')}</span></td>
+              <td class="text-start small">${esc(r.quanDeli || '—')}${r.phuongDeli && r.phuongDeli !== '-' ? ` • P.${esc(r.phuongDeli)}` : ''}</td>
+              <td class="font-monospace fw-bold ${r.phone ? 'text-success' : 'text-danger'}">${esc(r.phone || 'Chưa có')}</td>
+              <td>${passBadgeHtml(r.passwordStatus)}</td>
+              <td class="text-nowrap">
+                <button type="button" class="btn btn-xs btn-outline-warning text-dark fw-bold py-1 px-2 me-1" style="font-size:0.74rem;" onclick="resetDefaultRider('${safeId}','${safeName}')" title="Đặt lại MK = Mã ID và ép Rider tự đổi MK mới">
+                  <i class="bi bi-arrow-counterclockwise me-1"></i>Reset = ID
+                </button>
+                <button type="button" class="btn btn-xs btn-primary fw-bold py-1 px-2 me-1" style="font-size:0.74rem;" onclick="openIssueModal('RIDER','${safeId}','${safeName}')">
+                  <i class="bi bi-key-fill me-1"></i>Cấp MK mới
+                </button>
+                <button type="button" class="btn btn-xs btn-outline-secondary py-1 px-2" style="font-size:0.74rem;" onclick="openEditRiderInfo('${safeId}')" title="Sửa SĐT / Quận ở / Biển số xe">
+                  <i class="bi bi-pencil-square"></i>
+                </button>
+              </td>
+            </tr>`;
+        }).join('');
+
+        mobileWrap.innerHTML = filtered.slice(0, 80).map(r => {
+          const safeId = esc(r.id).replace(/'/g, "\\'");
+          const safeName = esc(r.name).replace(/'/g, "\\'");
+          return `
+            <div class="acc-card-mobile">
+              <div class="d-flex justify-content-between align-items-start gap-2">
+                <div>
+                  <div class="rider-name-clean">${esc(r.name)}</div>
+                  <div class="small font-monospace text-primary fw-bold">ID: ${esc(r.id)} • ${esc(r.ca || '—')}</div>
+                  <div class="small text-muted">${esc(r.quanDeli || '—')}${r.phuongDeli && r.phuongDeli !== '-' ? ` (P.${esc(r.phuongDeli)})` : ''} • SĐT: <b class="${r.phone ? 'text-success' : 'text-danger'} font-monospace">${esc(r.phone || 'Chưa có')}</b></div>
+                </div>
+                <div>${passBadgeHtml(r.passwordStatus)}</div>
+              </div>
+              <div class="d-flex gap-1 mt-2 pt-2 border-top">
+                <button type="button" class="btn btn-sm btn-outline-warning text-dark fw-bold flex-fill py-1" style="font-size:0.74rem;" onclick="resetDefaultRider('${safeId}','${safeName}')">
+                  <i class="bi bi-arrow-counterclockwise me-1"></i>Reset = ID
+                </button>
+                <button type="button" class="btn btn-sm btn-primary fw-bold flex-fill py-1" style="font-size:0.74rem;" onclick="openIssueModal('RIDER','${safeId}','${safeName}')">
+                  <i class="bi bi-key-fill me-1"></i>Cấp MK mới
+                </button>
+                <button type="button" class="btn btn-sm btn-outline-secondary py-1 px-2" style="font-size:0.74rem;" onclick="openEditRiderInfo('${safeId}')">
+                  <i class="bi bi-pencil-square"></i>
+                </button>
+              </div>
+            </div>`;
+        }).join('');
+      } else {
+        const filteredF = allFtes.filter(f => {
+          if (kwTokens.length === 0) return true;
+          const hay = norm(`${f.username} ${f.fullName} ${f.role} ${f.status}`);
+          return kwTokens.every(tk => hay.includes(tk));
+        });
+        const tbody = document.getElementById('tbodyFtes');
+        if (filteredF.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="7" class="py-4 text-muted">Không tìm thấy tài khoản FTE nào!</td></tr>';
+          return;
+        }
+        tbody.innerHTML = filteredF.map((f, idx) => {
+          const safeU = esc(f.username).replace(/'/g, "\\'");
+          const safeN = esc(f.fullName).replace(/'/g, "\\'");
+          return `
+            <tr>
+              <td class="text-muted small">${idx + 1}</td>
+              <td class="text-start font-monospace fw-bold text-primary">${esc(f.username)}</td>
+              <td class="text-start rider-name-clean">${esc(f.fullName)}</td>
+              <td><span class="badge ${f.role === 'SUPER_ADMIN' ? 'bg-warning text-dark' : 'bg-info text-dark'}">${esc(f.role)}</span></td>
+              <td><span class="badge ${f.status === 'Đã duyệt' ? 'bg-success' : (f.status === 'Bị khóa' ? 'bg-danger' : 'bg-secondary')}">${esc(f.status)}</span></td>
+              <td>${passBadgeHtml(f.passwordStatus)}</td>
+              <td class="text-nowrap">
+                <button type="button" class="btn btn-xs btn-outline-warning text-dark fw-bold py-1 px-2 me-1" style="font-size:0.74rem;" onclick="resetDefaultFte('${safeU}','${safeN}')">
+                  <i class="bi bi-arrow-counterclockwise me-1"></i>Reset = User
+                </button>
+                <button type="button" class="btn btn-xs btn-primary fw-bold py-1 px-2" style="font-size:0.74rem;" onclick="openIssueModal('FTE','${safeU}','${safeN}')">
+                  <i class="bi bi-key-fill me-1"></i>Cấp MK mới
+                </button>
+              </td>
+            </tr>`;
+        }).join('');
+      }
+    }
+
+    async function resetDefaultRider(id, name) {
+      if (!confirm(`🔄 Xác nhận đặt lại mật khẩu cho Rider ${name} (${id}) về MẶC ĐỊNH = ${id}?\n\nLần tới Rider đăng nhập bằng ID & MK đều là ${id}, hệ thống sẽ tự yêu cầu Rider đổi mật khẩu mới!`)) return;
+      try {
+        const res = await fetch('/api/admin/reset-rider-password', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'same-origin',
+          body: JSON.stringify({ riderId: id, mode: 'DEFAULT_ID' })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) return alert('❌ ' + (data.message || 'Lỗi reset mật khẩu!'));
+        showResultModal(`${data.riderName} (ID: ${data.riderId})`, data.issuedPassword, 'Đã đặt về mặc định = Mã ID (tự ép đổi MK mới khi đăng nhập lại)', data.zaloMessage);
+        loadAccountsData(false);
+      } catch (e) {
+        alert('❌ Lỗi kết nối máy chủ!');
+      }
+    }
+
+    async function resetDefaultFte(username, fullName) {
+      if (!confirm(`🔄 Xác nhận đặt lại mật khẩu cho FTE ${fullName} (${username}) về mặc định trùng tên đăng nhập [${username}]?`)) return;
+      try {
+        const res = await fetch('/api/admin/reset-fte-password', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'same-origin',
+          body: JSON.stringify({ username, mode: 'DEFAULT_USER' })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) return alert('❌ ' + (data.message || 'Lỗi reset mật khẩu FTE!'));
+        showResultModal(`FTE ${data.fullName} (${data.username})`, data.issuedPassword, 'Đã đặt về mật khẩu mặc định trùng tên đăng nhập', data.zaloMessage);
+        loadAccountsData(false);
+      } catch (e) {
+        alert('❌ Lỗi kết nối máy chủ!');
+      }
+    }
+
+    function openIssueModal(type, id, name) {
+      issueTarget = { type, id, name };
+      document.getElementById('issueTargetSummary').innerHTML = `${type === 'RIDER' ? '🛵 Rider' : '👔 FTE'}: <b>${esc(name)}</b> (<code>${esc(id)}</code>)`;
+      document.getElementById('txtIssueNewPass').value = '';
+      bootstrap.Modal.getOrCreateInstance(document.getElementById('modalIssuePass')).show();
+      setTimeout(() => document.getElementById('txtIssueNewPass')?.focus(), 180);
+    }
+
+    function generateRandom6Digits() {
+      const code = String(Math.floor(100000 + Math.random() * 900000));
+      document.getElementById('txtIssueNewPass').value = code;
+    }
+
+    async function submitCustomPass() {
+      if (!issueTarget) return;
+      const newPass = (document.getElementById('txtIssueNewPass')?.value || '').trim();
+      if (newPass.length < 4) return alert('⚠️ Vui lòng nhập mật khẩu mới tối thiểu 4 ký tự!');
+
+      const btn = document.getElementById('btnConfirmIssuePass');
+      btn.disabled = true;
+      btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Đang lưu...';
+
+      try {
+        const isR = issueTarget.type === 'RIDER';
+        const url = isR ? '/api/admin/reset-rider-password' : '/api/admin/reset-fte-password';
+        const payload = isR
+          ? { riderId: issueTarget.id, mode: 'CUSTOM', newPassword: newPass }
+          : { username: issueTarget.id, mode: 'CUSTOM', newPassword: newPass };
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'same-origin',
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) return alert('❌ ' + (data.message || 'Lỗi cấp mật khẩu mới!'));
+
+        bootstrap.Modal.getInstance(document.getElementById('modalIssuePass'))?.hide();
+        showResultModal(
+          `${isR ? 'Rider' : 'FTE'} ${issueTarget.name} (${issueTarget.id})`,
+          data.issuedPassword,
+          'Đã mã hóa bcrypt & lưu chuẩn RAW (giữ nguyên số 0 đầu)',
+          data.zaloMessage
+        );
+        loadAccountsData(false);
+      } catch (e) {
+        alert('❌ Lỗi kết nối máy chủ!');
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = '<i class="bi bi-check-circle-fill me-1"></i>Xác nhận cấp MK';
+      }
+    }
+
+    function showResultModal(targetLabel, passCode, note, zaloMsg) {
+      document.getElementById('resTargetLabel').innerText = targetLabel;
+      document.getElementById('resPasswordCode').innerText = passCode;
+      document.getElementById('resPassNote').innerText = note;
+      document.getElementById('txtZaloMessage').value = zaloMsg || '';
+      bootstrap.Modal.getOrCreateInstance(document.getElementById('modalPassResult')).show();
+    }
+
+    function copyZaloMessage() {
+      const txt = document.getElementById('txtZaloMessage')?.value || '';
+      if (!txt) return;
+      navigator.clipboard.writeText(txt).then(() => {
+        alert('✅ Đã sao chép tin nhắn! Bạn có thể dán (Ctrl+V) gửi thẳng qua Zalo cho Rider.');
+      }).catch(() => alert(txt));
+    }
+
+    function openEditRiderInfo(riderId) {
+      const rd = allRiders.find(r => String(r.id) === String(riderId));
+      if (!rd) return;
+      editInfoRiderId = rd.id;
+      document.getElementById('editRiderLabel').innerText = `${rd.name} (ID: ${rd.id})`;
+      document.getElementById('editRiderPhone').value = rd.phone || '';
+      document.getElementById('editRiderQuanO').value = rd.quanO || '';
+      document.getElementById('editRiderBsx').value = rd.bienSoXe || '';
+      bootstrap.Modal.getOrCreateInstance(document.getElementById('modalEditRiderInfo')).show();
+    }
+
+    async function submitAdminRiderInfo() {
+      if (!editInfoRiderId) return;
+      const btn = document.getElementById('btnSaveRiderInfoAdmin');
+      btn.disabled = true;
+      try {
+        const res = await fetch('/api/admin/update-rider-info', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'same-origin',
+          body: JSON.stringify({
+            riderId: editInfoRiderId,
+            phone: document.getElementById('editRiderPhone').value,
+            quanO: document.getElementById('editRiderQuanO').value,
+            bienSoXe: document.getElementById('editRiderBsx').value
+          })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) return alert('❌ ' + (data.message || 'Lỗi lưu hồ sơ!'));
+        alert('✅ ' + data.message);
+        bootstrap.Modal.getInstance(document.getElementById('modalEditRiderInfo'))?.hide();
+        loadAccountsData(false);
+      } catch (e) {
+        alert('❌ Lỗi kết nối máy chủ!');
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    loadAccountsData(false);
+  </script>
+</body>
+</html>
