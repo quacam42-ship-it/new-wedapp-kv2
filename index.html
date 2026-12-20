@@ -720,6 +720,10 @@
                 <i class="bi bi-calendar2-range-fill me-1"></i> Preview Tuần Sau
                 <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger border border-light" id="badgePendingNextWeek" style="display:none; font-size:10px;">0</span>
               </button>
+              <button class="btn btn-dark text-white w-100 py-1 mt-2 fw-bold shadow-sm position-relative" onclick="moModalTongHopDonXinPhep()" id="btnTongHopDonXinPhep">
+                <i class="bi bi-folder2-open text-warning me-1"></i> Tổng Hợp Đơn Xin Phép
+                <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-primary border border-light" id="badgeTongDonXinPhep" style="display:none; font-size:10px;">0</span>
+              </button>
 
               <small class="text-muted mt-2" style="font-size: 0.7rem;">Cập nhật lịch cho toàn bộ RD</small>
             </div>
@@ -2534,7 +2538,7 @@
         </div>
         <div class="modal-body p-3">
           <div class="alert alert-info py-2 small mb-3 border-info shadow-sm" style="font-size: 13px;">
-            💡 Xin OFF trước <b>từ 3 ngày</b> trở lên sẽ hợp lệ. Xin OFF gấp (trong ngày) bắt buộc phải tải lên ảnh minh chứng.
+            💡 Các đơn xin nghỉ trong <b>tuần hiện tại (Thứ 2 → Chủ nhật)</b> đều tính là <b class="text-danger">OFF đột xuất</b>. Xin OFF gấp (trong ngày) bắt buộc phải tải lên ảnh minh chứng.
           </div>
           
                <!-- THANH CHỌN LOẠI NGHỈ -->
@@ -2564,6 +2568,7 @@
      <div class="mb-2 text-end d-none" id="tongSoNgayNghiBox">
        <span class="badge bg-danger-subtle text-danger border border-danger px-2 py-1">Tổng cộng: <strong id="tongSoNgayNghiVal" class="fs-6">0</strong> ngày</span>
      </div>
+     <div class="alert alert-danger py-2 px-2 mb-2 small fw-semibold d-none" id="alertOffDotXuatTrongTuan"></div>
 
 
         
@@ -2599,9 +2604,14 @@
   <div class="modal fade" id="modalDuyetOff" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable" style="max-width: 1380px;">
       <div class="modal-content bg-light">
-        <div class="modal-header bg-warning text-dark py-2">
+        <div class="modal-header bg-warning text-dark py-2 d-flex align-items-center justify-content-between">
           <h6 class="fw-bold mb-0"><i class="bi bi-ui-checks me-1"></i>QUẢN LÝ ĐƠN XIN OFF</h6>
-          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+          <div class="d-flex align-items-center gap-2">
+            <button type="button" class="btn btn-sm btn-dark fw-bold py-0 px-2 shadow-sm" style="font-size:12px;" onclick="moModalTongHopDonXinPhep()">
+              <i class="bi bi-folder2-open text-warning me-1"></i>Xem tổng hợp tất cả đơn
+            </button>
+            <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+          </div>
         </div>
         <div class="modal-body p-2">
           <div class="table-responsive bg-white rounded shadow-sm border" style="max-height: 70vh;">
@@ -4942,6 +4952,7 @@ let currentUser = null;
 
       const btnRiderProfile = document.getElementById('btnRiderProfile');
       const btnDuyetOffFTE = document.getElementById('btnDuyetOffFTE');
+      const btnTongHopDonXinPhep = document.getElementById('btnTongHopDonXinPhep');
       const btnRiderXinOff = document.getElementById('btnRiderXinOff');
       const btnTaoAnhBC = document.getElementById('btnMoModalBaoCaoAnh');
       const btnCapNhatNgay = document.getElementById('btnManualSyncHangHoa');
@@ -4950,6 +4961,7 @@ let currentUser = null;
         if (btnRiderProfile) btnRiderProfile.style.display = 'inline-block';
         if (btnRiderXinOff) btnRiderXinOff.style.display = 'inline-block';
         if (btnDuyetOffFTE) btnDuyetOffFTE.style.display = 'none';
+        if (btnTongHopDonXinPhep) btnTongHopDonXinPhep.style.display = 'none';
         if (btnTaoAnhBC) btnTaoAnhBC.style.display = 'none';
         if (btnCapNhatNgay) btnCapNhatNgay.style.display = 'none';
 
@@ -4963,6 +4975,7 @@ let currentUser = null;
         if (btnRiderProfile) btnRiderProfile.style.display = 'none';
         if (btnRiderXinOff) btnRiderXinOff.style.display = 'none';
         if (btnDuyetOffFTE) btnDuyetOffFTE.style.display = 'inline-block';
+        if (btnTongHopDonXinPhep) btnTongHopDonXinPhep.style.display = 'inline-block';
         if (btnTaoAnhBC) btnTaoAnhBC.style.display = (currentKieuHangHoa === 'INBOUND') ? 'none' : 'inline-block';
         if (btnCapNhatNgay) btnCapNhatNgay.style.display = 'inline-block';
 

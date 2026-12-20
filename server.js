@@ -3687,6 +3687,31 @@ app.get('/api/xin-off/list', async (req, res) => {
   } catch (error) { res.status(500).json({ success: false, message: error.message }); }
 });
 
+// API TỔNG HỢP: Lấy TOÀN BỘ đơn xin nghỉ phép của Rider (Chờ duyệt + Đã duyệt + Từ chối) để lọc & thống kê
+app.get('/api/xin-off/all', async (req, res) => {
+  try {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+    const rows = await layDuLieuSheetXinOff(req.query.force === '1');
+    const list = rows.map((r, i) => ({
+      rowIndex: i + 2,
+      timestamp: r[0] || '',
+      riderId: r[1] || '',
+      riderName: r[2] || '',
+      ngayNghi: r[3] || '',
+      tongNgay: r[4] || '',
+      lyDo: r[5] || '',
+      hopLe: r[6] || '',
+      trangThai: r[7] || 'Chờ duyệt',
+      hinhAnh: r[8] || '',
+      lyDoTuChoi: r[9] || ''
+    }))
+    .filter(item => item.riderId || item.riderName)
+    .reverse();
+
+    res.json({ success: true, data: list });
+  } catch (error) { res.status(500).json({ success: false, message: error.message }); }
+});
+
 // API MỚI: Dành cho Rider xem lịch sử và thông báo của riêng mình
 app.get('/api/xin-off/my-requests', async (req, res) => {
   try {
@@ -3708,10 +3733,77 @@ app.get('/api/xin-off/my-requests', async (req, res) => {
 
 
 
-function getTodayVNStartMs() {
+function getTodayVNDateObj() {
   const nowVN = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Ho_Chi_Minh' }));
   nowVN.setHours(0, 0, 0, 0);
-  return nowVN.getTime();
+  return nowVN;
+}
+
+function getTodayVNStartMs() {
+  return getTodayVNDateObj().getTime();
+}
+
+// Khung tuần Thứ 2 (00:00:00) -> Chủ nhật (23:59:59) của 1 mốc ngày
+function layKhungTuanMonSun(refDateObj) {
+  const d = new Date(refDateObj);
+  d.setHours(0, 0, 0, 0);
+  const dow = d.getDay(); // 0=CN, 1=T2 ... 6=T7
+  const diffToMon = dow === 0 ? -6 : 1 - dow;
+  const mon = new Date(d.getFullYear(), d.getMonth(), d.getDate() + diffToMon);
+  mon.setHours(0, 0, 0, 0);
+  const sun = new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() + 6);
+  sun.setHours(23, 59, 59, 999);
+  return { startMs: mon.getTime(), endMs: sun.getTime(), mon, sun };
+}
+
+function parseRefDateFromTimestampVN(tsStr) {
+  const m = String(tsStr || '').match(/(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})/);
+  if (m) {
+    const d = parseInt(m[1], 10);
+    const mo = parseInt(m[2], 10);
+    const y = m[3].length === 2 ? 2000 + parseInt(m[3], 10) : parseInt(m[3], 10);
+    const dt = new Date(y, mo - 1, d);
+    if (!isNaN(dt.getTime())) {
+      dt.setHours(0, 0, 0, 0);
+      return dt;
+    }
+  }
+  return getTodayVNDateObj();
+}
+
+function ddmmToDateWithRef(ddmmStr, refDateObj) {
+  const m = String(ddmmStr || '').trim().match(/^(\d{1,2})[\/\-](\d{1,2})(?:[\/\-](\d{2,4}))?$/);
+  if (!m) return null;
+  const d = parseInt(m[1], 10);
+  const mo = parseInt(m[2], 10);
+  let y = refDateObj.getFullYear();
+  if (m[3]) {
+    y = m[3].length === 2 ? 2000 + parseInt(m[3], 10) : parseInt(m[3], 10);
+  } else {
+    const refM = refDateObj.getMonth() + 1;
+    if (mo < refM - 6) y = refDateObj.getFullYear() + 1;
+    else if (mo > refM + 6) y = refDateObj.getFullYear() - 1;
+  }
+  const dt = new Date(y, mo - 1, d);
+  dt.setHours(0, 0, 0, 0);
+  return isNaN(dt.getTime()) ? null : dt;
+}
+
+function kiemTraNgayDDMMTrongTuanCuaMoc(ddmmStr, refDateObj) {
+  const dt = ddmmToDateWithRef(ddmmStr, refDateObj);
+  if (!dt) return false;
+  const wk = layKhungTuanMonSun(refDateObj);
+  const ms = dt.getTime();
+  return ms >= wk.startMs && ms <= wk.endMs;
+}
+
+function kiemTraIsoTrongTuanHienTaiVN(isoStr) {
+  if (!isoStr) return false;
+  const p = String(isoStr).trim().split('-').map(Number);
+  if (p.length !== 3 || !p[0] || !p[1] || !p[2]) return false;
+  const targetMs = new Date(p[0], p[1] - 1, p[2]).getTime();
+  const wk = layKhungTuanMonSun(getTodayVNDateObj());
+  return targetMs >= wk.startMs && targetMs <= wk.endMs;
 }
 
 function buildXinOffDateInfo(ngayBatDau, ngayKetThuc, selectedDates, tongNgay, isFullWeek = false) {
@@ -3741,21 +3833,37 @@ function buildXinOffDateInfo(ngayBatDau, ngayKetThuc, selectedDates, tongNgay, i
   let earliestIso = ngayBatDau || '';
   let ngayNghiHienThi = '';
   let totalDaysFinal = parseInt(tongNgay, 10) || 1;
+  let hasDateInCurrentWeek = false;
 
   if (Array.isArray(selectedDates) && selectedDates.length > 0) {
     const cleanSorted = [...new Set(selectedDates.map(s => String(s || '').trim()).filter(Boolean))].sort();
     earliestIso = cleanSorted[0];
     ngayNghiHienThi = cleanSorted.map(fDate).join(', ');
     totalDaysFinal = cleanSorted.length;
+    hasDateInCurrentWeek = cleanSorted.some(iso => kiemTraIsoTrongTuanHienTaiVN(iso));
   } else {
     ngayNghiHienThi = fDate(ngayBatDau);
     if (ngayKetThuc && ngayKetThuc !== ngayBatDau) {
       ngayNghiHienThi += ` đến ${fDate(ngayKetThuc)}`;
+      const p1 = String(ngayBatDau || '').split('-').map(Number);
+      const p2 = String(ngayKetThuc || '').split('-').map(Number);
+      if (p1.length === 3 && p2.length === 3) {
+        const sDt = new Date(p1[0], p1[1] - 1, p1[2]);
+        const eDt = new Date(p2[0], p2[1] - 1, p2[2]);
+        const wk = layKhungTuanMonSun(getTodayVNDateObj());
+        if (sDt.getTime() <= wk.endMs && eDt.getTime() >= wk.startMs) {
+          hasDateInCurrentWeek = true;
+        }
+      }
+    } else {
+      hasDateInCurrentWeek = kiemTraIsoTrongTuanHienTaiVN(ngayBatDau);
     }
   }
 
   let hopLe = 'Hợp lệ (>= 3 ngày)';
-  if (earliestIso) {
+  if (hasDateInCurrentWeek) {
+    hopLe = 'OFF đột xuất (Trong tuần)';
+  } else if (earliestIso) {
     const parts = earliestIso.split('-').map(Number);
     const targetMs = parts.length === 3
       ? new Date(parts[0], parts[1] - 1, parts[2]).getTime()
@@ -3763,7 +3871,7 @@ function buildXinOffDateInfo(ngayBatDau, ngayKetThuc, selectedDates, tongNgay, i
     const diffDays = Math.ceil((targetMs - getTodayVNStartMs()) / 86400000);
     if (diffDays >= 3) hopLe = 'Hợp lệ (>= 3 ngày)';
     else if (diffDays >= 1) hopLe = 'Cần xem lại (< 3 ngày)';
-    else if (diffDays === 0) hopLe = 'Gấp (Trong ngày)';
+    else if (diffDays === 0) hopLe = 'OFF đột xuất (Trong ngày)';
     else hopLe = 'Đã qua ngày';
   }
 
@@ -3934,20 +4042,29 @@ app.post('/api/xin-off/update-status', async (req, res) => {
           lyDoThucSu = matchLoai[2].trim();
         }
 
-        const nowVN = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Ho_Chi_Minh' }));
+        const nowVN = getTodayVNDateObj();
+        const refSubmitDate = parseRefDateFromTimestampVN(thoiGianGui);
         const todayDDMM = `${String(nowVN.getDate()).padStart(2, '0')}/${String(nowVN.getMonth() + 1).padStart(2, '0')}`;
-        const isOffTrongNgay = checkBaoTruoc.toLowerCase().includes('gấp') || checkBaoTruoc.toLowerCase().includes('trong ngày') || datesList.includes(todayDDMM) || (datesList[0] && thoiGianGui.includes(datesList[0]));
+        const isFlagDx = checkBaoTruoc.toLowerCase().includes('đột xuất') || checkBaoTruoc.toLowerCase().includes('trong tuần') || checkBaoTruoc.toLowerCase().includes('gấp') || checkBaoTruoc.toLowerCase().includes('trong ngày');
+        const isOffPhep = loaiOffTuyChon.toUpperCase().includes('PHÉP') || loaiOffTuyChon.toUpperCase().includes('PHEP');
+        const giaTriOffThuong = isOffPhep ? 'OFF' : loaiOffTuyChon;
 
-                const isOffPhep = loaiOffTuyChon.toUpperCase().includes('PHÉP') || loaiOffTuyChon.toUpperCase().includes('PHEP');
-        let giaTriOffCanDien = isOffPhep ? 'OFF' : loaiOffTuyChon;
-        if (!isOffPhep && isOffTrongNgay) {
-          giaTriOffCanDien = loaiOffTuyChon === 'OFF' ? 'OFF đột xuất' : `${loaiOffTuyChon} (ĐX)`;
-        }
-
+        // Tách riêng các ngày nằm trong tuần hiện tại (tuần gửi đơn) -> điền 'OFF đột xuất', các ngày tuần sau -> điền loại thường
+        const datesDotXuat = [];
+        const datesThuong = [];
+        datesList.forEach(dStr => {
+          const inSubmitWeek = kiemTraNgayDDMMTrongTuanCuaMoc(dStr, refSubmitDate);
+          const isSameDay = dStr === todayDDMM || (thoiGianGui && thoiGianGui.includes(dStr));
+          if (inSubmitWeek || isSameDay || (isFlagDx && datesList.length === 1)) {
+            datesDotXuat.push(dStr);
+          } else {
+            datesThuong.push(dStr);
+          }
+        });
 
         let caRider = '—', diaBanRider = '—', tuanLamViecStr = 'Tuần hiện tại';
         try {
-                    const resRdInfo = await sheets.spreadsheets.values.get({ spreadsheetId: SPREADSHEET_TONG_QUAN_ID, range: "'TỔNG QUAN RD'!M3:W" });
+          const resRdInfo = await sheets.spreadsheets.values.get({ spreadsheetId: SPREADSHEET_TONG_QUAN_ID, range: "'TỔNG QUAN RD'!M3:W" });
 
           const rdRows = resRdInfo.data.values || [];
           const foundRd = rdRows.find(r => (r[3] || '').toString().trim() === riderId);
@@ -3957,20 +4074,36 @@ app.post('/api/xin-off/update-status', async (req, res) => {
             diaBanRider = qDeli ? `${qDeli} (P.${(foundRd[9] || '').toString().trim() || '-'})` : (foundRd[5] || '—');
           }
           if (datesList[0]) {
-            const [d, m] = datesList[0].split('/').map(Number);
-            const phamVi = getPhamViNgayTrongTuan(new Date(nowVN.getFullYear(), m - 1, d));
+            const firstDt = ddmmToDateWithRef(datesList[0], refSubmitDate) || nowVN;
+            const phamVi = getPhamViNgayTrongTuan(firstDt);
             tuanLamViecStr = `Tuần: ${phamVi.tuNgay.substring(0, 5)} - ${phamVi.denNgay.substring(0, 5)}`;
           }
         } catch (eInfo) {}
 
-        const riderPayload = [{ id: riderId, ten: riderName, dates: datesList, loaiOff: giaTriOffCanDien, ghiChu: `Duyệt đơn: ${lyDoThucSu}` }];
+        const riderPayload = [];
+        if (datesDotXuat.length > 0) {
+          riderPayload.push({ id: riderId, ten: riderName, dates: datesDotXuat, loaiOff: 'OFF đột xuất', ghiChu: `Duyệt đơn: ${lyDoThucSu}` });
+        }
+        if (datesThuong.length > 0) {
+          riderPayload.push({ id: riderId, ten: riderName, dates: datesThuong, loaiOff: giaTriOffThuong, ghiChu: `Duyệt đơn: ${lyDoThucSu}` });
+        }
         await capNhatLichOffVaoSheet(SPREADSHEET_TONG_QUAN_ID, 'TỔNG QUAN RD', riderPayload, 'NEW');
         await capNhatLichOffVaoSheet(SPREADSHEET_OPS_1_2_ID, GID_OPS_1_2, riderPayload, 'NEW');
-        syncMessage = `Đã tự động điền [${giaTriOffCanDien}] cho ${riderName} vào cả 2 Sheet!`;
+
+        const nhanThongBao = datesDotXuat.length > 0 && datesThuong.length > 0
+          ? `OFF đột xuất (${datesDotXuat.join(', ')}) & ${giaTriOffThuong} (${datesThuong.join(', ')})`
+          : (datesDotXuat.length > 0 ? 'OFF đột xuất' : giaTriOffThuong);
+        syncMessage = `Đã tự động điền [${nhanThongBao}] cho ${riderName} vào cả 2 Sheet!`;
 
         const timestamp = new Date().toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' });
-                const loaiGhiLog = isOffPhep ? 'OFF PHÉP' : giaTriOffCanDien;
-        const logRow = [[timestamp, tuanLamViecStr, riderId, riderName, caRider, diaBanRider, `${loaiGhiLog} (${datesList.join(', ')})`, datesList.length, lyDoThucSu || '—', fteName, 'Duyệt đơn xin OFF']];
+        const logRow = [];
+        if (datesDotXuat.length > 0) {
+          logRow.push([timestamp, tuanLamViecStr, riderId, riderName, caRider, diaBanRider, `OFF đột xuất (${datesDotXuat.join(', ')})`, datesDotXuat.length, lyDoThucSu || '—', fteName, 'OFF đột xuất']);
+        }
+        if (datesThuong.length > 0) {
+          const loaiGhiLog = isOffPhep ? 'OFF PHÉP' : giaTriOffThuong;
+          logRow.push([timestamp, tuanLamViecStr, riderId, riderName, caRider, diaBanRider, `${loaiGhiLog} (${datesThuong.join(', ')})`, datesThuong.length, lyDoThucSu || '—', fteName, 'Duyệt đơn xin OFF']);
+        }
 
                 await sheets.spreadsheets.values.append({ spreadsheetId: SPREADSHEET_TONG_QUAN_ID, range: "'LƯU ĐIỀN OFF'!A:K", valueInputOption: 'USER_ENTERED', requestBody: { values: logRow } }).catch(() => {});
 
@@ -4083,45 +4216,75 @@ app.post('/api/xin-off/approve-batch', async (req, res) => {
           lyDoThucSu = matchLoai[2].trim();
         }
 
-        const isOffTrongNgay = checkBaoTruoc.toLowerCase().includes('gấp') || checkBaoTruoc.toLowerCase().includes('trong ngày') || datesList.includes(todayDDMM) || (datesList[0] && thoiGianGui.includes(datesList[0]));
-                const isOffPhep = loaiOffTuyChon.toUpperCase().includes('PHÉP') || loaiOffTuyChon.toUpperCase().includes('PHEP');
-        const giaTriOffCanDien = isOffPhep
-          ? 'OFF'
-          : (isOffTrongNgay
-              ? (loaiOffTuyChon === 'OFF' ? 'OFF đột xuất' : `${loaiOffTuyChon} (ĐX)`)
-              : loaiOffTuyChon);
+        const refSubmitDate = parseRefDateFromTimestampVN(thoiGianGui);
+        const isFlagDx = checkBaoTruoc.toLowerCase().includes('đột xuất') || checkBaoTruoc.toLowerCase().includes('trong tuần') || checkBaoTruoc.toLowerCase().includes('gấp') || checkBaoTruoc.toLowerCase().includes('trong ngày');
+        const isOffPhep = loaiOffTuyChon.toUpperCase().includes('PHÉP') || loaiOffTuyChon.toUpperCase().includes('PHEP');
+        const giaTriOffThuong = isOffPhep ? 'OFF' : loaiOffTuyChon;
 
+        const datesDotXuat = [];
+        const datesThuong = [];
+        datesList.forEach(dStr => {
+          const inSubmitWeek = kiemTraNgayDDMMTrongTuanCuaMoc(dStr, refSubmitDate);
+          const isSameDay = dStr === todayDDMM || (thoiGianGui && thoiGianGui.includes(dStr));
+          if (inSubmitWeek || isSameDay || (isFlagDx && datesList.length === 1)) {
+            datesDotXuat.push(dStr);
+          } else {
+            datesThuong.push(dStr);
+          }
+        });
 
         let tuanLamViecStr = 'Tuần sau';
         if (datesList[0]) {
-          const [d, m] = datesList[0].split('/').map(Number);
-          const phamVi = getPhamViNgayTrongTuan(new Date(nowVN.getFullYear(), m - 1, d));
+          const firstDt = ddmmToDateWithRef(datesList[0], refSubmitDate) || nowVN;
+          const phamVi = getPhamViNgayTrongTuan(firstDt);
           tuanLamViecStr = `Tuần: ${phamVi.tuNgay.substring(0, 5)} - ${phamVi.denNgay.substring(0, 5)}`;
         }
 
         const infoRd = rdMap[riderId] || { ca: '—', diaBan: '—' };
-        riderPayloads.push({
-          id: riderId,
-          ten: riderName,
-          dates: datesList,
-          loaiOff: giaTriOffCanDien,
-          ghiChu: lyDoThucSu || 'Duyệt tổng tuần sau'
-        });
-
-        logRows.push([
-          timestamp,
-          tuanLamViecStr,
-          riderId,
-          riderName,
-          infoRd.ca,
-          infoRd.diaBan,
-                    `${isOffPhep ? 'OFF PHÉP' : giaTriOffCanDien} (${datesList.join(', ')})`,
-
-          datesList.length,
-          lyDoThucSu || '—',
-          fteName,
-          groupName ? `Duyệt tổng nhóm (${groupName})` : 'Duyệt tổng tuần sau'
-        ]);
+        if (datesDotXuat.length > 0) {
+          riderPayloads.push({
+            id: riderId,
+            ten: riderName,
+            dates: datesDotXuat,
+            loaiOff: 'OFF đột xuất',
+            ghiChu: lyDoThucSu || 'Duyệt tổng'
+          });
+          logRows.push([
+            timestamp,
+            tuanLamViecStr,
+            riderId,
+            riderName,
+            infoRd.ca,
+            infoRd.diaBan,
+            `OFF đột xuất (${datesDotXuat.join(', ')})`,
+            datesDotXuat.length,
+            lyDoThucSu || '—',
+            fteName,
+            groupName ? `OFF đột xuất (${groupName})` : 'OFF đột xuất'
+          ]);
+        }
+        if (datesThuong.length > 0) {
+          riderPayloads.push({
+            id: riderId,
+            ten: riderName,
+            dates: datesThuong,
+            loaiOff: giaTriOffThuong,
+            ghiChu: lyDoThucSu || 'Duyệt tổng tuần sau'
+          });
+          logRows.push([
+            timestamp,
+            tuanLamViecStr,
+            riderId,
+            riderName,
+            infoRd.ca,
+            infoRd.diaBan,
+            `${isOffPhep ? 'OFF PHÉP' : giaTriOffThuong} (${datesThuong.join(', ')})`,
+            datesThuong.length,
+            lyDoThucSu || '—',
+            fteName,
+            groupName ? `Duyệt tổng nhóm (${groupName})` : 'Duyệt tổng tuần sau'
+          ]);
+        }
       }
     });
 
