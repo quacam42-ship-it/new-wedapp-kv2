@@ -2284,6 +2284,7 @@ window.exitIsolationMode = async function(e) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ backupMatches: backupMatchesHuy, loai: window.loaiBackupHienTai })
       });
+window.exitIsolationMode
     } catch(error) {}
   }
 
@@ -2562,6 +2563,7 @@ if (typeof window.kiemTraQuyenSua === 'function' && !window.kiemTraQuyenSua('lic
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ backupMatches, loai: window.loaiBackupHienTai })
     });
+window.chotLuuGhepBackupLenSheet
   } catch (error) {}
 
   // 1. Chỉ khóa các tuyến thuộc RD OFF bên trái đã lưu xong (RD ĐI LÀM vẫn giữ lại để gán thêm nếu cần)

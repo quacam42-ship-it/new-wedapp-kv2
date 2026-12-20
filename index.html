@@ -3693,18 +3693,70 @@ let currentModalAllOrders = [];
       return true;
     }
 
+        window._kv2TodayBkDeliList = window._kv2TodayBkDeliList || [];
+    window._kv2TodayBkDeliTs = window._kv2TodayBkDeliTs || 0;
+
+    function layNgayHomNayVNShort() {
+      try {
+        const parts = new Intl.DateTimeFormat('en-GB', {
+          timeZone: 'Asia/Ho_Chi_Minh',
+          day: '2-digit', month: '2-digit'
+        }).formatToParts(new Date());
+        const d = parts.find(p => p.type === 'day')?.value || '';
+        const m = parts.find(p => p.type === 'month')?.value || '';
+        if (d && m) return `${d}/${m}`;
+      } catch (e) {}
+      const now = new Date();
+      return `${String(now.getDate()).padStart(2, '0')}/${String(now.getMonth() + 1).padStart(2, '0')}`;
+    }
+
+    async function loadTodayBackupDeliAssignments(force = false) {
+      if (!force && (Date.now() - (window._kv2TodayBkDeliTs || 0) < 45000)) {
+        return window._kv2TodayBkDeliList || [];
+      }
+      try {
+        const todayStr = layNgayHomNayVNShort();
+        const res = await fetch(`${API_BASE}/danh-sach-bk-da-gan?ngay=${encodeURIComponent(todayStr)}&loai=DELI${force ? '&force=1' : ''}&_t=${Date.now()}`);
+        const data = await res.json();
+        window._kv2TodayBkDeliList = (data && Array.isArray(data.lichSuGan)) ? data.lichSuGan : [];
+        window._kv2TodayBkDeliTs = Date.now();
+      } catch (e) {}
+      return window._kv2TodayBkDeliList || [];
+    }
+
     function tachPhuongTokens(str) {
       if (!str) return [];
       return str.toString().toLowerCase()
         .replace(/\([^)]*\)/g, '')
         .split(/[,;/|]+/)
         .map(s => {
-          let clean = s.replace(/^(?:phường|p\.?|f\.?)\s*/i, '').trim();
+          let clean = s.replace(/^(?:phường|phuong|p\.?|f\.?)\s*/i, '').trim();
           if (!clean || clean === '-' || clean === '—' || clean.includes('backup') || clean === 'bk' || clean.includes('chưa rõ')) return '';
           if (/^\d+$/.test(clean)) return String(parseInt(clean, 10));
-          return clean;
+          return clean.replace(/\s+/g, ' ');
         })
         .filter(Boolean);
+    }
+
+    // So khớp chính xác 2 tên phường (Phường 2 KHÔNG bao giờ khớp nhầm sang Phường 22 / 24 / 25...)
+    function khopTenPhuongChinhXac(p1, p2) {
+      const t1 = tachPhuongTokens(p1);
+      const t2 = tachPhuongTokens(p2);
+      if (t1.length === 0 || t2.length === 0) return false;
+      return t1.some(a => t2.some(b => {
+        const isNumA = /^\d+$/.test(a);
+        const isNumB = /^\d+$/.test(b);
+        if (isNumA || isNumB) return isNumA && isNumB && a === b;
+        return a === b;
+      }));
+    }
+
+    function trichPhuongTuChuoiTuyenBk(tuyenStr) {
+      const raw = String(tuyenStr || '').trim();
+      const mP = raw.match(/\(P\.?\s*([^)]+)\)/i) ||
+                 raw.match(/(?:phường|phuong)\s+([^,()\-]+)/i) ||
+                 raw.match(/\bP\.?\s*([0-9A-Za-zÀ-ỹ,\s]+)/i);
+      return mP && mP[1] ? mP[1].trim() : '';
     }
 
     function tachZoneTokens(zoneStr) {
@@ -3719,7 +3771,6 @@ let currentModalAllOrders = [];
     function isRiderDiLamHomNay(rd) {
       if (!rd) return false;
 
-      // Lấy ngày hiện tại theo giờ Việt Nam
       const now = new Date();
       let dNum = now.getDate(), mNum = now.getMonth() + 1, yNum = now.getFullYear();
       try {
@@ -3749,7 +3800,6 @@ let currentModalAllOrders = [];
       const sched = rd.dailySchedule || {};
       let todayVal = '';
 
-      // 1. Ưu tiên khớp cột ngày hôm nay từ dateHeadersGlobal
       if (typeof dateHeadersGlobal !== 'undefined' && Array.isArray(dateHeadersGlobal)) {
         const todayHeader = dateHeadersGlobal.find(dh => dh && laNgayHomNay(dh.date));
         if (todayHeader && sched[todayHeader.date] !== undefined) {
@@ -3757,7 +3807,6 @@ let currentModalAllOrders = [];
         }
       }
 
-      // 2. Quét key ngày hôm nay trong dailySchedule
       if (!todayVal) {
         for (const k of Object.keys(sched)) {
           if (laNgayHomNay(k)) {
@@ -3769,14 +3818,12 @@ let currentModalAllOrders = [];
 
       const valLower = (todayVal || '').toString().trim().toLowerCase();
       if (valLower) {
-        // Loại bỏ các trạng thái nghỉ (OFF, OFF đột xuất, OFF DELI, AL, Nghỉ); giữ lại nếu chỉ OFF PICK
         if ((valLower.includes('off') && !valLower.includes('off pick')) || /\bal\b/.test(valLower) || valLower.includes('nghỉ') || valLower.includes('nghi')) {
           return false;
         }
         return true;
       }
 
-      // 3. Dự phòng kiểm tra thêm cột Lịch OFF Tuần nếu dailySchedule chưa có ô ngày hôm nay
       const lichOffStr = (rd.lichOff || '').toString().trim().toLowerCase();
       if (lichOffStr && lichOffStr !== 'full' && lichOffStr !== '—' && lichOffStr !== '-') {
         const regexToday = new RegExp(`(?:^|\\D)0?${dNum}[\\/\\-]0?${mNum}(?:[\\/\\-]${yNum})?(?:\\D|$)`);
@@ -3794,10 +3841,18 @@ let currentModalAllOrders = [];
       const targetPList = tachPhuongTokens(phuong);
       const targetZList = tachZoneTokens(zoneId);
 
+      const khopTokenP = (a, b) => {
+        const isNumA = /^\d+$/.test(a);
+        const isNumB = /^\d+$/.test(b);
+        if (isNumA || isNumB) return isNumA && isNumB && a === b;
+        return a === b;
+      };
+
       const matched = [];
+
+      // 1. Rider tuyến cố định đang đi làm hôm nay
       ridersData.forEach(rd => {
         if (rd.isBackup || (rd.quanDeli || '').toUpperCase().includes('BK')) return;
-        // Chỉ hiển thị RD có lịch đi làm trong ngày hôm nay
         if (!isRiderDiLamHomNay(rd)) return;
 
         const rdQ = normQ(rd.quanDeli);
@@ -3808,32 +3863,107 @@ let currentModalAllOrders = [];
         const rdPhuongs = tachPhuongTokens(rd.phuongDeli || '');
 
         const isZoneMatch = targetZList.length > 0 && targetZList.some(z => rdZones.includes(z));
-        const isPhuongMatch = targetPList.length > 0 && targetPList.some(tp =>
-          rdPhuongs.some(rp => rp === tp || (rp.length > 3 && tp.length > 3 && (rp.includes(tp) || tp.includes(rp))))
-        );
+        const isPhuongMatch = targetPList.length > 0 && targetPList.some(tp => rdPhuongs.some(rp => khopTokenP(rp, tp)));
 
         if (isZoneMatch || isPhuongMatch) {
-          matched.push({ ...rd, isZoneMatch, isPhuongMatch });
+          matched.push({ ...rd, isZoneMatch, isPhuongMatch, isBackupTheTuyen: false });
         }
+      });
+
+      // 2. Bổ sung Rider Backup đã được xếp thế tuyến / hỗ trợ phường hôm nay (KV2 DELI)
+      const bkMatchedMap = {};
+      (window._kv2TodayBkDeliList || []).forEach(ls => {
+        const bkId = String(ls.idBk || '').trim();
+        if (!bkId) return;
+        const bkRd = ridersData.find(r => String(r.id).trim() === bkId) || null;
+        const items = (Array.isArray(ls.items) && ls.items.length > 0)
+          ? ls.items
+          : (ls.routes || []).map((rtStr, idx) => ({
+              idGoc: ls.originalIds?.[idx] || '',
+              tenGoc: '',
+              tuyenGan: rtStr
+            }));
+
+        items.forEach(it => {
+          const idGoc = String(it.idGoc || '').trim();
+          let rdGoc = (idGoc && idGoc !== 'TUYẾN TỔNG')
+            ? ridersData.find(r => String(r.id).trim() === idGoc)
+            : null;
+          if (!rdGoc && it.tenGoc && it.tenGoc !== 'TUYẾN TỔNG') {
+            const cleanGoc = it.tenGoc.toString().trim().toLowerCase();
+            rdGoc = ridersData.find(r => (r.name || '').trim().toLowerCase() === cleanGoc) || null;
+          }
+
+          const routeQuan = normQ((rdGoc && rdGoc.quanDeli) ? rdGoc.quanDeli : (it.tuyenGan || ''));
+          const routePhuongRaw = (rdGoc && rdGoc.phuongDeli) ? rdGoc.phuongDeli : trichPhuongTuChuoiTuyenBk(it.tuyenGan);
+          const routeZones = rdGoc ? tachZoneTokens(rdGoc.zoneDeli || rdGoc.nhom || '') : tachZoneTokens(it.tuyenGan || '');
+          const routePhuongs = tachPhuongTokens(routePhuongRaw);
+          const bkCa = (bkRd && bkRd.ca) ? bkRd.ca : ((rdGoc && rdGoc.ca) ? rdGoc.ca : 'COT 1');
+
+          if (targetQ && routeQuan && routeQuan !== targetQ) return;
+          if (caMode && caMode !== 'ALL' && !khopCaDangChon(bkCa, caMode)) return;
+
+          const isZoneMatch = targetZList.length > 0 && targetZList.some(z => routeZones.includes(z));
+          const isPhuongMatch = targetPList.length > 0 && targetPList.some(tp => routePhuongs.some(rp => khopTokenP(rp, tp)));
+          if (!isZoneMatch && !isPhuongMatch) return;
+
+          const theChoTen = rdGoc ? rdGoc.name : ((it.tenGoc && it.tenGoc !== 'TUYẾN TỔNG') ? it.tenGoc : 'Tuyến phường');
+
+          if (!bkMatchedMap[bkId]) {
+            bkMatchedMap[bkId] = {
+              ...(bkRd || { id: bkId, name: ls.tenBk || bkId }),
+              id: bkId,
+              name: (bkRd && bkRd.name) || ls.tenBk || bkId,
+              ca: bkCa,
+              quanDeli: (rdGoc && rdGoc.quanDeli) || quan || '',
+              phuongDeli: routePhuongRaw || phuong || '',
+              zoneDeli: routeZones.join(', '),
+              nhom: routeZones.join(', '),
+              assignedZones: [...routeZones],
+              backupForNames: [theChoTen],
+              isZoneMatch,
+              isPhuongMatch,
+              isBackupTheTuyen: true
+            };
+          } else {
+            const entry = bkMatchedMap[bkId];
+            if (isZoneMatch) entry.isZoneMatch = true;
+            if (isPhuongMatch) entry.isPhuongMatch = true;
+            routeZones.forEach(z => { if (!entry.assignedZones.includes(z)) entry.assignedZones.push(z); });
+            entry.zoneDeli = entry.assignedZones.join(', ');
+            entry.nhom = entry.zoneDeli;
+            if (theChoTen && !entry.backupForNames.includes(theChoTen)) entry.backupForNames.push(theChoTen);
+          }
+        });
+      });
+
+      Object.values(bkMatchedMap).forEach(bkItem => {
+        bkItem.backupForText = bkItem.backupForNames.join(', ');
+        matched.push(bkItem);
       });
 
       let result = matched;
       if (preferExactZone) {
-        const exactZ = matched.filter(r => r.isZoneMatch);
+        const exactZ = matched.filter(r =>
+          r.isZoneMatch ||
+          (r.isBackupTheTuyen && (!r.assignedZones || r.assignedZones.length === 0) && r.isPhuongMatch)
+        );
         if (exactZ.length > 0) result = exactZ;
       }
 
       return result.sort((a, b) => {
         if (a.isZoneMatch !== b.isZoneMatch) return a.isZoneMatch ? -1 : 1;
+        if (Boolean(a.isBackupTheTuyen) !== Boolean(b.isBackupTheTuyen)) return a.isBackupTheTuyen ? -1 : 1;
         if ((a.ca || '') !== (b.ca || '')) return (a.ca || '').localeCompare(b.ca || '');
         return (a.name || '').localeCompare(b.name || '', 'vi');
       });
     }
 
     async function xemDonTheoKpi(type, label) {
-      if (!ridersData || ridersData.length === 0) {
-        try { await loadRiderData(); } catch (e) {}
-      }
+      const waitTasks = [loadTodayBackupDeliAssignments()];
+      if (!ridersData || ridersData.length === 0) waitTasks.push(loadRiderData());
+      try { await Promise.all(waitTasks); } catch (e) {}
+
       const uniqueOrders = [...new Map((cachedInboundOrders || []).map(item => [item.shipmentId, item])).values()];
       let donList = [];
       if (type === 'all') donList = uniqueOrders;
@@ -3848,27 +3978,23 @@ let currentModalAllOrders = [];
     }
 
     async function xemChiTietDon(quan, phuong) {
-      if (!ridersData || ridersData.length === 0) {
-        try { await loadRiderData(); } catch (e) {}
-      }
+      const waitTasks = [loadTodayBackupDeliAssignments()];
+      if (!ridersData || ridersData.length === 0) waitTasks.push(loadRiderData());
+      try { await Promise.all(waitTasks); } catch (e) {}
+
       const targetQ = normQ(quan);
-      let cleanP = (phuong || '').trim().toLowerCase().replace(/\s*\([^)]*\)/g, '').trim();
-      const numMatch = cleanP.match(/(?:phường|p\.?)\s*0*(\d+)/i) || cleanP.match(/^0*(\d+)$/);
-      const targetNorm = numMatch ? `phường ${numMatch[1] < 10 ? '0' + numMatch[1] : numMatch[1]}` : cleanP.replace(/^(?:phường|p\.?)\s+/i, '').trim();
       const uniqueOrders = [...new Map((cachedInboundOrders || []).map(item => [item.shipmentId, item])).values()];
 
       const donList = uniqueOrders.filter(d => {
         const itemQ = normQ(d.quan);
-        let itemP = (d.phuong || '').trim().toLowerCase();
-        const itemNumMatch = itemP.match(/(?:phường|p\.?)\s*0*(\d+)/i) || itemP.match(/^0*(\d+)$/);
-        const itemNorm = itemNumMatch ? `phường ${itemNumMatch[1] < 10 ? '0' + itemNumMatch[1] : itemNumMatch[1]}` : itemP.replace(/^(?:phường|p\.?)\s+/i, '').trim();
-        return (!targetQ || itemQ === targetQ) && (itemNorm === targetNorm || itemP.includes(targetNorm) || targetNorm.includes(itemP));
+        return (!targetQ || itemQ === targetQ) && khopTenPhuongChinhXac(d.phuong, phuong);
       });
 
       currentModalScopeType = 'SINGLE_WARD';
       const singlePhuongList = [{ quan: quan || (donList[0]?.quan || ''), phuong: phuong, soLuong: donList.length }];
       hienThiModalDon(`${phuong} ${quan ? '- ' + quan.toUpperCase() : ''}`, donList, singlePhuongList, true);
     }
+
 
     // Chuyển giao diện Modal giữa Bước 1 (Danh sách Phường) và Bước 2 (2 bảng song song Rider & Mã đơn)
     function capNhatCheDoHienThiModal(stepNum) {
@@ -3964,22 +4090,16 @@ let currentModalAllOrders = [];
     }
 
     // Nhấn vào 1 Phường ở Bước 1 -> Chuyển sang Bước 2 (Trái: Tuyến Rider | Phải: Chi tiết Mã đơn)
-    function locDonTheoPhuongTrongModal(quan, phuong) {
+        function locDonTheoPhuongTrongModal(quan, phuong) {
       const targetQ = normQ(quan);
-      let cleanP = (phuong || '').trim().toLowerCase().replace(/\s*\([^)]*\)/g, '').trim();
-      const numMatch = cleanP.match(/(?:phường|p\.?)\s*0*(\d+)/i) || cleanP.match(/^0*(\d+)$/);
-      const targetNorm = numMatch ? `phường ${numMatch[1] < 10 ? '0' + numMatch[1] : numMatch[1]}` : cleanP.replace(/^(?:phường|p\.?)\s+/i, '').trim();
-
       const subList = currentModalAllOrders.filter(d => {
         const itemQ = normQ(d.quan);
-        let itemP = (d.phuong || '').trim().toLowerCase();
-        const itemNumMatch = itemP.match(/(?:phường|p\.?)\s*0*(\d+)/i) || itemP.match(/^0*(\d+)$/);
-        const itemNorm = itemNumMatch ? `phường ${itemNumMatch[1] < 10 ? '0' + itemNumMatch[1] : itemNumMatch[1]}` : itemP.replace(/^(?:phường|p\.?)\s+/i, '').trim();
-        return (!targetQ || itemQ === targetQ) && (itemNorm === targetNorm || itemP.includes(targetNorm) || targetNorm.includes(itemP));
+        return (!targetQ || itemQ === targetQ) && khopTenPhuongChinhXac(d.phuong, phuong);
       });
 
       moBuoc2ChiTietSongSong(subList, `${phuong}${quan ? ' - ' + quan.toUpperCase() : ''}`);
     }
+
 
     function moTatCaDonKhongLocPhuongModal() {
       moBuoc2ChiTietSongSong(currentModalAllOrders, currentModalTitleBase.toUpperCase());
@@ -4080,20 +4200,27 @@ let currentModalAllOrders = [];
       }
 
       let html = '';
-      filtered.forEach((r, idx) => {
+            filtered.forEach((r, idx) => {
         const isSelected = String(currentStep2ActiveRiderId) === String(r.id);
         const caShort = (r.ca || '').includes('2') ? 'COT 2' : 'COT 1';
         const caBadge = caShort === 'COT 2' ? '<span class="badge badge-cot2" style="font-size:0.65rem;">COT 2</span>' : '<span class="badge badge-cot1" style="font-size:0.65rem;">COT 1</span>';
         const safeId = (r.id || '').replace(/'/g, "\\'");
         const safeName = (r.name || '').replace(/'/g, "\\'");
-        const zoneTxt = r.zoneDeli || r.nhom || '—';
+        const isBkThe = Boolean(r.isBackupTheTuyen);
+        const zoneTxt = r.zoneDeli || r.nhom || (isBkThe ? 'BK thế phường' : '—');
+        const bkTagHtml = isBkThe ? ' <span class="badge bg-success" style="font-size:0.6rem; padding:2px 5px;">BK thế</span>' : '';
+        const bkSubHtml = isBkThe && r.backupForText
+          ? `<div class="text-success fw-semibold text-truncate" style="font-size:0.65rem;" title="Thế tuyến: ${r.backupForText}">↪ Thế: ${r.backupForText}</div>`
+          : '';
+        const rowCls = isSelected ? 'table-primary' : (isBkThe ? 'table-success' : '');
 
         html += `
-          <tr class="${isSelected ? 'table-primary' : ''}" style="cursor: pointer;" onclick="locDonTheoRiderTrongModal('${safeId}', '${safeName}')" title="Nhấn để lọc mã đơn thuộc tuyến của ${r.name}">
+          <tr class="${rowCls}" style="cursor: pointer;" onclick="locDonTheoRiderTrongModal('${safeId}', '${safeName}')" title="Nhấn để lọc mã đơn thuộc tuyến của ${r.name}${isBkThe && r.backupForText ? ' (BK thế: ' + r.backupForText + ')' : ''}">
             <td class="text-center text-muted small">${idx + 1}</td>
             <td class="text-start text-truncate" title="${r.name} (${r.id})">
-              <div class="fw-bold text-dark text-truncate" style="line-height: 1.2;">${r.name}</div>
+              <div class="fw-bold ${isBkThe ? 'text-success' : 'text-dark'} text-truncate" style="line-height: 1.2;">${r.name}${bkTagHtml}</div>
               <div class="font-monospace text-primary fw-semibold" style="font-size: 0.68rem;">${r.id}</div>
+              ${bkSubHtml}
             </td>
             <td class="text-center">${caBadge}</td>
             <td class="text-start font-monospace text-secondary" style="font-size: 0.68rem; white-space: normal; word-break: break-word; line-height: 1.25;">${zoneTxt}</td>
@@ -4103,6 +4230,7 @@ let currentModalAllOrders = [];
             </td>
           </tr>`;
       });
+
       tbody.innerHTML = html;
     }
 
@@ -5797,6 +5925,7 @@ let currentUser = null;
       currentBaoCaoAnhScope = 'ALL';
       capNhatNutPhamViBaoCaoAnh();
       veKhungAnhBaoCaoPending();
+loadTodayBackupDeliAssignments().then(() => veKhungAnhBaoCaoPending());
       const elStatus = document.getElementById('lblTrangThaiXuatAnh');
       if (elStatus) elStatus.innerHTML = '💡 Bấm <b>Sao chép ảnh</b> rồi sang Zalo nhấn <b>Ctrl + V</b> để gửi ngay.';
       bootstrap.Modal.getOrCreateInstance(document.getElementById('modalTaoAnhBaoCaoPending')).show();
@@ -5974,7 +6103,7 @@ let currentUser = null;
             if (showRider && typeof timRiderPhuTrachTheoPhuongVaZone === 'function') {
               const rds = timRiderPhuTrachTheoPhuongVaZone(p.quan, p.phuong, '', false, autoCa);
               if (rds.length > 0) {
-                riderNamesText = rds.slice(0, 4).map(r => r.name).join(', ') + (rds.length > 4 ? ` (+${rds.length - 4})` : '');
+                riderNamesText = rds.slice(0, 4).map(r => r.isBackupTheTuyen ? ${r.name} (BK) : r.name).join(', ') + (rds.length > 4 ? ` (+${rds.length - 4})` : '');
               }
             }
 
@@ -6038,7 +6167,7 @@ let currentUser = null;
             let rdStr = '—';
             if (showRider && typeof timRiderPhuTrachTheoPhuongVaZone === 'function') {
               const rds = timRiderPhuTrachTheoPhuongVaZone(don.quan, don.phuong, don.zoneId, true, autoCa);
-              if (rds.length > 0) rdStr = rds.slice(0, 3).map(r => r.name).join(', ');
+              if (rds.length > 0) rdStr = rds.slice(0, 3).map(r => r.isBackupTheTuyen ? ${r.name} (BK) : r.name).join(', ');
             }
             html += `
               <tr style="border-bottom: 1px solid #f1f5f9; background: #ffffff;">
@@ -6391,9 +6520,10 @@ let currentUser = null;
         renderCanvasHvPreview();
         return;
       }
-      if (!ridersData || ridersData.length === 0) {
-        try { await loadRiderData(); } catch (e) {}
-      }
+            const waitHv = [loadTodayBackupDeliAssignments()];
+      if (!ridersData || ridersData.length === 0) waitHv.push(loadRiderData());
+      try { await Promise.all(waitHv); } catch (e) {}
+
       expandedHvPreviewOrderId = baseShipId;
       expandedHvPreviewCaMode = typeof layCaMacDinhTheoGioVN === 'function' ? layCaMacDinhTheoGioVN() : 'COT1';
       renderCanvasHvPreview();
@@ -6545,6 +6675,8 @@ let currentUser = null;
                 <div class="d-inline-flex align-items-center gap-1 px-2 py-1 rounded" style="${chipBg} font-size:0.73rem;" title="Zone Deli: ${r.zoneDeli || r.nhom || '—'} | Phường Deli: ${r.phuongDeli || '—'}">
                   <span class="badge ${caCls}" style="font-size:0.6rem; padding:1px 4px;">${isC2 ? 'C2' : 'C1'}</span>
                   <span class="fw-bold text-dark">${r.name}</span>
+                  ${r.isBackupTheTuyen ? '<span class="badge bg-success" style="font-size:0.58rem; padding:1px 4px;">BK thế</span>' : ''}
+
                   <span class="font-monospace text-primary" style="font-size:0.68rem;">(${r.id})</span>
                 </div>`;
             });
