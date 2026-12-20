@@ -988,16 +988,16 @@ window._duyetOffItemsMap = {};
 
         html += `
           <tr>
-            <td class="small text-muted">${item.timestamp}</td>
-            <td class="fw-bold font-monospace">${item.riderId}</td>
-            <td class="text-start fw-bold text-dark">${item.riderName}</td>
+            <td class="small text-muted">${escapeHtmlOffTip(item.timestamp)}</td>
+            <td class="fw-bold font-monospace">${escapeHtmlOffTip(item.riderId)}</td>
+            <td class="text-start fw-bold text-dark">${escapeHtmlOffTip(item.riderName)}</td>
             <td>${caHtml}</td>
             <td class="small">${quanHtml}</td>
-            <td class="text-start small text-secondary fw-semibold">${phuongDeliStr}</td>
+            <td class="text-start small text-secondary fw-semibold">${escapeHtmlOffTip(phuongDeliStr)}</td>
                         <td class="fw-bold text-danger">${escapeHtmlOffTip(dinhDangChuoiNgayNghiKemThu(item.ngayNghi, item.timestamp))}</td>
 
-            <td class="fw-bold text-primary">${item.tongNgay}</td>
-            <td class="text-start small">${item.lyDo}</td>
+            <td class="fw-bold text-primary">${escapeHtmlOffTip(item.tongNgay)}</td>
+            <td class="text-start small">${escapeHtmlOffTip(item.lyDo)}</td>
                         <td>
               <span class="badge ${hopLeBadge}">${escapeHtmlOffTip(hopLeDisplay)}</span>
               <div class="mt-1">
@@ -1152,11 +1152,13 @@ window.xacNhanTuChoiDonOffModal = async function() {
 
   try {
     const nguoiDuyet = typeof layTenNguoiThaoTac === 'function' ? layTenNguoiThaoTac() : 'FTE / Admin';
+    const reqObj = window._duyetOffItemsMap && window._duyetOffItemsMap[target.rowIndex];
     const res = await fetch(`${API_BASE}/xin-off/update-status`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         rowIndex: target.rowIndex,
+        requestId: reqObj?.requestId || '',
         newStatus: 'Từ chối',
         nguoiDuyet,
         lyDoTuChoi
@@ -1198,9 +1200,10 @@ async function chotDuyetOff(rowIndex, trangThaiMoi) {
   if (!confirm(msgConfirm)) return;
   try {
     const nguoiDuyet = typeof layTenNguoiThaoTac === 'function' ? layTenNguoiThaoTac() : 'FTE / Admin';
+    const reqObj = window._duyetOffItemsMap && window._duyetOffItemsMap[rowIndex];
     const res = await fetch(`${API_BASE}/xin-off/update-status`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ rowIndex: rowIndex, newStatus: trangThaiMoi, nguoiDuyet: nguoiDuyet })
+      body: JSON.stringify({ rowIndex: rowIndex, requestId: reqObj?.requestId || '', newStatus: trangThaiMoi, nguoiDuyet: nguoiDuyet })
     });
     const data = await res.json();
     if (data.success) {

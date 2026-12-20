@@ -60,11 +60,9 @@
       </div>
     </div>
     
-    <!-- MENU LIÊN KẾT NGOÀI TÍCH HỢP -->
+    <!-- MENU ĐIỀU HƯỚNG VỀ TRANG CHÍNH -->
     <div class="d-flex gap-2">
-      <a href="https://zalo.me/g/your_group_link" target="_blank" class="ext-link-btn"><i class="bi bi-chat-dots-fill text-info"></i> Group Zalo</a>
-      <a href="https://your-hub-to-hub-link.com" target="_blank" class="ext-link-btn"><i class="bi bi-truck text-success"></i> Hub to Hub</a>
-      <a href="https://docs.google.com/your_document" target="_blank" class="ext-link-btn"><i class="bi bi-file-earmark-text-fill text-warning"></i> Quy định Kho</a>
+      <a href="/" class="ext-link-btn"><i class="bi bi-house-door-fill text-warning"></i> Trang Điều Phối Chính</a>
       <button class="btn btn-sm btn-light ms-2" onclick="lamMoiDuLieu()" title="Tải lại dữ liệu"><i class="bi bi-arrow-clockwise"></i></button>
     </div>
   </div>
@@ -139,10 +137,29 @@
   </div>
 
   <script>
-    // Định nghĩa URL API gốc trỏ thẳng tới server Render của bạn
-    const API_BASE = 'https://api-dieu-phoi-kv2.onrender.com/api';
+    const API_BASE = '/api';
     let currentTab = 'hangHoa';
     let globalRiders = [];
+
+    function escRdHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    async function fetchApiSafe(url) {
+      const res = await fetch(url, { credentials: 'same-origin' });
+      if (res.status === 401) {
+        alert('Vui lòng đăng nhập tại trang chính trước khi xem RD Dashboard!');
+        window.location.href = '/';
+        return null;
+      }
+      if (!res.ok) return null;
+      return res.json();
+    }
 
     // Chuyển Tab Mượt mà
     function chuyenTab(tabId) {
@@ -167,17 +184,17 @@
     // --- FETCH HÀNG HÓA ---
     async function fetchHangHoa() {
       try {
-        const res = await fetch(`${API_BASE}/hang-hoa-data`);
-        const data = await res.json();
-        
-        // Gắn số liệu KPI
+        const data = await fetchApiSafe(`${API_BASE}/hang-hoa-data`);
+        if (!data) return;
+
+        // Gắn số liệu KPI chuẩn KV2 (Quận 2, Quận 4, Quận 7)
         document.getElementById('kpi-tongDon').innerText = data.kpi?.tongDon || 0;
-        document.getElementById('kpi-pn').innerText = data.kpi?.phuNhuan || 0;
-        document.getElementById('kpi-tb').innerText = data.kpi?.tanBinh || 0;
-        document.getElementById('kpi-td').innerText = data.kpi?.thuDuc || 0;
+        document.getElementById('kpi-pn').innerText = data.kpi?.q2 || 0;
+        document.getElementById('kpi-tb').innerText = data.kpi?.q4 || 0;
+        document.getElementById('kpi-td').innerText = data.kpi?.q7 || 0;
         document.getElementById('kpi-hv').innerText = data.kpi?.donHv || 0;
 
-        // Render Top Phường
+        // Render Top Phường (chống XSS)
         const tbody = document.getElementById('tbody-topPhuong');
         if(!data.top5Phuong || data.top5Phuong.length === 0) {
           tbody.innerHTML = '<tr><td colspan="4" class="text-muted py-3">Chưa có dữ liệu hàng hóa</td></tr>';
@@ -186,10 +203,10 @@
         let html = '';
         data.top5Phuong.forEach(p => {
           html += `<tr>
-            <td><span class="badge bg-danger">${p.hang}</span></td>
-            <td class="fw-bold">${p.ten}</td>
-            <td>${p.quan}</td>
-            <td class="text-danger fw-bold fs-5">${p.soLuong}</td>
+            <td><span class="badge bg-danger">${escRdHtml(p.hang)}</span></td>
+            <td class="fw-bold">${escRdHtml(p.ten)}</td>
+            <td>${escRdHtml(p.quan)}</td>
+            <td class="text-danger fw-bold fs-5">${escRdHtml(p.soLuong)}</td>
           </tr>`;
         });
         tbody.innerHTML = html;
@@ -199,36 +216,35 @@
     // --- FETCH PERFORMANCE ---
     async function fetchPerformance() {
       try {
-        const res = await fetch(`${API_BASE}/performance-data`);
-        const data = await res.json();
+        const data = await fetchApiSafe(`${API_BASE}/performance-data`);
+        if (!data) return;
         const thead = document.getElementById('thead-performance');
         const tbody = document.getElementById('tbody-performance');
-        
-        if(!data.headers || data.headers.length === 0) return;
-        
-        let thHtml = '<tr>';
-        data.headers.forEach(h => { thHtml += `<th>${h || ''}</th>`; });
-        thead.innerHTML = thHtml + '</tr>';
+        const rows = [...(data.caSangList || []), ...(data.caChieuList || [])];
 
-        let tbHtml = '';
-        if(data.rows && data.rows.length > 0) {
-          data.rows.forEach(r => {
-            tbHtml += '<tr>';
-            r.forEach(c => { tbHtml += `<td>${c || '-'}</td>`; });
-            tbHtml += '</tr>';
-          });
-        } else {
-          tbHtml = `<tr><td colspan="${data.headers.length}" class="text-muted py-3">Không có dữ liệu</td></tr>`;
+        thead.innerHTML = '<tr><th>Mã RD</th><th>Họ & Tên</th><th>Ca</th><th>Quận</th><th>Tổng Quét</th><th>Đã Giao</th><th>On Hold</th><th>Tỷ lệ</th></tr>';
+        if (rows.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="8" class="text-muted py-3">Không có dữ liệu</td></tr>';
+          return;
         }
-        tbody.innerHTML = tbHtml;
+        tbody.innerHTML = rows.map(r => `<tr>
+          <td class="font-monospace fw-bold">${escRdHtml(r.id)}</td>
+          <td class="text-start fw-bold">${escRdHtml(r.name)}</td>
+          <td>${escRdHtml(r.ca)}</td>
+          <td>${escRdHtml(r.quanGiao)}</td>
+          <td>${escRdHtml(r.assigned)}</td>
+          <td class="text-success fw-bold">${escRdHtml(r.delivered)}</td>
+          <td class="text-danger fw-bold">${escRdHtml(r.onHold)}</td>
+          <td class="fw-bold">${escRdHtml(r.rateStr)}</td>
+        </tr>`).join('');
       } catch (e) { console.error(e); }
     }
 
     // --- FETCH RIDER (Dùng chung cho Tuyến & Lịch OFF) ---
     async function fetchRiders() {
       try {
-        const res = await fetch(`${API_BASE}/rider-data`);
-        const data = await res.json();
+        const data = await fetchApiSafe(`${API_BASE}/rider-data`);
+        if (!data) return;
         globalRiders = data.riders || [];
         if(currentTab === 'tuyenRider') renderTuyenRider(globalRiders);
         if(currentTab === 'lichOff') renderLichOff(globalRiders);
@@ -239,16 +255,16 @@
     function renderTuyenRider(riders) {
       const tbody = document.getElementById('tbody-tuyenRider');
       if(riders.length === 0) { tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted">Không có dữ liệu</td></tr>'; return; }
-      
+
       let html = '';
       riders.forEach(r => {
-        let caBadge = r.ca.includes('1') ? 'bg-primary' : (r.ca.includes('2') ? 'bg-warning text-dark' : 'bg-secondary');
+        let caBadge = (r.ca || '').includes('1') ? 'bg-primary' : ((r.ca || '').includes('2') ? 'bg-warning text-dark' : 'bg-secondary');
         html += `<tr>
-          <td class="font-monospace fw-bold text-center">${r.id}</td>
-          <td class="fw-bold">${r.name} ${r.isBackup ? '<span class="badge bg-dark ms-1">BK</span>' : ''}</td>
-          <td class="text-center"><span class="badge ${caBadge}">${r.ca || '-'}</span></td>
-          <td>${r.quanPick} - P.${r.phuongPick} <br><small class="text-muted">${r.tuyenPick}</small></td>
-          <td><strong class="text-primary">${r.quanDeli}</strong> - P.${r.phuongDeli}</td>
+          <td class="font-monospace fw-bold text-center">${escRdHtml(r.id)}</td>
+          <td class="fw-bold">${escRdHtml(r.name)} ${r.isBackup ? '<span class="badge bg-dark ms-1">BK</span>' : ''}</td>
+          <td class="text-center"><span class="badge ${caBadge}">${escRdHtml(r.ca || '-')}</span></td>
+          <td>${escRdHtml(r.quanPick)} - P.${escRdHtml(r.phuongPick)} <br><small class="text-muted">${escRdHtml(r.tuyenPick)}</small></td>
+          <td><strong class="text-primary">${escRdHtml(r.quanDeli)}</strong> - P.${escRdHtml(r.phuongDeli)}</td>
         </tr>`;
       });
       tbody.innerHTML = html;
@@ -258,18 +274,18 @@
     function renderLichOff(riders) {
       const tbody = document.getElementById('tbody-lichOff');
       const offRiders = riders.filter(r => r.lichOff && r.lichOff !== '—' && r.lichOff.trim() !== '');
-      
+
       if(offRiders.length === 0) { tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted py-3">Hiện không có Rider nào đăng ký OFF</td></tr>'; return; }
-      
+
       let html = '';
       offRiders.forEach(r => {
-        let caBadge = r.ca.includes('1') ? 'bg-primary' : 'bg-warning text-dark';
+        let caBadge = (r.ca || '').includes('1') ? 'bg-primary' : 'bg-warning text-dark';
         html += `<tr>
-          <td class="font-monospace fw-bold">${r.id}</td>
-          <td class="fw-bold text-start">${r.name}</td>
-          <td><span class="badge ${caBadge}">${r.ca || '-'}</span></td>
-          <td>${r.quanDeli}</td>
-          <td class="text-danger fw-bold text-start"><i class="bi bi-x-circle me-1"></i> ${r.lichOff}</td>
+          <td class="font-monospace fw-bold">${escRdHtml(r.id)}</td>
+          <td class="fw-bold text-start">${escRdHtml(r.name)}</td>
+          <td><span class="badge ${caBadge}">${escRdHtml(r.ca || '-')}</span></td>
+          <td>${escRdHtml(r.quanDeli)}</td>
+          <td class="text-danger fw-bold text-start"><i class="bi bi-x-circle me-1"></i> ${escRdHtml(r.lichOff)}</td>
         </tr>`;
       });
       tbody.innerHTML = html;

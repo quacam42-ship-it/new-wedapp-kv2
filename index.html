@@ -2822,15 +2822,24 @@
 
 
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-  <script src="/js/lich-off.js?v=20261220"></script>
+  <script src="/js/lich-off.js?v=20261220c"></script>
   <script src="/js/thong-tin-rider.js"></script>
-  <script src="/js/profile_rider.js"></script>
+  <script src="/js/profile_rider.js?v=20261220b"></script>
   <script src="/js/performance_rider.js?v=20261110"></script>
   <script src="/js/doi-des.js?v=20261220"></script>
   <script src="/js/lich-xe.js?v=20261220"></script>
 
 
   <script>
+    window.escapeHtmlSafe = function(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    };
+
     window.API_BASE = '/api';
     const API_BASE = '/api';
 
@@ -4807,22 +4816,30 @@ let currentUser = null;
       });
     }
 
-        async function dongBoPhienDangNhapTuServer(user) {
-      if (!user) return;
-      const key = user.username || user.id || '';
-      if (!key) return;
+    async function dongBoPhienDangNhapTuServer(user) {
+      if (!user) return false;
       try {
-        const res = await fetch(`${API_BASE}/auth/sync-session?role=${encodeURIComponent(user.role || '')}&username=${encodeURIComponent(key)}&_t=${Date.now()}`);
+        const res = await fetch(`${API_BASE}/auth/sync-session`, { credentials: 'same-origin' });
         const data = await res.json();
-        if (!data || !data.success) return;
+        if (!data) return false;
         if (data.locked) {
           alert('Tài khoản của bạn đã bị khóa bởi Admin!');
           localStorage.removeItem('KV2_LOGGED_USER');
-          location.reload();
-          return;
+          hienThiModalDangNhap(true);
+          return false;
+        }
+        if (data.requireLogin || !data.success) {
+          // Phiên chưa có JWT HttpOnly cookie (hoặc đã hết hạn) -> yêu cầu đăng nhập lại gọn gàng
+          localStorage.removeItem('KV2_LOGGED_USER');
+          currentUser = null;
+          window.currentUser = null;
+          hienThiModalDangNhap(true);
+          return false;
         }
         currentUser = {
           ...user,
+          id: data.id || user.id,
+          username: data.username || user.username,
           role: data.role || user.role,
           name: data.name || user.name,
           coverage: data.coverage !== undefined ? data.coverage : user.coverage,
@@ -4831,24 +4848,25 @@ let currentUser = null;
         window.currentUser = currentUser;
         localStorage.setItem('KV2_LOGGED_USER', JSON.stringify(currentUser));
         apDungPhanQuyen(currentUser);
-
-        if (currentUser.role !== 'SUPER_ADMIN' && currentUser.role !== 'RIDER' && !window.kiemTraQuyenXem(currentTab)) {
-          const menus = layDanhSachMenuHeThong();
-          const firstOk = menus.find(m => window.kiemTraQuyenXem(m.key))?.key;
-          if (firstOk) chuyenTab(firstOk);
-        }
-      } catch (e) {}
+        return true;
+      } catch (e) {
+        return true; // Lỗi mạng tạm thời -> vẫn giữ giao diện cục bộ
+      }
     }
 
-    function kiemTraDangNhap() {
+    async function kiemTraDangNhap() {
       const savedUser = localStorage.getItem('KV2_LOGGED_USER');
       if (savedUser) {
         try {
           currentUser = JSON.parse(savedUser);
           window.currentUser = currentUser;
+          const sessionOk = await dongBoPhienDangNhapTuServer(currentUser);
+          if (!sessionOk || !currentUser) {
+            setTimeout(capNhatMuiTenMenu, 150);
+            return;
+          }
           hienThiModalDangNhap(false);
           apDungPhanQuyen(currentUser);
-          dongBoPhienDangNhapTuServer(currentUser);
 
           if (currentUser.role === 'RIDER') {
             chuyenTab('profile');
@@ -5047,8 +5065,13 @@ let currentUser = null;
       setTimeout(capNhatMuiTenMenu, 100);
     }
 
-    function xuLyDangXuat() {
-      if (confirm("Bạn có chắc chắn muốn đăng xuất khỏi hệ thống không?")) { localStorage.removeItem('KV2_LOGGED_USER'); sessionStorage.clear(); location.reload(); }
+    async function xuLyDangXuat() {
+      if (confirm("Bạn có chắc chắn muốn đăng xuất khỏi hệ thống không?")) {
+        try { await fetch(`${API_BASE}/auth/logout`, { method: 'POST', credentials: 'same-origin' }); } catch (e) {}
+        localStorage.removeItem('KV2_LOGGED_USER');
+        sessionStorage.clear();
+        location.reload();
+      }
     }
 
     window.togglePasswordVisibility = function(inputId, iconEl) {
@@ -5084,7 +5107,12 @@ let currentUser = null;
     };
 
     document.getElementById('modalChangePassword')?.addEventListener('hidden.bs.modal', function () {
-      if (!localStorage.getItem('KV2_LOGGED_USER')) { window.tempPendingUser = null; hienThiModalDangNhap(true); datTrangThaiMenuToanBo(false, false); }
+      if (!localStorage.getItem('KV2_LOGGED_USER')) {
+        window.tempPendingUser = null;
+        fetch(`${API_BASE}/auth/logout`, { method: 'POST', credentials: 'same-origin' }).catch(() => {});
+        hienThiModalDangNhap(true);
+        datTrangThaiMenuToanBo(false, false);
+      }
     });
 
     async function thucHienDoiMatKhau() {
@@ -5197,21 +5225,24 @@ let currentUser = null;
         });
 
         let rowClass = '';
-        const covBadge = u.coverage ? `<span class="badge bg-secondary-subtle text-dark border ms-1" style="font-size:10px;">${u.coverage}</span>` : '';
-        let userTitleHtml = `<div class="fw-bold text-dark font-monospace">${u.username}${covBadge}</div><div class="small text-muted">${u.fullName}</div>`;
+        const safeUser = window.escapeHtmlSafe(u.username);
+        const safeFullName = window.escapeHtmlSafe(u.fullName);
+        const safeCov = window.escapeHtmlSafe(u.coverage);
+        const covBadge = u.coverage ? `<span class="badge bg-secondary-subtle text-dark border ms-1" style="font-size:10px;">${safeCov}</span>` : '';
+        let userTitleHtml = `<div class="fw-bold text-dark font-monospace">${safeUser}${covBadge}</div><div class="small text-muted">${safeFullName}</div>`;
         let roleCellHtml = '';
         let statusCellHtml = '';
         let actionBtnCls = 'btn-primary';
 
         if (isRiderDefault) {
           rowClass = 'admin-pinned-rider fw-bold';
-          userTitleHtml = `<div class="fw-bold text-primary">⚡ CẤU HÌNH RIDER CHUNG</div><div class="small text-dark">${u.fullName}</div>`;
+          userTitleHtml = `<div class="fw-bold text-primary">⚡ CẤU HÌNH RIDER CHUNG</div><div class="small text-dark">${safeFullName}</div>`;
           roleCellHtml = '<span class="badge bg-dark">TẤT CẢ RIDER</span>';
           statusCellHtml = '<span class="badge bg-success">Áp dụng chung</span>';
           actionBtnCls = 'btn-danger';
         } else if (isFteOtherDefault) {
           rowClass = 'admin-pinned-fte fw-bold';
-          userTitleHtml = `<div class="fw-bold text-primary">🌐 CẤU HÌNH FTE KHÁC KV2</div><div class="small text-dark">${u.fullName}</div>`;
+          userTitleHtml = `<div class="fw-bold text-primary">🌐 CẤU HÌNH FTE KHÁC KV2</div><div class="small text-dark">${safeFullName}</div>`;
           roleCellHtml = '<span class="badge bg-primary">FTE KHÁC KV2</span>';
           statusCellHtml = '<span class="badge bg-success">Áp dụng chung</span>';
           actionBtnCls = 'btn-primary';
@@ -5268,6 +5299,7 @@ let currentUser = null;
     async function luuPhanQuyenUser(rowIndex, roleType) {
       const menus = layDanhSachMenuHeThong();
       const isCommonRow = (roleType === 'RIDER_DEFAULT' || roleType === 'FTE_OTHER_DEFAULT');
+      const matchedUser = (danhSachUsersCache || []).find(u => Number(u.rowIndex) === Number(rowIndex) && (!isCommonRow || u.role === roleType));
       const newRole = isCommonRow ? roleType : (document.getElementById(`sel_role_${rowIndex}`)?.value || 'FTE');
       const newStatus = isCommonRow ? 'Áp dụng chung' : (document.getElementById(`sel_stat_${rowIndex}`)?.value || 'Đã duyệt');
 
@@ -5285,7 +5317,13 @@ let currentUser = null;
         const res = await fetch(`${API_BASE}/admin/save-user-permissions`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ rowIndex, role: newRole, status: newStatus, permissions: newPermissions })
+          body: JSON.stringify({
+            rowIndex,
+            username: matchedUser?.username || '',
+            role: newRole,
+            status: newStatus,
+            permissions: newPermissions
+          })
         });
         const data = await res.json();
         alert("✅ " + (data.message || 'Cập nhật thành công!'));

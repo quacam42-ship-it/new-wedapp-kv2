@@ -2,7 +2,9 @@ services:
   - type: web
     name: app-dieu-phoi-v2
     runtime: node
+    # Khuyến nghị đổi sang starter (512MB/0.5 CPU, không tự ngủ) hoặc standard (2GB/1 CPU) để chịu tải mượt 300-500+ người 24/7
     plan: free
+    healthCheckPath: /healthz
     buildCommand: npm install
     startCommand: npm start
     envVars:
@@ -10,6 +12,8 @@ services:
         value: 20
       - key: GOOGLE_SERVICE_ACCOUNT_JSON
         sync: false
+      - key: JWT_SECRET
+        generateValue: true
       - key: SHEET_ID_KV2
         sync: false
       - key: SHEET_ID_TONG_QUAN

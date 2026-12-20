@@ -1,3 +1,8 @@
+function escProfileHtml(str) {
+    if (typeof window.escapeHtmlSafe === 'function') return window.escapeHtmlSafe(str);
+    return String(str ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
 // KIỂM TRA THÔNG BÁO CỦA RIDER
 window.checkThongBaoRider = async function(riderId) {
     try {
@@ -33,7 +38,7 @@ window.checkDonChuaDuyet = async function(showTopBanner = true) {
             const bannerTxt = document.getElementById('txtBannerDuyetOffDauTrang');
             if (banner && bannerTxt) {
                 if (pending > 0 && showTopBanner) {
-                    const previewNames = data.data.slice(0, 3).map(d => `${d.riderName} (${d.ngayNghi})`).join(', ');
+                    const previewNames = data.data.slice(0, 3).map(d => `${escProfileHtml(d.riderName)} (${escProfileHtml(d.ngayNghi)})`).join(', ');
                     bannerTxt.innerHTML = `Có <b class="text-danger">${pending} đơn xin OFF</b> đang chờ duyệt: <b>${previewNames}</b>${pending > 3 ? '...' : ''}`;
                     banner.style.display = 'flex';
                 } else {
@@ -96,23 +101,26 @@ async function loadLichSuCuaRider(riderId) {
         const data = await res.json();
         
         if (data.success && data.data.length > 0) {
+            window._riderMyReqByRow = {};
             let html = '';
             data.data.forEach(item => {
+                const rowIdxNum = parseInt(item.rowIndex, 10) || 0;
+                window._riderMyReqByRow[rowIdxNum] = item;
                 let badgeClass = 'bg-secondary';
                 let editBtn = '';
                 
                 if (item.trangThai === 'Đã duyệt') badgeClass = 'bg-success';
                 else if (item.trangThai === 'Từ chối') badgeClass = 'bg-danger';
                 else if (item.trangThai === 'Chờ duyệt') {
-                    // Nếu đang chờ duyệt thì hiện nút Sửa
-                    editBtn = `<button class="btn btn-xs btn-outline-primary mt-1 py-0 px-2 shadow-sm" style="font-size:10px;" onclick="window.suaDonXinOff(${item.rowIndex}, '${item.ngayNghi}', \`${item.lyDo}\`)"><i class="bi bi-pencil-square me-1"></i>Sửa đơn</button>`;
+                    // Tránh tiêm mã XSS qua onclick: chỉ truyền rowIndex dạng số nguyên
+                    editBtn = `<button class="btn btn-xs btn-outline-primary mt-1 py-0 px-2 shadow-sm" style="font-size:10px;" onclick="window.moSuaDonXinOffTheoDong(${rowIdxNum})"><i class="bi bi-pencil-square me-1"></i>Sửa đơn</button>`;
                 }
                 
                 html += `<tr>
-                    <td class="small text-muted">${item.timestamp}</td>
-                    <td class="fw-bold text-dark">${item.ngayNghi} <br><span class="badge bg-primary mt-1" style="font-size:10px;">${item.tongNgay}</span></td>
+                    <td class="small text-muted">${escProfileHtml(item.timestamp)}</td>
+                    <td class="fw-bold text-dark">${escProfileHtml(item.ngayNghi)} <br><span class="badge bg-primary mt-1" style="font-size:10px;">${escProfileHtml(item.tongNgay)}</span></td>
                     <td>
-                      <span class="badge ${badgeClass}">${item.trangThai}</span><br>
+                      <span class="badge ${badgeClass}">${escProfileHtml(item.trangThai)}</span><br>
                       ${editBtn}
                     </td>
                 </tr>`;
@@ -125,6 +133,12 @@ async function loadLichSuCuaRider(riderId) {
         tbody.innerHTML = '<tr><td colspan="3" class="text-danger py-3">Lỗi tải dữ liệu từ máy chủ.</td></tr>';
     }
 }
+
+window.moSuaDonXinOffTheoDong = function(rowIndex) {
+    const item = window._riderMyReqByRow && window._riderMyReqByRow[Number(rowIndex)];
+    if (!item) return;
+    window.suaDonXinOff(item.rowIndex, item.ngayNghi || '', item.lyDo || '');
+};
 
 // HÀM MỞ BẢNG SỬA ĐƠN XIN OFF
 window.suaDonXinOff = function(rowIndex, ngayNghiStr, lyDo) {

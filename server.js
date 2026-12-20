@@ -1,11 +1,15 @@
 require('dotenv').config();
 const path = require('path');
+const fs = require('fs');
 const crypto = require('crypto');
 const zlib = require('zlib');
 const express = require('express');
 const cors = require('cors');
 const compression = require('compression');
 const helmet = require('helmet');
+const cookieParser = require('cookie-parser');
+const bcrypt = require('bcryptjs');
+const jwt = require('jsonwebtoken');
 const { rateLimit, ipKeyGenerator } = require('express-rate-limit');
 const { google } = require('googleapis');
 const QRCode = require('qrcode');
@@ -24,7 +28,8 @@ app.use(helmet({
   crossOriginResourcePolicy: false
 }));
 
-app.use(cors());
+app.use(cors({ origin: true, credentials: true }));
+app.use(cookieParser());
 
 // 3. Giới hạn body JSON an toàn (chống DoS tràn RAM): 2MB mặc định, 25MB chỉ cho 2 API upload Excel
 const defaultJsonParser = express.json({ limit: '2mb' });
@@ -68,6 +73,8 @@ const diemDanhLimiter = rateLimit({
 });
 app.use('/api/', generalApiLimiter);
 app.post('/api/auth/login', loginLimiter);
+app.post('/api/auth/change-password', loginLimiter);
+app.post('/api/auth/register-fte', loginLimiter);
 app.post('/api/diem-danh', diemDanhLimiter);
 
 // 5. CHỈ công khai thư mục public/ (ĐÃ XÓA express.static(__dirname) để khóa lộ server.js & service_account.json)
@@ -102,6 +109,305 @@ const SPREADSHEET_TONG_QUAN_ID = process.env.SHEET_ID_TONG_QUAN || '1egevDkO38ji
 const SPREADSHEET_ANH_ID = '1p6zmz_WBqq7SBxrwonwRkrI01Ev-LdV7T1UQyWT9Pw4';
 const SPREADSHEET_ACCOUNT_ID = '11LnKW1wqrD9-jwoCLkgYc1OGGmSWb5vIj5GZGaBWfmw';
 const SPREADSHEET_INBOUND_COT_ID = '1GIbBPQ1Mp46CyT9T-AurNDCyCA52VZkrp4IBOnQAjow';
+
+// ================= HỆ THỐNG XÁC THỰC JWT COOKIE + PHÂN QUYỀN RBAC + BCRYPT =================
+const AUTH_COOKIE_NAME = 'kv2_session';
+const JWT_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000; // 30 ngày
+
+function deriveJwtSecret() {
+  if (process.env.JWT_SECRET && process.env.JWT_SECRET.trim().length >= 16) {
+    return process.env.JWT_SECRET.trim();
+  }
+  let seed = process.env.GOOGLE_SERVICE_ACCOUNT_JSON || '';
+  if (!seed) {
+    try {
+      const keyPath = process.env.GOOGLE_SERVICE_ACCOUNT_KEY || path.join(__dirname, 'service_account.json');
+      seed = fs.readFileSync(keyPath, 'utf8');
+    } catch (e) {
+      seed = `${SPREADSHEET_ACCOUNT_ID}|${SPREADSHEET_TONG_QUAN_ID}|kv2-fallback`;
+    }
+  }
+  return crypto.createHmac('sha256', 'kv2-jwt-session-v1').update(seed).digest('hex');
+}
+const JWT_SECRET = deriveJwtSecret();
+
+function isBcryptHash(str) {
+  return /^\$2[aby]\$\d{2}\$/.test(String(str || ''));
+}
+
+function setAuthSessionCookie(res, req, userPayload, maxAgeMs = JWT_MAX_AGE_MS) {
+  const tokenPayload = {
+    id: String(userPayload.id || userPayload.username || '').trim(),
+    username: String(userPayload.username || userPayload.id || '').trim(),
+    role: String(userPayload.role || 'RIDER').trim().toUpperCase(),
+    name: String(userPayload.name || userPayload.id || '').trim()
+  };
+  const token = jwt.sign(tokenPayload, JWT_SECRET, { expiresIn: Math.floor(maxAgeMs / 1000) });
+  const isHttps = Boolean(req.secure || String(req.headers['x-forwarded-proto'] || '').includes('https'));
+  res.cookie(AUTH_COOKIE_NAME, token, {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: isHttps,
+    path: '/',
+    maxAge: maxAgeMs
+  });
+  return token;
+}
+
+function clearAuthSessionCookie(res, req) {
+  const isHttps = Boolean(req.secure || String(req.headers['x-forwarded-proto'] || '').includes('https'));
+  res.clearCookie(AUTH_COOKIE_NAME, {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: isHttps,
+    path: '/'
+  });
+}
+
+// Đọc JWT từ HttpOnly cookie (hoặc header Authorization: Bearer ...)
+app.use((req, res, next) => {
+  req.authUser = null;
+  let token = req.cookies?.[AUTH_COOKIE_NAME] || '';
+  if (!token) {
+    const authHeader = String(req.headers.authorization || '');
+    if (authHeader.startsWith('Bearer ')) token = authHeader.slice(7).trim();
+  }
+  if (token) {
+    try {
+      const decoded = jwt.verify(token, JWT_SECRET);
+      if (decoded && decoded.id && decoded.role) {
+        req.authUser = {
+          id: String(decoded.id).trim(),
+          username: String(decoded.username || decoded.id).trim(),
+          role: String(decoded.role).trim().toUpperCase(),
+          name: String(decoded.name || decoded.id).trim()
+        };
+      }
+    } catch (e) {
+      req.authUser = null;
+    }
+  }
+  next();
+});
+
+const DEFAULT_RIDER_PERMS = {
+  tuyenRider: { view: false, edit: false },
+  lichOff: { view: false, edit: false },
+  performance: { view: false, edit: false },
+  hangHoa: { view: true, edit: false },
+  diemDanh: { view: false, edit: false },
+  thongTinRider: { view: true, edit: false },
+  doiDes: { view: false, edit: false },
+  lichXe: { view: false, edit: false }
+};
+
+const DEFAULT_FTE_OTHER_PERMS = {
+  tuyenRider: { view: true, edit: false },
+  lichOff: { view: false, edit: false },
+  performance: { view: false, edit: false },
+  hangHoa: { view: true, edit: false },
+  diemDanh: { view: false, edit: false },
+  thongTinRider: { view: true, edit: false },
+  doiDes: { view: true, edit: false },
+  lichXe: { view: false, edit: false }
+};
+
+function getDefaultKv2FtePerms(isFte) {
+  return {
+    tuyenRider: { view: true, edit: isFte },
+    lichOff: { view: true, edit: isFte },
+    performance: { view: true, edit: false },
+    hangHoa: { view: true, edit: isFte },
+    diemDanh: { view: true, edit: isFte },
+    thongTinRider: { view: true, edit: false },
+    doiDes: { view: true, edit: isFte },
+    lichXe: { view: true, edit: isFte }
+  };
+}
+
+// Xác thực mật khẩu hỗ trợ song song bcrypt + tự động nâng cấp mật khẩu plaintext cũ lên bcrypt ngầm
+async function verifyPasswordAndMigrate({ inputPass, storedPass, isDefaultPass, sheetTab, rowNumber }) {
+  const cleanIn = String(inputPass || '').trim();
+  const cleanStored = String(storedPass || '').trim();
+  if (!cleanIn || !cleanStored) return false;
+
+  if (isBcryptHash(cleanStored)) {
+    return bcrypt.compare(cleanIn, cleanStored);
+  }
+
+  const matched = isDefaultPass
+    ? cleanIn.toLowerCase() === cleanStored.toLowerCase()
+    : cleanIn === cleanStored;
+
+  // Tự động mã hóa mật khẩu plaintext cũ thành bcrypt hash (bỏ qua pass mặc định để vẫn nhắc đổi pass lần đầu)
+  if (matched && !isDefaultPass && sheetTab && rowNumber >= 2) {
+    (async () => {
+      try {
+        const hashed = await bcrypt.hash(cleanIn, 10);
+        await sheets.spreadsheets.values.update({
+          spreadsheetId: SPREADSHEET_ACCOUNT_ID,
+          range: `'${sheetTab}'!B${rowNumber}`,
+          valueInputOption: 'RAW',
+          requestBody: { values: [[hashed]] }
+        });
+      } catch (e) {
+        console.warn(`Không thể nâng cấp hash mật khẩu cho ${sheetTab}!B${rowNumber}:`, e.message);
+      }
+    })();
+  }
+  return matched;
+}
+
+// Đọc quyền sống (từ Sheet1 đã cache RAM 60s) để đảm bảo khóa tài khoản / đổi quyền có hiệu lực ngay phía Server
+async function resolveLiveUserAccess(authUser) {
+  if (!authUser || !authUser.id) return null;
+  const roleUpper = String(authUser.role || '').toUpperCase();
+  const userKey = String(authUser.username || authUser.id).trim().toLowerCase();
+
+  let users = [];
+  try {
+    const resUsers = await sheets.spreadsheets.values.get({
+      spreadsheetId: SPREADSHEET_ACCOUNT_ID,
+      range: "'Sheet1'!A2:G"
+    });
+    users = resUsers.data.values || [];
+  } catch (e) {
+    // Nếu Sheet tạm lỗi mạng, dùng thông tin từ JWT đã ký (an toàn)
+    return {
+      id: authUser.id,
+      username: authUser.username,
+      name: authUser.name,
+      role: roleUpper,
+      locked: false,
+      permissions: roleUpper === 'SUPER_ADMIN' ? null : (roleUpper === 'RIDER' ? DEFAULT_RIDER_PERMS : getDefaultKv2FtePerms(roleUpper === 'FTE'))
+    };
+  }
+
+  let riderCommonPerms = { ...DEFAULT_RIDER_PERMS };
+  const rDef = users.find(r => (r[3] || '').trim() === 'RIDER_DEFAULT');
+  if (rDef && rDef[6]) { try { riderCommonPerms = { ...DEFAULT_RIDER_PERMS, ...JSON.parse(rDef[6]) }; } catch (e) {} }
+
+  if (roleUpper === 'RIDER') {
+    return {
+      id: authUser.id,
+      username: authUser.id,
+      name: authUser.name,
+      role: 'RIDER',
+      locked: false,
+      permissions: riderCommonPerms
+    };
+  }
+
+  let fteOtherCommonPerms = { ...DEFAULT_FTE_OTHER_PERMS };
+  const fDef = users.find(r => (r[3] || '').trim() === 'FTE_OTHER_DEFAULT');
+  if (fDef && fDef[6]) { try { fteOtherCommonPerms = { ...DEFAULT_FTE_OTHER_PERMS, ...JSON.parse(fDef[6]) }; } catch (e) {} }
+
+  const foundUser = users.find(u => (u[0] || '').toString().trim().toLowerCase() === userKey);
+  if (!foundUser) return null;
+
+  const savedRole = (foundUser[3] || 'FTE').toString().trim().toUpperCase();
+  const savedStatus = (foundUser[4] || 'Đã duyệt').toString().trim();
+  const savedName = (foundUser[2] || foundUser[0]).toString().trim();
+
+  if (savedStatus === 'Bị khóa' || savedStatus !== 'Đã duyệt') {
+    return {
+      id: foundUser[0],
+      username: foundUser[0],
+      name: savedName,
+      role: savedRole,
+      locked: savedStatus === 'Bị khóa',
+      status: savedStatus,
+      permissions: null
+    };
+  }
+
+  let perms = null;
+  if (savedRole === 'FTE_OTHER_KV') {
+    perms = fteOtherCommonPerms;
+  } else if (savedRole !== 'SUPER_ADMIN') {
+    try { perms = foundUser[6] ? JSON.parse(foundUser[6]) : null; } catch (e) {}
+    if (!perms) perms = getDefaultKv2FtePerms(savedRole === 'FTE');
+  }
+
+  return {
+    id: foundUser[0],
+    username: foundUser[0],
+    name: savedName,
+    role: savedRole,
+    locked: false,
+    status: savedStatus,
+    permissions: perms
+  };
+}
+
+async function requireAuth(req, res, next) {
+  if (!req.authUser) {
+    return res.status(401).json({ success: false, requireLogin: true, message: 'Vui lòng đăng nhập để sử dụng chức năng này!' });
+  }
+  const access = await resolveLiveUserAccess(req.authUser);
+  if (!access) {
+    clearAuthSessionCookie(res, req);
+    return res.status(401).json({ success: false, requireLogin: true, message: 'Phiên đăng nhập không hợp lệ, vui lòng đăng nhập lại!' });
+  }
+  if (access.locked) {
+    clearAuthSessionCookie(res, req);
+    return res.status(403).json({ success: false, locked: true, message: 'Tài khoản của bạn đã bị khóa bởi Admin!' });
+  }
+  if (access.role !== 'RIDER' && access.status && access.status !== 'Đã duyệt') {
+    return res.status(403).json({ success: false, message: `Tài khoản đang ở trạng thái: [${access.status}].` });
+  }
+  req.authAccess = access;
+  next();
+}
+
+function requireSuperAdmin(req, res, next) {
+  requireAuth(req, res, () => {
+    if (req.authAccess.role !== 'SUPER_ADMIN') {
+      return res.status(403).json({ success: false, message: 'Chỉ Super Admin mới có quyền thực hiện thao tác này!' });
+    }
+    next();
+  });
+}
+
+function requireStaff(req, res, next) {
+  requireAuth(req, res, () => {
+    if (!['SUPER_ADMIN', 'FTE', 'FTE_OTHER_KV'].includes(req.authAccess.role)) {
+      return res.status(403).json({ success: false, message: 'Chức năng này chỉ dành cho Điều phối / FTE / Admin!' });
+    }
+    next();
+  });
+}
+
+function requireMenuView(menuKey) {
+  return (req, res, next) => {
+    requireAuth(req, res, () => {
+      if (req.authAccess.role === 'SUPER_ADMIN') return next();
+      const canView = Boolean(req.authAccess.permissions?.[menuKey]?.view);
+      if (!canView) {
+        return res.status(403).json({ success: false, message: 'Bạn không có quyền xem mục này!' });
+      }
+      next();
+    });
+  };
+}
+
+function requireMenuEdit(menuKeys) {
+  const keys = Array.isArray(menuKeys) ? menuKeys : [menuKeys];
+  return (req, res, next) => {
+    requireAuth(req, res, () => {
+      if (req.authAccess.role === 'SUPER_ADMIN') return next();
+      if (req.authAccess.role === 'RIDER') {
+        return res.status(403).json({ success: false, message: 'Rider không có quyền chỉnh sửa mục này!' });
+      }
+      const perms = req.authAccess.permissions || {};
+      const canEdit = keys.some(k => perms[k]?.edit === true);
+      if (!canEdit) {
+        return res.status(403).json({ success: false, message: 'Bạn không có quyền chỉnh sửa mục này!' });
+      }
+      next();
+    });
+  };
+}
 
 // ================= LỚP CACHE RAM + GỘP REQUEST + CHỐNG LỖI QUOTA 429 =================
 const sheetReadCache = new Map();
@@ -382,6 +688,37 @@ function getTuanKey(dateObj) {
 // Redirect tương thích cho đường dẫn JS cũ (các đường dẫn /js/*.js được phục vụ trực tiếp qua express.static kèm nén Gzip + ETag + Cache)
 app.get('/lich-off.js', (req, res) => res.redirect(301, '/js/lich-off.js'));
 app.get('/performance_rider.js', (req, res) => res.redirect(301, '/js/performance_rider.js'));
+
+// ================= MUTEX LOCK CHỐNG RACE CONDITION KHI NHIỀU FTE GHI CÙNG LÚC =================
+const _writeMutexChains = new Map();
+function withWriteLock(lockKey, taskFn) {
+  const prev = _writeMutexChains.get(lockKey) || Promise.resolve();
+  const next = prev.catch(() => {}).then(() => taskFn());
+  const tail = next.finally(() => {
+    if (_writeMutexChains.get(lockKey) === tail) _writeMutexChains.delete(lockKey);
+  });
+  _writeMutexChains.set(lockKey, tail);
+  return next;
+}
+
+// Health check cho Render / Uptime monitor (không chạm Google Sheets, trả lời < 1ms)
+app.get('/healthz', (req, res) => {
+  const mem = process.memoryUsage();
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({
+    ok: true,
+    uptimeSec: Math.round(process.uptime()),
+    memoryMB: {
+      rss: Math.round(mem.rss / 1048576),
+      heapUsed: Math.round(mem.heapUsed / 1048576)
+    },
+    queues: {
+      diemDanh: typeof diemDanhWriteQueue !== 'undefined' ? diemDanhWriteQueue.size() : 0,
+      anhDiemDanh: typeof anhDiemDanhWriteQueue !== 'undefined' ? anhDiemDanhWriteQueue.size() : 0,
+      xinOff: typeof xinOffCreateQueue !== 'undefined' ? xinOffCreateQueue.size() : 0
+    }
+  });
+});
 
 // ================= BỘ ĐÓNG GÓI JSON + PRE-GZIP + ETAG 304 (PHỤC VỤ 300+ USER KHÔNG TỐN CPU) =================
 function buildJsonPack(dataObj) {
@@ -851,14 +1188,28 @@ async function fetchRiderDataCached(force = false) {
   return job;
 }
 
-// 1. API: Tuyến Rider & Lịch OFF (Pre-Gzip + ETag 304)
-app.get('/api/rider-data', async (req, res) => {
+// 1. API: Tuyến Rider & Lịch OFF (Yêu cầu đăng nhập; ẩn PII của 299 Rider khác đối với tài khoản RIDER)
+app.get('/api/rider-data', requireAuth, async (req, res) => {
   try {
     const pack = await fetchRiderDataCached(Boolean(req.query.force));
+    if (req.authAccess.role === 'RIDER') {
+      const ownId = String(req.authAccess.id).trim();
+      const canViewAll = Boolean(req.authAccess.permissions?.tuyenRider?.view || req.authAccess.permissions?.lichOff?.view);
+      const allRiders = pack?.data?.riders || [];
+      if (!canViewAll) {
+        const ownRd = allRiders.find(r => String(r.id).trim() === ownId);
+        return res.json({ riders: ownRd ? [ownRd] : [], dateHeaders: pack?.data?.dateHeaders || [] });
+      }
+      const sanitized = allRiders.map(r => {
+        if (String(r.id).trim() === ownId) return r;
+        return { ...r, phone: '', quanO: '', bienSoXe: '', offDetails: {} };
+      });
+      return res.json({ riders: sanitized, dateHeaders: pack?.data?.dateHeaders || [] });
+    }
     return sendJsonPack(req, res, pack);
   } catch (error) {
     console.error('Lỗi đọc Tuyến Rider:', error.message);
-    if (cachedRiderDataResponse) {
+    if (cachedRiderDataResponse && req.authAccess.role !== 'RIDER') {
       if (!cachedRiderDataPack || cachedRiderDataPack.data !== cachedRiderDataResponse) {
         cachedRiderDataPack = buildJsonPack(cachedRiderDataResponse);
       }
@@ -922,7 +1273,7 @@ function laNgayHomNayVN(strDate, todayParts) {
   return false;
 }
 
-app.get('/api/performance-data', async (req, res) => {
+app.get('/api/performance-data', requireMenuView('performance'), async (req, res) => {
   try {
     const nowMs = Date.now();
     if (!req.query.force && lastValidPerformancePack && (nowMs - lastPerfComputeTime < 25000)) {
@@ -1459,7 +1810,7 @@ app.get('/api/performance-data', async (req, res) => {
 });
 
 // 2.1 API: XEM CHI TIẾT MÃ ĐƠN CỦA TỪNG RIDER
-app.get('/api/performance-rider-orders', async (req, res) => {
+app.get('/api/performance-rider-orders', requireMenuView('performance'), async (req, res) => {
   try {
     const { riderId, ca, quan } = req.query;
     let orders = [];
@@ -1527,7 +1878,7 @@ function chuanHoaTrangThaiBanGiaoHv(rawStatus, idRd, tenRd) {
 }
 
 // 3. API: HÀNG HÓA - ĐỌC ĐỒNG THỜI "DATA INBOUND" & BẢNG "BÀN GIAO HV" TRÊN "PENDING ATTEMPT"
-app.get('/api/hang-hoa-data', async (req, res) => {
+app.get('/api/hang-hoa-data', requireAuth, async (req, res) => {
   try {
     const nowMs = Date.now();
     if (!req.query.force && lastValidHangHoaPack && (nowMs - lastHangHoaComputeTime < 20000)) {
@@ -2045,7 +2396,7 @@ let lastValidInboundPack = null;
 let lastInboundComputeTime = 0;
 let inboundComputeInFlight = null;
 
-app.get('/api/hang-hoa-inbound', async (req, res) => {
+app.get('/api/hang-hoa-inbound', requireAuth, async (req, res) => {
   try {
     const nowMs = Date.now();
     if (!req.query.force && lastValidInboundPack && (nowMs - lastInboundComputeTime < 45000)) {
@@ -2138,7 +2489,7 @@ app.get('/api/hang-hoa-inbound', async (req, res) => {
 });
 
 // 3.8 API: LƯU GÁN TUYẾN LÊN SHEET (HỖ TRỢ CẢ DELI VÀ PICK)
-app.post('/api/luu-backup-ghep', async (req, res) => {
+app.post('/api/luu-backup-ghep', requireMenuEdit(['lichOff', 'hangHoa']), async (req, res) => {
   try {
     const { backupMatches, loai } = req.body;
     if (!backupMatches || backupMatches.length === 0) {
@@ -2337,7 +2688,7 @@ async function capNhatLichOffVaoSheet(spreadsheetId, sheetTitleOrGid, ridersData
 }
 
 // 4. API: Đồng bộ hàng loạt lịch OFF lên 'TỔNG QUAN RD', 'Ops 1-2' và lưu chuẩn 10 cột vào 'LƯU ĐIỀN OFF'
-app.post('/api/dong-bo-hang-loat', async (req, res) => {
+app.post('/api/dong-bo-hang-loat', requireMenuEdit('lichOff'), async (req, res) => {
   try {
     const payload = req.body || {};
     const userRole = (payload.userRole || req.headers['x-user-role'] || '').toUpperCase();
@@ -2445,7 +2796,7 @@ function khopNgayBackup(ngaySheet, ngayCanTim) {
   return true;
 }
 
-app.get('/api/danh-sach-bk-da-gan', async (req, res) => {
+app.get('/api/danh-sach-bk-da-gan', requireAuth, async (req, res) => {
   try {
     const { ngay, loai, force } = req.query;
     if (!ngay) return res.json({ success: true, bkDaGan: [], tuyenDaGan: [], lichSuGan: [] });
@@ -2636,12 +2987,7 @@ app.get('/api/cau-hinh-diem-danh', (req, res) => {
   res.json(dongGoiCauHinhHaiCa());
 });
 
-app.post('/api/cap-nhat-cau-hinh-ca', (req, res) => {
-  const userRole = (req.body.userRole || req.headers['x-user-role'] || '').toUpperCase();
-  if (userRole === 'RIDER') {
-    return res.status(403).json({ success: false, message: 'Rider không có quyền chỉnh sửa cấu hình ca!' });
-  }
-
+app.post('/api/cap-nhat-cau-hinh-ca', requireMenuEdit('diemDanh'), (req, res) => {
   const { caKey, trangThaiThuCong, gioMo, gioDong } = req.body;
   const targets = caKey === 'ALL' ? ['COT1', 'COT2'] : [caKey === 'COT2' ? 'COT2' : 'COT1'];
 
@@ -2825,6 +3171,9 @@ async function damBaoSheetLuuDiemDanhDuCot() {
       daDamBaoCotDiemDanh = true;
     }
   } catch (e) {
+    if (String(e?.message || '').toLowerCase().includes('protected')) {
+      daDamBaoCotDiemDanh = true; // Vùng tiêu đề đang khóa bảo vệ -> không lặp lại mỗi phút tốn quota
+    }
     console.warn('Không thể mở rộng cột cho LƯU ĐIỂM DANH:', e.message);
   }
 }
@@ -2843,14 +3192,17 @@ function chuanHoaNgayDDMMYYYY(str) {
   return s;
 }
 
-// Đồng bộ danh sách RD đi Pick thế từ 'DATA BK PICK OPS 1-2' vào 'LƯU ĐIỂM DANH'!P:S & trả về danh sách Pick thế ngày hôm nay
+// Đồng bộ danh sách RD đi Pick thế từ 'DATA BK PICK OPS 1-2' vào 'LƯU ĐIỂM DANH'!P:S (có singleflight chống ghi trùng)
 let cachePickTheHomNay = { ngay: '', ts: 0, map: {} };
+let pickTheSyncInFlight = null;
 async function layVaLuuPickTheHomNay(ngayHomNayStr, forceSync = false) {
   const homNayChuan = chuanHoaNgayDDMMYYYY(ngayHomNayStr);
   if (!forceSync && cachePickTheHomNay.ngay === homNayChuan && (Date.now() - cachePickTheHomNay.ts) < 60 * 1000) {
     return cachePickTheHomNay.map;
   }
+  if (!forceSync && pickTheSyncInFlight) return pickTheSyncInFlight;
 
+  const job = (async () => {
   const pickTheMap = {};
   try {
     await damBaoSheetLuuDiemDanhDuCot();
@@ -2940,6 +3292,11 @@ async function layVaLuuPickTheHomNay(ngayHomNayStr, forceSync = false) {
     console.warn('Lỗi đồng bộ Pick thế:', e.message);
   }
   return pickTheMap;
+  })().finally(() => {
+    pickTheSyncInFlight = null;
+  });
+  pickTheSyncInFlight = job;
+  return job;
 }
 
 let isRecheckingDD = false;
@@ -3278,7 +3635,7 @@ app.post('/api/diem-danh', async (req, res) => {
 });
 
 // 7. API: Lịch sử điểm danh hôm nay (Cache 15s + ETag 304 + Gộp tức thì các dòng đang nằm trong Batch Queue)
-app.get('/api/lich-su-diem-danh', async (req, res) => {
+app.get('/api/lich-su-diem-danh', requireMenuView('diemDanh'), async (req, res) => {
   try {
     recheckKhoangCachDiemDanhSheet(); // Đã throttle tối đa 1 lần / 10 phút
 
@@ -3437,16 +3794,23 @@ app.get('/api/lich-su-diem-danh', async (req, res) => {
   }
 });
 
-// 8. API: Thông Tin Chung Rider (SERVER TỰ SINH CHUỖI ẢNH QR BASE64 100% HIỂN THỊ)
+// 8. API: Thông Tin Chung Rider (Pre-Gzip + ETag 304 + singleflight 10 phút)
 let cachedThongTinChungData = null;
+let cachedThongTinChungPack = null;
 let lastThongTinChungFetchTime = 0;
+let thongTinChungInFlight = null;
 
-app.get('/api/thong-tin-chung-rider', async (req, res) => {
+app.get('/api/thong-tin-chung-rider', requireAuth, async (req, res) => {
   try {
-    if (!req.query.force && cachedThongTinChungData && (Date.now() - lastThongTinChungFetchTime < 600000)) {
-      return res.json(cachedThongTinChungData);
+    if (!req.query.force && cachedThongTinChungPack && (Date.now() - lastThongTinChungFetchTime < 600000)) {
+      return sendJsonPack(req, res, cachedThongTinChungPack);
+    }
+    if (!req.query.force && thongTinChungInFlight) {
+      const sharedPack = await thongTinChungInFlight;
+      return sendJsonPack(req, res, sharedPack);
     }
 
+    const computeJob = (async () => {
     const response = await sheets.spreadsheets.values.batchGet({
       spreadsheetId: '1tBjwEVJrbv4UNxdKH0wIEX5ar62gg3YQIVNWwE5ik54',
       ranges: [
@@ -3510,12 +3874,20 @@ app.get('/api/thong-tin-chung-rider', async (req, res) => {
       };
     }));
 
-        cachedThongTinChungData = { hubToHub, groupZalo, quyDinh: [] };
+    cachedThongTinChungData = { hubToHub, groupZalo, quyDinh: [] };
+    cachedThongTinChungPack = buildJsonPack(cachedThongTinChungData);
     lastThongTinChungFetchTime = Date.now();
-    res.json(cachedThongTinChungData);
+    return cachedThongTinChungPack;
+    })().finally(() => {
+      thongTinChungInFlight = null;
+    });
+    thongTinChungInFlight = computeJob;
+    const finalPack = await computeJob;
+    return sendJsonPack(req, res, finalPack);
 
   } catch (error) {
     console.error("Lỗi đọc sheet Thông Tin Chung:", error.message);
+    if (cachedThongTinChungPack) return sendJsonPack(req, res, cachedThongTinChungPack);
     res.status(500).json({ error: error.message });
   }
 });
@@ -3593,63 +3965,63 @@ function timFteTrongDataFte(fteList, usernameOrId, fullName) {
   return found || null;
 }
 
-// API đồng bộ phiên đăng nhập: tự động cập nhật quyền Xem/Sửa & Khu Vực mới nhất khi tải trang
+// API đăng xuất: xóa HttpOnly JWT cookie
+app.post('/api/auth/logout', (req, res) => {
+  clearAuthSessionCookie(res, req);
+  res.json({ success: true, message: 'Đã đăng xuất an toàn!' });
+});
+
+// API đồng bộ phiên đăng nhập: xác thực bắt buộc qua JWT HttpOnly Cookie & cập nhật quyền mới nhất
 app.get('/api/auth/sync-session', async (req, res) => {
   try {
-    const roleReq = (req.query.role || '').toString().trim().toUpperCase();
-    const userKey = (req.query.username || req.query.id || '').toString().trim().toLowerCase();
-    if (!userKey) return res.json({ success: false });
-
-    const resUsers = await sheets.spreadsheets.values.get({
-      spreadsheetId: SPREADSHEET_ACCOUNT_ID,
-      range: "'Sheet1'!A2:G"
-    });
-    const users = resUsers.data.values || [];
-
-    // Đọc 2 bộ quyền chung
-    let riderCommonPerms = { tuyenRider: { view: false, edit: false }, lichOff: { view: false, edit: false }, performance: { view: false, edit: false }, hangHoa: { view: true, edit: false }, diemDanh: { view: false, edit: false }, thongTinRider: { view: true, edit: false }, doiDes: { view: false, edit: false } };
-    const rDef = users.find(r => (r[3] || '').trim() === 'RIDER_DEFAULT');
-    if (rDef && rDef[6]) { try { riderCommonPerms = JSON.parse(rDef[6]); } catch (e) {} }
-
-    if (roleReq === 'RIDER') {
-      return res.json({ success: true, role: 'RIDER', permissions: riderCommonPerms });
+    if (!req.authUser) {
+      return res.json({ success: false, requireLogin: true });
     }
 
-    let fteOtherCommonPerms = { tuyenRider: { view: false, edit: false }, lichOff: { view: false, edit: false }, performance: { view: false, edit: false }, hangHoa: { view: false, edit: false }, diemDanh: { view: false, edit: false }, thongTinRider: { view: true, edit: false }, doiDes: { view: true, edit: false } };
-    const fDef = users.find(r => (r[3] || '').trim() === 'FTE_OTHER_DEFAULT');
-    if (fDef && fDef[6]) { try { fteOtherCommonPerms = JSON.parse(fDef[6]); } catch (e) {} }
-
-    const foundUser = users.find(u => (u[0] || '').toString().trim().toLowerCase() === userKey);
-    if (!foundUser) return res.json({ success: false });
-
-    const savedRole = (foundUser[3] || 'FTE').toString().trim();
-    const savedStatus = (foundUser[4] || 'Đã duyệt').toString().trim();
-    const savedName = (foundUser[2] || foundUser[0]).toString().trim();
-
-    if (savedStatus === 'Bị khóa') {
+    const access = await resolveLiveUserAccess(req.authUser);
+    if (!access) {
+      clearAuthSessionCookie(res, req);
+      return res.json({ success: false, requireLogin: true });
+    }
+    if (access.locked) {
+      clearAuthSessionCookie(res, req);
       return res.json({ success: true, locked: true });
     }
+    if (access.role !== 'RIDER' && access.status && access.status !== 'Đã duyệt') {
+      clearAuthSessionCookie(res, req);
+      return res.json({ success: false, requireLogin: true });
+    }
 
-    let fteCoverage = savedRole === 'FTE' ? 'KV 2' : '';
+    if (access.role === 'RIDER') {
+      return res.json({
+        success: true,
+        role: 'RIDER',
+        id: access.id,
+        name: access.name,
+        permissions: access.permissions
+      });
+    }
+
+    let fteCoverage = access.role === 'FTE' ? 'KV 2' : '';
     try {
       const fteList = await layDanhSachDataFte();
-      const matched = timFteTrongDataFte(fteList, foundUser[0], savedName);
+      const matched = timFteTrongDataFte(fteList, access.username, access.name);
       if (matched && matched.coverage) fteCoverage = matched.coverage;
     } catch (e) {}
 
-    let perms = null;
-    if (savedRole === 'FTE_OTHER_KV') {
-      perms = fteOtherCommonPerms;
-    } else if (savedRole !== 'SUPER_ADMIN') {
-      try { perms = foundUser[6] ? JSON.parse(foundUser[6]) : null; } catch (e) {}
+    // Nếu Admin vừa đổi role trên Sheet -> cập nhật lại JWT cookie
+    if (access.role !== req.authUser.role || access.name !== req.authUser.name) {
+      setAuthSessionCookie(res, req, { id: access.id, username: access.username, role: access.role, name: access.name });
     }
 
     return res.json({
       success: true,
-      role: savedRole,
-      name: savedName,
+      role: access.role,
+      id: access.id,
+      username: access.username,
+      name: access.name,
       coverage: fteCoverage,
-      permissions: perms
+      permissions: access.permissions
     });
   } catch (e) {
     return res.json({ success: false });
@@ -3708,7 +4080,14 @@ app.post('/api/auth/login', async (req, res) => {
         });
       }
 
-      if (password !== currentPassword) {
+      const isRiderPassValid = await verifyPasswordAndMigrate({
+        inputPass: password,
+        storedPass: currentPassword,
+        isDefaultPass: isFirstTime,
+        sheetTab: 'ACCOUNT_RIDER',
+        rowNumber: riderAccIndex !== -1 ? (riderAccIndex + 2) : -1
+      });
+      if (!isRiderPassValid) {
         return res.status(401).json({ success: false, message: 'Sai mật khẩu!' });
       }
 
@@ -3720,10 +4099,13 @@ app.post('/api/auth/login', async (req, res) => {
         if (rDefault && rDefault[6]) riderCustomPerms = JSON.parse(rDefault[6]);
       } catch (e) {}
 
+      const riderUserObj = { role: 'RIDER', id: foundRider[0], name: foundRider[1] || foundRider[0], phone: currentPhone, quanO: currentQuanO, bienSoXe: currentBienSoXe, permissions: riderCustomPerms };
+      setAuthSessionCookie(res, req, riderUserObj);
+
       return res.json({
         success: true,
         requirePasswordChange: isFirstTime,
-        user: { role: 'RIDER', id: foundRider[0], name: foundRider[1] || foundRider[0], phone: currentPhone, quanO: currentQuanO, bienSoXe: currentBienSoXe, permissions: riderCustomPerms }
+        user: riderUserObj
       });
     }
 
@@ -3757,7 +4139,8 @@ app.post('/api/auth/login', async (req, res) => {
     }
 
     // 1. Kiểm tra tài khoản đã tồn tại trong Sheet1 chưa
-    const foundUser = users.find(u => (u[0] || '').toString().trim().toLowerCase() === cleanUser);
+    const foundUserIdx = users.findIndex(u => (u[0] || '').toString().trim().toLowerCase() === cleanUser);
+    const foundUser = foundUserIdx !== -1 ? users[foundUserIdx] : null;
 
     if (foundUser) {
       const savedUser = (foundUser[0] || '').toString().trim();
@@ -3770,10 +4153,14 @@ app.post('/api/auth/login', async (req, res) => {
         return res.status(401).json({ success: false, message: 'Tài khoản cấu hình hệ thống không thể đăng nhập!' });
       }
 
-      const isPassDefaultOps = savedPass.toLowerCase() === cleanUser && /^ops\d+/i.test(cleanUser);
-      const isPasswordValid = isPassDefaultOps
-        ? cleanPass.toLowerCase() === savedPass.toLowerCase()
-        : cleanPass === savedPass;
+      const isPassDefaultOps = !isBcryptHash(savedPass) && savedPass.toLowerCase() === cleanUser && /^ops\d+/i.test(cleanUser);
+      const isPasswordValid = await verifyPasswordAndMigrate({
+        inputPass: cleanPass,
+        storedPass: savedPass,
+        isDefaultPass: isPassDefaultOps,
+        sheetTab: 'Sheet1',
+        rowNumber: foundUserIdx + 2
+      });
 
       if (!isPasswordValid) {
         return res.status(401).json({ success: false, message: 'Sai tên đăng nhập hoặc mật khẩu!' });
@@ -3790,30 +4177,25 @@ app.post('/api/auth/login', async (req, res) => {
         try { userPerms = foundUser[6] ? JSON.parse(foundUser[6]) : null; } catch (e) {}
         if (!userPerms) {
           const isFTE = savedRole === 'FTE';
-          userPerms = {
-            tuyenRider: { view: true, edit: isFTE },
-            lichOff: { view: true, edit: isFTE },
-            performance: { view: true, edit: false },
-            hangHoa: { view: true, edit: isFTE },
-            diemDanh: { view: true, edit: isFTE },
-            thongTinRider: { view: true, edit: false },
-            doiDes: { view: true, edit: isFTE }
-          };
+          userPerms = getDefaultKv2FtePerms(isFTE);
         }
       }
 
- let userCoverage = savedRole === 'FTE' ? 'KV 2' : '';
- try {
-   const fteListCheck = await layDanhSachDataFte();
-   const matchedFte = timFteTrongDataFte(fteListCheck, savedUser, savedName);
-   if (matchedFte && matchedFte.coverage) userCoverage = matchedFte.coverage;
- } catch (e) {}
+      let userCoverage = savedRole === 'FTE' ? 'KV 2' : '';
+      try {
+        const fteListCheck = await layDanhSachDataFte();
+        const matchedFte = timFteTrongDataFte(fteListCheck, savedUser, savedName);
+        if (matchedFte && matchedFte.coverage) userCoverage = matchedFte.coverage;
+      } catch (e) {}
 
- return res.json({
-   success: true,
-   requirePasswordChange: isPassDefaultOps,
-   user: { role: savedRole, username: savedUser, id: savedUser, name: savedName, coverage: userCoverage, permissions: userPerms }
- });
+      const fteUserObj = { role: savedRole, username: savedUser, id: savedUser, name: savedName, coverage: userCoverage, permissions: userPerms };
+      setAuthSessionCookie(res, req, fteUserObj);
+
+      return res.json({
+        success: true,
+        requirePasswordChange: isPassDefaultOps,
+        user: fteUserObj
+      });
     }
 
     // 2. Nếu chưa có trong Sheet1 -> Tra cứu trong tab "data FTE" theo Mã OPS ID (Cột C)
@@ -3864,17 +4246,20 @@ app.post('/api/auth/login', async (req, res) => {
       }
     });
 
+    const newFteUserObj = {
+      role: assignedRole,
+      username: fteInfo.opsId,
+      id: fteInfo.opsId,
+      name: fteInfo.fullName,
+      coverage: fteInfo.coverage,
+      permissions: finalPerms
+    };
+    setAuthSessionCookie(res, req, newFteUserObj);
+
     return res.json({
       success: true,
       requirePasswordChange: true,
-      user: {
-        role: assignedRole,
-        username: fteInfo.opsId,
-        id: fteInfo.opsId,
-        name: fteInfo.fullName,
-        coverage: fteInfo.coverage,
-        permissions: finalPerms
-      }
+      user: newFteUserObj
     });
   } catch (err) {
     console.error("Lỗi đăng nhập:", err.message);
@@ -3882,15 +4267,17 @@ app.post('/api/auth/login', async (req, res) => {
   }
 });
 
-// 9.8 API CẬP NHẬT SỐ ĐIỆN THOẠI RIDER LÊN CỘT D (ACCOUNT_RIDER)
-app.post('/api/auth/update-phone', async (req, res) => {
+// 9.8 API CẬP NHẬT SỐ ĐIỆN THOẠI RIDER LÊN CỘT D (ACCOUNT_RIDER — CHỐNG IDOR)
+app.post('/api/auth/update-phone', requireAuth, async (req, res) => {
   try {
     const { riderId, phone } = req.body;
+    const targetRiderId = req.authAccess.role === 'RIDER' ? req.authAccess.id : String(riderId || '').trim();
+    if (!targetRiderId) return res.status(400).json({ success: false, message: 'Thiếu mã Rider!' });
     const response = await sheets.spreadsheets.values.get({
       spreadsheetId: SPREADSHEET_ACCOUNT_ID, range: "'ACCOUNT_RIDER'!A2:D"
     });
     const rows = response.data.values || [];
-    const index = rows.findIndex(r => (r[0] || '').toString().trim().toLowerCase() === riderId.toLowerCase());
+    const index = rows.findIndex(r => (r[0] || '').toString().trim().toLowerCase() === targetRiderId.toLowerCase());
 
     if (index !== -1) {
       await sheets.spreadsheets.values.update({
@@ -3906,17 +4293,18 @@ app.post('/api/auth/update-phone', async (req, res) => {
   } catch (err) { res.status(500).json({ success: false, message: err.message }); }
 });
 
-// 9.9 API CẬP NHẬT HỒ SƠ RIDER (SĐT, QUẬN Ở, BIỂN SỐ XE VÀO ACCOUNT_RIDER CỘT D:F)
-app.post('/api/auth/update-profile', async (req, res) => {
+// 9.9 API CẬP NHẬT HỒ SƠ RIDER (SĐT, QUẬN Ở, BIỂN SỐ XE — RIDER CHỈ SỬA ĐƯỢC CHÍNH MÌNH)
+app.post('/api/auth/update-profile', requireAuth, async (req, res) => {
   try {
     const { riderId, phone, quanO, bienSoXe } = req.body;
-    if (!riderId) return res.status(400).json({ success: false, message: 'Thiếu mã Rider!' });
+    const targetRiderId = req.authAccess.role === 'RIDER' ? req.authAccess.id : String(riderId || '').trim();
+    if (!targetRiderId) return res.status(400).json({ success: false, message: 'Thiếu mã Rider!' });
     const response = await sheets.spreadsheets.values.get({
       spreadsheetId: SPREADSHEET_ACCOUNT_ID,
       range: "'ACCOUNT_RIDER'!A2:F"
     });
     const rows = response.data.values || [];
-    const index = rows.findIndex(r => (r[0] || '').toString().trim().toLowerCase() === String(riderId).trim().toLowerCase());
+    const index = rows.findIndex(r => (r[0] || '').toString().trim().toLowerCase() === targetRiderId.toLowerCase());
 
     if (index !== -1) {
       await sheets.spreadsheets.values.update({
@@ -3933,12 +4321,25 @@ app.post('/api/auth/update-profile', async (req, res) => {
   }
 });
 
-// 9.5 API: ĐỔI MẬT KHẨU (TỰ ĐỘNG DÒ SHEET THEO ROLE, HỖ TRỢ CẢ FTE LẦN ĐẦU MÃ OPS)
+// 9.5 API: ĐỔI MẬT KHẨU (HỖ TRỢ BCRYPT + MÃ HÓA MẬT KHẨU MỚI AN TOÀN)
 app.post('/api/auth/change-password', async (req, res) => {
   try {
     const { username, oldPassword, newPassword, role } = req.body;
     if (!username || !oldPassword || !newPassword || !role) {
       return res.status(400).json({ success: false, message: 'Thiếu thông tin đổi mật khẩu!' });
+    }
+    const cleanNewPass = newPassword.toString().trim();
+    if (cleanNewPass.length < 4) {
+      return res.status(400).json({ success: false, message: 'Mật khẩu mới cần tối thiểu 4 ký tự!' });
+    }
+
+    const cleanUser = username.toString().trim().toLowerCase();
+    // Nếu đang đăng nhập (không phải Super Admin) thì chỉ được đổi mật khẩu của chính mình
+    if (req.authUser && req.authUser.role !== 'SUPER_ADMIN') {
+      const ownKey = String(req.authUser.username || req.authUser.id || '').trim().toLowerCase();
+      if (ownKey && ownKey !== cleanUser) {
+        return res.status(403).json({ success: false, message: 'Bạn chỉ có thể đổi mật khẩu cho tài khoản của chính mình!' });
+      }
     }
 
     const sheetTab = role === 'RIDER' ? 'ACCOUNT_RIDER' : 'Sheet1';
@@ -3950,27 +4351,36 @@ app.post('/api/auth/change-password', async (req, res) => {
     });
 
     const rows = response.data.values || [];
-    const cleanUser = username.toString().trim().toLowerCase();
     const index = rows.findIndex(r => (r[0] || '').toString().trim().toLowerCase() === cleanUser);
     if (index === -1) return res.status(404).json({ success: false, message: 'Tài khoản không tồn tại trên hệ thống!' });
 
     const currentPass = (rows[index][1] || '').toString().trim();
-    const isDefaultPass = currentPass.toLowerCase() === cleanUser;
-    const isOldPassOk = isDefaultPass
-      ? oldPassword.toString().trim().toLowerCase() === currentPass.toLowerCase()
-      : oldPassword.toString().trim() === currentPass;
+    const isDefaultPass = !isBcryptHash(currentPass) && currentPass.toLowerCase() === cleanUser;
+    const isOldPassOk = await verifyPasswordAndMigrate({
+      inputPass: oldPassword,
+      storedPass: currentPass,
+      isDefaultPass,
+      sheetTab: null,
+      rowNumber: -1
+    });
 
     if (!isOldPassOk) {
       return res.status(401).json({ success: false, message: 'Mật khẩu cũ không chính xác!' });
     }
 
+    const hashedNewPass = await bcrypt.hash(cleanNewPass, 10);
     const rowNumber = index + 2;
     await sheets.spreadsheets.values.update({
       spreadsheetId: SPREADSHEET_ACCOUNT_ID,
       range: `'${sheetTab}'!B${rowNumber}`,
-      valueInputOption: 'USER_ENTERED',
-      requestBody: { values: [[newPassword.toString().trim()]] }
+      valueInputOption: 'RAW',
+      requestBody: { values: [[hashedNewPass]] }
     });
+
+    // Gia hạn lại JWT cookie ngay nếu tài khoản đang có phiên
+    if (req.authUser) {
+      setAuthSessionCookie(res, req, req.authUser);
+    }
 
     res.json({ success: true, message: 'Đổi mật khẩu thành công!' });
   } catch (err) {
@@ -3979,12 +4389,15 @@ app.post('/api/auth/change-password', async (req, res) => {
   }
 });
 
-// 10. API: Đăng ký FTE
+// 10. API: Đăng ký FTE (Mã hóa mật khẩu bằng bcrypt trước khi ghi lên Sheet)
 app.post('/api/auth/register-fte', async (req, res) => {
   try {
     const { username, password, fullName } = req.body;
     if (!username || !password || !fullName) {
       return res.status(400).json({ success: false, message: 'Vui lòng điền đầy đủ thông tin!' });
+    }
+    if (String(password).trim().length < 4) {
+      return res.status(400).json({ success: false, message: 'Mật khẩu cần tối thiểu 4 ký tự!' });
     }
 
     const resUsers = await sheets.spreadsheets.values.get({
@@ -3997,13 +4410,14 @@ app.post('/api/auth/register-fte', async (req, res) => {
       return res.status(400).json({ success: false, message: 'Tên đăng nhập này đã tồn tại!' });
     }
 
+    const hashedPass = await bcrypt.hash(password.trim(), 10);
     const now = new Date().toLocaleDateString('vi-VN');
-    const newRow = [username.trim(), password.trim(), fullName.trim(), 'FTE', 'Chờ duyệt', now, ''];
+    const newRow = [username.trim(), hashedPass, fullName.trim(), 'FTE', 'Chờ duyệt', now, ''];
 
     await sheets.spreadsheets.values.append({
       spreadsheetId: SPREADSHEET_ACCOUNT_ID,
       range: "'Sheet1'!A:G",
-      valueInputOption: 'USER_ENTERED',
+      valueInputOption: 'RAW',
       requestBody: { values: [newRow] }
     });
 
@@ -4013,8 +4427,8 @@ app.post('/api/auth/register-fte', async (req, res) => {
   }
 });
 
-// 11. API: Super Admin xem danh sách tài khoản & phân quyền (Gồm Cấu hình Rider chung + Cấu hình FTE khác KV2 chung)
-app.get('/api/admin/users-permissions', async (req, res) => {
+// 11. API: Super Admin xem danh sách tài khoản & phân quyền (CHỈ SUPER_ADMIN)
+app.get('/api/admin/users-permissions', requireSuperAdmin, async (req, res) => {
   try {
     const resUsers = await sheets.spreadsheets.values.get({
       spreadsheetId: SPREADSHEET_ACCOUNT_ID,
@@ -4133,10 +4547,11 @@ app.get('/api/admin/users-permissions', async (req, res) => {
   }
 });
 
-// 12. API: Super Admin lưu phân quyền từng menu (Hỗ trợ RIDER_DEFAULT & FTE_OTHER_DEFAULT)
-app.post('/api/admin/save-user-permissions', async (req, res) => {
+// 12. API: Super Admin lưu phân quyền từng menu (CHỈ SUPER_ADMIN + Mutex chống lệch dòng theo username)
+app.post('/api/admin/save-user-permissions', requireSuperAdmin, async (req, res) => {
   try {
-    const { rowIndex, permissions, role, status } = req.body;
+    const result = await withWriteLock('ACCOUNT_SHEET', async () => {
+    const { rowIndex, username, permissions, role, status } = req.body;
 
     if (role === 'RIDER_DEFAULT' && (!rowIndex || rowIndex === -1)) {
       const now = new Date().toLocaleDateString('vi-VN');
@@ -4147,7 +4562,7 @@ app.post('/api/admin/save-user-permissions', async (req, res) => {
         valueInputOption: 'USER_ENTERED',
         requestBody: { values: [newRow] }
       });
-      return res.json({ success: true, message: 'Đã lưu cấu hình phân quyền cho TOÀN BỘ RIDER thành công!' });
+      return { status: 200, body: { success: true, message: 'Đã lưu cấu hình phân quyền cho TOÀN BỘ RIDER thành công!' } };
     }
 
     if (role === 'FTE_OTHER_DEFAULT' && (!rowIndex || rowIndex === -1)) {
@@ -4159,18 +4574,31 @@ app.post('/api/admin/save-user-permissions', async (req, res) => {
         valueInputOption: 'USER_ENTERED',
         requestBody: { values: [newRow] }
       });
-      return res.json({ success: true, message: 'Đã lưu cấu hình phân quyền chung cho FTE KHÁC KV2 thành công!' });
+      return { status: 200, body: { success: true, message: 'Đã lưu cấu hình phân quyền chung cho FTE KHÁC KV2 thành công!' } };
     }
 
-    if (!rowIndex || rowIndex === -1) {
-      return res.status(400).json({ success: false, message: 'Thiếu vị trí dòng cần cập nhật' });
+    // Nếu client gửi kèm username -> dò lại đúng số dòng hiện tại trên Sheet1 để tránh ghi nhầm người khi dòng thay đổi
+    let resolvedRowIdx = parseInt(rowIndex, 10) || -1;
+    if (username && role !== 'RIDER_DEFAULT' && role !== 'FTE_OTHER_DEFAULT') {
+      const resSheet = await sheets.spreadsheets.values.get({
+        spreadsheetId: SPREADSHEET_ACCOUNT_ID,
+        range: "'Sheet1'!A2:D"
+      });
+      const rowsAcc = resSheet.data.values || [];
+      const cleanTarget = String(username).trim().toLowerCase();
+      const realIdx = rowsAcc.findIndex(r => String(r[0] || '').trim().toLowerCase() === cleanTarget);
+      if (realIdx !== -1) resolvedRowIdx = realIdx + 2;
+    }
+
+    if (!resolvedRowIdx || resolvedRowIdx < 2) {
+      return { status: 400, body: { success: false, message: 'Thiếu vị trí dòng cần cập nhật' } };
     }
 
     const updates = [];
-    if (role) updates.push({ range: `'Sheet1'!D${rowIndex}`, values: [[role]] });
-    if (status) updates.push({ range: `'Sheet1'!E${rowIndex}`, values: [[status]] });
+    if (role) updates.push({ range: `'Sheet1'!D${resolvedRowIdx}`, values: [[role]] });
+    if (status) updates.push({ range: `'Sheet1'!E${resolvedRowIdx}`, values: [[status]] });
     if (permissions && role !== 'FTE_OTHER_KV') {
-      updates.push({ range: `'Sheet1'!G${rowIndex}`, values: [[JSON.stringify(permissions)]] });
+      updates.push({ range: `'Sheet1'!G${resolvedRowIdx}`, values: [[JSON.stringify(permissions)]] });
     }
 
     await sheets.spreadsheets.values.batchUpdate({
@@ -4181,7 +4609,9 @@ app.post('/api/admin/save-user-permissions', async (req, res) => {
       }
     });
 
-    res.json({ success: true, message: 'Cập nhật phân quyền thành công!' });
+    return { status: 200, body: { success: true, message: 'Cập nhật phân quyền thành công!' } };
+    });
+    res.status(result.status).json(result.body);
   } catch (error) {
     console.error("Lỗi lưu phân quyền:", error.message);
     res.status(500).json({ success: false, message: error.message });
@@ -4189,51 +4619,105 @@ app.post('/api/admin/save-user-permissions', async (req, res) => {
 });
 
 
-// 13. API XIN OFF CỦA RIDER & DUYỆT OFF
+// 13. API XIN OFF CỦA RIDER & DUYỆT OFF (HÀNG ĐỢI GHI LÔ CHỐNG 429 TỐI THỨ 5 + MUTEX CHỐNG DUYỆT TRÙNG)
 const SPREADSHEET_XIN_OFF_ID = '1-dJZvM-GMHpeBK6OrsdCoVKPn-5jb5JMtSW1uEqmfJw';
 
 let cachedXinOffRows = null;
 let lastXinOffFetchTime = 0;
 let xinOffFetchInFlight = null;
+const pendingXinOffQueueRows = []; // [{ requestId, row }] các đơn mới gửi đang đợi đẩy lô lên Sheet
 
 function xoaCacheXinOff() {
   cachedXinOffRows = null;
   lastXinOffFetchTime = 0;
 }
 
-async function layDuLieuSheetXinOff(forceRefresh = false) {
-  const now = Date.now();
-  if (!forceRefresh && cachedXinOffRows && (now - lastXinOffFetchTime < 25000)) {
-    return cachedXinOffRows;
-  }
-  if (xinOffFetchInFlight) return xinOffFetchInFlight;
-
-  xinOffFetchInFlight = (async () => {
-    try {
-      const response = await sheets.spreadsheets.values.get({
-        spreadsheetId: SPREADSHEET_XIN_OFF_ID,
-        range: "'Sheet1'!A2:J"
-      });
-      cachedXinOffRows = response.data.values || [];
-      lastXinOffFetchTime = Date.now();
-      return cachedXinOffRows;
-    } catch (err) {
-      if (cachedXinOffRows) return cachedXinOffRows; // Gặp Quota 429 tạm thời thì trả cache gần nhất
-      throw err;
-    } finally {
-      xinOffFetchInFlight = null;
+const xinOffCreateQueue = createBatchAppendQueue({
+  name: 'QUEUE_XIN_OFF',
+  spreadsheetId: SPREADSHEET_XIN_OFF_ID,
+  valueInputOption: 'USER_ENTERED',
+  flushIntervalMs: 2000,
+  maxBatchSize: 25,
+  onFlushed: (picked) => {
+    const flushedIds = new Set(picked.map(it => it.meta?.requestId).filter(Boolean));
+    if (flushedIds.size > 0) {
+      for (let i = pendingXinOffQueueRows.length - 1; i >= 0; i--) {
+        if (flushedIds.has(pendingXinOffQueueRows[i].requestId)) {
+          pendingXinOffQueueRows.splice(i, 1);
+        }
+      }
     }
-  })();
+    xoaCacheXinOff();
+  }
+});
 
-  return xinOffFetchInFlight;
+// Gom thông báo Push cho Admin/FTE (tối đa 1 thông báo tổng hợp / 10 giây tránh spam 300 thông báo tối Thứ 5)
+let pendingAdminXinOffPushes = [];
+let adminXinOffPushTimer = null;
+function scheduleCoalescedAdminXinOffPush(item) {
+  pendingAdminXinOffPushes.push(item);
+  if (adminXinOffPushTimer) return;
+  adminXinOffPushTimer = setTimeout(() => {
+    const batch = pendingAdminXinOffPushes.splice(0, pendingAdminXinOffPushes.length);
+    adminXinOffPushTimer = null;
+    if (batch.length === 0) return;
+    if (batch.length === 1) {
+      guiThongBaoPushHaiChieu('ADMINS', '', batch[0]);
+    } else {
+      const sampleNames = batch.slice(0, 3).map(b => b.riderLabel).filter(Boolean).join(', ');
+      guiThongBaoPushHaiChieu('ADMINS', '', {
+        title: `📋 Có ${batch.length} đơn xin OFF / FULL mới cần duyệt`,
+        body: `${sampleNames}${batch.length > 3 ? ` và ${batch.length - 3} Rider khác vừa gửi đăng ký.` : ' vừa gửi đăng ký.'}`,
+        url: '/'
+      });
+    }
+  }, 10000);
 }
 
-app.get('/api/xin-off/list', async (req, res) => {
+async function layDuLieuSheetXinOff(forceRefresh = false) {
+  const now = Date.now();
+  let baseRows = cachedXinOffRows;
+  if (forceRefresh || !baseRows || (now - lastXinOffFetchTime >= 25000)) {
+    if (!xinOffFetchInFlight) {
+      xinOffFetchInFlight = (async () => {
+        try {
+          const response = await sheets.spreadsheets.values.get({
+            spreadsheetId: SPREADSHEET_XIN_OFF_ID,
+            range: "'Sheet1'!A2:K"
+          });
+          cachedXinOffRows = response.data.values || [];
+          lastXinOffFetchTime = Date.now();
+          return cachedXinOffRows;
+        } catch (err) {
+          if (cachedXinOffRows) return cachedXinOffRows;
+          throw err;
+        } finally {
+          xinOffFetchInFlight = null;
+        }
+      })();
+    }
+    baseRows = await xinOffFetchInFlight;
+  }
+
+  // Gộp các đơn đang chờ trong hàng đợi Batch Queue để cả Rider lẫn FTE thấy ngay lập tức
+  if (pendingXinOffQueueRows.length === 0) return baseRows;
+  const existingReqIds = new Set(baseRows.map(r => String(r[10] || '').trim()).filter(Boolean));
+  const merged = [...baseRows];
+  pendingXinOffQueueRows.forEach((p) => {
+    if (!existingReqIds.has(p.requestId)) {
+      merged.push(p.row);
+      existingReqIds.add(p.requestId);
+    }
+  });
+  return merged;
+}
+
+app.get('/api/xin-off/list', requireStaff, async (req, res) => {
   try {
-    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+    res.setHeader('Cache-Control', 'no-cache');
     const rows = await layDuLieuSheetXinOff(req.query.force === '1');
     const list = rows.map((r, i) => ({
-      rowIndex: i + 2, timestamp: r[0] || '', riderId: r[1] || '', riderName: r[2] || '',
+      rowIndex: i + 2, requestId: r[10] || '', timestamp: r[0] || '', riderId: r[1] || '', riderName: r[2] || '',
       ngayNghi: r[3] || '', tongNgay: r[4] || '', lyDo: r[5] || '', hopLe: r[6] || '',
       trangThai: r[7] || 'Chờ duyệt', hinhAnh: r[8] || ''
     }))
@@ -4245,12 +4729,13 @@ app.get('/api/xin-off/list', async (req, res) => {
 });
 
 // API TỔNG HỢP: Lấy TOÀN BỘ đơn xin nghỉ phép của Rider (Chờ duyệt + Đã duyệt + Từ chối) để lọc & thống kê
-app.get('/api/xin-off/all', async (req, res) => {
+app.get('/api/xin-off/all', requireStaff, async (req, res) => {
   try {
-    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+    res.setHeader('Cache-Control', 'no-cache');
     const rows = await layDuLieuSheetXinOff(req.query.force === '1');
     const list = rows.map((r, i) => ({
       rowIndex: i + 2,
+      requestId: r[10] || '',
       timestamp: r[0] || '',
       riderId: r[1] || '',
       riderName: r[2] || '',
@@ -4269,16 +4754,19 @@ app.get('/api/xin-off/all', async (req, res) => {
   } catch (error) { res.status(500).json({ success: false, message: error.message }); }
 });
 
-// API MỚI: Dành cho Rider xem lịch sử và thông báo của riêng mình
-app.get('/api/xin-off/my-requests', async (req, res) => {
+// API MỚI: Dành cho Rider xem lịch sử và thông báo của riêng mình (CHỐNG IDOR)
+app.get('/api/xin-off/my-requests', requireAuth, async (req, res) => {
   try {
-    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
-    const { riderId } = req.query;
+    res.setHeader('Cache-Control', 'no-cache');
+    const riderId = req.authAccess.role === 'RIDER'
+      ? String(req.authAccess.id).trim()
+      : String(req.query.riderId || '').trim();
     if (!riderId) return res.json({ success: false, message: 'Thiếu ID' });
 
     const rows = await layDuLieuSheetXinOff(false);
     const list = rows.map((r, i) => ({
       rowIndex: i + 2,
+      requestId: r[10] || '',
       timestamp: r[0] || '', riderId: r[1] || '', ngayNghi: r[3] || '',
       tongNgay: r[4] || '', lyDo: r[5] || '', hopLe: r[6] || '',
       trangThai: r[7] || 'Chờ duyệt', hinhAnh: r[8] || '',
@@ -4436,27 +4924,57 @@ function buildXinOffDateInfo(ngayBatDau, ngayKetThuc, selectedDates, tongNgay, i
 }
 
 
-// API MỚI: Ghi đè (Chỉnh sửa) đơn xin OFF cũ
-app.post('/api/xin-off/update', async (req, res) => {
+// API MỚI: Ghi đè (Chỉnh sửa) đơn xin OFF cũ (CHỐNG IDOR + MUTEX + KHỚP REQUEST ID / ROW)
+app.post('/api/xin-off/update', requireAuth, async (req, res) => {
   try {
-    const { rowIndex, riderId, riderName, ngayBatDau, ngayKetThuc, selectedDates, tongNgay, lyDo, hinhAnhBase64, isFullWeek } = req.body;
-    if (!rowIndex) return res.status(400).json({ success: false, message: 'Không tìm thấy ID đơn!' });
+    const out = await withWriteLock('XIN_OFF', async () => {
+    if (xinOffCreateQueue.size() > 0) await xinOffCreateQueue.flushAll();
+    const { rowIndex, requestId, riderId: bodyRiderId, riderName: bodyRiderName, ngayBatDau, ngayKetThuc, selectedDates, tongNgay, lyDo, hinhAnhBase64, isFullWeek } = req.body;
+    let parsedRowIdx = parseInt(rowIndex, 10) || -1;
+
+    const existingRows = await layDuLieuSheetXinOff(true);
+    if (requestId) {
+      const byReqIdx = existingRows.findIndex(r => String(r[10] || '').trim() === String(requestId).trim());
+      if (byReqIdx !== -1) parsedRowIdx = byReqIdx + 2;
+    }
+    if (!parsedRowIdx || parsedRowIdx < 2) return { status: 400, body: { success: false, message: 'Không tìm thấy ID đơn!' } };
+
+    const existingRow = existingRows[parsedRowIdx - 2];
+    if (!existingRow) {
+      return { status: 404, body: { success: false, message: 'Không tìm thấy đơn xin OFF này!' } };
+    }
+    const ownerId = String(existingRow[1] || '').trim();
+    const currentStatus = String(existingRow[7] || 'Chờ duyệt').trim().toLowerCase();
+    if (req.authAccess.role === 'RIDER') {
+      if (ownerId !== String(req.authAccess.id).trim()) {
+        return { status: 403, body: { success: false, message: 'Bạn không có quyền sửa đơn của Rider khác!' } };
+      }
+      if (!currentStatus.includes('chờ')) {
+        return { status: 403, body: { success: false, message: 'Đơn này đã được xử lý, không thể chỉnh sửa!' } };
+      }
+    }
+
+    const riderId = req.authAccess.role === 'RIDER' ? req.authAccess.id : (bodyRiderId || ownerId);
+    const riderName = req.authAccess.role === 'RIDER' ? req.authAccess.name : (bodyRiderName || existingRow[2] || '');
+    const keptRequestId = String(existingRow[10] || requestId || `REQ_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`).trim();
 
     const { ngayNghiHienThi, totalDaysFinal, tongNgayText, hopLe } = buildXinOffDateInfo(
       ngayBatDau, ngayKetThuc, selectedDates, tongNgay, Boolean(isFullWeek)
     );
     const timestamp = new Date().toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }) + ' (Đã sửa)';
-        const updatedRow = [timestamp, riderId, riderName, ngayNghiHienThi, tongNgayText || `${totalDaysFinal} ngày`, lyDo, hopLe, 'Chờ duyệt', hinhAnhBase64 || '', ''];
+    const updatedRow = [timestamp, riderId, riderName, ngayNghiHienThi, tongNgayText || `${totalDaysFinal} ngày`, lyDo, hopLe, 'Chờ duyệt', hinhAnhBase64 || '', '', keptRequestId];
 
     await sheets.spreadsheets.values.update({
       spreadsheetId: SPREADSHEET_XIN_OFF_ID,
-      range: `'Sheet1'!A${rowIndex}:J${rowIndex}`,
+      range: `'Sheet1'!A${parsedRowIdx}:K${parsedRowIdx}`,
       valueInputOption: 'USER_ENTERED',
       requestBody: { values: [updatedRow] }
     });
 
-xoaCacheXinOff();
-    res.json({ success: true, message: 'Đã cập nhật đơn xin OFF thành công!' });
+    xoaCacheXinOff();
+    return { status: 200, body: { success: true, requestId: keptRequestId, message: 'Đã cập nhật đơn xin OFF thành công!' } };
+    });
+    res.status(out.status).json(out.body);
   } catch (error) { res.status(500).json({ success: false, message: error.message }); }
 });
 
@@ -4466,9 +4984,12 @@ function kiemTraTrongKhungDangKyTuanSauVN() {
   return dow === 4 || dow === 5 || dow === 6;
 }
 
-app.post('/api/xin-off/create', async (req, res) => {
+app.post('/api/xin-off/create', requireAuth, async (req, res) => {
   try {
-    const { riderId, riderName, ngayBatDau, ngayKetThuc, selectedDates, tongNgay, lyDo, hinhAnhBase64, isWeeklyNextWeek, isFullWeek } = req.body;
+    const { riderId: bodyRiderId, riderName: bodyRiderName, ngayBatDau, ngayKetThuc, selectedDates, tongNgay, lyDo, hinhAnhBase64, isWeeklyNextWeek, isFullWeek } = req.body;
+    const riderId = req.authAccess.role === 'RIDER' ? req.authAccess.id : String(bodyRiderId || '').trim();
+    const riderName = req.authAccess.role === 'RIDER' ? req.authAccess.name : String(bodyRiderName || '').trim();
+    if (!riderId) return res.status(400).json({ success: false, message: 'Thiếu mã Rider!' });
     if (isWeeklyNextWeek && !kiemTraTrongKhungDangKyTuanSauVN()) {
       return res.status(403).json({
         success: false,
@@ -4480,16 +5001,15 @@ app.post('/api/xin-off/create', async (req, res) => {
       ngayBatDau, ngayKetThuc, selectedDates, tongNgay, Boolean(isFullWeek)
     );
     const timestamp = new Date().toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' });
-    const newRow = [timestamp, riderId, riderName, ngayNghiHienThi, tongNgayText || `${totalDaysFinal} ngày`, lyDo, hopLe, 'Chờ duyệt', hinhAnhBase64 || ''];
+    const requestId = `REQ_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
+    const newRow = [timestamp, riderId, riderName, ngayNghiHienThi, tongNgayText || `${totalDaysFinal} ngày`, lyDo, hopLe, 'Chờ duyệt', hinhAnhBase64 || '', '', requestId];
 
-    await sheets.spreadsheets.values.append({
-      spreadsheetId: SPREADSHEET_XIN_OFF_ID,
-      range: "'Sheet1'!A:I",
-      valueInputOption: 'USER_ENTERED',
-      requestBody: { values: [newRow] }
-    });
-xoaCacheXinOff();
-    guiThongBaoPushHaiChieu('ADMINS', '', {
+    // Đưa vào hàng đợi ghi theo lô (gom tối đa 25 đơn / 2s = 1 lệnh Google Sheets -> chịu được 300 Rider tối Thứ 5 không lỗi 429!)
+    pendingXinOffQueueRows.push({ requestId, row: newRow });
+    xinOffCreateQueue.enqueue("'Sheet1'!A:K", newRow, { requestId });
+
+    scheduleCoalescedAdminXinOffPush({
+      riderLabel: `${riderName} (${riderId})`,
       title: isFullWeek ? '💪 Đăng ký làm FULL tuần sau' : (isWeeklyNextWeek ? '📅 Đăng ký lịch OFF tuần sau mới' : '📋 Đơn xin OFF mới cần duyệt'),
       body: isFullWeek
         ? `${riderName} (${riderId}) đăng ký làm FULL tuần sau (${ngayNghiHienThi})`
@@ -4499,6 +5019,7 @@ xoaCacheXinOff();
 
     res.json({
       success: true,
+      requestId,
       message: isFullWeek
         ? 'Đã gửi đăng ký làm FULL tuần sau thành công!'
         : (isWeeklyNextWeek ? 'Đã gửi đăng ký lịch OFF tuần sau thành công!' : 'Gửi đơn xin OFF thành công!')
@@ -4540,15 +5061,29 @@ function tachChuoiNgayNghi(ngayNghiStr) {
   return [...new Set(result)];
 }
 
-// API: Đẩy Trạng thái (Duyệt/Từ chối) đơn lẻ
-app.post('/api/xin-off/update-status', async (req, res) => {
+// API: Đẩy Trạng thái (Duyệt/Từ chối) đơn lẻ (CHỈ NGƯỜI CÓ QUYỀN SỬA LỊCH OFF + MUTEX CHỐNG DUYỆT TRÙNG)
+app.post('/api/xin-off/update-status', requireMenuEdit('lichOff'), async (req, res) => {
   try {
-        const { rowIndex, newStatus, nguoiDuyet, lyDoTuChoi } = req.body;
-    const fteName = nguoiDuyet || 'FTE / Admin';
+    const out = await withWriteLock('XIN_OFF', async () => {
+    if (xinOffCreateQueue.size() > 0) await xinOffCreateQueue.flushAll();
+    const { rowIndex: rawRowIndex, requestId, newStatus, nguoiDuyet, lyDoTuChoi } = req.body;
+    const fteName = req.authAccess.name || nguoiDuyet || 'FTE / Admin';
     const lyDoTuChoiClean = (lyDoTuChoi || '').toString().trim();
 
-    const resRow = await sheets.spreadsheets.values.get({ spreadsheetId: SPREADSHEET_XIN_OFF_ID, range: `'Sheet1'!A${rowIndex}:I${rowIndex}` });
+    let rowIndex = parseInt(rawRowIndex, 10) || -1;
+    if (requestId) {
+      const allNow = await layDuLieuSheetXinOff(true);
+      const foundByReq = allNow.findIndex(r => String(r[10] || '').trim() === String(requestId).trim());
+      if (foundByReq !== -1) rowIndex = foundByReq + 2;
+    }
+    if (rowIndex < 2) return { status: 400, body: { success: false, message: 'Thiếu vị trí dòng đơn cần xử lý!' } };
+
+    const resRow = await sheets.spreadsheets.values.get({ spreadsheetId: SPREADSHEET_XIN_OFF_ID, range: `'Sheet1'!A${rowIndex}:K${rowIndex}` });
     const rowData = (resRow.data.values && resRow.data.values[0]) ? resRow.data.values[0] : [];
+    const curStatusLower = String(rowData[7] || 'Chờ duyệt').trim().toLowerCase();
+    if (curStatusLower === String(newStatus || '').trim().toLowerCase()) {
+      return { status: 200, body: { success: true, message: `Đơn này đã ở trạng thái [${rowData[7]}] trước đó rồi!` } };
+    }
     const thoiGianGui = (rowData[0] || '').toString().trim();
     const riderId = (rowData[1] || '').toString().trim();
     const riderName = (rowData[2] || '').toString().trim();
@@ -4680,20 +5215,24 @@ app.post('/api/xin-off/update-status', async (req, res) => {
     });
 
 
-    res.json({ success: true, message: syncMessage });
-xoaCacheBkDaGan();
+    xoaCacheBkDaGan();
+    return { status: 200, body: { success: true, message: syncMessage } };
+    });
+    res.status(out.status).json(out.body);
   } catch (error) { res.status(500).json({ success: false, message: error.message }); }
 });
 
-// API MỚI: DUYỆT TỔNG HÀNG LOẠT CHO TỪNG NHÓM (1 LẦN GHI ĐỒNG BỘ 3 SHEET, CHỐNG QUÁ TẢI API)
-app.post('/api/xin-off/approve-batch', async (req, res) => {
+// API MỚI: DUYỆT TỔNG HÀNG LOẠT CHO TỪNG NHÓM (CHỈ NGƯỜI CÓ QUYỀN SỬA LỊCH OFF + MUTEX CHỐNG DUYỆT TRÙNG)
+app.post('/api/xin-off/approve-batch', requireMenuEdit('lichOff'), async (req, res) => {
   try {
+    const out = await withWriteLock('XIN_OFF', async () => {
+    if (xinOffCreateQueue.size() > 0) await xinOffCreateQueue.flushAll();
     const { rowIndices, newStatus, nguoiDuyet, groupName } = req.body;
     const statusTarget = newStatus || 'Đã duyệt';
-    const fteName = nguoiDuyet || 'FTE / Admin';
+    const fteName = req.authAccess.name || nguoiDuyet || 'FTE / Admin';
 
     if (!Array.isArray(rowIndices) || rowIndices.length === 0) {
-      return res.status(400).json({ success: false, message: 'Không có đơn nào để duyệt!' });
+      return { status: 400, body: { success: false, message: 'Không có đơn nào để duyệt!' } };
     }
 
     const rowIdxSet = new Set(rowIndices.map(n => parseInt(n, 10)).filter(n => n >= 2));
@@ -4846,7 +5385,7 @@ app.post('/api/xin-off/approve-batch', async (req, res) => {
     });
 
     if (statusUpdates.length === 0) {
-      return res.json({ success: false, message: 'Các đơn này đã được xử lý trước đó rồi!' });
+      return { status: 200, body: { success: false, message: 'Các đơn này đã được xử lý trước đó rồi!' } };
     }
 
     // 1. Cập nhật hàng loạt cột H trên DUYỆT OFF RIDER KV2
@@ -4889,41 +5428,67 @@ xoaCacheXinOff();
       }))
     );
 
-    res.json({
-      success: true,
-      approvedCount: statusUpdates.length,
-      message: `Đã ${statusTarget.toUpperCase()} tổng ${statusUpdates.length} đơn${groupName ? ` của nhóm [${groupName}]` : ''} (đồng bộ ${updatedMainCells} ô lên TỔNG QUAN RD & Ops 1-2)!`
+    return {
+      status: 200,
+      body: {
+        success: true,
+        approvedCount: statusUpdates.length,
+        message: `Đã ${statusTarget.toUpperCase()} tổng ${statusUpdates.length} đơn${groupName ? ` của nhóm [${groupName}]` : ''} (đồng bộ ${updatedMainCells} ô lên TỔNG QUAN RD & Ops 1-2)!`
+      }
+    };
     });
+    res.status(out.status).json(out.body);
   } catch (error) {
     console.error('Lỗi duyệt tổng theo nhóm:', error);
     res.status(500).json({ success: false, message: error.message });
   }
 });
 
-// 5. API: Đọc Sheet DATA XẾP TUYẾN LẤY HÀNG (Phân phường cho Backup)
-app.get('/api/tuyen-pick-bk', async (req, res) => {
+// 5. API: Đọc Sheet DATA XẾP TUYẾN LẤY HÀNG (Cache 5 phút + Pre-Gzip ETag + singleflight)
+let cachedTuyenPickBkPack = null;
+let lastTuyenPickBkTime = 0;
+let tuyenPickBkInFlight = null;
+
+app.get('/api/tuyen-pick-bk', requireStaff, async (req, res) => {
   try {
+    const force = req.query.force === '1';
+    if (!force && cachedTuyenPickBkPack && (Date.now() - lastTuyenPickBkTime < 300000)) {
+      return sendJsonPack(req, res, cachedTuyenPickBkPack);
+    }
+    if (!force && tuyenPickBkInFlight) {
+      const sharedPack = await tuyenPickBkInFlight;
+      return sendJsonPack(req, res, sharedPack);
+    }
+
+    const computeJob = (async () => {
     const SPREADSHEET_PICK_ID = '1ebwePJj2LDsNXpWYQAREAnVIIfKUICVFvsaLqhjdZC0';
-    // Lấy thông tin Sheet để tự động tìm Tab có gid = 0
     const meta = await sheets.spreadsheets.get({ spreadsheetId: SPREADSHEET_PICK_ID });
     const sheet0 = meta.data.sheets.find(s => s.properties.sheetId === 0);
     if (!sheet0) throw new Error("Không tìm thấy Tab dữ liệu (gid=0) trong file!");
-    
-    // Đọc toàn bộ vùng dữ liệu
     const resSheet = await sheets.spreadsheets.values.get({
       spreadsheetId: SPREADSHEET_PICK_ID,
       range: `'${sheet0.properties.title}'!A1:Z`
     });
-    
-    res.json({ success: true, data: resSheet.data.values || [] });
+    const pack = buildJsonPack({ success: true, data: resSheet.data.values || [] });
+    cachedTuyenPickBkPack = pack;
+    lastTuyenPickBkTime = Date.now();
+    return pack;
+    })().finally(() => {
+      tuyenPickBkInFlight = null;
+    });
+    if (!force) tuyenPickBkInFlight = computeJob;
+    const finalPack = await computeJob;
+    return sendJsonPack(req, res, finalPack);
   } catch (error) {
+    if (cachedTuyenPickBkPack) return sendJsonPack(req, res, cachedTuyenPickBkPack);
     res.status(500).json({ success: false, message: error.message });
   }
 });
 
 // ================= API BẢNG ĐIỀU KHIỂN HIỆU SUẤT RIDER (FILE PERFORMANCE KV2) =================
 const SPREADSHEET_PERF_HISTORY_ID = process.env.SPREADSHEET_PERF_HISTORY_ID || '1FFrfqPzepRreRIVlZ_-iGC2aRsJV6MQOhvzrNngOJfg';
-let cachePerfHistory = { ts: 0, data: null };
+let cachePerfHistory = { ts: 0, data: null, pack: null };
+let perfHistoryInFlight = null;
 
 function parsePerfDateKey(str) {
   const s = (str || '').toString().trim();
@@ -4949,14 +5514,20 @@ function parsePerfDateKey(str) {
   };
 }
 
-// 1. Lấy toàn bộ danh sách Rider (tab PERFORMANCE) + lịch sử ASSIGN / OH / SCR theo ngày (tab FILTER DATA)
-app.get('/api/performance-history', async (req, res) => {
+// 1. Lấy toàn bộ danh sách Rider (tab PERFORMANCE) + lịch sử ASSIGN / OH / SCR theo ngày (Pre-Gzip + ETag 304 + singleflight)
+app.get('/api/performance-history', requireMenuView('performance'), async (req, res) => {
   try {
     const force = req.query.force === '1';
     if (!force && cachePerfHistory.data && (Date.now() - cachePerfHistory.ts) < 60 * 1000) {
-      return res.json(cachePerfHistory.data);
+      if (!cachePerfHistory.pack) cachePerfHistory.pack = buildJsonPack(cachePerfHistory.data);
+      return sendJsonPack(req, res, cachePerfHistory.pack);
+    }
+    if (!force && perfHistoryInFlight) {
+      const sharedPack = await perfHistoryInFlight;
+      return sendJsonPack(req, res, sharedPack);
     }
 
+    const computeJob = (async () => {
     const [resPerfTab, resFilterTab] = await Promise.all([
       sheets.spreadsheets.values.get({
         spreadsheetId: SPREADSHEET_PERF_HISTORY_ID,
@@ -5055,16 +5626,24 @@ app.get('/api/performance-history', async (req, res) => {
       riders: roster
     };
 
-    cachePerfHistory = { ts: Date.now(), data: payload };
-    return res.json(payload);
+    const pack = buildJsonPack(payload);
+    cachePerfHistory = { ts: Date.now(), data: payload, pack };
+    return pack;
+    })().finally(() => {
+      perfHistoryInFlight = null;
+    });
+    if (!force) perfHistoryInFlight = computeJob;
+    const finalPack = await computeJob;
+    return sendJsonPack(req, res, finalPack);
   } catch (err) {
     console.error('Lỗi tải Performance History:', err.message);
+    if (cachePerfHistory.pack) return sendJsonPack(req, res, cachePerfHistory.pack);
     return res.status(500).json({ success: false, message: 'Lỗi đọc file PERFORMANCE KV2: ' + err.message });
   }
 });
 
 // 2. Thêm Rider mới vào tab PERFORMANCE (cho nút "+ Thêm Rider vào COT")
-app.post('/api/performance-history/add-rider', async (req, res) => {
+app.post('/api/performance-history/add-rider', requireStaff, async (req, res) => {
   try {
     const { cot, id, name, quan, phuong } = req.body;
     if (!id || !name || !cot) {
@@ -5148,7 +5727,7 @@ async function layTenTabDoiDesTheoGid() {
 let doiDesInFlight = null;
 
 // 1. API tải toàn bộ dữ liệu tra cứu Đổi Des (Pre-Gzip + ETag 304 + singleflight)
-app.get('/api/doi-des/data', async (req, res) => {
+app.get('/api/doi-des/data', requireMenuView('doiDes'), async (req, res) => {
   try {
     const force = req.query.force === '1';
     if (!force && cacheDoiDesData.data && (Date.now() - cacheDoiDesData.ts) < 60 * 1000) {
@@ -5342,7 +5921,7 @@ app.get('/api/doi-des/data', async (req, res) => {
 });
 
 // 1.5 API tìm nhanh 1 mã đơn Đổi Des phía Server (nhẹ < 500 bytes cho tra cứu nhanh trên điện thoại)
-app.get('/api/doi-des/search', async (req, res) => {
+app.get('/api/doi-des/search', requireMenuView('doiDes'), async (req, res) => {
   try {
     const code = String(req.query.code || '').trim().toUpperCase();
     if (!code) return res.json({ success: true, found: false });
@@ -5383,7 +5962,7 @@ async function damBaoDuDongSheet(spreadsheetId, sheetId, minRowsNeeded) {
 
 
 // 2. API Up dữ liệu file SPX (giữ nguyên đầy đủ các cột gốc A -> AH+) lên tab "HCA HCB LH"
-app.post('/api/doi-des/upload-hca', async (req, res) => {
+app.post('/api/doi-des/upload-hca', requireMenuEdit('doiDes'), async (req, res) => {
   try {
     const { rows, headers, mode, startRow, totalRows } = req.body;
     if (!Array.isArray(rows) || rows.length === 0) {
@@ -5552,7 +6131,7 @@ function buildZipBuffer(files) {
 }
 
 // 3. API tải gói Chrome Extension "KV2 SPX Auto Bridge" v1.4.0 dạng .zip
-app.get('/api/doi-des/download-extension', (req, res) => {
+app.get('/api/doi-des/download-extension', requireMenuView('doiDes'), (req, res) => {
   const manifestJson = JSON.stringify({
     manifest_version: 3,
     name: 'KV2 SPX Auto Bridge',
@@ -7085,7 +7664,7 @@ let cachedLichXePack = null;
 let lastLichXeComputeTime = 0;
 let lichXeComputeInFlight = null;
 
-app.get('/api/lich-xe/data', async (req, res) => {
+app.get('/api/lich-xe/data', requireStaff, async (req, res) => {
   try {
     const force = req.query.force === '1';
     if (!force && cachedLichXePack && (Date.now() - lastLichXeComputeTime < 30000)) {
@@ -7218,7 +7797,7 @@ app.get('/api/lich-xe/data', async (req, res) => {
   }
 });
 
-app.post('/api/lich-xe/upload-spx', async (req, res) => {
+app.post('/api/lich-xe/upload-spx', requireStaff, async (req, res) => {
   try {
     const { rows, headers, mode, startRow, totalRows, isLastChunk } = req.body;
     if (!Array.isArray(rows) || rows.length === 0) {
@@ -7346,9 +7925,13 @@ let cachedRiderDetailPack = null;
 let lastRiderDetailComputeTime = 0;
 let riderDetailInFlight = null;
 
-app.get('/api/rider-detail-stats', async (req, res) => {
+app.get('/api/rider-detail-stats', requireAuth, async (req, res) => {
   try {
-    const reqRiderId = String(req.query.riderId || '').trim();
+    let reqRiderId = String(req.query.riderId || '').trim();
+    // Rider chỉ được xem chi tiết thống kê của CHÍNH MÌNH (chặn đọc trộm SĐT/BSX/Performance người khác)
+    if (req.authAccess.role === 'RIDER') {
+      reqRiderId = String(req.authAccess.id).trim();
+    }
     const force = req.query.force === '1';
 
     let pack = null;
@@ -7557,9 +8140,13 @@ app.get('/api/push/vapid-public-key', async (req, res) => {
   res.json({ success: Boolean(keys), publicKey: keys ? keys.publicKey : '' });
 });
 
-app.post('/api/push/subscribe', async (req, res) => {
+app.post('/api/push/subscribe', requireAuth, async (req, res) => {
   try {
-    const { userId, role, name, subscription } = req.body;
+    const { subscription } = req.body;
+    // Lấy userId, role, name trực tiếp từ JWT đã xác thực (chặn Rider giả mạo role ADMIN nhận trộm thông báo)
+    const userId = String(req.authAccess.id).trim();
+    const role = String(req.authAccess.role).trim();
+    const name = String(req.authAccess.name || userId).trim();
     if (!userId || !subscription) return res.status(400).json({ success: false });
     await damBaoVapidKeys();
     const resRows = await sheets.spreadsheets.values.get({ spreadsheetId: SPREADSHEET_ACCOUNT_ID, range: "'PUSH_SUBSCRIPTIONS'!A3:E" });
@@ -7680,6 +8267,28 @@ async function guiThongBaoPushHangLoatRiders(items) {
 }
 
 
+// Bộ xử lý lỗi Express toàn cục (tránh crash server khi client gửi JSON sai cú pháp)
+app.use((err, req, res, next) => {
+  if (!err) return next();
+  if (err.type === 'entity.too.large') {
+    return res.status(413).json({ success: false, message: 'Dữ liệu gửi lên vượt quá dung lượng cho phép!' });
+  }
+  if (err instanceof SyntaxError && err.status === 400 && 'body' in err) {
+    return res.status(400).json({ success: false, message: 'Dữ liệu JSON không hợp lệ!' });
+  }
+  console.error('Lỗi Express không bắt được:', err.message || err);
+  if (!res.headersSent) {
+    res.status(err.status || 500).json({ success: false, message: 'Lỗi máy chủ nội bộ!' });
+  }
+});
+
+process.on('unhandledRejection', (reason) => {
+  console.error('Unhandled Promise Rejection:', reason?.message || reason);
+});
+process.on('uncaughtException', (err) => {
+  console.error('Uncaught Exception:', err?.message || err);
+});
+
 // Khởi chạy server + nạp cấu hình ca bền vững + xả sạch hàng đợi khi tắt server (Graceful Shutdown)
 const PORT = process.env.PORT || 5000;
 const server = app.listen(PORT, '0.0.0.0', () => {
@@ -7691,11 +8300,12 @@ let isShuttingDown = false;
 async function gracefulShutdown(signal) {
   if (isShuttingDown) return;
   isShuttingDown = true;
-  console.log(`Nhận tín hiệu ${signal}, đang đẩy nốt hàng đợi điểm danh lên Google Sheets...`);
+  console.log(`Nhận tín hiệu ${signal}, đang đẩy nốt các hàng đợi lên Google Sheets...`);
   try {
     await Promise.all([
       diemDanhWriteQueue.flushAll(),
-      anhDiemDanhWriteQueue.flushAll()
+      anhDiemDanhWriteQueue.flushAll(),
+      xinOffCreateQueue.flushAll()
     ]);
   } catch (e) {}
   server.close(() => process.exit(0));
