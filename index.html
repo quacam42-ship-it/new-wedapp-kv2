@@ -1261,21 +1261,229 @@
       transition: max-width 0.2s ease;
     }
     @media (min-width: 769px) {
-      .top-navbar {
-        min-height: 52px;
-        padding: 6px 16px;
+      /* === THANH MENU DỌC TRÁI THU GỌN THÔNG MINH CHO PC / LAPTOP (FTE & ADMIN) === */
+      :root {
+        --kv2-sidebar-w: 226px;
+      }
+      body.kv2-sidebar-collapsed {
+        --kv2-sidebar-w: 66px;
+      }
+      body:not(.role-rider) {
+        padding-left: var(--kv2-sidebar-w) !important;
+        padding-top: 8px !important;
+        transition: padding-left 0.18s ease;
+      }
+      body:not(.role-rider) .top-navbar {
+        position: fixed !important;
+        top: 0 !important;
+        left: 0 !important;
+        bottom: 0 !important;
+        width: var(--kv2-sidebar-w) !important;
+        height: 100vh !important;
+        margin: 0 !important;
+        padding: 12px 10px !important;
+        background: linear-gradient(180deg, #0f172a 0%, #111c3a 60%, #0f172a 100%) !important;
+        border-bottom: 0 !important;
+        border-right: 1px solid #1e293b !important;
+        box-shadow: 4px 0 22px rgba(15, 23, 42, 0.18) !important;
+        display: flex !important;
+        flex-direction: column !important;
+        align-items: stretch !important;
+        justify-content: flex-start !important;
         flex-wrap: nowrap !important;
+        gap: 6px !important;
+        z-index: 1050 !important;
+        transition: width 0.18s ease, padding 0.18s ease;
+      }
+      body:not(.role-rider) .top-navbar .kv2-sb-header {
+        display: flex !important;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        padding: 2px 4px 10px 4px;
+        border-bottom: 1px solid rgba(148, 163, 184, 0.18);
+        flex-shrink: 0;
+      }
+      body:not(.role-rider) .top-navbar .brand-title {
+        font-size: 0.9rem;
         gap: 8px;
+        min-width: 0;
+      }
+      body:not(.role-rider) .top-navbar .menu-scroll-wrapper {
+        flex: 1 1 auto !important;
+        width: 100% !important;
+        margin: 4px 0 !important;
+        overflow-y: auto !important;
+        overflow-x: hidden !important;
+        display: block !important;
+        min-height: 0 !important;
+      }
+      body:not(.role-rider) .top-navbar .menu-scroll-wrapper::-webkit-scrollbar { width: 4px; }
+      body:not(.role-rider) .top-navbar .menu-scroll-wrapper::-webkit-scrollbar-thumb { background: rgba(148,163,184,0.3); border-radius: 4px; }
+      body:not(.role-rider) .top-navbar .menu-scroll-arrow { display: none !important; }
+      body:not(.role-rider) .top-navbar .menu-group {
+        display: flex !important;
+        flex-direction: column !important;
+        flex-wrap: nowrap !important;
+        width: 100% !important;
+        gap: 3px !important;
+        overflow: visible !important;
+      }
+      body:not(.role-rider) .top-navbar .kv2-sb-group-lbl {
+        display: block !important;
+        font-size: 10px;
+        font-weight: 800;
+        text-transform: uppercase;
+        letter-spacing: 0.6px;
+        color: #64748b;
+        padding: 8px 10px 3px;
+        user-select: none;
+      }
+      body:not(.role-rider) .top-navbar .nav-group-sep {
+        display: block !important;
+        width: 100% !important;
+        height: 1px !important;
+        margin: 5px 0 !important;
+        background: rgba(148, 163, 184, 0.16) !important;
+      }
+      body:not(.role-rider) .top-navbar .menu-btn {
+        width: 100% !important;
+        justify-content: flex-start !important;
+        border-radius: 10px !important;
+        padding: 8px 11px !important;
+        font-size: 0.82rem !important;
+        font-weight: 600 !important;
+        gap: 10px !important;
+        position: relative;
+        text-align: left;
+      }
+      body:not(.role-rider) .top-navbar .menu-btn i:first-child {
+        font-size: 0.96rem;
+        width: 18px;
+        text-align: center;
+        flex-shrink: 0;
+      }
+      body:not(.role-rider) .top-navbar .menu-btn.active {
+        background: #2563eb !important;
+        color: #ffffff !important;
+        border-color: #3b82f6 !important;
+        box-shadow: 0 4px 12px rgba(37, 99, 235, 0.35) !important;
+      }
+      body:not(.role-rider) .top-navbar #badgeMenuLichOff {
+        margin-left: auto !important;
+      }
+      body:not(.role-rider) .top-navbar .canvas-nav-dropdown {
+        width: 100% !important;
+      }
+      body:not(.role-rider) .top-navbar .navbar-user-actions {
+        margin-top: auto !important;
+        padding-top: 10px !important;
+        border-top: 1px solid rgba(148, 163, 184, 0.18) !important;
+        display: flex !important;
+        flex-direction: column !important;
+        align-items: stretch !important;
+        gap: 7px !important;
+        width: 100% !important;
+        flex-shrink: 0;
+      }
+      body:not(.role-rider) .top-navbar .kv2-sb-tools-row {
+        display: grid !important;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 6px;
+        width: 100%;
+      }
+      body:not(.role-rider) .top-navbar .kv2-sb-tools-row .kv2-nav-icon-btn {
+        width: 100% !important;
+        height: 32px !important;
+      }
+      body:not(.role-rider) .top-navbar .kv2-cmd-trigger {
+        width: 100% !important;
+        justify-content: space-between !important;
+        height: 32px !important;
+        padding: 4px 10px !important;
+      }
+      body:not(.role-rider) .top-navbar #dropdownUserMenuKv2,
+      body:not(.role-rider) .top-navbar .kv2-user-pill {
+        width: 100% !important;
+        justify-content: flex-start !important;
+        height: 36px !important;
+        border-radius: 11px !important;
+        padding: 4px 8px !important;
+      }
+      body:not(.role-rider) .top-navbar .kv2-user-pill::after {
+        margin-left: auto;
+      }
+      body:not(.role-rider) .top-navbar .kv2-user-pill #userDisplayBadge {
+        max-width: 138px !important;
+      }
+      /* CHẾ ĐỘ THU GỌN SIDEBAR VỀ THANH ICON 66PX */
+      body.kv2-sidebar-collapsed:not(.role-rider) .top-navbar {
+        padding: 12px 7px !important;
+      }
+      body.kv2-sidebar-collapsed:not(.role-rider) .top-navbar .kv2-sb-text,
+      body.kv2-sidebar-collapsed:not(.role-rider) .top-navbar .kv2-sb-group-lbl,
+      body.kv2-sidebar-collapsed:not(.role-rider) .top-navbar .kv2-kbd,
+      body.kv2-sidebar-collapsed:not(.role-rider) .top-navbar #userDisplayBadge,
+      body.kv2-sidebar-collapsed:not(.role-rider) .top-navbar .kv2-user-pill::after,
+      body.kv2-sidebar-collapsed:not(.role-rider) .top-navbar .kv2-sb-chevron {
+        display: none !important;
+      }
+      body.kv2-sidebar-collapsed:not(.role-rider) .top-navbar .kv2-sb-header {
+        flex-direction: column;
+        gap: 6px;
+        padding: 0 0 8px 0;
+      }
+      body.kv2-sidebar-collapsed:not(.role-rider) .top-navbar .menu-btn {
+        justify-content: center !important;
+        padding: 9px 0 !important;
+      }
+      body.kv2-sidebar-collapsed:not(.role-rider) .top-navbar #badgeMenuLichOff {
+        position: absolute !important;
+        top: 2px !important;
+        right: 3px !important;
+        font-size: 9px !important;
+        padding: 2px 4px !important;
+      }
+      body.kv2-sidebar-collapsed:not(.role-rider) .top-navbar .kv2-cmd-trigger {
+        justify-content: center !important;
+        padding: 0 !important;
+      }
+      body.kv2-sidebar-collapsed:not(.role-rider) .top-navbar .kv2-sb-tools-row {
+        grid-template-columns: 1fr !important;
+        gap: 5px;
+      }
+      body.kv2-sidebar-collapsed:not(.role-rider) .top-navbar .kv2-user-pill {
+        justify-content: center !important;
+        padding: 4px !important;
+      }
+      #globalTabLoadingWrap {
+        top: 0 !important;
       }
       /* Trên PC gộp cảnh báo đơn OFF chờ duyệt vào thẳng Control Center, ẩn banner vàng trùng lặp */
       #bannerDuyetOffDauTrang {
         display: none !important;
       }
       .off-matrix-scroll-pc {
-        max-height: calc(100vh - 335px);
+        max-height: calc(100vh - 285px);
         overflow-y: auto;
       }
     }
+    .kv2-sb-group-lbl { display: none; }
+    .kv2-sb-collapse-btn {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      border: 1px solid rgba(255,255,255,0.22);
+      background: rgba(255,255,255,0.08);
+      color: #e2e8f0;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: all 0.15s ease;
+    }
+    .kv2-sb-collapse-btn:hover { background: #2563eb; border-color: #3b82f6; color: #fff; }
 
     /* Nút tìm nhanh Ctrl+K & Menu Tài khoản gọn trên Navbar */
     .kv2-cmd-trigger {
@@ -1575,10 +1783,21 @@
   </style>
 </head>
 <body>
-  <!-- MENU ĐIỀU HƯỚNG NATIVE -->
+  <!-- MENU ĐIỀU HƯỚNG DỌC TRÁI THU GỌN (PC/LAPTOP) — MOBILE ẨN HOÀN TOÀN DÙNG THANH ĐÁY -->
   <div class="top-navbar mb-2">
-    <div class="brand-title">
-      <i class="bi bi-truck-front-fill text-warning fs-5"></i> ĐIỀU PHỐI KV2
+    <div class="kv2-sb-header">
+      <div class="brand-title" title="Hệ thống Điều Phối KV2">
+        <span class="badge bg-warning text-dark p-1 rounded-3 d-inline-flex align-items-center justify-content-center" style="width:28px; height:28px; flex-shrink:0;">
+          <i class="bi bi-truck-front-fill fs-6"></i>
+        </span>
+        <div class="kv2-sb-text" style="line-height:1.15; min-width:0;">
+          <div class="fw-bold text-white" style="font-size:0.86rem;">ĐIỀU PHỐI KV2</div>
+          <div style="font-size:10px; color:#94a3b8; font-weight:600;">52-HCM SDD-01</div>
+        </div>
+      </div>
+      <button type="button" class="kv2-sb-collapse-btn d-none d-md-inline-flex" id="btnToggleSidebarCollapse" onclick="window.toggleSidebarCollapseKv2()" title="Thu gọn / Mở rộng thanh menu trái">
+        <i class="bi bi-layout-sidebar-inset"></i>
+      </button>
     </div>
     <!-- CỤM THAO TÁC SIÊU GỌN CHỈ HIỆN TRÊN MOBILE CHO FTE / ADMIN -->
     <div class="mobile-staff-top-right d-none">
@@ -1595,20 +1814,20 @@
         <i class="bi bi-chevron-left"></i>
       </button>
       <div class="menu-group" id="mainMenuGroup" onscroll="capNhatMuiTenMenu()">
-        <button class="menu-btn active" id="btn-tuyenRider" onclick="chuyenTab('tuyenRider')">
-          <i class="bi bi-geo-alt-fill"></i> Tuyến Rider
+        <div class="kv2-sb-group-lbl">Vận hành chính</div>
+        <button class="menu-btn active" id="btn-tuyenRider" onclick="chuyenTab('tuyenRider')" title="Tuyến Rider">
+          <i class="bi bi-geo-alt-fill"></i> <span class="kv2-sb-text">Tuyến Rider</span>
         </button>
-           <button class="menu-btn" id="btn-lichOff" onclick="chuyenTab('lichOff')">
-     <i class="bi bi-calendar2-week-fill"></i> Lịch OFF
+           <button class="menu-btn" id="btn-lichOff" onclick="chuyenTab('lichOff')" title="Lịch OFF">
+     <i class="bi bi-calendar2-week-fill"></i> <span class="kv2-sb-text">Lịch OFF</span>
      <span class="badge rounded-pill bg-danger ms-1" id="badgeMenuLichOff" style="display:none; font-size:10px;">0</span>
    </button>
-        <span class="nav-group-sep" aria-hidden="true"></span>
-        <button class="menu-btn" id="btn-performance" onclick="chuyenTab('performance')">
-          <i class="bi bi-speedometer2"></i> Performance
+        <button class="menu-btn" id="btn-performance" onclick="chuyenTab('performance')" title="Performance">
+          <i class="bi bi-speedometer2"></i> <span class="kv2-sb-text">Performance</span>
         </button>
         <div class="dropdown canvas-nav-dropdown" id="wrapHangHoaDropdown" onmouseenter="moDropdownHangHoa()" onmouseleave="dongDropdownHangHoaTre()">
-          <button class="menu-btn" id="btn-hangHoa" onclick="chuyenTab('hangHoa')" style="border:none;">
-            <i class="bi bi-box-seam-fill"></i> Hàng Hóa <i class="bi bi-chevron-down ms-1" style="font-size: 0.65rem;"></i>
+          <button class="menu-btn" id="btn-hangHoa" onclick="chuyenTab('hangHoa')" style="border:none;" title="Hàng Hóa (Inbound / Pending)">
+            <i class="bi bi-box-seam-fill"></i> <span class="kv2-sb-text">Hàng Hóa</span> <i class="bi bi-chevron-right ms-auto kv2-sb-chevron" style="font-size: 0.65rem;"></i>
           </button>
           <div class="dropdown-menu canvas-dropdown-menu shadow-lg" id="menuDropdownHangHoa" onmouseenter="huyDongDropdownHangHoa()" onmouseleave="dongDropdownHangHoaTre()">
             <div id="btnInboundDropdown">
@@ -1669,18 +1888,19 @@
             }
           </style>
         </div>
-        <button class="menu-btn" id="btn-diemDanh" onclick="chuyenTab('diemDanh')">
-          <i class="bi bi-qr-code-scan"></i> Điểm Danh
+        <button class="menu-btn" id="btn-diemDanh" onclick="chuyenTab('diemDanh')" title="Điểm Danh">
+          <i class="bi bi-qr-code-scan"></i> <span class="kv2-sb-text">Điểm Danh</span>
         </button>
         <span class="nav-group-sep" aria-hidden="true"></span>
-        <button class="menu-btn" id="btn-thongTinRider" onclick="chuyenTab('thongTinRider')">
-          <i class="bi bi-info-circle-fill"></i> Thông Tin Chung
+        <div class="kv2-sb-group-lbl">Hỗ trợ &amp; Tra cứu</div>
+        <button class="menu-btn" id="btn-thongTinRider" onclick="chuyenTab('thongTinRider')" title="Thông Tin Chung">
+          <i class="bi bi-info-circle-fill"></i> <span class="kv2-sb-text">Thông Tin Chung</span>
         </button>
-        <button class="menu-btn" id="btn-doiDes" onclick="chuyenTab('doiDes')">
-          <i class="bi bi-arrow-left-right"></i> Đổi Des
+        <button class="menu-btn" id="btn-doiDes" onclick="chuyenTab('doiDes')" title="Đổi Des">
+          <i class="bi bi-arrow-left-right"></i> <span class="kv2-sb-text">Đổi Des</span>
         </button>
-   <button class="menu-btn" id="btn-lichXe" onclick="chuyenTab('lichXe')">
-     <i class="bi bi-truck"></i> Lịch Xe
+   <button class="menu-btn" id="btn-lichXe" onclick="chuyenTab('lichXe')" title="Lịch Xe">
+     <i class="bi bi-truck"></i> <span class="kv2-sb-text">Lịch Xe</span>
    </button>
 
       </div>
@@ -1689,7 +1909,7 @@
       </button>
     </div>
 
-   <!-- THÔNG TIN TÀI KHOẢN & TIỆN ÍCH GỌN GÀNG (1 HÀNG 52PX TRÊN PC) -->
+   <!-- THÔNG TIN TÀI KHOẢN & TIỆN ÍCH GHIM ĐÁY SIDEBAR TRÁI -->
     <div class="d-flex align-items-center gap-2 navbar-user-actions flex-shrink-0">
       <!-- Nút Chuông & Profile chỉ hiện cho Rider -->
       <button class="btn btn-xs btn-outline-warning py-0 px-2 fw-bold shadow-sm position-relative" id="btnRiderProfile" style="display:none; font-size:0.75rem; height:28px;" onclick="chuyenTab('profile')">
@@ -1699,33 +1919,33 @@
 
       <!-- Phím tắt tìm kiếm & nhảy nhanh Ctrl+K (PC / Laptop FTE) -->
       <button type="button" class="kv2-cmd-trigger" id="btnOpenCmdPaletteTop" onclick="window.moBangTimNhanhCmd()" title="Tìm Rider hoặc nhảy nhanh tới bất kỳ mục nào (Ctrl + K hoặc /)">
-        <i class="bi bi-search"></i>
-        <span class="d-none d-xl-inline">Tìm nhanh...</span>
+        <span class="d-inline-flex align-items-center gap-2">
+          <i class="bi bi-search"></i>
+          <span class="kv2-sb-text">Tìm nhanh...</span>
+        </span>
         <span class="kv2-kbd">Ctrl K</span>
       </button>
 
-      <!-- Đổi độ rộng trang (1660px <-> Toàn màn hình 100%) -->
-      <button type="button" class="kv2-nav-icon-btn" id="btnDesktopWidthToggle" onclick="window.toggleDesktopWidthKv2()" title="Bật / Tắt chế độ Toàn màn hình (100%)">
-        <i class="bi bi-arrows-fullscreen"></i>
-      </button>
+      <!-- Hàng 3 công cụ nhanh: TV 60s • Toàn màn hình • Làm mới -->
+      <div class="kv2-sb-tools-row">
+        <button type="button" class="kv2-nav-icon-btn" id="btnOpenTvModeTop" onclick="window.moCheDoManHinhTvKv2()" title="Bật Bảng Điều Hành TV / Màn hình lớn (Tự cập nhật 60s)">
+          <i class="bi bi-tv-fill text-warning"></i>
+        </button>
+        <button type="button" class="kv2-nav-icon-btn" id="btnDesktopWidthToggle" onclick="window.toggleDesktopWidthKv2()" title="Bật / Tắt chế độ Toàn màn hình (100%)">
+          <i class="bi bi-arrows-fullscreen"></i>
+        </button>
+        <button type="button" class="kv2-nav-icon-btn" onclick="lamMoiDuLieu()" title="Tải lại dữ liệu mới nhất">
+          <i class="bi bi-arrow-clockwise"></i>
+        </button>
+      </div>
 
-      <!-- Bảng Điều Hành TV 60s -->
-      <button type="button" class="kv2-nav-icon-btn" id="btnOpenTvModeTop" onclick="window.moCheDoManHinhTvKv2()" title="Bật Bảng Điều Hành TV / Màn hình lớn (Tự cập nhật 60s)">
-        <i class="bi bi-tv-fill text-warning"></i>
-      </button>
-
-      <!-- Làm mới dữ liệu -->
-      <button type="button" class="kv2-nav-icon-btn" onclick="lamMoiDuLieu()" title="Tải lại dữ liệu mới nhất">
-        <i class="bi bi-arrow-clockwise"></i>
-      </button>
-
-      <!-- Menu Tài khoản & Quản trị gom gọn (thay 8 nút rời rạc) -->
-      <div class="dropdown" id="dropdownUserMenuKv2">
+      <!-- Menu Tài khoản & Quản trị gom gọn (bung sang phải của Sidebar) -->
+      <div class="dropend" id="dropdownUserMenuKv2">
         <button type="button" class="kv2-user-pill dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false" title="Tài khoản, Hướng dẫn, Quản trị & Đăng xuất">
           <span class="kv2-avatar" id="kv2NavAvatarInitials">KV</span>
           <span class="badge bg-light text-dark font-monospace" id="userDisplayBadge">Chưa đăng nhập</span>
         </button>
-        <ul class="dropdown-menu dropdown-menu-end kv2-user-dropdown-menu mt-2">
+        <ul class="dropdown-menu kv2-user-dropdown-menu ms-2">
           <li class="px-2 py-1 border-bottom mb-1">
             <div class="fw-bold text-dark text-truncate" id="kv2DropdownUserTitle">Chưa đăng nhập</div>
             <div class="text-muted font-monospace" id="kv2DropdownUserSub" style="font-size:11px;">Hệ thống Điều Phối KV2</div>
@@ -7388,10 +7608,36 @@ let currentUser = null;
       const menu = document.getElementById('menuDropdownHangHoa');
       if (!btn || !menu) return;
       const rect = btn.getBoundingClientRect();
-      menu.style.top = `${rect.bottom}px`;
-      menu.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - 260))}px`;
+      if (window.innerWidth >= 769) {
+        // Sidebar dọc trái: bung submenu mượt sang bên phải của thanh menu
+        menu.style.top = `${Math.max(8, Math.min(rect.top, window.innerHeight - 150))}px`;
+        menu.style.left = `${rect.right + 6}px`;
+      } else {
+        menu.style.top = `${rect.bottom}px`;
+        menu.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - 260))}px`;
+      }
       menu.style.display = 'block';
     }
+
+    // Thu gọn / Mở rộng thanh menu dọc trái trên PC/Laptop (nhớ lựa chọn của từng FTE)
+    window.toggleSidebarCollapseKv2 = function() {
+      const collapsed = document.body.classList.toggle('kv2-sidebar-collapsed');
+      try { localStorage.setItem('KV2_SIDEBAR_COLLAPSED', collapsed ? '1' : '0'); } catch (e) {}
+      const btn = document.getElementById('btnToggleSidebarCollapse');
+      if (btn) {
+        btn.innerHTML = collapsed ? '<i class="bi bi-layout-sidebar"></i>' : '<i class="bi bi-layout-sidebar-inset"></i>';
+        btn.title = collapsed ? 'Mở rộng thanh menu trái' : 'Thu gọn thanh menu trái (66px)';
+      }
+    };
+    (function restoreSidebarCollapseState() {
+      try {
+        if (localStorage.getItem('KV2_SIDEBAR_COLLAPSED') === '1') {
+          document.body.classList.add('kv2-sidebar-collapsed');
+          const btn = document.getElementById('btnToggleSidebarCollapse');
+          if (btn) btn.innerHTML = '<i class="bi bi-layout-sidebar"></i>';
+        }
+      } catch (e) {}
+    })();
     function huyDongDropdownHangHoa() {
       if (_hangHoaDdTimer) clearTimeout(_hangHoaDdTimer);
     }

@@ -2096,21 +2096,37 @@ app.get('/api/performance-data', requireMenuView('performance'), async (req, res
     const viewSheetTitle = viewSheetObj ? viewSheetObj.properties.title : 'PERFORMANCE TODAY';
     const ohSheetTitle = ohSheetObj ? ohSheetObj.properties.title : 'LỊCH SỬ ONHOLD';
 
-    const batchRes = await sheets.spreadsheets.values.batchGet({
-      spreadsheetId: SPREADSHEET_TONG_QUAN_ID,
-      ranges: [
-        `'${rawSheetTitle}'!A2:V`,
-        `'${viewSheetTitle}'!A1:AZ`,
-        "'TỔNG QUAN RD'!M1:W",
-        `'${ohSheetTitle}'!A1:Z`
-      ]
-    });
+    const fetchBatchPerf = async () => {
+      const rBatch = await sheets.spreadsheets.values.batchGet({
+        spreadsheetId: SPREADSHEET_TONG_QUAN_ID,
+        ranges: [
+          `'${rawSheetTitle}'!A2:V`,
+          `'${viewSheetTitle}'!A1:AZ`,
+          "'TỔNG QUAN RD'!M1:W",
+          `'${ohSheetTitle}'!A1:Z`
+        ]
+      });
+      const vrs = rBatch.data.valueRanges || [];
+      return {
+        rawOrderRows: vrs[0]?.values || [],
+        viewRows: vrs[1]?.values || [],
+        rdRosterRows: vrs[2]?.values || [],
+        ohHistoryRows: vrs[3]?.values || []
+      };
+    };
 
-    const valueRanges = batchRes.data.valueRanges || [];
-    const rawOrderRows = valueRanges[0]?.values || [];
-    const viewRows = valueRanges[1]?.values || [];
-    const rdRosterRows = valueRanges[2]?.values || [];
-    const ohHistoryRows = valueRanges[3]?.values || [];
+    let { rawOrderRows, viewRows, rdRosterRows, ohHistoryRows } = await fetchBatchPerf();
+
+    // CHỐNG TRẢ DỮ LIỆU RỖNG / 0 DELIVERED KHI APPS SCRIPT ĐANG XÓA-GHI LẠI DATA INBOUND & PERFORMANCE TODAY (1-2 GIÂY)
+    const isSheetMidRewrite = (rawR, viewR) => {
+      const hasRow11Rider = Boolean((viewR[10] && /^\d{4,10}$/.test(cleanZeroVal(viewR[10][2]))) || (viewR[10] && /^\d{4,10}$/.test(cleanZeroVal(viewR[10][12]))));
+      const summaryAssigned = viewR[4] ? parseIntSheetNum(viewR[4][1]) : 0;
+      return (!hasRow11Rider && (summaryAssigned > 0 || rawR.length < 30)) || (rawR.length < 30 && summaryAssigned > 100);
+    };
+    if (isSheetMidRewrite(rawOrderRows, viewRows)) {
+      await new Promise(resolve => setTimeout(resolve, 1800));
+      ({ rawOrderRows, viewRows, rdRosterRows, ohHistoryRows } = await fetchBatchPerf());
+    }
 
     if (rawOrderRows.length === 0 && ohHistoryRows.length === 0 && lastValidPerformanceResponse) {
       return buildJsonPack({ ...lastValidPerformanceResponse, restoredFromCache: true });
@@ -2905,8 +2921,15 @@ app.get('/api/performance-data', requireMenuView('performance'), async (req, res
       ? sheetOnHoldNhieuTotalDon
       : finalOnHoldNhieuList.reduce((s, x) => s + (x.onHold || 0), 0);
 
+    const todayVnKey = `${todayParts.yInt}-${String(todayParts.mInt).padStart(2, '0')}-${String(todayParts.dInt).padStart(2, '0')}`;
+    const isBrokenMidSyncSnapshot = (!hasOfficialSheetPerf && tongToanTramObj.delivered === 0 && (sheetSummary.delivered > 0 || (lastValidPerformanceResponse && lastValidPerformanceResponse._vnDay === todayVnKey && (lastValidPerformanceResponse.tongToanTram?.delivered || 0) > 0)));
+    if (isBrokenMidSyncSnapshot && lastValidPerformanceResponse && lastValidPerformanceResponse._vnDay === todayVnKey) {
+      return buildJsonPack({ ...lastValidPerformanceResponse, restoredFromCache: true });
+    }
+
     const payload = {
       success: true,
+      _vnDay: todayVnKey,
       lastUpdate: sheetSummary.lastUpdate || new Date().toLocaleTimeString('vi-VN'),
       fetchedAt: new Date().toLocaleTimeString('vi-VN'),
       sourceSheet: rawSheetTitle,
@@ -2950,7 +2973,10 @@ app.get('/api/performance-data', requireMenuView('performance'), async (req, res
     };
 
     const pack = buildJsonPack(payload);
-    if (allRiderStats.length > 0 || cachedTodayOnHoldOrders.length > 0) {
+    // Chỉ lưu vào cache lastValidPerformanceResponse nếu dữ liệu hợp lệ (không ghi đè bản có Delivered > 0 bằng bản lỗi 0 Delivered trong cùng ngày)
+    const shouldSaveCache = (allRiderStats.length > 0 || cachedTodayOnHoldOrders.length > 0) &&
+      !(payload.tongToanTram.delivered === 0 && lastValidPerformanceResponse && lastValidPerformanceResponse._vnDay === todayVnKey && (lastValidPerformanceResponse.tongToanTram?.delivered || 0) > 0);
+    if (shouldSaveCache) {
       lastValidPerformanceResponse = payload;
       lastValidPerformancePack = pack;
       lastPerfComputeTime = Date.now();
