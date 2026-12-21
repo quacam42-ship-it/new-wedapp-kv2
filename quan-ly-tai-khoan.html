@@ -8,9 +8,14 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <style>
     :root {
+      --kv2-font-sans: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --kv2-font-mono: var(--kv2-font-sans);
+      --bs-font-sans-serif: var(--kv2-font-sans);
+      --bs-body-font-family: var(--kv2-font-sans);
+      --bs-font-monospace: var(--kv2-font-sans);
       --kv2-primary: #2563eb;
       --kv2-success: #16a34a;
       --kv2-warning: #d97706;
@@ -18,15 +23,23 @@
       --kv2-radius-card: 16px;
       --kv2-radius-ctrl: 10px;
     }
+    html {
+      font-family: var(--kv2-font-sans);
+      -webkit-text-size-adjust: 100%;
+      text-size-adjust: 100%;
+    }
     body {
       background: #f1f5f9;
-      font-family: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-family: var(--kv2-font-sans);
       font-variant-numeric: tabular-nums;
       letter-spacing: -0.006em;
       color: #0f172a;
       -webkit-font-smoothing: antialiased;
     }
-    .font-monospace, code { font-family: 'JetBrains Mono', ui-monospace, monospace !important; }
+    button, input, select, textarea, optgroup, table, th, td, .btn, .badge, .modal, .form-control, .form-select {
+      font-family: var(--kv2-font-sans);
+    }
+    .font-monospace, code, pre { font-family: var(--kv2-font-sans) !important; font-variant-numeric: tabular-nums; }
     .btn, .form-control, .form-select { border-radius: var(--kv2-radius-ctrl); }
     .admin-topbar {
       background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);

@@ -1282,7 +1282,7 @@ window.renderBangDuyetOffDaLoc = function() {
 
     const rowHighlight = needInfo ? 'table-info' : (isItemConflict(item) ? 'table-danger' : (isItemOverLimit(item) ? 'table-warning' : ''));
     html += `
-      <tr class="${rowHighlight}">
+      <tr class="${rowHighlight}" data-off-row="${item.rowIndex}" data-off-req="${escapeHtmlOffTip(item.requestId || '')}">
         <td class="small text-muted">${escapeHtmlOffTip(item.timestamp)}</td>
         <td class="fw-bold font-monospace">${escapeHtmlOffTip(item.riderId)}</td>
         <td class="text-start fw-bold text-dark">${escapeHtmlOffTip(item.riderName)}${alertRowHtml}</td>
@@ -1315,7 +1315,7 @@ window.renderBangDuyetOffDaLoc = function() {
       : (isItemConflict(item) ? 'background:#fff5f5;' : (isItemOverLimit(item) ? 'background:#fffbeb;' : 'background:#ffffff;'));
 
     mobileHtml += `
-      <div class="rounded-3 border ${cardBorderCls} shadow-sm p-2" style="${cardBgStyle}">
+      <div class="rounded-3 border ${cardBorderCls} shadow-sm p-2" style="${cardBgStyle}" data-off-row="${item.rowIndex}" data-off-req="${escapeHtmlOffTip(item.requestId || '')}">
         <div class="d-flex justify-content-between align-items-start gap-2">
           <div style="min-width:0;">
             <div class="fw-bold text-dark" style="font-size:0.9rem; line-height:1.3;">${escapeHtmlOffTip(item.riderName)}</div>
@@ -1369,17 +1369,23 @@ window.renderBangDuyetOffDaLoc = function() {
   if (mobileWrap) mobileWrap.innerHTML = mobileHtml;
 };
 
-async function moBangDuyetOff(initialFilter = 'ALL') {
+async function moBangDuyetOff(initialFilter = 'ALL', silentBackground = false) {
   const modalEl = document.getElementById('modalDuyetOff');
   if (!modalEl) return;
-  window._duyetOffTriageFilter = initialFilter || 'ALL';
-  bootstrap.Modal.getOrCreateInstance(modalEl).show();
+  if (!silentBackground || initialFilter) {
+    window._duyetOffTriageFilter = initialFilter || window._duyetOffTriageFilter || 'ALL';
+  }
+  if (!silentBackground) {
+    bootstrap.Modal.getOrCreateInstance(modalEl).show();
+  }
 
   const tbody = document.getElementById('tbodyDanhSachXinOff');
   const mobileWrap = document.getElementById('mobileCardsDanhSachXinOff');
   if (!tbody) return;
-  tbody.innerHTML = '<tr><td colspan="12" class="text-center py-4 text-muted"><div class="spinner-border spinner-border-sm text-warning me-1"></div> Đang tải danh sách...</td></tr>';
-  if (mobileWrap) mobileWrap.innerHTML = '<div class="bg-white rounded-3 border p-4 text-center text-muted small"><div class="spinner-border spinner-border-sm text-warning me-1"></div> Đang tải danh sách...</div>';
+  if (!silentBackground) {
+    tbody.innerHTML = '<tr><td colspan="12" class="text-center py-4 text-muted"><div class="spinner-border spinner-border-sm text-warning me-1"></div> Đang tải danh sách...</td></tr>';
+    if (mobileWrap) mobileWrap.innerHTML = '<div class="bg-white rounded-3 border p-4 text-center text-muted small"><div class="spinner-border spinner-border-sm text-warning me-1"></div> Đang tải danh sách...</div>';
+  }
 
   // Đảm bảo dữ liệu Rider đã được nạp để tra cứu COT, Quận Deli, Phường Deli
   if ((!window.ridersData || window.ridersData.length === 0) && typeof loadRiderData === 'function') {
@@ -1387,7 +1393,8 @@ async function moBangDuyetOff(initialFilter = 'ALL') {
   }
 
   try {
-    const res = await fetch(`${API_BASE}/xin-off/list?_t=${Date.now()}`, { cache: 'no-store' });
+    // Luôn dùng force=1 khi mở bảng duyệt hoặc đồng bộ lại sau khi duyệt để KHÔNG BAO GIỜ dính cache 25s làm hiện lại đơn cũ
+    const res = await fetch(`${API_BASE}/xin-off/list?force=1&_t=${Date.now()}`, { cache: 'no-store' });
     const data = await res.json();
     window._duyetOffImgMap = {};
     window._duyetOffItemsMap = {};
@@ -1405,7 +1412,7 @@ async function moBangDuyetOff(initialFilter = 'ALL') {
       if (typeof window.capNhatKpiAdminControlCenter === 'function') {
         window.capNhatKpiAdminControlCenter({ pendingOffList: data.data });
       }
-    } else {
+    } else if (!silentBackground) {
       window._duyetOffAllList = [];
       window.renderBangDuyetOffDaLoc();
       const badge = document.getElementById('badgePendingOff');
@@ -1414,9 +1421,53 @@ async function moBangDuyetOff(initialFilter = 'ALL') {
     }
 
   } catch (e) {
-    tbody.innerHTML = '<tr><td colspan="12" class="text-danger py-4">Lỗi kết nối máy chủ!</td></tr>';
+    if (!silentBackground) {
+      tbody.innerHTML = '<tr><td colspan="12" class="text-danger py-4">Lỗi kết nối máy chủ!</td></tr>';
+    }
   }
 }
+
+window._duyetOffBusyRows = window._duyetOffBusyRows || new Set();
+
+// Cập nhật ngay lập tức giao diện danh sách đơn chờ duyệt & các badge trong 0ms sau khi duyệt/từ chối/bổ sung
+window.dongBoSauKhiXuLyDonOffClient = function({ rowIndex, requestId = '', newStatus = '', nguoiDuyet = '', yeuCauBoSung = '' } = {}) {
+  const reqIdClean = String(requestId || '').trim();
+  const rowNum = Number(rowIndex);
+  const isMatch = (it) => {
+    if (!it) return false;
+    if (reqIdClean && String(it.requestId || '').trim() === reqIdClean) return true;
+    return !Number.isNaN(rowNum) && Number(it.rowIndex) === rowNum;
+  };
+
+  if (Array.isArray(window._duyetOffAllList)) {
+    if (newStatus === 'Đã duyệt' || newStatus === 'Từ chối') {
+      window._duyetOffAllList = window._duyetOffAllList.filter(it => !isMatch(it));
+    } else if (newStatus === 'Yêu cầu bổ sung') {
+      window._duyetOffAllList = window._duyetOffAllList.map(it => isMatch(it)
+        ? { ...it, trangThai: 'Yêu cầu bổ sung', nguoiDuyet: nguoiDuyet || it.nguoiDuyet, yeuCauBoSung: yeuCauBoSung || it.yeuCauBoSung }
+        : it);
+    }
+    if (document.getElementById('modalDuyetOff')?.classList.contains('show')) {
+      window.renderBangDuyetOffDaLoc();
+    }
+    const pendingApproveCount = window._duyetOffAllList.filter(it => !String(it.trangThai || '').toLowerCase().includes('bổ sung')).length;
+    const badge = document.getElementById('badgePendingOff');
+    if (badge) {
+      badge.innerText = pendingApproveCount;
+      badge.style.display = pendingApproveCount > 0 ? 'inline-block' : 'none';
+    }
+    if (typeof window.dongBoThongBaoDonChoDuyet === 'function') {
+      window.dongBoThongBaoDonChoDuyet(window._duyetOffAllList);
+    }
+    if (typeof window.capNhatKpiAdminControlCenter === 'function') {
+      window.capNhatKpiAdminControlCenter({ pendingOffList: window._duyetOffAllList });
+    }
+  }
+
+  if (Array.isArray(window.previewNextWeekPendingCache) && (newStatus === 'Đã duyệt' || newStatus === 'Từ chối')) {
+    window.previewNextWeekPendingCache = window.previewNextWeekPendingCache.filter(it => !isMatch(it));
+  }
+};
 
 window.xemAnhDuyetOffTheoRow = function(rowIndex) {
   const src = window._duyetOffImgMap && window._duyetOffImgMap[rowIndex];
@@ -1554,13 +1605,19 @@ window.xacNhanTuChoiDonOffModal = async function() {
     if (res.ok && data.success) {
       kv2Notify('✅ ' + (data.message || 'Đã từ chối đơn!'), 'success');
       const src = target.sourceModal;
+      window.dongBoSauKhiXuLyDonOffClient({
+        rowIndex: data.rowIndex || target.rowIndex,
+        requestId: data.requestId || reqObj?.requestId || '',
+        newStatus: 'Từ chối',
+        nguoiDuyet: data.nguoiDuyet || nguoiDuyet
+      });
       window.dongModalNhapLyDoTuChoiOff();
 
       if (src === 'PREVIEW' || document.getElementById('modalPreviewOffTuanSau')?.classList.contains('show')) {
         await window.moModalPreviewOffTuanSau(true);
       }
       if (src === 'DUYET_OFF' || document.getElementById('modalDuyetOff')?.classList.contains('show')) {
-        await moBangDuyetOff();
+        moBangDuyetOff(window._duyetOffTriageFilter || 'ALL', true);
       }
       if (src === 'TONG_HOP' || document.getElementById('modalTongHopDonXinPhep')?.classList.contains('show')) {
         await window.moModalTongHopDonXinPhep(true);
@@ -1718,13 +1775,20 @@ window.xacNhanYeuCauBoSungOffModal = async function() {
     if (res.ok && data.success) {
       kv2Notify('✅ ' + (data.message || 'Đã gửi yêu cầu bổ sung thông tin cho Rider!'), 'success');
       const src = target.sourceModal;
+      window.dongBoSauKhiXuLyDonOffClient({
+        rowIndex: data.rowIndex || target.rowIndex,
+        requestId: data.requestId || target.requestId || '',
+        newStatus: 'Yêu cầu bổ sung',
+        nguoiDuyet: data.nguoiDuyet || nguoiDuyet,
+        yeuCauBoSung
+      });
       window.dongModalYeuCauBoSungOff();
 
       if (src === 'PREVIEW' || document.getElementById('modalPreviewOffTuanSau')?.classList.contains('show')) {
         await window.moModalPreviewOffTuanSau(true);
       }
       if (src === 'DUYET_OFF' || document.getElementById('modalDuyetOff')?.classList.contains('show')) {
-        await moBangDuyetOff();
+        moBangDuyetOff(window._duyetOffTriageFilter || 'ALL', true);
       }
       if (src === 'TONG_HOP' || document.getElementById('modalTongHopDonXinPhep')?.classList.contains('show')) {
         await window.moModalTongHopDonXinPhep(true);
@@ -1732,7 +1796,7 @@ window.xacNhanYeuCauBoSungOffModal = async function() {
       if (document.getElementById('modalLogDuyetPhep')?.classList.contains('show') && typeof window.moModalLogDuyetPhep === 'function') {
         await window.moModalLogDuyetPhep(true);
       }
-      if (typeof window.dongBoThongBaoDonChoDuyet === 'function') window.dongBoThongBaoDonChoDuyet();
+      if (typeof window.dongBoThongBaoDonChoDuyet === 'function') window.dongBoThongBaoDonChoDuyet(null, true);
     } else {
       kv2Notify('❌ Lỗi: ' + (data.message || 'Không thể gửi yêu cầu bổ sung!'), 'danger');
     }
@@ -1753,6 +1817,8 @@ async function chotDuyetOff(rowIndex, trangThaiMoi) {
     window.moModalYeuCauBoSungOff(rowIndex, 'DUYET_OFF');
     return;
   }
+  if (window._duyetOffBusyRows && window._duyetOffBusyRows.has(rowIndex)) return;
+
   const msgConfirm = `Xác nhận [DUYỆT] đơn này?\n(Hệ thống sẽ tự động điền vào TỔNG QUAN RD, Lịch Ops 1-2 và lưu Log)`;
   const okDuyet = await kv2AskConfirm({
     title: 'Xác nhận duyệt đơn OFF',
@@ -1761,6 +1827,22 @@ async function chotDuyetOff(rowIndex, trangThaiMoi) {
     tone: 'success'
   });
   if (!okDuyet) return;
+
+  window._duyetOffBusyRows.add(rowIndex);
+  const rowNodes = Array.from(document.querySelectorAll(`[data-off-row="${rowIndex}"]`));
+  const savedBtnStates = [];
+  rowNodes.forEach(node => {
+    node.style.opacity = '0.58';
+    node.style.pointerEvents = 'none';
+    node.querySelectorAll('button').forEach(btn => {
+      savedBtnStates.push({ btn, html: btn.innerHTML, disabled: btn.disabled });
+      btn.disabled = true;
+      if (btn.classList.contains('btn-success')) {
+        btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Đang điền Sheet...';
+      }
+    });
+  });
+
   try {
     const nguoiDuyet = typeof layTenNguoiThaoTac === 'function' ? layTenNguoiThaoTac() : '';
     const reqObj = window._duyetOffItemsMap && window._duyetOffItemsMap[rowIndex];
@@ -1769,12 +1851,33 @@ async function chotDuyetOff(rowIndex, trangThaiMoi) {
       body: JSON.stringify({ rowIndex: rowIndex, requestId: reqObj?.requestId || '', newStatus: trangThaiMoi, nguoiDuyet: nguoiDuyet })
     });
     const data = await res.json();
-    if (data.success) {
+    if (res.ok && data.success) {
+      // Ẩn ngay đơn vừa duyệt & cập nhật mọi badge trong 0ms trước khi đồng bộ nền force=1
+      window.dongBoSauKhiXuLyDonOffClient({
+        rowIndex: data.rowIndex || rowIndex,
+        requestId: data.requestId || reqObj?.requestId || '',
+        newStatus: trangThaiMoi,
+        nguoiDuyet: data.nguoiDuyet || nguoiDuyet
+      });
       if (data.message) kv2Notify("✅ " + data.message, 'success');
-      await moBangDuyetOff();
+      // Đồng bộ nền với force=1 để xác nhận 100% khớp Google Sheet mà không chớp spinner
+      moBangDuyetOff(window._duyetOffTriageFilter || 'ALL', true);
+      if (document.getElementById('modalLogDuyetPhep')?.classList.contains('show') && typeof window.moModalLogDuyetPhep === 'function') {
+        window.moModalLogDuyetPhep(true);
+      }
       if (typeof loadRiderData === 'function') loadRiderData(true);
-    } else kv2Notify("❌ Lỗi: " + data.message, 'danger');
-  } catch(e) { kv2Notify("❌ Lỗi kết nối mạng!", 'danger'); }
+    } else {
+      rowNodes.forEach(node => { node.style.opacity = ''; node.style.pointerEvents = ''; });
+      savedBtnStates.forEach(s => { s.btn.innerHTML = s.html; s.btn.disabled = s.disabled; });
+      kv2Notify("❌ Lỗi: " + (data.message || 'Không thể duyệt đơn!'), 'danger');
+    }
+  } catch(e) {
+    rowNodes.forEach(node => { node.style.opacity = ''; node.style.pointerEvents = ''; });
+    savedBtnStates.forEach(s => { s.btn.innerHTML = s.html; s.btn.disabled = s.disabled; });
+    kv2Notify("❌ Lỗi kết nối mạng!", 'danger');
+  } finally {
+    window._duyetOffBusyRows.delete(rowIndex);
+  }
 }
 
 
@@ -4958,7 +5061,7 @@ function damBaoModalPreviewOffTuanSau() {
       .pv-m-sum-cell.has-pend { background: #fffbeb; border-color: #f59e0b; }
       .pv-m-sum-cell.is-selected { outline: 2px solid #2563eb; background: #eff6ff; }
       .pv-m-sum-dow { font-size: 9.5px; font-weight: 700; color: #64748b; line-height: 1.1; }
-      .pv-m-sum-date { font-size: 9px; font-family: var(--kv2-font-mono, monospace); color: #94a3b8; }
+      .pv-m-sum-date { font-size: 9px; font-family: var(--kv2-font-sans); font-variant-numeric: tabular-nums; color: #94a3b8; }
       .pv-m-sum-cnt {
         display: inline-block;
         min-width: 20px;
@@ -4966,7 +5069,8 @@ function damBaoModalPreviewOffTuanSau() {
         border-radius: 999px;
         font-size: 10.5px;
         font-weight: 800;
-        font-family: var(--kv2-font-mono, monospace);
+        font-family: var(--kv2-font-sans);
+        font-variant-numeric: tabular-nums;
         padding: 0 5px;
       }
       .pv-m-sum-cnt.zero { background: #f1f5f9; color: #94a3b8; }
@@ -4994,7 +5098,7 @@ function damBaoModalPreviewOffTuanSau() {
         margin-bottom: 6px;
       }
       .pv-m-rider-name { font-size: 12.5px; font-weight: 800; color: #0f172a; line-height: 1.2; }
-      .pv-m-rider-meta { font-size: 10.5px; color: #64748b; font-family: var(--kv2-font-mono, monospace); }
+      .pv-m-rider-meta { font-size: 10.5px; color: #64748b; font-family: var(--kv2-font-sans); font-variant-numeric: tabular-nums; }
       .pv-m-days-grid {
         display: grid;
         grid-template-columns: repeat(7, minmax(0, 1fr));
@@ -5664,7 +5768,7 @@ window.moModalPreviewOffTuanSau = async function(isRefreshOnly = false) {
       await loadRiderData(true);
     }
 
-    const res = await fetch(`${API_BASE}/xin-off/list?_t=${Date.now()}`);
+    const res = await fetch(`${API_BASE}/xin-off/list?force=1&_t=${Date.now()}`, { cache: 'no-store' });
     const data = await res.json();
     window.previewNextWeekPendingCache = (data && data.success && Array.isArray(data.data)) ? data.data : [];
 
@@ -6441,10 +6545,14 @@ window.xuLyDonLeTrongPreview = async function(rowIndex, newStatus) {
     });
     const data = await res.json();
     if (res.ok && data.success) {
+      window.dongBoSauKhiXuLyDonOffClient({
+        rowIndex: data.rowIndex || rowIndex,
+        requestId: data.requestId || prevObj?.requestId || '',
+        newStatus,
+        nguoiDuyet: data.nguoiDuyet || nguoiDuyet
+      });
       kv2Notify('✅ ' + (data.message || 'Đã cập nhật đơn!'), 'success');
       await window.moModalPreviewOffTuanSau(true);
-            
-
     } else {
       kv2Notify('❌ Lỗi: ' + (data.message || 'Không cập nhật được!'), 'danger');
     }
@@ -6505,7 +6613,7 @@ function timHoacTaoBannerChoDuyetOff() {
   return autoBox ? { box: autoBox, isAuto: true, btn: autoBox.querySelector('button') } : null;
 }
 
-window.dongBoThongBaoDonChoDuyet = async function(preloadedList = null) {
+window.dongBoThongBaoDonChoDuyet = async function(preloadedList = null, forceFresh = false) {
   try {
     let user = window.currentUser;
     if (!user) { try { user = JSON.parse(localStorage.getItem('KV2_LOGGED_USER') || 'null'); } catch (e) {} }
@@ -6515,7 +6623,8 @@ window.dongBoThongBaoDonChoDuyet = async function(preloadedList = null) {
 
     let list = preloadedList;
     if (!Array.isArray(list)) {
-      const res = await fetch(`${API_BASE}/xin-off/list?_t=${Date.now()}`, { cache: 'no-store' });
+      const url = `${API_BASE}/xin-off/list?${forceFresh ? 'force=1&' : ''}_t=${Date.now()}`;
+      const res = await fetch(url, { cache: 'no-store' });
       const data = await res.json();
       list = (data && data.success && Array.isArray(data.data)) ? data.data : [];
     }
@@ -6528,6 +6637,13 @@ window.dongBoThongBaoDonChoDuyet = async function(preloadedList = null) {
     if (badgeBtnOff) {
       badgeBtnOff.innerText = totalPending;
       badgeBtnOff.style.display = totalPending > 0 ? 'inline-block' : 'none';
+    }
+
+    // 1b. Cập nhật badge nút "Lịch OFF" trên thanh đáy Mobile của FTE & Admin
+    const badgeStaffBnav = document.getElementById('badgeStaffBnavOff');
+    if (badgeStaffBnav) {
+      badgeStaffBnav.innerText = totalPending;
+      badgeStaffBnav.style.display = totalPending > 0 ? 'inline-block' : 'none';
     }
 
     // 2. Cập nhật badge nút "Preview Tuần Sau"
@@ -6601,7 +6717,7 @@ window.capNhatBadgePreviewTuanSau = async function(preloadedList = null) {
     if (!Array.isArray(list)) {
       if (Date.now() - _lastFetchNextWeekBadgeMs < 15000) return;
       _lastFetchNextWeekBadgeMs = Date.now();
-      const res = await fetch(`${API_BASE}/xin-off/list?_t=${Date.now()}`);
+      const res = await fetch(`${API_BASE}/xin-off/list?_t=${Date.now()}`, { cache: 'no-store' });
       const data = await res.json();
       list = (data && data.success && Array.isArray(data.data)) ? data.data : [];
     }
@@ -9824,14 +9940,20 @@ window.xuLyDonTrongTongHop = async function(rowIndex, newStatus) {
     });
     const data = await res.json();
     if (res.ok && data.success) {
+      window.dongBoSauKhiXuLyDonOffClient({
+        rowIndex: data.rowIndex || rowIndex,
+        requestId: data.requestId || thObj?.requestId || '',
+        newStatus: 'Đã duyệt',
+        nguoiDuyet: data.nguoiDuyet || nguoiDuyet
+      });
       kv2Notify('✅ ' + (data.message || 'Đã duyệt đơn!'), 'success');
       await window.moModalTongHopDonXinPhep(true);
-      if (document.getElementById('modalDuyetOff')?.classList.contains('show')) await moBangDuyetOff();
+      if (document.getElementById('modalDuyetOff')?.classList.contains('show')) moBangDuyetOff(window._duyetOffTriageFilter || 'ALL', true);
       if (document.getElementById('modalLogDuyetPhep')?.classList.contains('show') && typeof window.moModalLogDuyetPhep === 'function') {
         await window.moModalLogDuyetPhep(true);
       }
       if (typeof loadRiderData === 'function') loadRiderData(true);
-      if (typeof window.dongBoThongBaoDonChoDuyet === 'function') window.dongBoThongBaoDonChoDuyet();
+      if (typeof window.dongBoThongBaoDonChoDuyet === 'function') window.dongBoThongBaoDonChoDuyet(null, true);
     } else {
       kv2Notify('❌ Lỗi: ' + (data.message || 'Không thể duyệt đơn!'), 'danger');
     }

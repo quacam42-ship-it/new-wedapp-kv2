@@ -13,11 +13,14 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <style>
     :root {
       --kv2-font-sans: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      --kv2-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      --kv2-font-mono: var(--kv2-font-sans);
+      --bs-font-sans-serif: var(--kv2-font-sans);
+      --bs-body-font-family: var(--kv2-font-sans);
+      --bs-font-monospace: var(--kv2-font-sans);
       /* Hệ màu ngữ nghĩa chuẩn KV2 (4 tông thống nhất toàn app) */
       --kv2-primary: #2563eb;
       --kv2-primary-soft: #eff6ff;
@@ -44,6 +47,12 @@
       --canvas-muted: #64748b;
     }
 
+    html {
+      font-family: var(--kv2-font-sans);
+      -webkit-text-size-adjust: 100%;
+      text-size-adjust: 100%;
+    }
+
     body {
       background-color: var(--canvas-bg);
       color: var(--canvas-text);
@@ -54,8 +63,13 @@
       -moz-osx-font-smoothing: grayscale;
     }
 
-    .font-monospace, code, pre {
-      font-family: var(--kv2-font-mono) !important;
+    /* Thống nhất tuyệt đối 1 font Be Vietnam Pro trên cả PC/Laptop và Mobile (kể cả số, mã đơn, nút, ô nhập) */
+    button, input, select, textarea, optgroup, table, th, td, .btn, .badge, .modal, .dropdown-menu, .form-control, .form-select {
+      font-family: var(--kv2-font-sans);
+    }
+
+    .font-monospace, code, pre, kbd, samp, .kv2-kbd {
+      font-family: var(--kv2-font-sans) !important;
       font-variant-numeric: tabular-nums;
     }
 
@@ -551,57 +565,13 @@
 
     @media (max-width: 768px) {
       /* === TỐI ƯU TOÀN DIỆN GIAO DIỆN MOBILE CHO FTE & ADMIN === */
+      /* Mobile đã có thanh điều hướng 5 nút ở dưới (#staffMobileBottomNav) -> ẩn hoàn toàn menu trên (.top-navbar) để màn hình rộng tối đa */
       body:not(.role-rider) {
+        padding-top: 8px !important;
         padding-bottom: calc(68px + env(safe-area-inset-bottom, 0px)) !important;
       }
-      .top-navbar {
-        padding: 6px 10px 7px 10px;
-        gap: 4px;
-      }
-      .brand-title {
-        font-size: 0.86rem;
-        gap: 6px;
-      }
-      .mobile-staff-top-right {
-        display: inline-flex !important;
-        align-items: center;
-        gap: 5px;
-        margin-left: auto;
-      }
-      .menu-scroll-wrapper {
-        width: 100%;
-        flex: 0 0 100%;
-        margin: 2px 0 0 0 !important;
-      }
-      .menu-scroll-arrow {
+      body:not(.role-rider) .top-navbar {
         display: none !important;
-      }
-      .menu-group {
-        width: 100%;
-        flex-wrap: nowrap;
-        overflow-x: auto;
-        -webkit-overflow-scrolling: touch;
-        padding-bottom: 1px;
-        gap: 4px;
-      }
-      .menu-group::-webkit-scrollbar { display: none; }
-      .menu-btn {
-        white-space: nowrap;
-        font-size: 0.74rem;
-        padding: 5px 10px;
-      }
-      /* Ẩn cụm 8 nút lỉnh kỉnh trên đỉnh ở mobile (chuyển gọn vào Menu Drawer ☰ Thêm) */
-      .navbar-user-actions {
-        display: none !important;
-      }
-      #userDisplayBadgeMobile {
-        max-width: 122px;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-        display: inline-block;
-        font-size: 0.68rem;
-        padding: 3px 7px;
       }
       #globalTabLoadingWrap {
         top: 0 !important;
@@ -3437,9 +3407,14 @@
 
             <div class="small fw-bold text-secondary text-uppercase mb-2" style="font-size:11px;">Tiện ích hệ thống</div>
             <div class="row g-2">
-              <div class="col-12">
+              <div class="col-6">
+                <button type="button" class="btn btn-sm btn-success fw-bold w-100 py-2 shadow-sm" data-bs-dismiss="modal" onclick="lamMoiDuLieu()">
+                  <i class="bi bi-arrow-clockwise me-1"></i>Làm mới dữ liệu
+                </button>
+              </div>
+              <div class="col-6">
                 <button type="button" class="btn btn-sm btn-primary fw-bold w-100 py-2 shadow-sm" data-bs-dismiss="modal" onclick="moModalHuongDanFTE()">
-                  <i class="bi bi-book-half text-warning me-1"></i>📖 Hướng dẫn vận hành từng mục (FTE)
+                  <i class="bi bi-book-half text-warning me-1"></i>Hướng dẫn FTE
                 </button>
               </div>
               <div class="col-6">
@@ -4821,7 +4796,7 @@
       }
     };
   </script>
-  <script src="/js/lich-off.js?v=20261221l"></script>
+  <script src="/js/lich-off.js?v=20261221m"></script>
   <script src="/js/thong-tin-rider.js?v=20261221h"></script>
   <script src="/js/profile_rider.js?v=20261221k"></script>
   <script src="/js/performance_rider.js?v=20261110"></script>
@@ -8909,11 +8884,11 @@ loadTodayBackupDeliAssignments().then(() => veKhungAnhBaoCaoPending());
                 <td style="padding: 7px 10px; font-weight: 600; color: #0f172a;">${p.phuong || '—'}</td>
                 ${!isDistrictMode ? `<td style="padding: 7px 10px; color: #64748b; font-weight: 500;">${p.quan || '—'}</td>` : ''}
                 ${showRider ? `<td style="padding: 7px 10px; font-size: 11px; color: #1d4ed8; font-weight: 500;">${riderNamesText}</td>` : ''}
-                <td style="padding: 7px 10px; text-align: right; font-weight: 800; color: #0f172a; font-family: monospace; font-size: 13px;">${p.soLuong || 0}</td>
+                <td style="padding: 7px 10px; text-align: right; font-weight: 800; color: #0f172a; font-variant-numeric: tabular-nums; font-size: 13px;">${p.soLuong || 0}</td>
                 <td style="padding: 7px 10px; text-align: center;">
                   ${hvInWard > 0 ? `<span style="background:#fff1f2; color:#e11d48; border:1px solid #fecdd3; font-weight:700; font-size:10.5px; padding:1px 6px; border-radius:999px;">${hvInWard} HV</span>` : '<span style="color:#cbd5e1;">-</span>'}
                 </td>
-                <td style="padding: 7px 10px; text-align: right; color: #64748b; font-family: monospace;">${pct(p.soLuong || 0, tongScope)}</td>
+                <td style="padding: 7px 10px; text-align: right; color: #64748b; font-variant-numeric: tabular-nums;">${pct(p.soLuong || 0, tongScope)}</td>
               </tr>`;
           });
 
@@ -8963,11 +8938,11 @@ loadTodayBackupDeliAssignments().then(() => veKhungAnhBaoCaoPending());
             html += `
               <tr style="border-bottom: 1px solid #f1f5f9; background: #ffffff;">
                 <td style="padding: 7px 8px; text-align: center; color: #64748b; font-weight: 600;">${idx + 1}</td>
-                <td style="padding: 7px 10px; font-family: monospace; font-weight: 700; color: #be123c;">${don.shipmentId}</td>
-                <td style="padding: 7px 8px; text-align: center; font-family: monospace; color: #475569;">${don.zoneId || '—'}</td>
+                <td style="padding: 7px 10px; font-variant-numeric: tabular-nums; font-weight: 700; color: #be123c;">${don.shipmentId}</td>
+                <td style="padding: 7px 8px; text-align: center; font-variant-numeric: tabular-nums; color: #475569;">${don.zoneId || '—'}</td>
                 <td style="padding: 7px 10px; font-weight: 600; color: #0f172a;">${don.quan || ''} • ${don.phuong || ''}</td>
                 ${showRider ? `<td style="padding: 7px 10px; color: #1d4ed8; font-weight: 500;">${rdStr}</td>` : ''}
-                <td style="padding: 7px 10px; text-align: right; font-family: monospace; color: #64748b;">${don.receivedTime || '—'}</td>
+                <td style="padding: 7px 10px; text-align: right; font-variant-numeric: tabular-nums; color: #64748b;">${don.receivedTime || '—'}</td>
               </tr>`;
           });
           html += `</tbody></table></div>`;
@@ -9014,7 +8989,7 @@ loadTodayBackupDeliAssignments().then(() => veKhungAnhBaoCaoPending());
             html += `
               <tr style="border-bottom: 1px solid #f1f5f9; background: ${bgRow}; color: ${clText}; font-weight: ${item.isIp ? '700' : '500'};">
                 <td style="padding: 7px 8px; text-align: center; color: #64748b;">${idx + 1}</td>
-                <td style="padding: 7px 10px; font-family: monospace; font-weight: 700;">${item.maDonHienThi}</td>
+                <td style="padding: 7px 10px; font-variant-numeric: tabular-nums; font-weight: 700;">${item.maDonHienThi}</td>
                 <td style="padding: 7px 10px;">${item.quanPhuong || '—'}</td>
                 <td style="padding: 7px 10px;">${tenRdClean}${cotClean}</td>
                 <td style="padding: 7px 10px; text-align: center;">
