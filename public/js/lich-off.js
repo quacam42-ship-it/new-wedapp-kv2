@@ -674,14 +674,14 @@ async function nenAnhMinhChungSacNet(file) {
       const img = new Image();
       img.onerror = () => resolve('');
       img.onload = function() {
-        const MAX_CELL_CHARS = 47000; // Giữ an toàn dưới mốc 50.000 ký tự/ô của Google Sheets
+        const MAX_CELL_CHARS = 45000; // Giữ an toàn tuyệt đối dưới mốc 50.000 ký tự/ô của Google Sheets
         const testCanvas = document.createElement('canvas');
         testCanvas.width = 1;
         testCanvas.height = 1;
         const supportsWebP = testCanvas.toDataURL('image/webp').startsWith('data:image/webp');
         const mimeType = supportsWebP ? 'image/webp' : 'image/jpeg';
 
-        const encodeAt = (maxDim, quality) => {
+        const encodeAt = (maxDim, quality, forceMime = mimeType) => {
           let w = img.width;
           let h = img.height;
           if (w > maxDim || h > maxDim) {
@@ -702,10 +702,10 @@ async function nenAnhMinhChungSacNet(file) {
           ctx.imageSmoothingEnabled = true;
           ctx.imageSmoothingQuality = 'high';
           ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-          return canvas.toDataURL(mimeType, quality);
+          return canvas.toDataURL(forceMime, quality);
         };
 
-        // Ưu tiên độ phân giải cao (1280-1400px) để đọc rõ chữ ảnh chụp màn hình App
+        // Ưu tiên độ phân giải cao (1280-1400px) nhưng có các mức nén sâu dự phòng để KHÔNG BAO GIỜ vượt 50.000 ký tự/ô Google Sheets
         const presets = [
           [1400, 0.85],
           [1280, 0.80],
@@ -714,7 +714,12 @@ async function nenAnhMinhChungSacNet(file) {
           [920, 0.68],
           [820, 0.62],
           [720, 0.56],
-          [640, 0.50]
+          [640, 0.50],
+          [540, 0.45],
+          [460, 0.40],
+          [380, 0.35],
+          [320, 0.30],
+          [260, 0.25]
         ];
 
         let best = '';
@@ -725,7 +730,15 @@ async function nenAnhMinhChungSacNet(file) {
             return resolve(out);
           }
         }
-        resolve(best);
+        // Dự phòng cuối bằng JPEG chất lượng thấp nếu WebP vẫn vượt ngưỡng
+        for (const [dim, q] of [[420, 0.40], [320, 0.32], [240, 0.25]]) {
+          const outJpg = encodeAt(dim, q, 'image/jpeg');
+          best = outJpg;
+          if (outJpg.length <= MAX_CELL_CHARS) {
+            return resolve(outJpg);
+          }
+        }
+        resolve(best.length <= 48500 ? best : '');
       };
       img.src = e.target.result;
     };
@@ -5371,10 +5384,11 @@ window.xuLyDonLeTrongPreview = async function(rowIndex, newStatus) {
   if (!confirm(`Xác nhận [${newStatus.toUpperCase()}] đơn này?`)) return;
   try {
     const nguoiDuyet = typeof layTenNguoiThaoTac === 'function' ? layTenNguoiThaoTac() : 'FTE / Admin';
+    const prevObj = (window.previewNextWeekPendingCache || []).find(r => Number(r.rowIndex) === Number(rowIndex));
     const res = await fetch(`${API_BASE}/xin-off/update-status`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ rowIndex, newStatus, nguoiDuyet })
+      body: JSON.stringify({ rowIndex, requestId: prevObj?.requestId || '', newStatus, nguoiDuyet })
     });
     const data = await res.json();
     if (res.ok && data.success) {
@@ -8414,10 +8428,11 @@ window.xuLyDonTrongTongHop = async function(rowIndex, newStatus) {
   if (!confirm('Xác nhận [DUYỆT] đơn này?\n(Đơn trong tuần hiện tại sẽ tự động điền OFF đột xuất lên TỔNG QUAN RD, Ops 1-2 & LƯU ĐIỀN OFF)')) return;
   try {
     const nguoiDuyet = typeof layTenNguoiThaoTac === 'function' ? layTenNguoiThaoTac() : 'FTE / Admin';
+    const thObj = (window._allOffRequestsCache || []).find(r => Number(r.rowIndex) === Number(rowIndex));
     const res = await fetch(`${API_BASE}/xin-off/update-status`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ rowIndex, newStatus: 'Đã duyệt', nguoiDuyet })
+      body: JSON.stringify({ rowIndex, requestId: thObj?.requestId || '', newStatus: 'Đã duyệt', nguoiDuyet })
     });
     const data = await res.json();
     if (res.ok && data.success) {

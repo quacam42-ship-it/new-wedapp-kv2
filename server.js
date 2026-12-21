@@ -929,12 +929,56 @@ function createBatchAppendQueue({
   flushIntervalMs = 2500,
   maxBatchSize = 30,
   beforeFlush = null,
-  onFlushed = null
+  onFlushed = null,
+  onDropped = null
 }) {
   const queue = [];
   let timer = null;
   let flushing = false;
   let retryAttempt = 0;
+
+  async function appendWithCellSanitize(targetRange, items) {
+    try {
+      await sheets.spreadsheets.values.append({
+        spreadsheetId,
+        range: targetRange,
+        valueInputOption,
+        requestBody: { values: items.map(it => it.row) }
+      });
+      return { ok: items, dropped: [] };
+    } catch (err) {
+      const msg = String(err?.message || '');
+      const isPayloadCellErr = err?.code === 400 || msg.includes('50000 characters') || msg.includes('INVALID_ARGUMENT');
+      if (!isPayloadCellErr) throw err;
+
+      // Cách ly từng dòng lỗi (chống 1 đơn lỗi ảnh > 50k ký tự làm kẹt cả lô 25 đơn khác!)
+      const ok = [];
+      const dropped = [];
+      for (const it of items) {
+        const safeRow = (it.row || []).map((cell, cIdx) => {
+          const s = String(cell ?? '');
+          if (s.length > 49000) {
+            console.warn(`[${name}] Cột ${cIdx} vượt 49.000 ký tự (${s.length}) -> tự cắt bỏ để không mất đơn!`);
+            return '';
+          }
+          return cell;
+        });
+        try {
+          await sheets.spreadsheets.values.append({
+            spreadsheetId,
+            range: targetRange,
+            valueInputOption,
+            requestBody: { values: [safeRow] }
+          });
+          ok.push({ ...it, row: safeRow });
+        } catch (singleErr) {
+          console.error(`[${name}] Lỗi ghi riêng lẻ 1 dòng:`, singleErr.message);
+          dropped.push(it);
+        }
+      }
+      return { ok, dropped };
+    }
+  }
 
   async function flushOnce() {
     if (flushing || queue.length === 0) return;
@@ -956,15 +1000,13 @@ function createBatchAppendQueue({
       if (typeof beforeFlush === 'function') {
         await beforeFlush(targetRange);
       }
-      await sheets.spreadsheets.values.append({
-        spreadsheetId,
-        range: targetRange,
-        valueInputOption,
-        requestBody: { values: picked.map(it => it.row) }
-      });
+      const { ok, dropped } = await appendWithCellSanitize(targetRange, picked);
       retryAttempt = 0;
-      if (typeof onFlushed === 'function') {
-        try { onFlushed(picked, targetRange); } catch (e) {}
+      if (ok.length > 0 && typeof onFlushed === 'function') {
+        try { onFlushed(ok, targetRange); } catch (e) {}
+      }
+      if (dropped.length > 0 && typeof onDropped === 'function') {
+        try { onDropped(dropped, targetRange); } catch (e) {}
       }
     } catch (err) {
       retryAttempt++;
@@ -977,6 +1019,9 @@ function createBatchAppendQueue({
       } else {
         console.error(`[${name}] Bỏ qua ${picked.length} dòng sau 5 lần thử thất bại!`);
         retryAttempt = 0;
+        if (typeof onDropped === 'function') {
+          try { onDropped(picked, targetRange, err); } catch (e) {}
+        }
       }
     } finally {
       flushing = false;
@@ -6170,7 +6215,7 @@ function xoaCacheXinOff() {
 const xinOffCreateQueue = createBatchAppendQueue({
   name: 'QUEUE_XIN_OFF',
   spreadsheetId: SPREADSHEET_XIN_OFF_ID,
-  valueInputOption: 'USER_ENTERED',
+  valueInputOption: 'RAW',
   flushIntervalMs: 2000,
   maxBatchSize: 25,
   onFlushed: (picked) => {
@@ -6178,6 +6223,17 @@ const xinOffCreateQueue = createBatchAppendQueue({
     if (flushedIds.size > 0) {
       for (let i = pendingXinOffQueueRows.length - 1; i >= 0; i--) {
         if (flushedIds.has(pendingXinOffQueueRows[i].requestId)) {
+          pendingXinOffQueueRows.splice(i, 1);
+        }
+      }
+    }
+    xoaCacheXinOff();
+  },
+  onDropped: (dropped) => {
+    const droppedIds = new Set(dropped.map(it => it.meta?.requestId).filter(Boolean));
+    if (droppedIds.size > 0) {
+      for (let i = pendingXinOffQueueRows.length - 1; i >= 0; i--) {
+        if (droppedIds.has(pendingXinOffQueueRows[i].requestId)) {
           pendingXinOffQueueRows.splice(i, 1);
         }
       }
@@ -6933,6 +6989,9 @@ app.post('/api/xin-off/update', requireAuth, async (req, res) => {
     const out = await withWriteLock('XIN_OFF', async () => {
     if (xinOffCreateQueue.size() > 0) await xinOffCreateQueue.flushAll();
     const { rowIndex, requestId, riderId: bodyRiderId, riderName: bodyRiderName, ngayBatDau, ngayKetThuc, selectedDates, tongNgay, lyDo, hinhAnhBase64, isFullWeek } = req.body;
+    if (String(hinhAnhBase64 || '').trim().length > 49000) {
+      return { status: 400, body: { success: false, message: 'Ảnh minh chứng quá dung lượng cho phép của Google Sheets (> 49KB sau nén). Vui lòng chọn ảnh nhẹ hơn!' } };
+    }
     if (isDemoRiderId(req.authAccess.id) || isDemoRiderId(bodyRiderId)) {
       const { ngayNghiHienThi, totalDaysFinal, tongNgayText, hopLe } = buildXinOffDateInfo(
         ngayBatDau, ngayKetThuc, selectedDates, tongNgay, Boolean(isFullWeek)
@@ -7096,9 +7155,17 @@ app.post('/api/xin-off/create', requireAuth, async (req, res) => {
       });
     }
 
+    const safeImgBase64 = String(hinhAnhBase64 || '').trim();
+    if (safeImgBase64.length > 49000) {
+      return res.status(400).json({
+        success: false,
+        message: 'Ảnh minh chứng quá dung lượng cho phép của Google Sheets (> 49KB sau nén). Vui lòng chụp lại hoặc chọn ảnh nhẹ hơn!'
+      });
+    }
+
     const timestamp = new Date().toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' });
     const requestId = `REQ_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
-    const newRow = [timestamp, riderId, riderName, ngayNghiHienThi, tongNgayText || `${totalDaysFinal} ngày`, checkRule.finalLyDo, hopLe, 'Chờ duyệt', hinhAnhBase64 || '', '', requestId];
+    const newRow = [timestamp, riderId, riderName, ngayNghiHienThi, tongNgayText || `${totalDaysFinal} ngày`, checkRule.finalLyDo, hopLe, 'Chờ duyệt', safeImgBase64, '', requestId];
 
     // Đưa vào hàng đợi ghi theo lô (gom tối đa 25 đơn / 2s = 1 lệnh Google Sheets -> chịu được 300 Rider tối Thứ 5 không lỗi 429!)
     pendingXinOffQueueRows.push({ requestId, row: newRow });
@@ -7157,6 +7224,33 @@ function tachChuoiNgayNghi(ngayNghiStr) {
   return [...new Set(result)];
 }
 
+// Tách đúng loại OFF thực sự ([OFF], [OFF DELI], [OFF PICK], [OFF PHÉP]) ngay cả khi hệ thống đã gắn tag cảnh báo [TRÙNG SLOT: ...] / [VƯỢT 1 NGÀY/TUẦN: ...] phía trước
+function tachLoaiOffVaLyDoSach(lyDoGoc) {
+  const raw = String(lyDoGoc || '').trim();
+  let loaiOff = 'OFF';
+  let foundType = false;
+  const tagMatches = [...raw.matchAll(/\[([^\]]+)\]/g)];
+  for (const m of tagMatches) {
+    const tag = String(m[1] || '').trim();
+    const up = tag.toUpperCase();
+    if (up.includes('TRÙNG SLOT') || up.includes('VƯỢT 1 NGÀY') || up.includes('ĐÃ TÁCH ĐƠN') || up.startsWith('XIN NGHỈ')) {
+      continue;
+    }
+    if (up === 'OFF' || up.startsWith('OFF ') || up.startsWith('OFF_') || up.includes('PHÉP') || up.includes('PHEP') || up.includes('DELI') || up.includes('PICK') || up.includes('FULL')) {
+      loaiOff = tag;
+      foundType = true;
+      break;
+    }
+  }
+  const lyDoClean = raw
+    .replace(/\[(?:TRÙNG SLOT|VƯỢT 1 NGÀY|LÀM FULL|OFF[^\]]*)\b[^\]]*\]/gi, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const isOffPhep = loaiOff.toUpperCase().includes('PHÉP') || loaiOff.toUpperCase().includes('PHEP');
+  const giaTriOffThuong = isOffPhep ? 'OFF' : (foundType ? loaiOff : 'OFF');
+  return { loaiOffTuyChon: loaiOff, isOffPhep, giaTriOffThuong, lyDoThucSu: lyDoClean || raw };
+}
+
 // API: Đẩy Trạng thái (Duyệt/Từ chối) đơn lẻ (CHỈ NGƯỜI CÓ QUYỀN SỬA LỊCH OFF + MUTEX CHỐNG DUYỆT TRÙNG)
 app.post('/api/xin-off/update-status', requireMenuEdit('lichOff'), async (req, res) => {
   try {
@@ -7168,18 +7262,39 @@ app.post('/api/xin-off/update-status', requireMenuEdit('lichOff'), async (req, r
 
     let rowIndex = parseInt(rawRowIndex, 10) || -1;
     if (requestId) {
-      const allNow = await layDuLieuSheetXinOff(true);
-      const foundByReq = allNow.findIndex(r => String(r[10] || '').trim() === String(requestId).trim());
-      if (foundByReq !== -1) rowIndex = foundByReq + 2;
+      const allSheetNow = await sheets.spreadsheets.values.get({
+        spreadsheetId: SPREADSHEET_XIN_OFF_ID,
+        range: "'Sheet1'!A2:K"
+      });
+      const sheetRows = allSheetNow.data.values || [];
+      const foundByReq = sheetRows.findIndex(r => String(r[10] || '').trim() === String(requestId).trim());
+      if (foundByReq !== -1) {
+        rowIndex = foundByReq + 2;
+      } else {
+        // Nếu đơn vẫn đang kẹt trong pendingXinOffQueueRows (RAM), tự động ghi bổ sung ngay lên Sheet1 thay vì duyệt nhầm dòng trống!
+        const pIdx = pendingXinOffQueueRows.findIndex(p => p.requestId === String(requestId).trim());
+        if (pIdx !== -1) {
+          const rescuedRow = [...pendingXinOffQueueRows[pIdx].row];
+          if (String(rescuedRow[8] || '').length > 49000) rescuedRow[8] = '';
+          await sheets.spreadsheets.values.append({
+            spreadsheetId: SPREADSHEET_XIN_OFF_ID,
+            range: "'Sheet1'!A:K",
+            valueInputOption: 'RAW',
+            requestBody: { values: [rescuedRow] }
+          });
+          pendingXinOffQueueRows.splice(pIdx, 1);
+          xoaCacheXinOff();
+          const reRead = await sheets.spreadsheets.values.get({ spreadsheetId: SPREADSHEET_XIN_OFF_ID, range: "'Sheet1'!A2:K" });
+          const rRows = reRead.data.values || [];
+          const hitNew = rRows.findIndex(r => String(r[10] || '').trim() === String(requestId).trim());
+          if (hitNew !== -1) rowIndex = hitNew + 2;
+        }
+      }
     }
     if (rowIndex < 2) return { status: 400, body: { success: false, message: 'Thiếu vị trí dòng đơn cần xử lý!' } };
 
     const resRow = await sheets.spreadsheets.values.get({ spreadsheetId: SPREADSHEET_XIN_OFF_ID, range: `'Sheet1'!A${rowIndex}:K${rowIndex}` });
     const rowData = (resRow.data.values && resRow.data.values[0]) ? resRow.data.values[0] : [];
-    const curStatusLower = String(rowData[7] || 'Chờ duyệt').trim().toLowerCase();
-    if (curStatusLower === String(newStatus || '').trim().toLowerCase()) {
-      return { status: 200, body: { success: true, message: `Đơn này đã ở trạng thái [${rowData[7]}] trước đó rồi!` } };
-    }
     const thoiGianGui = (rowData[0] || '').toString().trim();
     const riderId = (rowData[1] || '').toString().trim();
     const riderName = (rowData[2] || '').toString().trim();
@@ -7187,10 +7302,26 @@ app.post('/api/xin-off/update-status', requireMenuEdit('lichOff'), async (req, r
     const lyDoGoc = (rowData[5] || '').toString().trim();
     const checkBaoTruoc = (rowData[6] || '').toString().trim();
 
+    // CHẶN TUYỆT ĐỐI GHI "Đã duyệt" LÊN DÒNG TRỐNG (lỗi gốc khiến đơn không điền được lên TỔNG QUAN RD & Ops 1-2!)
+    if (!riderId || !ngayNghiStr) {
+      return {
+        status: 404,
+        body: {
+          success: false,
+          message: `Không tìm thấy dữ liệu hợp lệ tại dòng #${rowIndex} trên Google Sheet XIN_OFF (dòng trống hoặc đơn chưa ghi được do ảnh lỗi). Hãy tải lại danh sách hoặc kiểm tra lại đơn!`
+        }
+      };
+    }
+
+    const curStatusLower = String(rowData[7] || 'Chờ duyệt').trim().toLowerCase();
+    if (curStatusLower === String(newStatus || '').trim().toLowerCase()) {
+      return { status: 200, body: { success: true, message: `Đơn này đã ở trạng thái [${rowData[7]}] trước đó rồi!` } };
+    }
+
         await sheets.spreadsheets.values.batchUpdate({
       spreadsheetId: SPREADSHEET_XIN_OFF_ID,
       requestBody: {
-        valueInputOption: 'USER_ENTERED',
+        valueInputOption: 'RAW',
         data: [
           { range: `'Sheet1'!H${rowIndex}`, values: [[newStatus]] },
           { range: `'Sheet1'!J${rowIndex}`, values: [[newStatus === 'Từ chối' ? lyDoTuChoiClean : '']] }
@@ -7221,21 +7352,12 @@ app.post('/api/xin-off/update-status', requireMenuEdit('lichOff'), async (req, r
       } else {
 
         const datesList = tachChuoiNgayNghi(ngayNghiStr);
-
-        let loaiOffTuyChon = 'OFF';
-        let lyDoThucSu = lyDoGoc;
-        const matchLoai = lyDoGoc.match(/^\[(.*?)\]\s*(.*)$/);
-        if (matchLoai) {
-          loaiOffTuyChon = matchLoai[1].trim();
-          lyDoThucSu = matchLoai[2].trim();
-        }
+        const { isOffPhep, giaTriOffThuong, lyDoThucSu } = tachLoaiOffVaLyDoSach(lyDoGoc);
 
         const nowVN = getTodayVNDateObj();
         const refSubmitDate = parseRefDateFromTimestampVN(thoiGianGui);
         const todayDDMM = `${String(nowVN.getDate()).padStart(2, '0')}/${String(nowVN.getMonth() + 1).padStart(2, '0')}`;
         const isFlagDx = checkBaoTruoc.toLowerCase().includes('đột xuất') || checkBaoTruoc.toLowerCase().includes('trong tuần') || checkBaoTruoc.toLowerCase().includes('gấp') || checkBaoTruoc.toLowerCase().includes('trong ngày');
-        const isOffPhep = loaiOffTuyChon.toUpperCase().includes('PHÉP') || loaiOffTuyChon.toUpperCase().includes('PHEP');
-        const giaTriOffThuong = isOffPhep ? 'OFF' : loaiOffTuyChon;
 
         // Tách riêng các ngày nằm trong tuần hiện tại (tuần gửi đơn) -> điền 'OFF đột xuất', các ngày tuần sau -> điền loại thường
         const datesDotXuat = [];
@@ -7275,13 +7397,19 @@ app.post('/api/xin-off/update-status', requireMenuEdit('lichOff'), async (req, r
         if (datesThuong.length > 0) {
           riderPayload.push({ id: riderId, ten: riderName, dates: datesThuong, loaiOff: giaTriOffThuong, ghiChu: `Duyệt đơn: ${lyDoThucSu}` });
         }
-        await capNhatLichOffVaoSheet(SPREADSHEET_TONG_QUAN_ID, 'TỔNG QUAN RD', riderPayload, 'NEW');
-        await capNhatLichOffVaoSheet(SPREADSHEET_OPS_1_2_ID, GID_OPS_1_2, riderPayload, 'NEW');
+        const resMain = await capNhatLichOffVaoSheet(SPREADSHEET_TONG_QUAN_ID, 'TỔNG QUAN RD', riderPayload, 'NEW');
+        const resOps = await capNhatLichOffVaoSheet(SPREADSHEET_OPS_1_2_ID, GID_OPS_1_2, riderPayload, 'NEW');
 
         const nhanThongBao = datesDotXuat.length > 0 && datesThuong.length > 0
           ? `OFF đột xuất (${datesDotXuat.join(', ')}) & ${giaTriOffThuong} (${datesThuong.join(', ')})`
           : (datesDotXuat.length > 0 ? 'OFF đột xuất' : giaTriOffThuong);
-        syncMessage = `Đã tự động điền [${nhanThongBao}] cho ${riderName} vào cả 2 Sheet!`;
+
+        const warns = [];
+        if (!resMain || resMain.updatedCells === 0) warns.push('chưa ghi được vào TỔNG QUAN RD (kiểm tra Mã RD/cột ngày)');
+        if (!resOps || resOps.updatedCells === 0) warns.push('chưa ghi được vào Ops 1-2 (kiểm tra Mã RD/cột ngày)');
+        syncMessage = warns.length === 0
+          ? `Đã tự động điền [${nhanThongBao}] (${datesList.join(', ')}) cho ${riderName} vào cả 2 Sheet (TỔNG QUAN RD & Ops 1-2)!`
+          : `Đã duyệt đơn cho ${riderName} (${datesList.join(', ')}), LƯU Ý: ${warns.join('; ')}!`;
 
         const timestamp = new Date().toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' });
         const logRow = [];
@@ -7400,18 +7528,10 @@ app.post('/api/xin-off/approve-batch', requireMenuEdit('lichOff'), async (req, r
 
         if (datesList.length === 0) return;
 
-        let loaiOffTuyChon = 'OFF';
-        let lyDoThucSu = lyDoGoc;
-        const matchLoai = lyDoGoc.match(/^\[(.*?)\]\s*(.*)$/);
-        if (matchLoai) {
-          loaiOffTuyChon = matchLoai[1].trim();
-          lyDoThucSu = matchLoai[2].trim();
-        }
+        const { isOffPhep, giaTriOffThuong, lyDoThucSu } = tachLoaiOffVaLyDoSach(lyDoGoc);
 
         const refSubmitDate = parseRefDateFromTimestampVN(thoiGianGui);
         const isFlagDx = checkBaoTruoc.toLowerCase().includes('đột xuất') || checkBaoTruoc.toLowerCase().includes('trong tuần') || checkBaoTruoc.toLowerCase().includes('gấp') || checkBaoTruoc.toLowerCase().includes('trong ngày');
-        const isOffPhep = loaiOffTuyChon.toUpperCase().includes('PHÉP') || loaiOffTuyChon.toUpperCase().includes('PHEP');
-        const giaTriOffThuong = isOffPhep ? 'OFF' : loaiOffTuyChon;
 
         const datesDotXuat = [];
         const datesThuong = [];
