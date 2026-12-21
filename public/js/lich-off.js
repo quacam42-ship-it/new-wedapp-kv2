@@ -4900,6 +4900,265 @@ function damBaoModalPreviewOffTuanSau() {
         border-bottom: 2px solid #94a3b8 !important;
         box-shadow: 0 2px 4px rgba(15, 23, 42, 0.08);
       }
+
+      /* ===== TINH GỌN MOBILE (0% CUỘN NGANG, BỘ LỌC GẬP 1 DÒNG, THẺ 7 NGÀY T2->CN) ===== */
+      .pv-filter-collapse {
+        display: contents;
+      }
+      .pv-m-group-card {
+        background: #ffffff;
+        border-radius: 15px;
+        border: 1.5px solid #cbd5e1;
+        box-shadow: 0 3px 10px rgba(15, 23, 42, 0.06);
+        overflow: hidden;
+        margin-bottom: 12px;
+      }
+      .pv-m-group-card.has-pending {
+        border-color: #93c5fd;
+      }
+      .pv-m-group-hdr {
+        background: linear-gradient(135deg, #0f172a 0%, #334155 100%);
+        color: #ffffff;
+        padding: 9px 11px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+      .pv-m-group-card.has-pending .pv-m-group-hdr {
+        background: linear-gradient(135deg, #1e40af 0%, #2563eb 100%);
+      }
+      .pv-m-group-name {
+        font-size: 12.5px;
+        font-weight: 800;
+        line-height: 1.25;
+      }
+      .pv-m-group-sub {
+        font-size: 10.5px;
+        opacity: 0.88;
+      }
+      .pv-m-week-sum {
+        display: grid;
+        grid-template-columns: repeat(7, minmax(0, 1fr));
+        gap: 4px;
+        padding: 7px 8px;
+        background: #f8fafc;
+        border-bottom: 1px solid #e2e8f0;
+      }
+      .pv-m-sum-cell {
+        text-align: center;
+        border-radius: 8px;
+        padding: 4px 2px;
+        border: 1px solid #e2e8f0;
+        background: #ffffff;
+        cursor: pointer;
+        transition: all 0.14s ease;
+      }
+      .pv-m-sum-cell.has-off { background: #fef2f2; border-color: #fecaca; }
+      .pv-m-sum-cell.has-pend { background: #fffbeb; border-color: #f59e0b; }
+      .pv-m-sum-cell.is-selected { outline: 2px solid #2563eb; background: #eff6ff; }
+      .pv-m-sum-dow { font-size: 9.5px; font-weight: 700; color: #64748b; line-height: 1.1; }
+      .pv-m-sum-date { font-size: 9px; font-family: var(--kv2-font-mono, monospace); color: #94a3b8; }
+      .pv-m-sum-cnt {
+        display: inline-block;
+        min-width: 20px;
+        margin-top: 2px;
+        border-radius: 999px;
+        font-size: 10.5px;
+        font-weight: 800;
+        font-family: var(--kv2-font-mono, monospace);
+        padding: 0 5px;
+      }
+      .pv-m-sum-cnt.zero { background: #f1f5f9; color: #94a3b8; }
+      .pv-m-sum-cnt.off { background: #dc2626; color: #ffffff; }
+      .pv-m-sum-cnt.pend { background: #f59e0b; color: #0f172a; }
+      .pv-m-rider-card {
+        padding: 10px;
+        border-bottom: 1px solid #eef2f7;
+        background: #ffffff;
+      }
+      .pv-m-rider-card:last-child { border-bottom: 0; }
+      .pv-m-rider-card.is-pending {
+        background: linear-gradient(180deg, #fffbeb 0%, #ffffff 100%);
+        border-left: 3.5px solid #f59e0b;
+      }
+      .pv-m-rider-card.is-need-info {
+        background: linear-gradient(180deg, #eff6ff 0%, #ffffff 100%);
+        border-left: 3.5px solid #2563eb;
+      }
+      .pv-m-rider-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        margin-bottom: 6px;
+      }
+      .pv-m-rider-name { font-size: 12.5px; font-weight: 800; color: #0f172a; line-height: 1.2; }
+      .pv-m-rider-meta { font-size: 10.5px; color: #64748b; font-family: var(--kv2-font-mono, monospace); }
+      .pv-m-days-grid {
+        display: grid;
+        grid-template-columns: repeat(7, minmax(0, 1fr));
+        gap: 4px;
+      }
+      .pv-m-day-pill {
+        border-radius: 8px;
+        padding: 4px 2px;
+        text-align: center;
+        border: 1px solid #e2e8f0;
+        background: #f8fafc;
+        min-height: 40px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+      }
+      .pv-m-day-pill.is-clickable { cursor: pointer; }
+      .pv-m-day-pill.is-clickable:active { transform: scale(0.95); }
+      .pv-m-day-pill.st-empty { color: #94a3b8; }
+      .pv-m-day-pill.st-off { background: #fee2e2; border-color: #fca5a5; color: #b91c1c; }
+      .pv-m-day-pill.st-full { background: #dcfce7; border-color: #86efac; color: #15803d; }
+      .pv-m-day-pill.st-pend { background: #fef3c7; border: 1.5px solid #dc2626; color: #92400e; }
+      .pv-m-day-pill.st-info { background: #dbeafe; border: 1.5px solid #2563eb; color: #1d4ed8; }
+      .pv-m-day-dow { font-size: 9.5px; font-weight: 700; line-height: 1.1; }
+      .pv-m-day-val { font-size: 9px; font-weight: 800; line-height: 1.15; margin-top: 2px; word-break: break-word; }
+      .pv-m-req-box {
+        margin-top: 8px;
+        padding: 8px 9px;
+        border-radius: 10px;
+        background: #ffffff;
+        border: 1px solid #fde68a;
+        box-shadow: 0 1px 4px rgba(15, 23, 42, 0.04);
+      }
+      .pv-m-req-actions {
+        display: flex;
+        gap: 5px;
+        margin-top: 7px;
+      }
+      .pv-m-req-actions .btn {
+        font-size: 11px;
+        padding: 5px 7px;
+        font-weight: 700;
+        border-radius: 8px;
+      }
+      .pv-m-quiet-toggle {
+        width: 100%;
+        border: 0;
+        background: #f8fafc;
+        color: #475569;
+        padding: 8px 10px;
+        font-size: 11.5px;
+        font-weight: 700;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        cursor: pointer;
+        border-top: 1px dashed #cbd5e1;
+      }
+      .pv-m-quiet-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        padding: 7px 10px;
+        border-top: 1px solid #f1f5f9;
+        font-size: 12px;
+      }
+      #previewMobileDaySheet {
+        position: absolute;
+        left: 10px;
+        right: 10px;
+        bottom: 52px;
+        z-index: 30;
+        background: #0f172a;
+        color: #f8fafc;
+        border-radius: 14px;
+        padding: 11px 13px;
+        box-shadow: 0 14px 36px rgba(15, 23, 42, 0.45);
+        display: none;
+      }
+      #previewMobileDaySheet.show {
+        display: block;
+      }
+      .kv2-mobile-collapse-filters {
+        display: flex;
+      }
+      @media (max-width: 767.98px) {
+        #modalPreviewOffTuanSau .modal-dialog,
+        #modalTongHopDonXinPhep .modal-dialog,
+        #modalLogDuyetPhep .modal-dialog {
+          max-width: 100vw !important;
+          margin: 0 !important;
+        }
+        #modalPreviewOffTuanSau .modal-content,
+        #modalTongHopDonXinPhep .modal-content,
+        #modalLogDuyetPhep .modal-content {
+          border-radius: 0 !important;
+          height: 100vh;
+          height: 100dvh;
+          max-height: 100dvh;
+        }
+        #bodyModalPreviewOffTuanSau,
+        #modalTongHopDonXinPhep .modal-body,
+        #modalLogDuyetPhep .modal-body {
+          max-height: none !important;
+          flex: 1 1 auto !important;
+          overflow-y: auto !important;
+          -webkit-overflow-scrolling: touch;
+        }
+        #bodyModalPreviewOffTuanSau {
+          padding: 9px !important;
+        }
+        #modalPreviewOffTuanSau .preview-group-scroll-wrap {
+          max-height: none !important;
+        }
+        .pv-filter-collapse {
+          display: none;
+          width: 100%;
+          flex-wrap: wrap;
+          gap: 8px;
+          padding-top: 8px;
+          margin-top: 6px;
+          border-top: 1px dashed #cbd5e1;
+        }
+        .pv-filter-collapse.is-open {
+          display: flex !important;
+        }
+        .pv-filter-collapse > select,
+        .pv-filter-collapse > input {
+          width: 100% !important;
+        }
+        #selCaPreviewNext,
+        #selQuanPreviewNext {
+          width: calc(50% - 4px) !important;
+        }
+        #selWeekPreviewNext {
+          width: auto !important;
+          flex: 1 1 0%;
+          min-width: 0;
+          font-size: 12px !important;
+        }
+        .kv2-mobile-collapse-filters {
+          display: none !important;
+        }
+        .kv2-mobile-collapse-filters.is-open {
+          display: flex !important;
+        }
+        .kv2-kpi-mobile-strip {
+          flex-wrap: nowrap !important;
+          overflow-x: auto !important;
+          -webkit-overflow-scrolling: touch;
+          padding-bottom: 2px;
+        }
+        .kv2-kpi-mobile-strip > div {
+          flex: 0 0 auto !important;
+          width: 112px !important;
+        }
+      }
+      @media (max-width: 991.98px) {
+        #modalPreviewOffTuanSau .preview-group-scroll-wrap {
+          max-height: none !important;
+        }
+      }
     `;
     document.head.appendChild(st);
   }
@@ -4910,66 +5169,94 @@ function damBaoModalPreviewOffTuanSau() {
     wrap.innerHTML = `
             <div class="modal fade" id="modalPreviewOffTuanSau" tabindex="-1" aria-hidden="true" style="z-index: 1075; background: rgba(15,23,42,0.45);">
 
-        <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable" style="max-width: 96vw;">
-          <div class="modal-content border-0 shadow-lg" style="border-radius: 16px;">
-            <div class="modal-header bg-dark text-white py-2 px-3">
-              <div>
-                <h6 class="modal-title fw-bold mb-0">
-                  <i class="bi bi-calendar2-range-fill text-info me-2"></i>PREVIEW LỊCH OFF TUẦN SAU — GOM THEO NHÓM (CỘT X)
+        <div class="modal-dialog modal-xl modal-fullscreen-md-down modal-dialog-centered modal-dialog-scrollable" style="max-width: 96vw;">
+          <div class="modal-content border-0 shadow-lg position-relative" style="border-radius: 16px;">
+            <div class="modal-header bg-dark text-white py-2 px-3 d-flex align-items-center justify-content-between gap-2">
+              <div style="min-width:0;">
+                <h6 class="modal-title fw-bold mb-0 text-truncate" style="font-size: 0.92rem;">
+                  <i class="bi bi-calendar2-range-fill text-info me-2"></i><span class="d-none d-md-inline">PREVIEW LỊCH OFF TUẦN SAU — GOM THEO NHÓM (CỘT X)</span><span class="d-md-none">Preview OFF Tuần Sau</span>
                 </h6>
-                <div class="small opacity-75" id="subTitlePreviewTuanSau" style="font-size: 11.5px;">
+                <div class="small opacity-75 d-none d-md-block" id="subTitlePreviewTuanSau" style="font-size: 11.5px;">
                   Đọc trực tiếp đơn chờ duyệt từ DUYỆT OFF RIDER KV2 kết hợp lịch đã có trên TỔNG QUAN RD
                 </div>
               </div>
               <div class="d-flex align-items-center gap-2 flex-shrink-0">
+                <span class="badge bg-danger rounded-pill font-monospace d-md-none" id="badgeTotalPendingMobileHdr" style="font-size:10.5px;">0 chờ</span>
                 <button type="button" class="kv2-help-btn" onclick="moModalHuongDanFTE('APPROVE')" title="Hướng dẫn Preview &amp; Duyệt tổng nhóm tuần sau">?</button>
                 <button type="button" class="btn-close btn-close-white m-0" data-bs-dismiss="modal"></button>
               </div>
             </div>
 
-            <!-- THANH LỌC (TUẦN + CA + QUẬN + CHỌN NHÓM + TÌM KIẾM) -->
-            <div class="px-3 py-2 bg-white border-bottom d-flex flex-wrap align-items-center gap-2">
-              <select id="selWeekPreviewNext" class="form-select form-select-sm fw-bold border-primary text-primary" style="width: 215px;" onchange="window.renderPreviewOffTuanSau()"></select>
-              <select id="selCaPreviewNext" class="form-select form-select-sm fw-semibold" style="width: 105px;" onchange="window.capNhatDropdownNhomPreview(); window.renderPreviewOffTuanSau();">
-                <option value="ALL">Tất cả Ca</option>
-                <option value="COT 1">COT 1</option>
-                <option value="COT 2">COT 2</option>
-              </select>
-              <select id="selQuanPreviewNext" class="form-select form-select-sm fw-semibold" style="width: 130px;" onchange="window.capNhatDropdownNhomPreview(); window.renderPreviewOffTuanSau();">
-                <option value="ALL">Tất cả Quận</option>
-                <option value="Quận 2">Quận 2</option>
-                <option value="Quận 4">Quận 4</option>
-                <option value="Quận 7">Quận 7</option>
-                <option value="Quận 9">Quận 9</option>
-                <option value="Bình Thạnh">Bình Thạnh</option>
-                <option value="BK">BACKUP (BK)</option>
-              </select>
-              <select id="selNhomPreviewNext" class="form-select form-select-sm fw-bold border-info text-dark" style="width: 210px;" onchange="window.renderPreviewOffTuanSau()">
-                <option value="ALL">Tất cả Nhóm (Cột X)</option>
-              </select>
-              <input type="text" id="txtSearchPreviewNext" class="form-control form-control-sm" style="width: 180px;" placeholder="🔍 Tìm tên RD, ID..." oninput="window.renderPreviewOffTuanSau()">
+            <!-- THANH LỌC (DESKTOP 1 HÀNG ĐỦ | MOBILE 1 DÒNG GỌN + NGĂN KÉO LỌC GẬP MỞ) -->
+            <div class="px-2 px-md-3 py-2 bg-white border-bottom d-flex flex-wrap align-items-center gap-1 gap-md-2">
+              <select id="selWeekPreviewNext" class="form-select form-select-sm fw-bold border-primary text-primary" style="width: 215px;" onchange="window._previewMobileDayFilterIdx = -1; window.dongChiTietOPreviewMobile(); window.renderPreviewOffTuanSau()"></select>
 
-              <div class="form-check form-switch ms-1 mb-0">
-                <input class="form-check-input" type="checkbox" id="chkOnlyPendingGroupNext" onchange="window.previewNextWeekFilterOnlyPending = this.checked; window.renderPreviewOffTuanSau();">
-                <label class="form-check-label small fw-bold text-danger" for="chkOnlyPendingGroupNext" style="cursor:pointer;">Chỉ nhóm chờ duyệt</label>
+              <!-- CỤM NÚT NHANH CHỈ HIỆN TRÊN MOBILE -->
+              <div class="d-flex d-md-none align-items-center gap-1 flex-shrink-0">
+                <button type="button" class="btn btn-sm btn-outline-primary fw-bold py-1 px-2 d-inline-flex align-items-center gap-1" id="btnPreviewMobileFilterToggle" style="font-size:11.5px;" onclick="window.toggleBoLocPreviewMobile()">
+                  <i class="bi bi-funnel-fill"></i><span>Lọc</span><span class="badge bg-primary rounded-pill d-none" id="lblPreviewMobileFilterCount" style="font-size:9.5px;">0</span>
+                </button>
+                <button type="button" class="btn btn-sm btn-outline-secondary fw-bold py-1 px-2" id="btnPreviewMobileViewToggle" style="font-size:12px;" onclick="window.doiCheDoXemPreviewMobile()" title="Chuyển giữa dạng Thẻ gọn và Bảng ngang">
+                  <i class="bi bi-table"></i>
+                </button>
+                <button type="button" class="btn btn-sm btn-outline-secondary py-1 px-2" style="font-size:12px;" onclick="window.moModalPreviewOffTuanSau(true)" title="Tải lại dữ liệu">
+                  <i class="bi bi-arrow-clockwise"></i>
+                </button>
               </div>
 
-              <div class="ms-auto d-flex align-items-center gap-2">
-                <span class="badge bg-danger fs-6" id="badgeTotalPendingInWeekPreview">0 đơn chờ duyệt</span>
-                <button type="button" class="btn btn-sm btn-outline-primary fw-bold" onclick="window.moModalPreviewOffTuanSau(true)">
-                  <i class="bi bi-arrow-clockwise me-1"></i>Tải lại
-                </button>
+              <!-- BỘ LỌC CHI TIẾT (DESKTOP HIỆN INLINE | MOBILE GẬP TRONG NGĂN KÉO) -->
+              <div id="previewMobileFilterCollapse" class="pv-filter-collapse">
+                <select id="selCaPreviewNext" class="form-select form-select-sm fw-semibold" style="width: 105px;" onchange="window.capNhatDropdownNhomPreview(); window.renderPreviewOffTuanSau();">
+                  <option value="ALL">Tất cả Ca</option>
+                  <option value="COT 1">COT 1</option>
+                  <option value="COT 2">COT 2</option>
+                </select>
+                <select id="selQuanPreviewNext" class="form-select form-select-sm fw-semibold" style="width: 130px;" onchange="window.capNhatDropdownNhomPreview(); window.renderPreviewOffTuanSau();">
+                  <option value="ALL">Tất cả Quận</option>
+                  <option value="Quận 2">Quận 2</option>
+                  <option value="Quận 4">Quận 4</option>
+                  <option value="Quận 7">Quận 7</option>
+                  <option value="Quận 9">Quận 9</option>
+                  <option value="Bình Thạnh">Bình Thạnh</option>
+                  <option value="BK">BACKUP (BK)</option>
+                </select>
+                <select id="selNhomPreviewNext" class="form-select form-select-sm fw-bold border-info text-dark" style="width: 210px;" onchange="window.renderPreviewOffTuanSau()">
+                  <option value="ALL">Tất cả Nhóm (Cột X)</option>
+                </select>
+                <input type="text" id="txtSearchPreviewNext" class="form-control form-control-sm" style="width: 180px;" placeholder="🔍 Tìm tên RD, ID..." oninput="window.renderPreviewOffTuanSau()">
+
+                <div class="form-check form-switch ms-1 mb-0">
+                  <input class="form-check-input" type="checkbox" id="chkOnlyPendingGroupNext" onchange="window.previewNextWeekFilterOnlyPending = this.checked; window.renderPreviewOffTuanSau();">
+                  <label class="form-check-label small fw-bold text-danger" for="chkOnlyPendingGroupNext" style="cursor:pointer;">Chỉ nhóm chờ duyệt</label>
+                </div>
+
+                <div class="d-flex d-md-none w-100 justify-content-between align-items-center pt-1">
+                  <button type="button" class="btn btn-xs btn-outline-secondary fw-bold py-1 px-2" style="font-size:11px;" onclick="window.xoaBoLocPreviewMobile()">Đặt lại lọc</button>
+                  <button type="button" class="btn btn-xs btn-primary fw-bold py-1 px-3" style="font-size:11.5px;" onclick="window.toggleBoLocPreviewMobile(false)">Xong ✓</button>
+                </div>
+
+                <div class="ms-auto d-none d-md-flex align-items-center gap-2">
+                  <span class="badge bg-danger fs-6" id="badgeTotalPendingInWeekPreview">0 đơn chờ duyệt</span>
+                  <button type="button" class="btn btn-sm btn-outline-primary fw-bold" onclick="window.moModalPreviewOffTuanSau(true)">
+                    <i class="bi bi-arrow-clockwise me-1"></i>Tải lại
+                  </button>
+                </div>
               </div>
             </div>
 
-                        <!-- CHÚ THÍCH MÀU -->
-            <div class="px-3 py-1 bg-light border-bottom d-flex flex-wrap align-items-center gap-3" style="font-size: 11.5px;">
+            <!-- DẢI TÓM TẮT NHANH CHỈ HIỆN TRÊN MOBILE (1 DÒNG MỎNG) -->
+            <div id="previewMobileStatusStrip" class="px-2 py-1 bg-light border-bottom d-flex d-md-none align-items-center justify-content-between gap-2" style="font-size: 11px;">
+              <div id="lblPreviewMobileFilterSummary" class="text-truncate text-secondary fw-semibold">Chạm vào thứ (T2→CN) để lọc nhanh</div>
+              <span id="lblPreviewMobileModePill" class="badge bg-dark text-white flex-shrink-0" style="font-size: 9.5px;">📱 Dạng Thẻ</span>
+            </div>
+
+            <!-- CHÚ THÍCH MÀU (CHỈ HIỆN DESKTOP ĐỂ MOBILE KHÔNG BỊ CHẬT) -->
+            <div class="px-3 py-1 bg-light border-bottom d-none d-md-flex flex-wrap align-items-center gap-3" style="font-size: 11.5px;">
               <span><span class="badge bg-danger">OFF</span> Đã duyệt OFF</span>
               <span><span class="badge bg-success">FULL</span> Đã duyệt làm FULL</span>
               <span><span class="badge bg-warning text-dark border border-danger">CHỜ DUYỆT</span> Đơn Rider gửi (từ DUYỆT OFF RIDER KV2)</span>
               <span class="text-muted ms-auto">💡 Bấm <b>Duyệt tổng nhóm</b> trên từng thẻ nhóm để duyệt nhanh toàn bộ đơn của nhóm đó.</span>
             </div>
-
 
             <div class="modal-body p-3 bg-light" id="bodyModalPreviewOffTuanSau" style="max-height: 72vh;">
               <div class="text-center py-5 text-muted">
@@ -4977,9 +5264,20 @@ function damBaoModalPreviewOffTuanSau() {
               </div>
             </div>
 
-            <div class="modal-footer bg-white border-top py-2 px-3 d-flex justify-content-between align-items-center">
-              <div class="small text-muted" id="footerPreviewOffTuanSau"></div>
-              <button type="button" class="btn btn-sm btn-secondary fw-bold px-4" data-bs-dismiss="modal">Đóng</button>
+            <!-- BOTTOM SHEET XEM CHI TIẾT Ô NGÀY / OFF THÁNG TRÊN MOBILE (THAY HOVER) -->
+            <div id="previewMobileDaySheet">
+              <div class="d-flex justify-content-between align-items-start gap-2">
+                <div style="min-width:0;">
+                  <div class="fw-bold" id="pvMobileSheetTitle" style="font-size: 12.5px;"></div>
+                  <div class="small mt-1" id="pvMobileSheetBody" style="font-size: 11.5px; line-height: 1.45; color: #e2e8f0;"></div>
+                </div>
+                <button type="button" class="btn-close btn-close-white btn-sm flex-shrink-0" onclick="window.dongChiTietOPreviewMobile()"></button>
+              </div>
+            </div>
+
+            <div class="modal-footer bg-white border-top py-2 px-3 d-flex flex-nowrap justify-content-between align-items-center gap-2">
+              <div class="small text-muted text-truncate" id="footerPreviewOffTuanSau" style="font-size: 11.5px;"></div>
+              <button type="button" class="btn btn-sm btn-secondary fw-bold px-3 px-md-4 flex-shrink-0" data-bs-dismiss="modal">Đóng</button>
             </div>
           </div>
         </div>
@@ -4987,6 +5285,7 @@ function damBaoModalPreviewOffTuanSau() {
     document.body.appendChild(wrap.firstElementChild);
     modalEl = document.getElementById('modalPreviewOffTuanSau');
     modalEl.addEventListener('hidden.bs.modal', () => {
+      window.dongChiTietOPreviewMobile();
       if (document.getElementById('modalDuyetOff')?.classList.contains('show')) {
         setTimeout(() => document.body.classList.add('modal-open'), 150);
       }
@@ -4995,6 +5294,126 @@ function damBaoModalPreviewOffTuanSau() {
   }
   return modalEl;
 }
+
+window._previewMobileViewMode = 'CARD';
+window._previewMobileDayFilterIdx = -1;
+window._previewMobileExpandedQuietGroups = {};
+
+window.toggleBoLocPreviewMobile = function(forceOpen) {
+  const box = document.getElementById('previewMobileFilterCollapse');
+  if (!box) return;
+  const next = typeof forceOpen === 'boolean' ? forceOpen : !box.classList.contains('is-open');
+  box.classList.toggle('is-open', next);
+};
+
+window.xoaBoLocPreviewMobile = function() {
+  const ca = document.getElementById('selCaPreviewNext');
+  const q = document.getElementById('selQuanPreviewNext');
+  const nh = document.getElementById('selNhomPreviewNext');
+  const kw = document.getElementById('txtSearchPreviewNext');
+  const chk = document.getElementById('chkOnlyPendingGroupNext');
+  if (ca) ca.value = 'ALL';
+  if (q) q.value = 'ALL';
+  if (kw) kw.value = '';
+  if (chk) chk.checked = false;
+  window.previewNextWeekFilterOnlyPending = false;
+  window._previewMobileDayFilterIdx = -1;
+  window.capNhatDropdownNhomPreview();
+  if (nh) nh.value = 'ALL';
+  window.renderPreviewOffTuanSau();
+};
+
+window.doiCheDoXemPreviewMobile = function() {
+  window._previewMobileViewMode = window._previewMobileViewMode === 'TABLE' ? 'CARD' : 'TABLE';
+  const btn = document.getElementById('btnPreviewMobileViewToggle');
+  const pill = document.getElementById('lblPreviewMobileModePill');
+  const isTable = window._previewMobileViewMode === 'TABLE';
+  if (btn) {
+    btn.className = isTable ? 'btn btn-sm btn-dark fw-bold py-1 px-2' : 'btn btn-sm btn-outline-secondary fw-bold py-1 px-2';
+    btn.innerHTML = isTable ? '<i class="bi bi-card-list"></i>' : '<i class="bi bi-table"></i>';
+  }
+  if (pill) pill.textContent = isTable ? '📊 Dạng Bảng' : '📱 Dạng Thẻ';
+  window.dongChiTietOPreviewMobile();
+  window.renderPreviewOffTuanSau();
+};
+
+window.chonNgayLocPreviewMobile = function(dIdx) {
+  window._previewMobileDayFilterIdx = window._previewMobileDayFilterIdx === dIdx ? -1 : dIdx;
+  window.dongChiTietOPreviewMobile();
+  window.renderPreviewOffTuanSau();
+};
+
+window.toggleNhomQuietPreviewMobile = function(encKey) {
+  const k = decodeURIComponent(encKey || '');
+  window._previewMobileExpandedQuietGroups[k] = !window._previewMobileExpandedQuietGroups[k];
+  window.renderPreviewOffTuanSau();
+};
+
+window.moChiTietOPreviewMobile = function(tk) {
+  const data = window._previewTooltipDataMap && window._previewTooltipDataMap[tk];
+  const sheet = document.getElementById('previewMobileDaySheet');
+  if (!data || !sheet) return;
+  const titleEl = document.getElementById('pvMobileSheetTitle');
+  const bodyEl = document.getElementById('pvMobileSheetBody');
+  if (titleEl) {
+    titleEl.style.color = data.titleColor || '#fbbf24';
+    titleEl.textContent = data.title || 'Chi tiết ngày OFF';
+  }
+  if (bodyEl) {
+    bodyEl.innerHTML = `
+      ${data.loai ? `<div style="color:${data.loaiColor || '#fde047'}; font-weight:700;">${escapeHtmlOffTip(data.loai)}</div>` : ''}
+      ${data.lyDo ? `<div class="mt-1">${escapeHtmlOffTip(data.lyDo)}</div>` : ''}
+      ${data.extra ? `<div class="mt-1 opacity-75">${escapeHtmlOffTip(data.extra)}</div>` : ''}
+      ${data.hasImg ? `<div class="mt-1 text-info fw-semibold">🖼️ Đơn có đính kèm ảnh minh chứng (bấm nút Ảnh ở dưới)</div>` : ''}`;
+  }
+  sheet.classList.add('show');
+};
+
+window.dongChiTietOPreviewMobile = function() {
+  const sheet = document.getElementById('previewMobileDaySheet');
+  if (sheet) sheet.classList.remove('show');
+};
+
+window.capNhatBadgeBoLocPreviewMobile = function(weekDaysRef) {
+  const ca = document.getElementById('selCaPreviewNext')?.value || 'ALL';
+  const quan = document.getElementById('selQuanPreviewNext')?.value || 'ALL';
+  const nhom = document.getElementById('selNhomPreviewNext')?.value || 'ALL';
+  const kw = (document.getElementById('txtSearchPreviewNext')?.value || '').trim();
+  const onlyP = Boolean(window.previewNextWeekFilterOnlyPending);
+
+  let cnt = 0;
+  const parts = [];
+  if (ca !== 'ALL') { cnt++; parts.push(ca); }
+  if (quan !== 'ALL') { cnt++; parts.push(quan); }
+  if (nhom !== 'ALL') { cnt++; parts.push(nhom); }
+  if (kw) { cnt++; parts.push(`"${kw}"`); }
+  if (onlyP) { cnt++; parts.push('Chỉ chờ duyệt'); }
+
+  const cntEl = document.getElementById('lblPreviewMobileFilterCount');
+  const btnEl = document.getElementById('btnPreviewMobileFilterToggle');
+  if (cntEl) {
+    cntEl.textContent = String(cnt);
+    cntEl.classList.toggle('d-none', cnt === 0);
+  }
+  if (btnEl) {
+    btnEl.classList.toggle('btn-primary', cnt > 0);
+    btnEl.classList.toggle('text-white', cnt > 0);
+    btnEl.classList.toggle('btn-outline-primary', cnt === 0);
+  }
+
+  const sumEl = document.getElementById('lblPreviewMobileFilterSummary');
+  if (sumEl) {
+    const dIdx = window._previewMobileDayFilterIdx;
+    const wd = (Array.isArray(weekDaysRef) && dIdx >= 0) ? weekDaysRef[dIdx] : null;
+    if (wd) {
+      sumEl.innerHTML = `<span class="badge bg-primary">Lọc ${escapeHtmlOffTip(wd.thuNgan)} (${escapeHtmlOffTip(wd.ddmm)})</span> <a href="#" class="text-danger fw-bold ms-1 text-decoration-none" onclick="event.preventDefault(); window.chonNgayLocPreviewMobile(${dIdx})">✕ Bỏ lọc ngày</a>`;
+    } else if (parts.length > 0) {
+      sumEl.innerHTML = `<span class="badge bg-primary-subtle text-primary border border-primary-subtle">${escapeHtmlOffTip(parts.slice(0, 2).join(' • '))}${parts.length > 2 ? ` +${parts.length - 2}` : ''}</span>`;
+    } else {
+      sumEl.textContent = 'Chạm vào thứ (T2→CN) để lọc nhanh';
+    }
+  }
+};
 
 function layDanhSachTuanChoPreview() {
   const allDates = dateHeadersGlobal || [];
@@ -5486,15 +5905,31 @@ window.renderPreviewOffTuanSau = function() {
   });
 
   const totalPendingShown = groupsList.reduce((s, g) => s + g.pendingReqs.length, 0);
+  const totalRidersShown = groupsList.reduce((s, g) => s + g.riders.length, 0);
   if (badgeTotalPending) badgeTotalPending.innerText = `${totalPendingShown} đơn chờ duyệt`;
+  const mobileHdrBadge = document.getElementById('badgeTotalPendingMobileHdr');
+  if (mobileHdrBadge) {
+    mobileHdrBadge.innerText = `${totalPendingShown} chờ`;
+    mobileHdrBadge.className = totalPendingShown > 0
+      ? 'badge bg-danger rounded-pill font-monospace d-md-none'
+      : 'badge bg-success rounded-pill font-monospace d-md-none';
+  }
   if (footerEl) {
-    footerEl.innerText = `Hiển thị ${groupsList.length} nhóm • Tổng ${groupsList.reduce((s, g) => s + g.riders.length, 0)} Rider • ${totalPendingShown} đơn chờ duyệt trong ${weekObj.label}`;
+    footerEl.innerHTML = `<span class="d-none d-md-inline">Hiển thị <b>${groupsList.length} nhóm</b> • Tổng <b>${totalRidersShown} Rider</b> • <b>${totalPendingShown} đơn chờ duyệt</b> trong ${escapeHtmlOffTip(weekObj.label)}</span><span class="d-md-none"><b>${groupsList.length} nhóm</b> • ${totalRidersShown} RD • <b class="${totalPendingShown > 0 ? 'text-danger' : 'text-success'}">${totalPendingShown} chờ</b></span>`;
+  }
+  if (typeof window.capNhatBadgeBoLocPreviewMobile === 'function') {
+    window.capNhatBadgeBoLocPreviewMobile(weekDays);
   }
 
   if (groupsList.length === 0) {
     bodyEl.innerHTML = '<div class="text-center py-5 text-muted">Không có nhóm nào phù hợp bộ lọc hiện tại.</div>';
     return;
   }
+
+  const mobileIsTable = window._previewMobileViewMode === 'TABLE';
+  const mobileDayFilterIdx = (window._previewMobileDayFilterIdx >= 0 && window._previewMobileDayFilterIdx < weekDays.length)
+    ? window._previewMobileDayFilterIdx
+    : -1;
 
   let html = '';
   groupsList.forEach((grp, gIdx) => {
@@ -5515,6 +5950,15 @@ window.renderPreviewOffTuanSau = function() {
           ? `<span class="badge bg-warning text-dark">📝 ${needInfoCount} đơn chờ bổ sung</span>`
           : `<span class="badge bg-secondary">Không có đơn chờ</span>`);
 
+    const mobileApproveBtnHtml = rowIndicesArr.length > 0
+      ? `<button type="button" class="btn btn-xs btn-warning text-dark fw-bold py-1 px-2 shadow-sm flex-shrink-0" style="font-size:11px; white-space:nowrap;"
+                 onclick="window.duyetTongNhomTuanSau(${gIdx}, '${safeGrpName}', [${rowIndicesArr.join(',')}])">
+           <i class="bi bi-check-all me-1"></i>Duyệt (${rowIndicesArr.length})
+         </button>`
+      : (needInfoCount > 0
+          ? `<span class="badge bg-warning text-dark flex-shrink-0" style="font-size:10px;">💬 ${needInfoCount} BS</span>`
+          : `<span class="badge bg-secondary flex-shrink-0" style="font-size:10px;">0 chờ</span>`);
+
     // Sắp xếp Rider theo đúng thứ tự Phường (Phường số tăng dần / Phường chữ theo danh sách Q2-Q9-Q7)
     const sortedRiders = [...grp.riders].sort((a, b) => {
       const cmpWard = soSanhPhuongPreview(a.rd, b.rd);
@@ -5523,55 +5967,11 @@ window.renderPreviewOffTuanSau = function() {
       return (a.rd.name || '').localeCompare(b.rd.name || '', 'vi');
     });
 
-    html += `
-      <div class="card border-0 shadow-sm mb-3 ${pendCount > 0 ? 'border border-primary border-2' : ''}">
-        <div class="card-header ${headerBg} py-2 px-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
-          <div class="d-flex align-items-center flex-wrap gap-2">
-            <span class="fw-bold" style="font-size: 13.5px;">
-              <i class="bi bi-people-fill text-warning me-1"></i>${grp.name}
-            </span>
-            <span class="badge bg-light text-dark">${grp.riders.length} RD</span>
-            ${pendCount > 0 ? `<span class="badge bg-danger border border-light">${pendCount} đơn chờ duyệt</span>` : ''}
-          </div>
-          <div class="d-flex align-items-center gap-2">
-            ${approveBtnHtml}
-          </div>
-        </div>
-                <div class="preview-group-scroll-wrap" onscroll="window.anTooltipOffO()">
+    const desktopRowsArr = [];
+    const mobileActiveCardsArr = [];
+    const mobileQuietRowsArr = [];
 
-          <table class="table table-sm table-bordered table-hover align-middle text-center mb-0 bg-white" style="font-size: 12px;">
-            <thead>
-              <tr>
-                <th style="width: 36px;">#</th>
-                <th style="width: 72px;">Mã RD</th>
-                <th class="text-start" style="min-width: 145px;">Họ và Tên</th>
-                <th class="text-start" style="min-width: 95px;">Phường</th>
-                <th style="width: 78px;" title="Tổng số ngày OFF của Rider trong Tháng ${previewTargetMonth}">OFF ${previewMonthLabel}</th>
-                ${weekDays.map(wd => {
-                  const spec = kiemTraNgayDacBiet(wd.ddmm, wd.thu);
-                  return `<th class="${spec ? spec.bgClass : ''}" style="min-width: 72px;"><div>${wd.thuNgan}</div><div class="fw-bold">${wd.ddmm}</div></th>`;
-                }).join('')}
-                <th class="text-start" style="min-width: 210px;">Đơn chờ duyệt / Thao tác</th>
-              </tr>
-              <tr class="preview-summary-row fw-bold" style="font-size: 11px;">
-                <td colspan="4" class="text-end pe-2 text-dark">Tổng OFF dự kiến trong nhóm:</td>
-                <td>
-                  <span class="badge bg-dark">${grp.monthOffSum + grp.monthPendSum}</span>
-                  ${grp.monthPendSum > 0 ? `<div class="text-primary" style="font-size:9.5px;">(+${grp.monthPendSum} chờ)</div>` : ''}
-                </td>
-                ${grp.dayTotals.map((tot, dIdx) => {
-                  const pCnt = grp.dayPendingTotals[dIdx];
-                  return `<td>
-                    <span class="badge ${tot > 0 ? 'bg-danger' : 'bg-light text-muted border'}">${tot}</span>
-                    ${pCnt > 0 ? `<div class="text-primary" style="font-size:10px;">(+${pCnt} chờ)</div>` : ''}
-                  </td>`;
-                }).join('')}
-                <td class="text-start text-muted small">Đã duyệt + Chờ duyệt</td>
-              </tr>
-            </thead>
-            <tbody>`;
-
-        sortedRiders.forEach((entry, rIdx) => {
+    sortedRiders.forEach((entry, rIdx) => {
       const rd = entry.rd;
       const reqs = entry.pendingReqs;
       const hasPend = reqs.length > 0;
@@ -5585,11 +5985,18 @@ window.renderPreviewOffTuanSau = function() {
       const hasApprovedFullInWeek = !hasAnySheetOffInWeek &&
         weekDays.some(wd => rd.approvedFullDays && rd.approvedFullDays[wd.ddmm]);
 
-      const dayCellsHtml = weekDays.map(wd => {
+      let matchesMobileDayFilter = (mobileDayFilterIdx < 0);
+      const mobileDayPills = [];
+
+      const dayCellsHtml = weekDays.map((wd, dIdx) => {
         const sheetVal = rd.dailySchedule ? (rd.dailySchedule[wd.date] || rd.dailySchedule[wd.ddmm] || '') : '';
         const isSheetOff = String(sheetVal).toLowerCase().includes('off');
         const matchingReq = reqs.find(rq => !rq.isFullReq && rq.inWeekDates.includes(wd.ddmm));
         const approvedFullInfo = !hasAnySheetOffInWeek && rd.approvedFullDays ? rd.approvedFullDays[wd.ddmm] : null;
+
+        if (dIdx === mobileDayFilterIdx && (matchingReq || isSheetOff)) {
+          matchesMobileDayFilter = true;
+        }
 
         if (matchingReq) {
           const isNeedInfoReq = String(matchingReq.trangThai || '').toLowerCase().includes('bổ sung');
@@ -5610,6 +6017,11 @@ window.renderPreviewOffTuanSau = function() {
               : `🕒 Gửi lúc: ${matchingReq.timestamp || '—'}`,
             hasImg: Boolean(matchingReq.hinhAnh)
           };
+          mobileDayPills.push(`
+            <div class="pv-m-day-pill ${isNeedInfoReq ? 'st-info' : 'st-pend'} is-clickable" onclick="window.moChiTietOPreviewMobile('${tk}')">
+              <div class="pv-m-day-dow">${wd.thuNgan}</div>
+              <div class="pv-m-day-val">${isNeedInfoReq ? 'BỔ SUNG' : 'CHỜ'}</div>
+            </div>`);
           return `<td class="p-1 ${isNeedInfoReq ? 'bg-info-subtle' : 'bg-warning-subtle'}" style="cursor:pointer;"
                       onmouseenter="window.hienTooltipPreviewTheoKey(event, '${tk}')"
                       onmousemove="window.diChuyenTooltipOffO(event)"
@@ -5637,6 +6049,14 @@ window.renderPreviewOffTuanSau = function() {
                   : `👤 ${cleanDetFte}${det.thoiGian ? ' • ' + det.thoiGian : ''}`)
               : ''
           };
+          const shortOffLbl = String(sheetVal || 'OFF').toUpperCase().includes('PICK')
+            ? 'PICK'
+            : (String(sheetVal || 'OFF').toUpperCase().includes('DELI') ? 'DELI' : (isOffPhep ? 'PHÉP' : 'OFF'));
+          mobileDayPills.push(`
+            <div class="pv-m-day-pill st-off is-clickable" onclick="window.moChiTietOPreviewMobile('${tk}')">
+              <div class="pv-m-day-dow">${wd.thuNgan}</div>
+              <div class="pv-m-day-val">${shortOffLbl}</div>
+            </div>`);
           return `<td class="p-1" style="cursor:pointer;"
                       onmouseenter="window.hienTooltipPreviewTheoKey(event, '${tk}')"
                       onmousemove="window.diChuyenTooltipOffO(event)"
@@ -5655,6 +6075,11 @@ window.renderPreviewOffTuanSau = function() {
             lyDo: fullReq.lyDoClean || 'Đăng ký làm FULL tuần sau',
             extra: `🕒 Gửi lúc: ${fullReq.timestamp || '—'}`
           };
+          mobileDayPills.push(`
+            <div class="pv-m-day-pill st-pend is-clickable" onclick="window.moChiTietOPreviewMobile('${tk}')">
+              <div class="pv-m-day-dow">${wd.thuNgan}</div>
+              <div class="pv-m-day-val">FULL?</div>
+            </div>`);
           return `<td class="p-1 bg-warning-subtle" style="cursor:pointer;"
                       onmouseenter="window.hienTooltipPreviewTheoKey(event, '${tk}')"
                       onmousemove="window.diChuyenTooltipOffO(event)"
@@ -5673,6 +6098,11 @@ window.renderPreviewOffTuanSau = function() {
             lyDo: approvedFullInfo.lyDo || 'Đăng ký làm FULL tuần',
             extra: cleanFullFte ? `👤 Duyệt bởi: ${cleanFullFte}` : ''
           };
+          mobileDayPills.push(`
+            <div class="pv-m-day-pill st-full is-clickable" onclick="window.moChiTietOPreviewMobile('${tk}')">
+              <div class="pv-m-day-dow">${wd.thuNgan}</div>
+              <div class="pv-m-day-val">FULL</div>
+            </div>`);
           return `<td class="p-1 bg-success-subtle" style="cursor:pointer;"
                       onmouseenter="window.hienTooltipPreviewTheoKey(event, '${tk}')"
                       onmousemove="window.diChuyenTooltipOffO(event)"
@@ -5680,10 +6110,16 @@ window.renderPreviewOffTuanSau = function() {
             <span class="badge bg-success text-white fw-bold" style="font-size:10px;">FULL</span>
           </td>`;
         }
+        mobileDayPills.push(`
+          <div class="pv-m-day-pill st-empty">
+            <div class="pv-m-day-dow">${wd.thuNgan}</div>
+            <div class="pv-m-day-val">·</div>
+          </div>`);
         return `<td class="text-muted small">—</td>`;
       }).join('');
 
       let actionHtml = '<span class="text-muted small">—</span>';
+      let mobileReqBoxHtml = '';
       if (hasPend) {
         actionHtml = reqs.map(rq => {
           const isNeedInfoRq = String(rq.trangThai || '').toLowerCase().includes('bổ sung');
@@ -5712,6 +6148,34 @@ window.renderPreviewOffTuanSau = function() {
               </button>
             </div>
           </div>`;
+        }).join('');
+
+        mobileReqBoxHtml = reqs.map(rq => {
+          const isNeedInfoRq = String(rq.trangThai || '').toLowerCase().includes('bổ sung');
+          const rqFteClean = window.chuanHoaTenFteChiTenClient(rq.nguoiDuyet || '');
+          return `
+            <div class="pv-m-req-box ${isNeedInfoRq ? 'border-primary' : ''}">
+              <div class="d-flex justify-content-between align-items-center gap-1 flex-wrap" style="font-size:11.5px;">
+                <div>
+                  <b class="${rq.isFullReq ? 'text-success' : 'text-danger'}">${escapeHtmlOffTip(dinhDangChuoiNgayNghiKemThu(rq.ngayNghi, rq.timestamp))}</b>
+                  <span class="badge ${rq.isFullReq ? 'bg-success text-white' : 'bg-danger-subtle text-danger'} ms-1" style="font-size:9.5px;">${escapeHtmlOffTip(rq.loaiReq)}</span>
+                </div>
+                ${isNeedInfoRq
+                  ? `<span class="badge bg-primary" style="font-size:9.5px;">💬 Chờ BS${rqFteClean ? ' • ' + escapeHtmlOffTip(rqFteClean) : ''}</span>`
+                  : '<span class="badge bg-warning text-dark" style="font-size:9.5px;">⏳ Chờ duyệt</span>'}
+              </div>
+              <div class="text-dark mt-1" style="font-size:11.5px; line-height:1.35; word-break:break-word;">
+                ${isNeedInfoRq && rq.yeuCauBoSung
+                  ? `<b class="text-primary">YC bổ sung:</b> ${escapeHtmlOffTip(rq.yeuCauBoSung)}`
+                  : `Lý do: ${escapeHtmlOffTip(rq.lyDoClean || '—')}`}
+              </div>
+              <div class="pv-m-req-actions">
+                ${rq.hinhAnh ? `<button type="button" class="btn btn-outline-primary bg-primary-subtle flex-shrink-0" title="Xem ảnh minh chứng" onclick="window.xemAnhPreviewTheoRow(${rq.rowIndex})"><i class="bi bi-image"></i></button>` : ''}
+                <button type="button" class="btn btn-success flex-fill" onclick="window.xuLyDonLeTrongPreview(${rq.rowIndex}, 'Đã duyệt')"><i class="bi bi-check-lg me-1"></i>Duyệt</button>
+                <button type="button" class="btn btn-warning text-dark flex-fill" onclick="window.xuLyDonLeTrongPreview(${rq.rowIndex}, 'Yêu cầu bổ sung')"><i class="bi bi-chat-dots-fill me-1"></i>Bổ sung</button>
+                <button type="button" class="btn btn-danger flex-fill" onclick="window.xuLyDonLeTrongPreview(${rq.rowIndex}, 'Từ chối')"><i class="bi bi-x-lg me-1"></i>Từ chối</button>
+              </div>
+            </div>`;
         }).join('');
       } else if (hasApprovedFullInWeek) {
         actionHtml = '<span class="badge bg-success-subtle text-success border border-success-subtle fw-semibold"><i class="bi bi-check-circle-fill me-1"></i>Đã duyệt làm FULL</span>';
@@ -5748,7 +6212,7 @@ window.renderPreviewOffTuanSau = function() {
         </td>`;
 
       const rowCls = hasPend ? 'table-warning' : '';
-      html += `
+      desktopRowsArr.push(`
         <tr class="${rowCls}">
           <td class="text-muted small">${rIdx + 1}</td>
           <td class="font-monospace fw-bold text-primary">${rd.id}</td>
@@ -5757,11 +6221,149 @@ window.renderPreviewOffTuanSau = function() {
           ${monthCountCellHtml}
           ${dayCellsHtml}
           <td class="text-start p-1">${actionHtml}</td>
-        </tr>`;
+        </tr>`);
+
+      // Xây dựng thẻ Mobile (0% cuộn ngang, đẩy Rider có đơn chờ lên đầu)
+      if (matchesMobileDayFilter) {
+        const isQuietRider = !hasPend && !hasAnySheetOffInWeek && !kw && mobileDayFilterIdx < 0;
+        const hasOnlyNeedInfo = hasPend && reqs.every(r => String(r.trangThai || '').toLowerCase().includes('bổ sung'));
+
+        if (isQuietRider) {
+          mobileQuietRowsArr.push(`
+            <div class="pv-m-quiet-row">
+              <div style="min-width:0;">
+                <div class="fw-bold text-dark text-truncate" style="font-size:12px;">${escapeHtmlOffTip(rd.name)}</div>
+                <div class="text-muted font-monospace" style="font-size:10.5px;">${escapeHtmlOffTip(rd.id)}${rd.phuongDeli ? ' • P.' + escapeHtmlOffTip(rd.phuongDeli) : ''}</div>
+              </div>
+              <div class="d-flex align-items-center gap-1 flex-shrink-0">
+                <span class="badge ${hasApprovedFullInWeek ? 'bg-success-subtle text-success border border-success-subtle' : 'bg-light text-muted border'}" style="font-size:10px;">${hasApprovedFullInWeek ? 'FULL tuần' : 'Chưa ĐK'}</span>
+                <span class="badge ${mBadgeCls} font-monospace" style="font-size:10.5px; cursor:pointer;" onclick="window.moChiTietOPreviewMobile('${tkMonth}')">${previewMonthLabel}: ${mStat.sheetCount}</span>
+              </div>
+            </div>`);
+        } else {
+          const priorityRank = hasPend ? (hasOnlyNeedInfo ? 1 : 0) : 2;
+          mobileActiveCardsArr.push({
+            priorityRank,
+            html: `
+              <div class="pv-m-rider-card ${hasPend ? (hasOnlyNeedInfo ? 'is-need-info' : 'is-pending') : ''}">
+                <div class="pv-m-rider-top">
+                  <div style="min-width:0;">
+                    <div class="pv-m-rider-name text-truncate">${escapeHtmlOffTip(rd.name)}</div>
+                    <div class="pv-m-rider-meta">${escapeHtmlOffTip(rd.id)}${rd.phuongDeli ? ' • P.' + escapeHtmlOffTip(rd.phuongDeli) : ''}</div>
+                  </div>
+                  <button type="button" class="badge ${mBadgeCls} font-monospace border-0 flex-shrink-0" style="font-size:10.5px; padding:4px 7px; cursor:pointer;" onclick="window.moChiTietOPreviewMobile('${tkMonth}')">
+                    OFF ${previewMonthLabel}: ${mStat.sheetCount}${mStat.pendingCount > 0 ? `+${mStat.pendingCount}` : ''}
+                  </button>
+                </div>
+                <div class="pv-m-days-grid">${mobileDayPills.join('')}</div>
+                ${mobileReqBoxHtml}
+              </div>`
+          });
+        }
+      }
     });
 
+    // Sắp xếp thẻ Mobile: Chờ duyệt -> Chờ bổ sung -> Đã có lịch OFF
+    mobileActiveCardsArr.sort((a, b) => a.priorityRank - b.priorityRank);
 
-    html += `</tbody></table></div></div>`;
+    const encGrpKey = encodeURIComponent(grp.name);
+    const isQuietExpanded = Boolean(window._previewMobileExpandedQuietGroups[grp.name]);
+    const totalWeekOffGroup = grp.dayTotals.reduce((s, x) => s + x, 0);
+
+    const mobileSumStripHtml = `
+      <div class="pv-m-week-sum">
+        ${weekDays.map((wd, dIdx) => {
+          const tot = grp.dayTotals[dIdx] || 0;
+          const pCnt = grp.dayPendingTotals[dIdx] || 0;
+          const cellCls = pCnt > 0 ? 'has-pend' : (tot > 0 ? 'has-off' : '');
+          const cntCls = pCnt > 0 ? 'pend' : (tot > 0 ? 'off' : 'zero');
+          return `
+            <div class="pv-m-sum-cell ${cellCls} ${mobileDayFilterIdx === dIdx ? 'is-selected' : ''}" onclick="window.chonNgayLocPreviewMobile(${dIdx})">
+              <div class="pv-m-sum-dow">${wd.thuNgan}</div>
+              <div class="pv-m-sum-date">${wd.ddmm.slice(0, 2)}</div>
+              <span class="pv-m-sum-cnt ${cntCls}">${tot}${pCnt > 0 ? '*' : ''}</span>
+            </div>`;
+        }).join('')}
+      </div>`;
+
+    const mobileGroupHtml = `
+      <div class="${mobileIsTable ? 'd-none' : 'd-lg-none'}">
+        <div class="pv-m-group-card ${pendCount > 0 ? 'has-pending' : ''}">
+          <div class="pv-m-group-hdr">
+            <div style="min-width:0;">
+              <div class="pv-m-group-name text-truncate"><i class="bi bi-people-fill text-warning me-1"></i>${escapeHtmlOffTip(grp.name)}</div>
+              <div class="pv-m-group-sub">${grp.riders.length} Rider • Dự kiến tuần: ${totalWeekOffGroup} lượt OFF</div>
+            </div>
+            ${mobileApproveBtnHtml}
+          </div>
+          ${mobileSumStripHtml}
+          ${mobileActiveCardsArr.length > 0
+            ? mobileActiveCardsArr.map(x => x.html).join('')
+            : (mobileDayFilterIdx >= 0
+                ? '<div class="p-3 text-center text-muted small">Không có Rider nào OFF vào ngày đang chọn.</div>'
+                : '<div class="p-2 px-3 text-muted small bg-white">Chưa có Rider nào xin OFF hoặc có lịch OFF tuần này.</div>')}
+          ${mobileQuietRowsArr.length > 0 ? `
+            <button type="button" class="pv-m-quiet-toggle" onclick="window.toggleNhomQuietPreviewMobile('${encGrpKey}')">
+              <span><i class="bi bi-people me-1"></i>${mobileQuietRowsArr.length} Rider khác (FULL / chưa ĐK OFF tuần này)</span>
+              <i class="bi bi-chevron-${isQuietExpanded ? 'up' : 'down'}"></i>
+            </button>
+            ${isQuietExpanded ? mobileQuietRowsArr.join('') : ''}` : ''}
+        </div>
+      </div>`;
+
+    const desktopGroupHtml = `
+      <div class="${mobileIsTable ? '' : 'd-none d-lg-block'}">
+        <div class="card border-0 shadow-sm mb-3 ${pendCount > 0 ? 'border border-primary border-2' : ''}">
+          <div class="card-header ${headerBg} py-2 px-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <div class="d-flex align-items-center flex-wrap gap-2">
+              <span class="fw-bold" style="font-size: 13.5px;">
+                <i class="bi bi-people-fill text-warning me-1"></i>${grp.name}
+              </span>
+              <span class="badge bg-light text-dark">${grp.riders.length} RD</span>
+              ${pendCount > 0 ? `<span class="badge bg-danger border border-light">${pendCount} đơn chờ duyệt</span>` : ''}
+            </div>
+            <div class="d-flex align-items-center gap-2">
+              ${approveBtnHtml}
+            </div>
+          </div>
+          <div class="preview-group-scroll-wrap" onscroll="window.anTooltipOffO()">
+            <table class="table table-sm table-bordered table-hover align-middle text-center mb-0 bg-white" style="font-size: 12px;">
+              <thead>
+                <tr>
+                  <th style="width: 36px;">#</th>
+                  <th style="width: 72px;">Mã RD</th>
+                  <th class="text-start" style="min-width: 145px;">Họ và Tên</th>
+                  <th class="text-start" style="min-width: 95px;">Phường</th>
+                  <th style="width: 78px;" title="Tổng số ngày OFF của Rider trong Tháng ${previewTargetMonth}">OFF ${previewMonthLabel}</th>
+                  ${weekDays.map(wd => {
+                    const spec = kiemTraNgayDacBiet(wd.ddmm, wd.thu);
+                    return `<th class="${spec ? spec.bgClass : ''}" style="min-width: 72px;"><div>${wd.thuNgan}</div><div class="fw-bold">${wd.ddmm}</div></th>`;
+                  }).join('')}
+                  <th class="text-start" style="min-width: 210px;">Đơn chờ duyệt / Thao tác</th>
+                </tr>
+                <tr class="preview-summary-row fw-bold" style="font-size: 11px;">
+                  <td colspan="4" class="text-end pe-2 text-dark">Tổng OFF dự kiến trong nhóm:</td>
+                  <td>
+                    <span class="badge bg-dark">${grp.monthOffSum + grp.monthPendSum}</span>
+                    ${grp.monthPendSum > 0 ? `<div class="text-primary" style="font-size:9.5px;">(+${grp.monthPendSum} chờ)</div>` : ''}
+                  </td>
+                  ${grp.dayTotals.map((tot, dIdx) => {
+                    const pCnt = grp.dayPendingTotals[dIdx];
+                    return `<td>
+                      <span class="badge ${tot > 0 ? 'bg-danger' : 'bg-light text-muted border'}">${tot}</span>
+                      ${pCnt > 0 ? `<div class="text-primary" style="font-size:10px;">(+${pCnt} chờ)</div>` : ''}
+                    </td>`;
+                  }).join('')}
+                  <td class="text-start text-muted small">Đã duyệt + Chờ duyệt</td>
+                </tr>
+              </thead>
+              <tbody>${desktopRowsArr.join('')}</tbody>
+            </table>
+          </div>
+        </div>
+      </div>`;
+
+    html += mobileGroupHtml + desktopGroupHtml;
   });
 
   bodyEl.innerHTML = html;
@@ -8933,29 +9535,29 @@ function damBaoModalTongHopDonXinPhep() {
     const wrap = document.createElement('div');
     wrap.innerHTML = `
       <div class="modal fade" id="modalTongHopDonXinPhep" tabindex="-1" aria-hidden="true" style="z-index: 1070;">
-        <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable" style="max-width: 96vw;">
+        <div class="modal-dialog modal-xl modal-fullscreen-md-down modal-dialog-centered modal-dialog-scrollable" style="max-width: 96vw;">
           <div class="modal-content border-0 shadow-lg" style="border-radius: 16px;">
             <div class="modal-header bg-dark text-white py-2 px-3 d-flex align-items-center justify-content-between gap-2">
               <div style="min-width:0;">
-                <h6 class="modal-title fw-bold mb-0 text-truncate">
-                  <i class="bi bi-folder2-open text-warning me-2"></i>TỔNG HỢP ĐƠN XIN OFF / XIN PHÉP CỦA RIDER
+                <h6 class="modal-title fw-bold mb-0 text-truncate" style="font-size: 0.92rem;">
+                  <i class="bi bi-folder2-open text-warning me-2"></i><span class="d-none d-md-inline">TỔNG HỢP ĐƠN XIN OFF / XIN PHÉP CỦA RIDER</span><span class="d-md-none">Tổng Hợp Đơn OFF</span>
                 </h6>
-                <div class="small opacity-75 d-none d-sm-block" style="font-size: 11.5px;">
+                <div class="small opacity-75 d-none d-md-block" style="font-size: 11.5px;">
                   Theo dõi toàn bộ đơn Chờ duyệt, Yêu cầu bổ sung, Đã duyệt, Từ chối &amp; tên FTE xử lý
                 </div>
               </div>
               <div class="d-flex align-items-center gap-2 flex-shrink-0">
                 <button type="button" class="kv2-help-btn" onclick="moModalHuongDanFTE('APPROVE')" title="Hướng dẫn Tổng hợp đơn, Yêu cầu bổ sung &amp; Log duyệt phép">?</button>
                 <button type="button" class="btn btn-sm btn-warning text-dark fw-bold py-1 px-2 text-nowrap" style="font-size:11.5px;" onclick="window.moModalLogDuyetPhep()">
-                  <i class="bi bi-journal-text me-1"></i>Log duyệt phép
+                  <i class="bi bi-journal-text me-1"></i><span class="d-none d-sm-inline">Log duyệt phép</span><span class="d-sm-none">Log</span>
                 </button>
                 <button type="button" class="btn-close btn-close-white m-0" data-bs-dismiss="modal"></button>
               </div>
             </div>
 
-            <!-- 6 THẺ KPI LỌC NHANH -->
-            <div class="px-3 pt-2 pb-2 bg-light border-bottom">
-              <div class="row g-2 text-center">
+            <!-- 6 THẺ KPI LỌC NHANH (DESKTOP 6 CỘT | MOBILE DẢI VUỐT 1 HÀNG GỌN) -->
+            <div class="px-2 px-md-3 pt-2 pb-2 bg-light border-bottom">
+              <div class="row g-2 text-center kv2-kpi-mobile-strip">
                 <div class="col-6 col-md-2">
                   <div class="p-2 rounded bg-white border border-2 border-dark shadow-sm" id="kpiThAll" style="cursor:pointer;" onclick="window.clickKpiTongHopDon('ALL', 'ALL')">
                     <div class="small fw-bold text-muted" style="font-size:11px;">TỔNG ĐƠN</div>
@@ -8995,50 +9597,61 @@ function damBaoModalTongHopDonXinPhep() {
               </div>
             </div>
 
-            <!-- THANH BỘ LỌC -->
-            <div class="px-3 py-2 bg-white border-bottom d-flex flex-wrap align-items-center gap-2">
-              <select id="selThStatus" class="form-select form-select-sm fw-bold" style="width: 145px;" onchange="window.apDungBoLocTongHopDon()">
-                <option value="ALL">Tất cả Trạng thái</option>
-                <option value="CHO">⏳ Chờ duyệt</option>
-                <option value="BO_SUNG">📝 Chờ bổ sung</option>
-                <option value="DUYET">✅ Đã duyệt</option>
-                <option value="TU_CHOI">❌ Từ chối</option>
-              </select>
-              <select id="selThLoai" class="form-select form-select-sm fw-bold text-danger border-danger" style="width: 165px;" onchange="window.apDungBoLocTongHopDon()">
-                <option value="ALL">Tất cả Loại đơn</option>
-                <option value="DOT_XUAT">⚠️ OFF đột xuất</option>
-                <option value="OFF_THUONG">OFF thường</option>
-                <option value="OFF_PHEP">OFF PHÉP (Phép năm)</option>
-                <option value="OFF_PICK">OFF PICK</option>
-                <option value="OFF_DELI">OFF DELI</option>
-                <option value="FULL">💪 Làm FULL tuần</option>
-              </select>
-              <select id="selThCa" class="form-select form-select-sm fw-semibold" style="width: 105px;" onchange="window.apDungBoLocTongHopDon()">
-                <option value="ALL">Tất cả Ca</option>
-                <option value="COT 1">COT 1</option>
-                <option value="COT 2">COT 2</option>
-              </select>
-              <select id="selThQuan" class="form-select form-select-sm fw-semibold" style="width: 130px;" onchange="window.apDungBoLocTongHopDon()">
-                <option value="ALL">Tất cả Quận</option>
-                <option value="Quận 2">Quận 2</option>
-                <option value="Quận 4">Quận 4</option>
-                <option value="Quận 7">Quận 7</option>
-                <option value="Quận 9">Quận 9</option>
-                <option value="Bình Thạnh">Bình Thạnh</option>
-                <option value="BK">BACKUP (BK)</option>
-              </select>
-              <select id="selThMonth" class="form-select form-select-sm fw-bold text-primary border-primary" style="width: 130px;" onchange="window.apDungBoLocTongHopDon()">
-                <option value="ALL">Tất cả Tháng</option>
-              </select>
-              <input type="text" id="txtThSearch" class="form-control form-control-sm" style="width: 210px;" placeholder="🔍 Tìm mã RD, tên, ngày, lý do..." oninput="window.apDungBoLocTongHopDon()">
+            <!-- THANH BỘ LỌC (MOBILE GẬP GỌN 1 HÀNG | DESKTOP ĐỦ INLINE) -->
+            <div class="px-2 px-md-3 py-2 bg-white border-bottom">
+              <div class="d-flex d-md-none align-items-center gap-1 mb-0">
+                <input type="text" id="txtThSearchMobile" class="form-control form-control-sm flex-fill" placeholder="🔍 Tìm mã RD, tên, ngày..." oninput="const d=document.getElementById('txtThSearch'); if(d){ d.value=this.value; window.apDungBoLocTongHopDon(); }">
+                <button type="button" class="btn btn-sm btn-outline-primary fw-bold text-nowrap py-1 px-2" style="font-size:11.5px;" onclick="document.getElementById('thMobileFilterCollapse')?.classList.toggle('is-open')">
+                  <i class="bi bi-funnel-fill me-1"></i>Lọc
+                </button>
+                <button type="button" class="btn btn-sm btn-outline-secondary py-1 px-2" onclick="window.moModalTongHopDonXinPhep(true)" title="Tải lại">
+                  <i class="bi bi-arrow-clockwise"></i>
+                </button>
+              </div>
+              <div id="thMobileFilterCollapse" class="kv2-mobile-collapse-filters flex-wrap align-items-center gap-2 pt-2 pt-md-0">
+                <select id="selThStatus" class="form-select form-select-sm fw-bold" style="width: 145px;" onchange="window.apDungBoLocTongHopDon()">
+                  <option value="ALL">Tất cả Trạng thái</option>
+                  <option value="CHO">⏳ Chờ duyệt</option>
+                  <option value="BO_SUNG">📝 Chờ bổ sung</option>
+                  <option value="DUYET">✅ Đã duyệt</option>
+                  <option value="TU_CHOI">❌ Từ chối</option>
+                </select>
+                <select id="selThLoai" class="form-select form-select-sm fw-bold text-danger border-danger" style="width: 165px;" onchange="window.apDungBoLocTongHopDon()">
+                  <option value="ALL">Tất cả Loại đơn</option>
+                  <option value="DOT_XUAT">⚠️ OFF đột xuất</option>
+                  <option value="OFF_THUONG">OFF thường</option>
+                  <option value="OFF_PHEP">OFF PHÉP (Phép năm)</option>
+                  <option value="OFF_PICK">OFF PICK</option>
+                  <option value="OFF_DELI">OFF DELI</option>
+                  <option value="FULL">💪 Làm FULL tuần</option>
+                </select>
+                <select id="selThCa" class="form-select form-select-sm fw-semibold" style="width: 105px;" onchange="window.apDungBoLocTongHopDon()">
+                  <option value="ALL">Tất cả Ca</option>
+                  <option value="COT 1">COT 1</option>
+                  <option value="COT 2">COT 2</option>
+                </select>
+                <select id="selThQuan" class="form-select form-select-sm fw-semibold" style="width: 130px;" onchange="window.apDungBoLocTongHopDon()">
+                  <option value="ALL">Tất cả Quận</option>
+                  <option value="Quận 2">Quận 2</option>
+                  <option value="Quận 4">Quận 4</option>
+                  <option value="Quận 7">Quận 7</option>
+                  <option value="Quận 9">Quận 9</option>
+                  <option value="Bình Thạnh">Bình Thạnh</option>
+                  <option value="BK">BACKUP (BK)</option>
+                </select>
+                <select id="selThMonth" class="form-select form-select-sm fw-bold text-primary border-primary" style="width: 130px;" onchange="window.apDungBoLocTongHopDon()">
+                  <option value="ALL">Tất cả Tháng</option>
+                </select>
+                <input type="text" id="txtThSearch" class="form-control form-control-sm d-none d-md-block" style="width: 210px;" placeholder="🔍 Tìm mã RD, tên, ngày, lý do..." oninput="window.apDungBoLocTongHopDon()">
 
-              <div class="ms-auto d-flex align-items-center gap-1">
-                <button type="button" class="btn btn-sm btn-outline-secondary fw-bold" onclick="window.xoaBoLocTongHopDon()" title="Đặt lại bộ lọc">
-                  <i class="bi bi-x-circle me-1"></i>Xóa lọc
-                </button>
-                <button type="button" class="btn btn-sm btn-outline-primary fw-bold" onclick="window.moModalTongHopDonXinPhep(true)">
-                  <i class="bi bi-arrow-clockwise me-1"></i>Tải lại
-                </button>
+                <div class="ms-auto d-flex align-items-center gap-1">
+                  <button type="button" class="btn btn-sm btn-outline-secondary fw-bold" onclick="window.xoaBoLocTongHopDon()" title="Đặt lại bộ lọc">
+                    <i class="bi bi-x-circle me-1"></i>Xóa lọc
+                  </button>
+                  <button type="button" class="btn btn-sm btn-outline-primary fw-bold d-none d-md-inline-flex align-items-center" onclick="window.moModalTongHopDonXinPhep(true)">
+                    <i class="bi bi-arrow-clockwise me-1"></i>Tải lại
+                  </button>
+                </div>
               </div>
             </div>
 
@@ -9157,6 +9770,7 @@ window.xoaBoLocTongHopDon = function() {
   if (document.getElementById('selThQuan')) document.getElementById('selThQuan').value = 'ALL';
   if (document.getElementById('selThMonth')) document.getElementById('selThMonth').value = 'ALL';
   if (document.getElementById('txtThSearch')) document.getElementById('txtThSearch').value = '';
+  if (document.getElementById('txtThSearchMobile')) document.getElementById('txtThSearchMobile').value = '';
   window.apDungBoLocTongHopDon();
 };
 
@@ -9426,14 +10040,14 @@ function damBaoModalLogDuyetPhep() {
     const wrap = document.createElement('div');
     wrap.innerHTML = `
       <div class="modal fade" id="modalLogDuyetPhep" tabindex="-1" aria-hidden="true" style="z-index: 1085; background: rgba(15,23,42,0.5);">
-        <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable" style="max-width: 95vw;">
+        <div class="modal-dialog modal-xl modal-fullscreen-md-down modal-dialog-centered modal-dialog-scrollable" style="max-width: 95vw;">
           <div class="modal-content border-0 shadow-lg" style="border-radius: 16px;">
             <div class="modal-header bg-dark text-white py-2 px-3 d-flex align-items-center justify-content-between gap-2">
               <div style="min-width:0;">
-                <h6 class="modal-title fw-bold mb-0 text-truncate">
-                  <i class="bi bi-journal-check text-warning me-2"></i>NHẬT KÝ (LOG) DUYỆT PHÉP KV2
+                <h6 class="modal-title fw-bold mb-0 text-truncate" style="font-size: 0.92rem;">
+                  <i class="bi bi-journal-check text-warning me-2"></i><span class="d-none d-md-inline">NHẬT KÝ (LOG) DUYỆT PHÉP KV2</span><span class="d-md-none">Log Duyệt Phép</span>
                 </h6>
-                <div class="small opacity-75 d-none d-sm-block" style="font-size:11.5px;">
+                <div class="small opacity-75 d-none d-md-block" style="font-size:11.5px;">
                   Ghi nhận đầy đủ tên FTE duyệt, từ chối, yêu cầu bổ sung &amp; phản hồi bổ sung của Rider (chỉ hiển thị tên, không ghi vai trò)
                 </div>
               </div>
@@ -9442,15 +10056,15 @@ function damBaoModalLogDuyetPhep() {
                 <button type="button" class="btn-close btn-close-white m-0" onclick="window.dongModalLogDuyetPhep()"></button>
               </div>
             </div>
-            <div class="px-3 py-2 bg-white border-bottom d-flex flex-wrap align-items-center gap-2">
-              <div id="barChipLogDuyetPhep" class="d-flex flex-wrap gap-1"></div>
-              <div class="d-flex flex-wrap align-items-center gap-2 ms-auto">
-                <select id="selLogDuyetFte" class="form-select form-select-sm fw-semibold" style="width: 165px;" onchange="window.apDungBoLocLogDuyetPhep()">
-                  <option value="ALL">Tất cả người thực hiện</option>
+            <div class="px-2 px-md-3 py-2 bg-white border-bottom d-flex flex-wrap align-items-center gap-2">
+              <div id="barChipLogDuyetPhep" class="d-flex flex-nowrap flex-md-wrap overflow-auto gap-1 w-100 w-md-auto pb-1 pb-md-0"></div>
+              <div class="d-flex flex-wrap align-items-center gap-1 gap-md-2 ms-md-auto w-100 w-md-auto">
+                <select id="selLogDuyetFte" class="form-select form-select-sm fw-semibold flex-fill flex-md-grow-0" style="min-width: 130px; max-width: 175px;" onchange="window.apDungBoLocLogDuyetPhep()">
+                  <option value="ALL">Tất cả người duyệt</option>
                 </select>
-                <input type="text" id="txtLogDuyetSearch" class="form-control form-control-sm" style="width: 195px;" placeholder="🔍 Tìm tên FTE, Rider, ngày..." oninput="window.apDungBoLocLogDuyetPhep()">
-                <button type="button" class="btn btn-sm btn-outline-primary fw-bold" onclick="window.moModalLogDuyetPhep(true)">
-                  <i class="bi bi-arrow-clockwise me-1"></i>Tải lại
+                <input type="text" id="txtLogDuyetSearch" class="form-control form-control-sm flex-fill flex-md-grow-0" style="min-width: 130px; max-width: 210px;" placeholder="🔍 Tìm FTE, RD..." oninput="window.apDungBoLocLogDuyetPhep()">
+                <button type="button" class="btn btn-sm btn-outline-primary fw-bold flex-shrink-0" onclick="window.moModalLogDuyetPhep(true)" title="Tải lại">
+                  <i class="bi bi-arrow-clockwise"></i><span class="d-none d-md-inline ms-1">Tải lại</span>
                 </button>
               </div>
             </div>

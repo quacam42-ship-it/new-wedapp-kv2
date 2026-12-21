@@ -170,6 +170,37 @@
       background: var(--kv2-primary);
     }
 
+    /* Tinh gọn Modal FTE toàn màn hình & bộ lọc gập gọn trên Mobile */
+    .kv2-mobile-collapse-filters { display: flex; }
+    @media (max-width: 767.98px) {
+      #modalDuyetOff .modal-content,
+      #modalChiTietBackup .modal-content,
+      #modalTongHopDonXinPhep .modal-content,
+      #modalLogDuyetPhep .modal-content,
+      #modalPreviewOffTuanSau .modal-content {
+        border-radius: 0 !important;
+      }
+      #modalTongHopDonXinPhep .modal-body,
+      #modalLogDuyetPhep .modal-body {
+        max-height: none !important;
+        flex: 1 1 auto !important;
+        overflow-y: auto !important;
+        -webkit-overflow-scrolling: touch;
+      }
+      .kv2-mobile-collapse-filters { display: none !important; }
+      .kv2-mobile-collapse-filters.is-open { display: flex !important; }
+      .kv2-kpi-mobile-strip {
+        flex-wrap: nowrap !important;
+        overflow-x: auto !important;
+        -webkit-overflow-scrolling: touch;
+        padding-bottom: 2px;
+      }
+      .kv2-kpi-mobile-strip > div {
+        flex: 0 0 auto !important;
+        width: 112px !important;
+      }
+    }
+
     .has-off-highlight { background-color: #fff1f2 !important; }
     .has-off-highlight td { background-color: #fff1f2 !important; }
 
@@ -1235,6 +1266,330 @@
       }
     }
 
+    /* ========= TINH CHỈNH GIAO DIỆN PC / LAPTOP (6 MỤC CHUẨN SAAS) ========= */
+    :root {
+      --kv2-page-max-w: 1660px;
+    }
+    body.kv2-full-width {
+      --kv2-page-max-w: 100%;
+    }
+    #adminControlCenterStrip,
+    #mainAppContainer {
+      max-width: var(--kv2-page-max-w) !important;
+      transition: max-width 0.2s ease;
+    }
+    @media (min-width: 769px) {
+      .top-navbar {
+        min-height: 52px;
+        padding: 6px 16px;
+        flex-wrap: nowrap !important;
+        gap: 8px;
+      }
+      /* Trên PC gộp cảnh báo đơn OFF chờ duyệt vào thẳng Control Center, ẩn banner vàng trùng lặp */
+      #bannerDuyetOffDauTrang {
+        display: none !important;
+      }
+      .off-matrix-scroll-pc {
+        max-height: calc(100vh - 335px);
+        overflow-y: auto;
+      }
+    }
+
+    /* Nút tìm nhanh Ctrl+K & Menu Tài khoản gọn trên Navbar */
+    .kv2-cmd-trigger {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      background: rgba(255, 255, 255, 0.09);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      color: #cbd5e1;
+      border-radius: 9px;
+      padding: 4px 9px;
+      height: 30px;
+      font-size: 0.76rem;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all 0.15s ease;
+    }
+    .kv2-cmd-trigger:hover {
+      background: rgba(255, 255, 255, 0.16);
+      color: #ffffff;
+      border-color: rgba(255, 255, 255, 0.35);
+    }
+    .kv2-kbd {
+      font-family: var(--kv2-font-mono);
+      font-size: 10px;
+      font-weight: 700;
+      background: rgba(15, 23, 42, 0.75);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      color: #f8fafc;
+      padding: 1px 5px;
+      border-radius: 5px;
+    }
+    .kv2-nav-icon-btn {
+      width: 30px;
+      height: 30px;
+      border-radius: 9px;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      background: rgba(255, 255, 255, 0.08);
+      color: #e2e8f0;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      font-size: 0.84rem;
+      padding: 0;
+      transition: all 0.15s ease;
+    }
+    .kv2-nav-icon-btn:hover,
+    .kv2-nav-icon-btn.is-on {
+      background: var(--kv2-primary);
+      border-color: #3b82f6;
+      color: #ffffff;
+    }
+    .kv2-user-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(255, 255, 255, 0.11);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      color: #ffffff;
+      border-radius: 999px;
+      padding: 2px 9px 2px 3px;
+      height: 30px;
+      font-size: 0.76rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background 0.15s ease;
+    }
+    .kv2-user-pill:hover {
+      background: rgba(255, 255, 255, 0.2);
+    }
+    .kv2-user-pill #userDisplayBadge {
+      background: transparent !important;
+      border: 0 !important;
+      color: #f8fafc !important;
+      padding: 0 !important;
+      font-size: 0.74rem !important;
+      max-width: 155px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      display: inline-block;
+    }
+    .kv2-avatar {
+      width: 24px;
+      height: 24px;
+      border-radius: 999px;
+      background: linear-gradient(135deg, #f59e0b, #ea580c);
+      color: #ffffff;
+      font-size: 10.5px;
+      font-weight: 800;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .kv2-user-dropdown-menu {
+      min-width: 245px;
+      border-radius: 14px !important;
+      border: 1px solid #e2e8f0 !important;
+      padding: 6px !important;
+      box-shadow: 0 18px 42px rgba(15, 23, 42, 0.22) !important;
+      font-size: 0.8rem;
+      z-index: 2055 !important;
+    }
+    .kv2-user-dropdown-menu .dropdown-item {
+      border-radius: 9px;
+      padding: 7px 10px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      width: 100%;
+    }
+    .kv2-user-dropdown-menu .dropdown-item:hover {
+      background-color: #f1f5f9;
+    }
+    body.role-rider #btnOpenCmdPaletteTop,
+    body.role-rider #btnDesktopWidthToggle,
+    body.role-rider #hangHoaUnifiedHeader .kv2-help-btn,
+    body:not(.role-rider) #titleKieuHangHoa {
+      display: none !important;
+    }
+
+    /* Control Center 1 dòng Status Ticker + Thẻ cảnh báo gộp */
+    .cc-ticker-bar {
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 12px;
+      padding: 5px 12px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      box-shadow: 0 1px 4px rgba(15, 23, 42, 0.04);
+      font-size: 0.78rem;
+    }
+    .cc-ticker-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 8px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-weight: 600;
+      color: #334155;
+      transition: background 0.14s ease;
+    }
+    .cc-ticker-item:hover {
+      background: #f1f5f9;
+    }
+    .cc-ticker-item.is-alert {
+      background: #fffbeb;
+      border: 1px solid #f59e0b;
+      color: #92400e;
+    }
+    .cc-kpi-card.is-alert-card {
+      background: linear-gradient(135deg, #fffbeb 0%, #ffffff 100%);
+      border: 1.5px solid #f59e0b !important;
+      box-shadow: 0 4px 14px rgba(245, 158, 11, 0.16);
+    }
+
+    /* Lịch OFF Action Ribbon 1 hàng ngang trên PC */
+    .off-action-ribbon {
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 14px;
+      padding: 9px 13px;
+      box-shadow: 0 1px 4px rgba(15, 23, 42, 0.04);
+      margin-bottom: 10px;
+    }
+    @media (min-width: 768px) {
+      .off-action-ribbon .off-action-grid-mobile {
+        display: flex !important;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+        width: auto !important;
+      }
+      .off-action-ribbon .off-action-grid-mobile .btn {
+        width: auto !important;
+        margin-top: 0 !important;
+        padding: 6px 14px !important;
+        font-size: 0.8rem !important;
+      }
+    }
+
+    /* Hàng Hóa — 1 Hero Header thống nhất trên PC/Laptop */
+    .hh-unified-hero {
+      background: linear-gradient(135deg, #0f172a 0%, #1e293b 62%, #1d4ed8 100%);
+      color: #ffffff;
+      border-radius: 15px;
+      padding: 11px 16px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 12px;
+      box-shadow: 0 6px 20px rgba(15, 23, 42, 0.14);
+    }
+    .hh-unified-hero .kv2-chip {
+      background: rgba(255, 255, 255, 0.12);
+      border-color: rgba(255, 255, 255, 0.24);
+      color: #e2e8f0;
+    }
+    .hh-unified-hero .kv2-chip:hover {
+      background: rgba(255, 255, 255, 0.22);
+      color: #ffffff;
+    }
+    .hh-unified-hero .kv2-chip.is-active {
+      background: #ffffff !important;
+      border-color: #ffffff !important;
+      color: #0f172a !important;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+    }
+
+    /* Zebra Striping nhẹ & chế độ Mật độ bảng GỌN cho PC */
+    .table-hover tbody tr:nth-child(even) td {
+      background-color: #fafbfc;
+    }
+    .table-hover tbody tr:hover td {
+      background-color: #eff6ff !important;
+    }
+    body.kv2-table-compact .table td {
+      padding: 4px 8px !important;
+      font-size: 0.78rem !important;
+    }
+    body.kv2-table-compact .table th {
+      padding: 6px 8px !important;
+      font-size: 0.72rem !important;
+    }
+
+    /* Hộp Tìm Kiếm & Nhảy Nhanh Ctrl+K (Command Palette) */
+    #kv2CmdPaletteOverlay {
+      position: fixed;
+      inset: 0;
+      z-index: 2110;
+      background: rgba(15, 23, 42, 0.56);
+      backdrop-filter: blur(3px);
+      display: none;
+      align-items: flex-start;
+      justify-content: center;
+      padding-top: 10vh;
+    }
+    #kv2CmdPaletteOverlay.is-open {
+      display: flex;
+    }
+    .kv2-cmd-dialog {
+      width: min(580px, 94vw);
+      background: #ffffff;
+      border-radius: 18px;
+      border: 1px solid #cbd5e1;
+      box-shadow: 0 24px 64px rgba(15, 23, 42, 0.36);
+      overflow: hidden;
+    }
+    .kv2-cmd-input-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 12px 16px;
+      border-bottom: 1px solid #e2e8f0;
+    }
+    .kv2-cmd-input {
+      flex: 1;
+      border: 0;
+      outline: 0;
+      font-size: 0.92rem;
+      font-weight: 500;
+      color: #0f172a;
+      background: transparent;
+    }
+    .kv2-cmd-list {
+      max-height: 360px;
+      overflow-y: auto;
+      padding: 6px;
+    }
+    .kv2-cmd-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 12px;
+      border-radius: 10px;
+      cursor: pointer;
+      font-size: 0.84rem;
+      color: #1e293b;
+      transition: background 0.1s ease;
+    }
+    .kv2-cmd-item:hover,
+    .kv2-cmd-item.is-selected {
+      background: var(--kv2-primary-soft);
+      color: var(--kv2-primary);
+    }
+
   </style>
 </head>
 <body>
@@ -1352,43 +1707,90 @@
       </button>
     </div>
 
-   <!-- THÔNG TIN TÀI KHOẢN & ĐĂNG XUẤT -->
-    <div class="d-flex align-items-center gap-2 navbar-user-actions">
-      <!-- Nút Chuông & Profile cho Rider -->
-      <button class="btn btn-xs btn-outline-warning py-0 px-2 fw-bold shadow-sm position-relative" id="btnRiderProfile" style="display:none; font-size:0.75rem; height:26px;" onclick="chuyenTab('profile')">
+   <!-- THÔNG TIN TÀI KHOẢN & TIỆN ÍCH GỌN GÀNG (1 HÀNG 52PX TRÊN PC) -->
+    <div class="d-flex align-items-center gap-2 navbar-user-actions flex-shrink-0">
+      <!-- Nút Chuông & Profile chỉ hiện cho Rider -->
+      <button class="btn btn-xs btn-outline-warning py-0 px-2 fw-bold shadow-sm position-relative" id="btnRiderProfile" style="display:none; font-size:0.75rem; height:28px;" onclick="chuyenTab('profile')">
         <i class="bi bi-person-circle me-1"></i> Hồ Sơ
         <span class="position-absolute top-0 start-100 translate-middle p-1 bg-danger border border-light rounded-circle" id="badgeRiderNoti" style="display:none;"><span class="visually-hidden">New</span></span>
       </button>
 
-      <!-- NÚT TẢI APP LÚC NÀO CŨNG HIỆN -->
-      <button class="btn btn-xs btn-info text-dark py-0 px-2 fw-bold shadow-sm" id="btnInstallApp" style="font-size:0.75rem; height:26px;" onclick="caiDatAppLenDienThoai()">
-        <i class="bi bi-download me-1"></i> Tải App
-      </button>
- <button class="btn btn-xs btn-outline-warning py-0 px-2 fw-bold shadow-sm" id="btnEnablePushPhone" style="font-size:0.74rem; height:26px;" onclick="dangKyThongBaoDienThoai()" title="Bật nhận thông báo duyệt đơn OFF về điện thoại">
-   <i class="bi bi-bell-fill me-1"></i>Bật TB
- </button>
-      <button class="btn btn-xs btn-outline-light py-0 px-2 fw-bold shadow-sm" id="btnOpenGuideFteTop" style="display:none; font-size:0.74rem; height:26px;" onclick="moModalHuongDanFTE()" title="Hướng dẫn sử dụng từng mục dành cho FTE / Admin">
-        <i class="bi bi-book-half text-warning me-1"></i>Hướng dẫn FTE
-      </button>
-      <button class="btn btn-xs btn-outline-info py-0 px-2 fw-bold shadow-sm" id="btnOpenFeedbackTop" style="font-size:0.74rem; height:26px;" onclick="moModalGopYWeb()" title="Gửi góp ý cải tiến web KV2">
-        <i class="bi bi-chat-heart-fill me-1"></i>Góp ý
+      <!-- Phím tắt tìm kiếm & nhảy nhanh Ctrl+K (PC / Laptop FTE) -->
+      <button type="button" class="kv2-cmd-trigger" id="btnOpenCmdPaletteTop" onclick="window.moBangTimNhanhCmd()" title="Tìm Rider hoặc nhảy nhanh tới bất kỳ mục nào (Ctrl + K hoặc /)">
+        <i class="bi bi-search"></i>
+        <span class="d-none d-xl-inline">Tìm nhanh...</span>
+        <span class="kv2-kbd">Ctrl K</span>
       </button>
 
-      <span class="badge bg-light text-dark font-monospace" id="userDisplayBadge" style="font-size:0.75rem;">Chưa đăng nhập</span>
-      <!-- Các nút Admin, Reload, Thoát giữ nguyên... -->
-      <!-- Nút dành riêng cho Super Admin -->
-      <a class="btn btn-xs btn-outline-warning py-0 px-2 fw-bold text-decoration-none" id="btnAdminManageAccounts" href="/quan-ly-tai-khoan" style="display:none; font-size:0.72rem; height:26px; align-items:center;" title="Trang riêng chỉ Super Admin vô được để cấp lại mật khẩu Rider / FTE">
-        🔑 Cấp MK Acc
-      </a>
-      <button class="btn btn-xs btn-warning py-0 px-2 fw-bold" id="btnAdminManageUsers" style="display:none; font-size:0.72rem; height:26px;" onclick="moModalQuanLyFTE()">
-        👑 Quản Lý FTE
+      <!-- Đổi độ rộng trang (1660px <-> Toàn màn hình 100%) -->
+      <button type="button" class="kv2-nav-icon-btn" id="btnDesktopWidthToggle" onclick="window.toggleDesktopWidthKv2()" title="Bật / Tắt chế độ Toàn màn hình (100%)">
+        <i class="bi bi-arrows-fullscreen"></i>
       </button>
-      <button class="btn btn-sm btn-outline-light py-0 px-2" style="font-size: 0.78rem; height: 26px;" onclick="lamMoiDuLieu()" title="Tải lại dữ liệu">
+
+      <!-- Làm mới dữ liệu -->
+      <button type="button" class="kv2-nav-icon-btn" onclick="lamMoiDuLieu()" title="Tải lại dữ liệu mới nhất">
         <i class="bi bi-arrow-clockwise"></i>
       </button>
-      <button class="btn btn-sm btn-outline-danger text-white py-0 px-2" style="font-size: 0.78rem; height: 26px;" onclick="xuLyDangXuat()" title="Đăng xuất">
-        <i class="bi bi-box-arrow-right"></i> Thoát
-      </button>
+
+      <!-- Menu Tài khoản & Quản trị gom gọn (thay 8 nút rời rạc) -->
+      <div class="dropdown" id="dropdownUserMenuKv2">
+        <button type="button" class="kv2-user-pill dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false" title="Tài khoản, Hướng dẫn, Quản trị & Đăng xuất">
+          <span class="kv2-avatar" id="kv2NavAvatarInitials">KV</span>
+          <span class="badge bg-light text-dark font-monospace" id="userDisplayBadge">Chưa đăng nhập</span>
+        </button>
+        <ul class="dropdown-menu dropdown-menu-end kv2-user-dropdown-menu mt-2">
+          <li class="px-2 py-1 border-bottom mb-1">
+            <div class="fw-bold text-dark text-truncate" id="kv2DropdownUserTitle">Chưa đăng nhập</div>
+            <div class="text-muted font-monospace" id="kv2DropdownUserSub" style="font-size:11px;">Hệ thống Điều Phối KV2</div>
+          </li>
+          <li>
+            <button type="button" class="dropdown-item" id="btnOpenGuideFteTop" style="display:none;" onclick="moModalHuongDanFTE()">
+              <i class="bi bi-book-half text-primary"></i><span>Hướng dẫn vận hành FTE</span>
+            </button>
+          </li>
+          <li>
+            <button type="button" class="dropdown-item" onclick="window.toggleTableDensityKv2()">
+              <i class="bi bi-list-ul text-secondary"></i><span id="lblMenuDensityState">Mật độ bảng: Thoáng (bấm đổi Gọn)</span>
+            </button>
+          </li>
+          <li>
+            <button type="button" class="dropdown-item" id="btnEnablePushPhone" onclick="dangKyThongBaoDienThoai()">
+              <i class="bi bi-bell-fill text-warning"></i><span>Bật thông báo đẩy</span>
+            </button>
+          </li>
+          <li>
+            <button type="button" class="dropdown-item" id="btnInstallApp" onclick="caiDatAppLenDienThoai()">
+              <i class="bi bi-download text-info"></i><span>Tải App / Ghim màn hình</span>
+            </button>
+          </li>
+          <li>
+            <button type="button" class="dropdown-item" id="btnOpenFeedbackTop" onclick="moModalGopYWeb()">
+              <i class="bi bi-chat-heart-fill text-danger"></i><span>Góp ý cải tiến Web KV2</span>
+            </button>
+          </li>
+          <li>
+            <button type="button" class="dropdown-item" onclick="moBangDoiMatKhau()">
+              <i class="bi bi-shield-lock text-secondary"></i><span>Đổi mật khẩu</span>
+            </button>
+          </li>
+          <li id="kv2DropdownAdminSection" style="display:none;">
+            <hr class="dropdown-divider my-1">
+            <div class="px-2 pb-1 text-muted fw-bold" style="font-size:10px; letter-spacing:0.4px;">QUẢN TRỊ SUPER ADMIN</div>
+            <a class="dropdown-item text-decoration-none text-dark" id="btnAdminManageAccounts" href="/quan-ly-tai-khoan" style="display:none;">
+              <i class="bi bi-key-fill text-warning"></i><span>Cấp MK Tài khoản &amp; Góp ý</span>
+            </a>
+            <button type="button" class="dropdown-item" id="btnAdminManageUsers" style="display:none;" onclick="moModalQuanLyFTE()">
+              <i class="bi bi-person-gear text-primary"></i><span>Phân Quyền FTE</span>
+            </button>
+          </li>
+          <li><hr class="dropdown-divider my-1"></li>
+          <li>
+            <button type="button" class="dropdown-item text-danger fw-bold" onclick="xuLyDangXuat()">
+              <i class="bi bi-box-arrow-right"></i><span>Đăng xuất</span>
+            </button>
+          </li>
+        </ul>
+      </div>
     </div>
   </div>
 
@@ -1414,70 +1816,95 @@
     </button>
   </div>
 
-  <!-- BẢNG ĐIỀU KHIỂN NHANH 4 KPI CHO ADMIN / FTE (CONTROL CENTER — TỰ ẨN VỚI RIDER) -->
+  <!-- BẢNG ĐIỀU KHIỂN NHANH ADMIN / FTE (2 CHẾ ĐỘ: TICKER 1 DÒNG 38PX <-> 4 THẺ KPI — GỘP CẢNH BÁO ĐƠN OFF) -->
   <div id="adminControlCenterStrip" class="px-2 px-md-3" style="display:none;">
-    <div class="d-flex justify-content-between align-items-center mb-1">
-      <span class="small fw-bold text-secondary" style="font-size:0.74rem;">
-        <i class="bi bi-grid-1x2-fill text-primary me-1"></i>TRUNG TÂM ĐIỀU HÀNH NHANH KV2
+    <!-- CHẾ ĐỘ SIÊU GỌN 1 DÒNG (TIẾT KIỆM ~100PX CHIỀU CAO TRÊN PC/LAPTOP) -->
+    <div id="adminCcTickerRow" class="cc-ticker-bar d-none">
+      <span class="fw-bold text-secondary" style="font-size:0.72rem;"><i class="bi bi-grid-1x2-fill text-primary me-1"></i>ĐIỀU HÀNH:</span>
+      <span class="cc-ticker-item" onclick="chuyenSubTabHangHoa('PENDING')">
+        <i class="bi bi-box-seam-fill text-danger"></i>Đơn tồn: <b class="font-monospace text-danger" id="tkKpiDonTon">—</b>
+        <span class="badge bg-danger-subtle text-danger d-none" id="tkKpiHv" style="font-size:10px;">0 HV</span>
       </span>
-      <div class="d-flex align-items-center gap-1">
-        <button type="button" class="btn btn-xs btn-outline-primary bg-white fw-bold py-0 px-2" style="font-size:0.7rem;" onclick="moModalHuongDanFTE()" title="Xem hướng dẫn vận hành từng mục dành cho FTE mới">
-          <i class="bi bi-book-half me-1"></i>Hướng dẫn FTE
-        </button>
-        <button type="button" class="btn btn-xs btn-outline-secondary py-0 px-2" style="font-size:0.7rem;" id="btnToggleAdminCc" onclick="toggleAdminControlCenter()">
-          <i class="bi bi-chevron-up me-1"></i>Thu gọn
-        </button>
-      </div>
+      <span class="text-muted opacity-50 d-none d-md-inline">|</span>
+      <span class="cc-ticker-item" onclick="window.moXepBackupDeliHomNayNgay()">
+        <i class="bi bi-motorcycle text-success"></i>Backup Deli: <b class="font-monospace text-success" id="tkKpiBkDeli">—</b>
+      </span>
+      <span class="text-muted opacity-50 d-none d-md-inline">|</span>
+      <span class="cc-ticker-item" id="tkItemDonOff" onclick="moBangDuyetOff()">
+        <i class="bi bi-calendar2-check-fill text-warning" id="tkIconDonOff"></i>
+        <span>Đơn OFF chờ: <b class="font-monospace" id="tkKpiDonOff">0 đơn</b></span>
+        <span class="badge bg-danger text-white d-none" id="tkBadgeDuyetNgay" style="font-size:10px;">Duyệt ngay →</span>
+      </span>
+      <span class="text-muted opacity-50 d-none d-md-inline">|</span>
+      <span class="cc-ticker-item" onclick="chuyenTab('performance')">
+        <i class="bi bi-speedometer2 text-primary"></i>Nhân sự: <b class="font-monospace text-primary" id="tkKpiNhanSu">—</b>
+      </span>
+      <button type="button" class="btn btn-xs btn-outline-secondary ms-auto py-0 px-2 fw-bold" style="font-size:0.7rem;" onclick="toggleAdminControlCenter(false)">
+        <i class="bi bi-chevron-down me-1"></i>Mở 4 thẻ KPI
+      </button>
     </div>
-    <div id="adminCcCardsRow" class="row g-2">
-      <div class="col-6 col-lg-3">
-        <div class="cc-kpi-card" onclick="chuyenSubTabHangHoa('PENDING')">
-          <div class="d-flex justify-content-between align-items-center">
-            <span class="cc-kpi-label">Đơn tồn chưa gán</span>
-            <i class="bi bi-box-seam-fill text-danger"></i>
-          </div>
-          <div class="cc-kpi-value text-danger font-monospace" id="ccKpiDonTon">—</div>
-          <div class="cc-kpi-sub" id="ccSubDonTon">Bấm để mở Hàng Hóa Pending</div>
-        </div>
+
+    <!-- CHẾ ĐỘ MỞ RỘNG 4 THẺ KPI -->
+    <div id="adminCcExpandedWrap">
+      <div class="d-flex justify-content-between align-items-center mb-1">
+        <span class="small fw-bold text-secondary" style="font-size:0.74rem;">
+          <i class="bi bi-grid-1x2-fill text-primary me-1"></i>TRUNG TÂM ĐIỀU HÀNH NHANH KV2
+        </span>
+        <button type="button" class="btn btn-xs btn-outline-secondary py-0 px-2 fw-semibold" style="font-size:0.7rem;" id="btnToggleAdminCc" onclick="toggleAdminControlCenter(true)">
+          <i class="bi bi-chevron-up me-1"></i>Thu gọn 1 dòng
+        </button>
       </div>
-      <div class="col-6 col-lg-3">
-        <div class="cc-kpi-card border-success-subtle" style="border-left: 4px solid #16a34a;" onclick="window.moXepBackupDeliHomNayNgay()">
-          <div class="d-flex justify-content-between align-items-center gap-1">
-            <span class="cc-kpi-label text-success">Xếp Backup Deli hôm nay</span>
-            <span class="badge bg-success cc-kpi-badge-mobile-hide" style="font-size:0.64rem;"><i class="bi bi-motorcycle me-1"></i>Mở bảng xếp</span>
-            <i class="bi bi-motorcycle text-success d-md-none"></i>
+      <div id="adminCcCardsRow" class="row g-2">
+        <div class="col-6 col-lg-3">
+          <div class="cc-kpi-card" onclick="chuyenSubTabHangHoa('PENDING')">
+            <div class="d-flex justify-content-between align-items-center">
+              <span class="cc-kpi-label">Đơn tồn chưa gán</span>
+              <i class="bi bi-box-seam-fill text-danger"></i>
+            </div>
+            <div class="cc-kpi-value text-danger font-monospace" id="ccKpiDonTon">—</div>
+            <div class="cc-kpi-sub" id="ccSubDonTon">Bấm để mở Hàng Hóa Pending</div>
           </div>
-          <div class="cc-kpi-value text-success font-monospace" id="ccKpiBkDeli">— Cần BK</div>
-          <div class="cc-kpi-sub" id="ccSubBkDeli">Nhấn mở bảng xếp BK Deli</div>
         </div>
-      </div>
-      <div class="col-6 col-lg-3">
-        <div class="cc-kpi-card" onclick="moBangDuyetOff()">
-          <div class="d-flex justify-content-between align-items-center">
-            <span class="cc-kpi-label">Đơn OFF chờ duyệt</span>
-            <i class="bi bi-calendar2-check-fill text-warning"></i>
+        <div class="col-6 col-lg-3">
+          <div class="cc-kpi-card border-success-subtle" style="border-left: 4px solid #16a34a;" onclick="window.moXepBackupDeliHomNayNgay()">
+            <div class="d-flex justify-content-between align-items-center gap-1">
+              <span class="cc-kpi-label text-success">Xếp Backup Deli hôm nay</span>
+              <span class="badge bg-success cc-kpi-badge-mobile-hide" style="font-size:0.64rem;"><i class="bi bi-motorcycle me-1"></i>Mở bảng xếp</span>
+              <i class="bi bi-motorcycle text-success d-md-none"></i>
+            </div>
+            <div class="cc-kpi-value text-success font-monospace" id="ccKpiBkDeli">— Cần BK</div>
+            <div class="cc-kpi-sub" id="ccSubBkDeli">Nhấn mở bảng xếp BK Deli</div>
           </div>
-          <div class="cc-kpi-value text-warning font-monospace" id="ccKpiDonOff">0 đơn</div>
-          <div class="cc-kpi-sub fw-semibold" id="ccSubDonOff">Không có đơn tồn đọng</div>
         </div>
-      </div>
-      <div class="col-6 col-lg-3">
-        <div class="cc-kpi-card" onclick="chuyenTab('performance')">
-          <div class="d-flex justify-content-between align-items-center">
-            <span class="cc-kpi-label">Nhân sự &amp; Vận hành</span>
-            <i class="bi bi-speedometer2 text-primary"></i>
+        <div class="col-6 col-lg-3">
+          <div class="cc-kpi-card" id="ccCardDonOff" onclick="moBangDuyetOff()">
+            <div class="d-flex justify-content-between align-items-center gap-1">
+              <span class="cc-kpi-label">Đơn OFF chờ duyệt</span>
+              <span class="badge bg-danger d-none" id="ccBadgeDuyetNgay" style="font-size:0.64rem;">Duyệt ngay →</span>
+              <i class="bi bi-calendar2-check-fill text-warning" id="ccIconDonOff"></i>
+            </div>
+            <div class="cc-kpi-value text-warning font-monospace" id="ccKpiDonOff">0 đơn</div>
+            <div class="cc-kpi-sub fw-semibold" id="ccSubDonOff">Không có đơn tồn đọng</div>
           </div>
-          <div class="cc-kpi-value text-primary font-monospace" id="ccKpiNhanSu">—</div>
-          <div class="cc-kpi-sub" id="ccSubNhanSu">Xem Performance &amp; Tuyến Rider</div>
+        </div>
+        <div class="col-6 col-lg-3">
+          <div class="cc-kpi-card" onclick="chuyenTab('performance')">
+            <div class="d-flex justify-content-between align-items-center">
+              <span class="cc-kpi-label">Nhân sự &amp; Vận hành</span>
+              <i class="bi bi-speedometer2 text-primary"></i>
+            </div>
+            <div class="cc-kpi-value text-primary font-monospace" id="ccKpiNhanSu">—</div>
+            <div class="cc-kpi-sub" id="ccSubNhanSu">Xem Performance &amp; Tuyến Rider</div>
+          </div>
         </div>
       </div>
     </div>
   </div>
 
-  <div class="container-fluid px-2 px-md-3 pb-3" style="max-width: 1480px;">
+  <div class="container-fluid px-2 px-md-3 pb-3" id="mainAppContainer" style="max-width: var(--kv2-page-max-w, 1660px);">
     <!-- ==================== 1. TUYẾN RIDER ==================== -->
     <div id="section-tuyenRider" class="content-section active">
-      <div class="card shadow-sm border-0 mb-2 rider-sticky-search-card" style="position: sticky; top: 54px; z-index: 1020;">
+      <div class="card shadow-sm border-0 mb-2 rider-sticky-search-card" style="position: sticky; top: 52px; z-index: 1020;">
         <div class="card-body py-2">
           <div class="row g-2 align-items-center">
             <div class="col-12 col-md-5 col-lg-4">
@@ -1486,7 +1913,7 @@
                 <input type="text" id="riderSearch" class="form-control" placeholder="Tìm tên, ID, mã tuyến, phường..." oninput="filterRiderData()">
               </div>
             </div>
-            <div class="col-6 col-md-3 col-lg-3">
+            <div class="col-6 col-md-3 col-lg-2">
               <select id="riderFilterCa" class="form-select form-select-sm" onchange="filterRiderData()">
                 <option value="">Tất cả Ca (COT)</option>
                 <option value="COT 1">Ca COT 1</option>
@@ -1498,8 +1925,11 @@
                 <option value="">Tất cả Quận Deli</option>
               </select>
             </div>
-            <div class="col-12 col-lg-2 text-end text-muted small" id="riderCountLabel">
-              Đang tải...
+            <div class="col-12 col-lg-3 d-flex align-items-center justify-content-end gap-2">
+              <span class="text-muted small" id="riderCountLabel">Đang tải...</span>
+              <button type="button" class="btn btn-sm btn-outline-secondary fw-bold py-1 px-2 d-none d-md-inline-flex align-items-center gap-1" style="font-size:11.5px;" onclick="window.toggleTableDensityKv2()" title="Chuyển giữa mật độ bảng Gọn và Thoáng">
+                <i class="bi bi-list-ul"></i><span class="lbl-density-btn">Gọn bảng</span>
+              </button>
             </div>
           </div>
         </div>
@@ -1535,41 +1965,43 @@
 
     <!-- ==================== 2. LỊCH OFF ==================== -->
     <div id="section-lichOff" class="content-section">
-      
-      <!-- KHỐI 1: NÚT ĐĂNG KÝ, TỔNG QUAN & BẢNG BACKUP -->
-      <div class="row g-2 mb-3">
-        <!-- CỘT 1: NÚT ĐĂNG KÝ LỊCH OFF -->
-        <div class="col-12 col-xl-2">
-          <div class="card shadow-sm h-100 border-0">
-            <div class="card-body d-flex flex-column justify-content-center align-items-center text-center p-2 p-md-3">
-              <div class="d-flex align-items-center justify-content-center gap-2 mb-2 mb-md-3">
-                <h6 class="fw-bold text-primary mb-0"><i class="bi bi-calendar-plus me-1"></i> ĐIỀN OFF</h6>
-                <button type="button" class="kv2-help-btn is-light" onclick="moModalHuongDanFTE('LICH_OFF')" title="Giải thích nhanh mục Ma trận &amp; Điền OFF">?</button>
-              </div>
-              <div class="off-action-grid-mobile w-100">
-                <button class="btn btn-primary w-100 py-2 fw-bold shadow-sm" onclick="moBangDangKyAllRider()">
-                  <i class="bi bi-table me-1"></i> Đăng Ký Lịch Tuần
-                </button>
-                <button class="btn btn-warning text-dark w-100 py-1 mt-2 fw-bold shadow-sm position-relative" onclick="moBangDuyetOff()" id="btnDuyetOffFTE">
-                  <i class="bi bi-ui-checks me-1"></i> Duyệt Đơn OFF
-                  <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger border border-light" id="badgePendingOff" style="display:none; font-size:10px;">0</span>
-                </button>
-                <button class="btn btn-info text-dark w-100 py-1 mt-2 fw-bold shadow-sm position-relative" onclick="moModalPreviewOffTuanSau()" id="btnPreviewOffTuanSau">
-                  <i class="bi bi-calendar2-range-fill me-1"></i> Preview Tuần Sau
-                  <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger border border-light" id="badgePendingNextWeek" style="display:none; font-size:10px;">0</span>
-                </button>
-                <button class="btn btn-dark text-white w-100 py-1 mt-2 fw-bold shadow-sm position-relative" onclick="moModalTongHopDonXinPhep()" id="btnTongHopDonXinPhep">
-                  <i class="bi bi-folder2-open text-warning me-1"></i> Tổng Hợp Đơn Xin Phép
-                  <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-primary border border-light" id="badgeTongDonXinPhep" style="display:none; font-size:10px;">0</span>
-                </button>
-              </div>
-              <small class="text-muted mt-2 d-none d-md-block" style="font-size: 0.7rem;">Cập nhật lịch cho toàn bộ RD</small>
-            </div>
+
+      <!-- THANH HÀNH ĐỘNG NHANH 1 HÀNG NGANG TRÊN PC (MOBILE GIỮ LƯỚI 2x2 GỌN) -->
+      <div class="off-action-ribbon d-flex flex-wrap align-items-center justify-content-between gap-2">
+        <div class="d-flex flex-wrap align-items-center gap-2 flex-grow-1">
+          <div class="d-flex align-items-center gap-1 me-md-1">
+            <span class="fw-bold text-primary small text-uppercase"><i class="bi bi-calendar-plus me-1"></i>ĐIỀN OFF</span>
+            <button type="button" class="kv2-help-btn is-light" onclick="moModalHuongDanFTE('LICH_OFF')" title="Giải thích nhanh mục Ma trận &amp; Điền OFF">?</button>
+          </div>
+          <div class="off-action-grid-mobile w-100">
+            <button class="btn btn-primary fw-bold shadow-sm" onclick="moBangDangKyAllRider()">
+              <i class="bi bi-table me-1"></i> Đăng Ký Lịch Tuần
+            </button>
+            <button class="btn btn-warning text-dark fw-bold shadow-sm position-relative" onclick="moBangDuyetOff()" id="btnDuyetOffFTE">
+              <i class="bi bi-ui-checks me-1"></i> Duyệt Đơn OFF
+              <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger border border-light" id="badgePendingOff" style="display:none; font-size:10px;">0</span>
+            </button>
+            <button class="btn btn-outline-primary bg-white fw-bold shadow-sm position-relative" onclick="moModalPreviewOffTuanSau()" id="btnPreviewOffTuanSau">
+              <i class="bi bi-calendar2-range-fill me-1"></i> Preview Tuần Sau
+              <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger border border-light" id="badgePendingNextWeek" style="display:none; font-size:10px;">0</span>
+            </button>
+            <button class="btn btn-outline-dark bg-white fw-bold shadow-sm position-relative" onclick="moModalTongHopDonXinPhep()" id="btnTongHopDonXinPhep">
+              <i class="bi bi-folder2-open text-warning me-1"></i> Tổng Hợp Đơn Xin Phép
+              <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-primary border border-light" id="badgeTongDonXinPhep" style="display:none; font-size:10px;">0</span>
+            </button>
           </div>
         </div>
+        <div class="d-none d-md-flex align-items-center gap-2 flex-shrink-0">
+          <button type="button" class="btn btn-sm btn-outline-secondary fw-bold py-1 px-2" style="font-size:11.5px;" onclick="window.toggleTableDensityKv2()" title="Đổi mật độ bảng Gọn / Thoáng">
+            <i class="bi bi-list-ul me-1"></i><span class="lbl-density-btn">Gọn bảng</span>
+          </button>
+        </div>
+      </div>
 
-        <!-- CỘT 2: TỔNG QUAN NGÀY OFF -->
-        <div class="col-12 col-xl-5">
+      <!-- KHỐI 1: TỔNG QUAN NGÀY OFF (50%) & 3 THẺ BACKUP (50%) CÂN BẰNG CHIỀU CAO -->
+      <div class="row g-2 mb-2">
+        <!-- CỘT TRÁI (50%): TỔNG QUAN NGÀY OFF -->
+        <div class="col-12 col-xl-6">
           <div class="card shadow-sm h-100 border-0" id="cardTongQuanQuanBox">
             <div class="card-header bg-white py-2 d-flex flex-wrap justify-content-between align-items-center gap-2">
               <span class="fw-bold text-dark"><i class="bi bi-pie-chart-fill text-danger me-1"></i> TỔNG QUAN NGÀY OFF:</span>
@@ -1635,8 +2067,8 @@
           </div>
         </div>
 
-           <!-- CỘT 3: 3 THẺ BACKUP PICK, BACKUP DELI & OFF ĐỘT XUẤT -->
-   <div class="col-12 col-xl-5">
+           <!-- CỘT PHẢI (50%): 3 THẺ BACKUP PICK, BACKUP DELI & OFF ĐỘT XUẤT -->
+   <div class="col-12 col-xl-6">
      <div class="row g-2 h-100 align-items-center">
        <div class="col-4 h-100">
          <button class="btn btn-light w-100 h-100 py-3 off-bk-btn-mobile shadow-sm border-0 border-start border-warning border-4 text-center"
@@ -1681,7 +2113,7 @@
           </div>
         </div>
         <div class="card-body p-0">
-          <div class="table-responsive">
+          <div class="table-responsive off-matrix-scroll-pc">
             <table class="table table-hover table-bordered align-middle text-center mb-0 off-matrix-table" style="font-size: 13px;">
               <thead class="table-dark sticky-top" id="theadMaTranOff"></thead>
               <tbody id="tbodyMaTranOff"></tbody>
@@ -1766,35 +2198,37 @@
 
     <!-- ==================== 4. HÀNG HÓA ==================== -->
     <div id="section-hangHoa" class="content-section">
-      <!-- BỘ CHUYỂN NHANH PENDING ATTEMPT / INBOUND (GIÚP FTE & ADMIN CHUYỂN 1 CHẠM TRÊN MOBILE) -->
-      <div id="barSubTabHangHoaMobile" class="d-flex flex-wrap align-items-center gap-2 mb-2">
-        <button type="button" id="btnChipHangHoaPending" class="kv2-chip chip-red is-active" onclick="chuyenSubTabHangHoa('PENDING')">
-          <i class="bi bi-exclamation-triangle-fill"></i>PENDING ATTEMPT (Tồn kho &amp; HV)
-        </button>
-        <button type="button" id="btnChipHangHoaInbound" class="kv2-chip chip-blue" onclick="chuyenSubTabHangHoa('INBOUND')">
-          <i class="bi bi-box-arrow-in-down"></i>INBOUND (Sản lượng ngày &amp; tuần)
-        </button>
-        <button type="button" class="kv2-help-btn is-light ms-auto" onclick="moModalHuongDanFTE('HANG_HOA')" title="Hướng dẫn nhanh mục Hàng Hóa &amp; Đơn HV">?</button>
-      </div>
-
-      <!-- THANH ĐỒNG BỘ + NÚT CẬP NHẬT NGAY -->
-      <div class="sync-bar shadow-sm mb-2 d-flex flex-wrap justify-content-between align-items-center gap-2">
-        <div class="d-flex align-items-center flex-wrap gap-2">
-          <span class="badge bg-danger fs-6 py-1 px-2 shadow-sm" id="titleKieuHangHoa"><i class="bi bi-exclamation-triangle me-1"></i> PENDING ATTEMPT</span>
-          <span class="badge-pulse ms-2"></span>
-          <span class="fw-bold text-dark me-1">Tự động đồng bộ Inbound:</span>
-          <span class="text-muted">Nạp lúc: <strong class="text-primary font-monospace" id="hangLastFetchTime">—</strong></span>
-          <span class="text-secondary small ms-1" id="hangSheetTimeLabel"></span>
-          <span class="badge bg-info text-dark ms-1" id="nextUpdateCountdown">30s</span>
-          <span class="badge bg-warning text-dark d-none" id="badgeCacheHangHoa" title="Đang giữ dữ liệu lưu ngầm do Sheet đang cập nhật"><i class="bi bi-shield-check me-1"></i>Lưu ngầm</span>
+      <!-- HERO HEADER THỐNG NHẤT (GỘP SUB-TAB + ĐỒNG BỘ 30S + BANNER TIẾT KIỆM ~110PX) -->
+      <div class="hh-unified-hero" id="hangHoaUnifiedHeader">
+        <div class="d-flex flex-wrap align-items-center gap-2 gap-md-3">
+          <div id="barSubTabHangHoaMobile" class="d-flex flex-wrap align-items-center gap-1">
+            <button type="button" id="btnChipHangHoaPending" class="kv2-chip chip-red is-active" onclick="chuyenSubTabHangHoa('PENDING')">
+              <i class="bi bi-exclamation-triangle-fill"></i>PENDING ATTEMPT
+            </button>
+            <button type="button" id="btnChipHangHoaInbound" class="kv2-chip chip-blue" onclick="chuyenSubTabHangHoa('INBOUND')">
+              <i class="bi bi-box-arrow-in-down"></i>INBOUND
+            </button>
+          </div>
+          <div class="d-flex flex-wrap align-items-center gap-2" style="font-size: 0.78rem;">
+            <span class="badge bg-danger py-1 px-2 shadow-sm d-none" id="titleKieuHangHoa"><i class="bi bi-exclamation-triangle me-1"></i> PENDING ATTEMPT</span>
+            <span class="badge-pulse"></span>
+            <span class="opacity-75">Nạp lúc: <strong class="text-warning font-monospace" id="hangLastFetchTime">—</strong></span>
+            <span class="opacity-75 small" id="hangSheetTimeLabel"></span>
+            <span class="badge bg-info text-dark font-monospace" id="nextUpdateCountdown">30s</span>
+            <span class="badge bg-warning text-dark d-none" id="badgeCacheHangHoa" title="Đang giữ dữ liệu lưu ngầm do Sheet đang cập nhật"><i class="bi bi-shield-check me-1"></i>Lưu ngầm</span>
+            <span class="d-none d-xl-inline-flex align-items-center gap-1 opacity-75 small font-monospace">
+              <i class="bi bi-clock text-info"></i><span id="pendingCanvasLastUpdate">Last update: —</span>
+            </span>
+          </div>
         </div>
-        <div class="d-flex align-items-center gap-2">
+        <div class="d-flex align-items-center gap-2 flex-shrink-0">
           <button type="button" class="btn btn-sm btn-success fw-bold py-1 px-3 shadow-sm" id="btnMoModalBaoCaoAnh" onclick="moModalTaoAnhBaoCaoPending()">
             <i class="bi bi-camera-fill me-1"></i> Tạo Ảnh Báo Cáo
           </button>
-          <button type="button" class="btn btn-sm btn-primary fw-bold py-1 px-3 shadow-sm" id="btnManualSyncHangHoa" onclick="triggerManualHangHoaSync()">
+          <button type="button" class="btn btn-sm btn-light text-primary fw-bold py-1 px-3 shadow-sm" id="btnManualSyncHangHoa" onclick="triggerManualHangHoaSync()">
             <i class="bi bi-arrow-repeat me-1"></i> Cập nhật ngay
           </button>
+          <button type="button" class="kv2-help-btn" onclick="moModalHuongDanFTE('HANG_HOA')" title="Hướng dẫn nhanh mục Hàng Hóa &amp; Đơn HV">?</button>
         </div>
       </div>
 
@@ -1802,22 +2236,6 @@
       <!-- VÙNG 1: GIAO DIỆN CANVAS CHO PENDING ATTEMPT (Y HỆT MẪU CANVAS)                   -->
       <!-- ================================================================================= -->
       <div id="vungGiaoDienPending">
-        <!-- HEADER BANNER TỐI MÀU -->
-        <div class="canvas-hero-banner shadow-sm">
-          <div>
-            <div class="fw-bold" style="font-size: 1.1rem; letter-spacing: 0.4px;">THEO DÕI TỒN KHO TRONG NGÀY</div>
-            <div style="font-size: 0.78rem; color: #94a3b8; margin-top: 2px;">
-              Dữ liệu vận hành Inbound • Phân tích chi tiết theo Quận / Phường &amp; Điểm nóng cần ưu tiên xử lý
-            </div>
-          </div>
-          <div class="d-flex align-items-center flex-wrap gap-2">
-            <span class="canvas-update-pill">
-              <i class="bi bi-clock text-info"></i>
-              <span id="pendingCanvasLastUpdate">Last update: —</span>
-            </span>
-          </div>
-        </div>
-
         <!-- HÀNG 1: 2 THẺ KPI LỚN (TỔNG ĐƠN RỚT & ĐƠN RỚT HV) -->
         <div class="row g-3 mb-3" id="hangHoaKpiTopRow">
           <div class="col-12 col-md-6">
@@ -3840,9 +4258,9 @@
     </div>
   </div>
 
-  <!-- MODAL DUYỆT OFF (CHO FTE — CÓ THẺ MOBILE CARD KHÔNG KÉO NGANG) -->
+  <!-- MODAL DUYỆT OFF (CHO FTE — FULL-SCREEN MOBILE + THẺ KHÔNG KÉO NGANG) -->
   <div class="modal fade" id="modalDuyetOff" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable" style="max-width: 1380px;">
+    <div class="modal-dialog modal-xl modal-fullscreen-md-down modal-dialog-centered modal-dialog-scrollable" style="max-width: 1380px;">
       <div class="modal-content bg-light">
         <div class="modal-header bg-warning text-dark py-2 px-2 px-md-3 d-flex align-items-center justify-content-between gap-2">
           <div class="d-flex align-items-center gap-2" style="min-width:0;">
@@ -3860,9 +4278,9 @@
           </div>
         </div>
         <div class="modal-body p-2">
-          <!-- BỘ LỌC ƯU TIÊN NHANH ĐƠN XIN OFF (SMART TRIAGE) -->
+          <!-- BỘ LỌC ƯU TIÊN NHANH ĐƠN XIN OFF (SMART TRIAGE — MOBILE VUỐT 1 HÀNG GỌN) -->
           <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2 p-2 bg-white rounded-3 border shadow-sm">
-            <div id="barLocNhanhDuyetOff" class="d-flex flex-wrap gap-1"></div>
+            <div id="barLocNhanhDuyetOff" class="d-flex flex-nowrap flex-md-wrap overflow-auto gap-1 w-100 w-md-auto pb-1 pb-md-0"></div>
             <div class="input-group input-group-sm flex-grow-1 flex-md-grow-0" style="min-width: 180px; max-width: 100%;">
               <span class="input-group-text bg-white"><i class="bi bi-search text-primary"></i></span>
               <input type="text" class="form-control" placeholder="Tìm tên, ID, quận, phường..." oninput="window.timKiemTrongDuyetOff(this.value)">
@@ -3914,7 +4332,7 @@
 
   <!-- MODAL XẾP BACKUP ĐIỀU PHỐI -->
   <div class="modal fade" id="modalChiTietBackup" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-dialog modal-xl modal-fullscreen-md-down modal-dialog-centered modal-dialog-scrollable">
       <div class="modal-content bg-light">
         <div class="modal-header py-2 d-flex align-items-center justify-content-between" id="modalHeaderBackup" style="color: white;">
           <div class="d-flex align-items-center gap-2">
@@ -4123,6 +4541,22 @@
             <button type="button" class="btn btn-sm btn-primary fw-bold px-3" id="btnNextKv2Tour" onclick="window.chuyenBuocTour(1)">Tiếp theo →</button>
           </div>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- HỘP TÌM KIẾM & NHẢY NHANH CTRL + K (COMMAND PALETTE CHO PC / LAPTOP) -->
+  <div id="kv2CmdPaletteOverlay" onclick="if(event.target===this) window.dongBangTimNhanhCmd()">
+    <div class="kv2-cmd-dialog">
+      <div class="kv2-cmd-input-row">
+        <i class="bi bi-search text-primary fs-5"></i>
+        <input type="text" id="kv2CmdSearchInput" class="kv2-cmd-input" placeholder="Gõ tên / ID Rider, tên tab hoặc lệnh (VD: duyệt, preview, backup, rộng, gọn)..." oninput="window.renderDanhSachCmd()">
+        <span class="badge bg-light text-secondary border font-monospace">ESC</span>
+      </div>
+      <div class="kv2-cmd-list" id="kv2CmdResultsList"></div>
+      <div class="px-3 py-2 bg-light border-top d-flex justify-content-between small text-muted" style="font-size:11px;">
+        <span>💡 Tìm Rider sống hoặc mở nhanh bất kỳ bảng nào bằng bàn phím</span>
+        <span>↑↓ chọn • Enter mở</span>
       </div>
     </div>
   </div>
@@ -4387,7 +4821,7 @@
       }
     };
   </script>
-  <script src="/js/lich-off.js?v=20261221k"></script>
+  <script src="/js/lich-off.js?v=20261221l"></script>
   <script src="/js/thong-tin-rider.js?v=20261221h"></script>
   <script src="/js/profile_rider.js?v=20261221k"></script>
   <script src="/js/performance_rider.js?v=20261110"></script>
@@ -6353,14 +6787,16 @@ let currentModalAllOrders = [];
       }
     }
 
-    // ========= TRUNG TÂM ĐIỀU HÀNH NHANH ADMIN / FTE (4 KPI) =========
-    window.toggleAdminControlCenter = function() {
-      const row = document.getElementById('adminCcCardsRow');
-      const btn = document.getElementById('btnToggleAdminCc');
-      if (!row) return;
-      const hidden = row.style.display === 'none';
-      row.style.display = hidden ? '' : 'none';
-      if (btn) btn.innerHTML = hidden ? '<i class="bi bi-chevron-up me-1"></i>Thu gọn' : '<i class="bi bi-chevron-down me-1"></i>Mở KPI';
+    // ========= TRUNG TÂM ĐIỀU HÀNH NHANH ADMIN / FTE (2 CHẾ ĐỘ: TICKER 1 DÒNG <-> 4 THẺ KPI) =========
+    window.toggleAdminControlCenter = function(forceTicker) {
+      const ticker = document.getElementById('adminCcTickerRow');
+      const expanded = document.getElementById('adminCcExpandedWrap');
+      if (!ticker || !expanded) return;
+      const isCurrentlyTicker = !ticker.classList.contains('d-none');
+      const toTicker = typeof forceTicker === 'boolean' ? forceTicker : !isCurrentlyTicker;
+      ticker.classList.toggle('d-none', !toTicker);
+      expanded.classList.toggle('d-none', toTicker);
+      try { localStorage.setItem('KV2_ADMIN_CC_MODE', toTicker ? 'ticker' : 'cards'); } catch (e) {}
     };
 
     window.capNhatKpiAdminControlCenter = function(partial = {}) {
@@ -6369,6 +6805,14 @@ let currentModalAllOrders = [];
         const sub = document.getElementById('ccSubDonTon');
         if (el) el.innerText = `${partial.pendingTong} đơn`;
         if (sub) sub.innerText = `HV: ${partial.pendingHv || 0} • Q2: ${partial.pendingQ2 || 0} • Q7: ${partial.pendingQ7 || 0}`;
+        const tkDon = document.getElementById('tkKpiDonTon');
+        const tkHv = document.getElementById('tkKpiHv');
+        if (tkDon) tkDon.innerText = `${partial.pendingTong}`;
+        if (tkHv) {
+          const hvCnt = Number(partial.pendingHv || 0);
+          tkHv.innerText = `${hvCnt} HV`;
+          tkHv.classList.toggle('d-none', hvCnt <= 0);
+        }
       }
       if (partial.bkDeliToday !== undefined) {
         const el = document.getElementById('ccKpiBkDeli');
@@ -6378,6 +6822,8 @@ let currentModalAllOrders = [];
           const dateLabel = partial.bkDeliDate ? `Ngày ${partial.bkDeliDate}` : 'Hôm nay';
           sub.innerText = `${dateLabel} • COT 1: ${partial.bkDeliC1 || 0} | COT 2: ${partial.bkDeliC2 || 0} • Bấm xếp ngay`;
         }
+        const tkBk = document.getElementById('tkKpiBkDeli');
+        if (tkBk) tkBk.innerText = `${partial.bkDeliToday} Cần BK`;
       }
       if (Array.isArray(partial.pendingOffList)) {
         const list = partial.pendingOffList;
@@ -6388,7 +6834,26 @@ let currentModalAllOrders = [];
         const over = waitingApprove.filter(x => x.hasOverLimitTag || Number(x.soNgayOffTuanCuaDon || 0) >= 2).length;
         const el = document.getElementById('ccKpiDonOff');
         const sub = document.getElementById('ccSubDonOff');
-        if (el) el.innerText = `${cnt} đơn`;
+        const cardOff = document.getElementById('ccCardDonOff');
+        const badgeNow = document.getElementById('ccBadgeDuyetNgay');
+        const iconOff = document.getElementById('ccIconDonOff');
+        if (el) {
+          el.innerText = `${cnt} đơn`;
+          el.className = cnt > 0 ? 'cc-kpi-value text-danger font-monospace' : 'cc-kpi-value text-success font-monospace';
+        }
+        if (cardOff) cardOff.classList.toggle('is-alert-card', cnt > 0);
+        if (badgeNow) badgeNow.classList.toggle('d-none', cnt <= 0);
+        if (iconOff) iconOff.classList.toggle('d-none', cnt > 0);
+
+        const tkItemOff = document.getElementById('tkItemDonOff');
+        const tkOff = document.getElementById('tkKpiDonOff');
+        const tkBadge = document.getElementById('tkBadgeDuyetNgay');
+        const tkIcon = document.getElementById('tkIconDonOff');
+        if (tkOff) tkOff.innerText = `${cnt} đơn`;
+        if (tkItemOff) tkItemOff.classList.toggle('is-alert', cnt > 0);
+        if (tkBadge) tkBadge.classList.toggle('d-none', cnt <= 0);
+        if (tkIcon) tkIcon.className = cnt > 0 ? 'bi bi-bell-fill text-danger' : 'bi bi-calendar2-check-fill text-success';
+
         if (sub) {
           const parts = [];
           if (conflicts > 0) parts.push(`🚨 ${conflicts} trùng slot`);
@@ -6408,14 +6873,224 @@ let currentModalAllOrders = [];
         const sub = document.getElementById('ccSubNhanSu');
         if (el) el.innerText = `${window.ridersData.length} RD`;
         if (sub) sub.innerText = 'Nhấn để mở Performance Today';
+        const tkNs = document.getElementById('tkKpiNhanSu');
+        if (tkNs) tkNs.innerText = `${window.ridersData.length} RD`;
       }
     };
+
+    // ========= CHẾ ĐỘ TOÀN MÀN HÌNH, MẬT ĐỘ BẢNG & PHÍM TẮT CTRL + K (PC/LAPTOP) =========
+    window.apDungTuyChonHienThiPC = function() {
+      let isFull = false;
+      let isCompact = false;
+      try {
+        isFull = localStorage.getItem('KV2_DESKTOP_WIDTH_MODE') === 'full';
+        isCompact = localStorage.getItem('KV2_TABLE_COMPACT') === '1';
+      } catch (e) {}
+      document.body.classList.toggle('kv2-full-width', isFull);
+      document.body.classList.toggle('kv2-table-compact', isCompact);
+      const btnW = document.getElementById('btnDesktopWidthToggle');
+      if (btnW) {
+        btnW.classList.toggle('is-on', isFull);
+        btnW.title = isFull ? 'Đang mở Toàn màn hình 100% (bấm về chuẩn 1660px)' : 'Bật chế độ Toàn màn hình (100%)';
+      }
+      document.querySelectorAll('.lbl-density-btn').forEach(el => {
+        el.textContent = isCompact ? 'Thoáng bảng' : 'Gọn bảng';
+      });
+      const menuLbl = document.getElementById('lblMenuDensityState');
+      if (menuLbl) {
+        menuLbl.textContent = isCompact ? 'Mật độ bảng: Gọn (bấm đổi Thoáng)' : 'Mật độ bảng: Thoáng (bấm đổi Gọn)';
+      }
+    };
+
+    window.toggleDesktopWidthKv2 = function() {
+      const next = !document.body.classList.contains('kv2-full-width');
+      try { localStorage.setItem('KV2_DESKTOP_WIDTH_MODE', next ? 'full' : 'wide'); } catch (e) {}
+      window.apDungTuyChonHienThiPC();
+      if (typeof window.kv2Toast === 'function') {
+        window.kv2Toast(next ? '🖥️ Đã mở Toàn màn hình (100%)!' : '🖥️ Đã về khung chuẩn rộng 1660px!', 'info', 2600);
+      }
+    };
+
+    window.toggleTableDensityKv2 = function() {
+      const next = !document.body.classList.contains('kv2-table-compact');
+      try { localStorage.setItem('KV2_TABLE_COMPACT', next ? '1' : '0'); } catch (e) {}
+      window.apDungTuyChonHienThiPC();
+      if (typeof window.kv2Toast === 'function') {
+        window.kv2Toast(next ? '📐 Đã bật mật độ bảng GỌN (nhiều dòng hơn trên màn hình)!' : '✨ Đã chuyển về mật độ bảng THOÁNG!', 'info', 2600);
+      }
+    };
+
+    window._kv2CmdCurrentList = [];
+    window._kv2CmdSelectedIdx = 0;
+
+    window.layDanhSachLenhCmd = function() {
+      const u = window.currentUser || {};
+      const roleU = String(u.role || '').toUpperCase();
+      if (roleU === 'RIDER') return [];
+      const isSuper = roleU === 'SUPER_ADMIN';
+      const perms = u.permissions || {};
+      const canView = (key) => isSuper || Boolean(perms[key]?.view);
+      const items = [];
+
+      if (canView('lichOff')) {
+        items.push({ icon: 'bi-ui-checks text-warning', title: 'Duyệt đơn xin OFF chờ duyệt', hint: 'Thao tác', keys: 'duyet off don phep cho duyet', run: () => moBangDuyetOff() });
+        items.push({ icon: 'bi-calendar2-range-fill text-primary', title: 'Preview lịch OFF tuần sau (theo nhóm)', hint: 'Thao tác', keys: 'preview tuan sau nhom duyet tong', run: () => window.moModalPreviewOffTuanSau && window.moModalPreviewOffTuanSau() });
+        items.push({ icon: 'bi-folder2-open text-dark', title: 'Tổng hợp tất cả đơn OFF & Log duyệt phép', hint: 'Thao tác', keys: 'tong hop don log duyet phep', run: () => window.moModalTongHopDonXinPhep && window.moModalTongHopDonXinPhep() });
+        items.push({ icon: 'bi-journal-check text-primary', title: 'Xem Nhật ký (Log) duyệt phép', hint: 'Thao tác', keys: 'log nhat ky duyet phep fte', run: () => window.moModalLogDuyetPhep && window.moModalLogDuyetPhep() });
+        items.push({ icon: 'bi-table text-primary', title: 'Đăng ký / Điền OFF hàng loạt theo tuần', hint: 'Thao tác', keys: 'dien off dang ky lich tuan', run: () => moBangDangKyAllRider() });
+        items.push({ icon: 'bi-motorcycle text-success', title: 'Xếp Backup DELI hôm nay', hint: 'Backup', keys: 'backup bk deli xep tuyen', run: () => window.moXepBackupDeliHomNayNgay && window.moXepBackupDeliHomNayNgay() });
+        items.push({ icon: 'bi-box-seam text-warning', title: 'Xếp Backup PICK hôm nay', hint: 'Backup', keys: 'backup bk pick lay hang', run: () => typeof moModalBackup === 'function' && moModalBackup('PICK') });
+        items.push({ icon: 'bi-calendar2-week-fill text-primary', title: 'Mở tab Lịch OFF & Ma trận', hint: 'Tab', keys: 'tab lich off ma tran', run: () => chuyenTab('lichOff') });
+      }
+      if (canView('tuyenRider')) items.push({ icon: 'bi-geo-alt-fill text-success', title: 'Mở tab Tuyến Rider', hint: 'Tab', keys: 'tab tuyen rider danh sach', run: () => chuyenTab('tuyenRider') });
+      if (canView('hangHoa')) {
+        items.push({ icon: 'bi-exclamation-triangle-fill text-danger', title: 'Mở Hàng Hóa — Pending Attempt (Đơn tồn & HV)', hint: 'Tab', keys: 'hang hoa pending ton hv', run: () => chuyenSubTabHangHoa('PENDING') });
+        items.push({ icon: 'bi-box-arrow-in-down text-primary', title: 'Mở Hàng Hóa — Inbound (Sản lượng)', hint: 'Tab', keys: 'hang hoa inbound san luong', run: () => chuyenSubTabHangHoa('INBOUND') });
+      }
+      if (canView('performance')) items.push({ icon: 'bi-speedometer2 text-primary', title: 'Mở tab Performance', hint: 'Tab', keys: 'tab performance hieu suat', run: () => chuyenTab('performance') });
+      if (canView('diemDanh')) items.push({ icon: 'bi-qr-code-scan text-dark', title: 'Mở tab Điểm Danh QR (COT 1 & COT 2)', hint: 'Tab', keys: 'tab diem danh qr cot', run: () => chuyenTab('diemDanh') });
+      if (canView('doiDes')) items.push({ icon: 'bi-arrow-left-right text-info', title: 'Mở tab Đổi Des', hint: 'Tab', keys: 'tab doi des', run: () => chuyenTab('doiDes') });
+      if (canView('lichXe')) items.push({ icon: 'bi-truck text-secondary', title: 'Mở tab Lịch Xe', hint: 'Tab', keys: 'tab lich xe', run: () => chuyenTab('lichXe') });
+      if (canView('thongTinRider')) items.push({ icon: 'bi-info-circle-fill text-info', title: 'Mở tab Thông Tin Chung', hint: 'Tab', keys: 'tab thong tin chung', run: () => chuyenTab('thongTinRider') });
+
+      items.push({ icon: 'bi-book-half text-primary', title: 'Mở Hướng dẫn vận hành từng mục (FTE)', hint: 'Hướng dẫn', keys: 'huong dan fte help', run: () => moModalHuongDanFTE() });
+      items.push({ icon: 'bi-arrows-fullscreen text-info', title: 'Bật / Tắt Toàn màn hình 100%', hint: 'Hiển thị', keys: 'rong full man hinh width', run: () => window.toggleDesktopWidthKv2() });
+      items.push({ icon: 'bi-list-ul text-secondary', title: 'Đổi mật độ bảng (Gọn ↔ Thoáng)', hint: 'Hiển thị', keys: 'gon thoang mat do bang compact', run: () => window.toggleTableDensityKv2() });
+      items.push({ icon: 'bi-grid-1x2-fill text-primary', title: 'Thu gọn / Mở rộng thanh 4 KPI đầu trang', hint: 'Hiển thị', keys: 'kpi control center thu gon mo rong ticker', run: () => window.toggleAdminControlCenter() });
+      if (isSuper) {
+        items.push({ icon: 'bi-shield-lock-fill text-warning', title: 'Quản lý Phân quyền FTE', hint: 'Admin', keys: 'admin phan quyen fte', run: () => moModalQuanLyFTE() });
+      }
+      return items;
+    };
+
+    window.moBangTimNhanhCmd = function() {
+      const roleU = String(window.currentUser?.role || '').toUpperCase();
+      if (!window.currentUser || roleU === 'RIDER') return;
+      const ov = document.getElementById('kv2CmdPaletteOverlay');
+      const inp = document.getElementById('kv2CmdSearchInput');
+      if (!ov || !inp) return;
+      ov.classList.add('is-open');
+      inp.value = '';
+      window._kv2CmdSelectedIdx = 0;
+      window.renderDanhSachCmd();
+      setTimeout(() => inp.focus(), 40);
+    };
+
+    window.dongBangTimNhanhCmd = function() {
+      document.getElementById('kv2CmdPaletteOverlay')?.classList.remove('is-open');
+    };
+
+    window.renderDanhSachCmd = function() {
+      const listEl = document.getElementById('kv2CmdResultsList');
+      const kwRaw = (document.getElementById('kv2CmdSearchInput')?.value || '').trim();
+      const kw = kwRaw.toLowerCase();
+      const kwAscii = kw.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
+      if (!listEl) return;
+
+      const baseCmds = window.layDanhSachLenhCmd().filter(it => {
+        if (!kw) return true;
+        const hay = `${it.title} ${it.hint} ${it.keys || ''}`.toLowerCase();
+        const hayAscii = hay.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
+        return hay.includes(kw) || hayAscii.includes(kwAscii);
+      });
+
+      const riderHits = [];
+      if (kw.length >= 2 && Array.isArray(window.ridersData)) {
+        for (const rd of window.ridersData) {
+          const hay = `${rd.id || ''} ${rd.name || ''} ${rd.quanDeli || ''} ${rd.phuongDeli || ''}`.toLowerCase();
+          const hayAscii = hay.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
+          if (hay.includes(kw) || hayAscii.includes(kwAscii)) {
+            riderHits.push({
+              icon: 'bi-person-badge-fill text-primary',
+              title: `${rd.name} (${rd.id}) — ${rd.ca || ''} • ${rd.quanDeli || ''}${rd.phuongDeli ? ' (P.' + rd.phuongDeli + ')' : ''}`,
+              hint: 'Rider',
+              run: () => {
+                chuyenTab('tuyenRider');
+                const inp = document.getElementById('riderSearch');
+                if (inp) {
+                  inp.value = String(rd.id || rd.name || '');
+                  if (typeof filterRiderData === 'function') filterRiderData();
+                }
+              }
+            });
+            if (riderHits.length >= 8) break;
+          }
+        }
+      }
+
+      const combined = [...riderHits, ...baseCmds.slice(0, 14)];
+      window._kv2CmdCurrentList = combined;
+      if (window._kv2CmdSelectedIdx >= combined.length) window._kv2CmdSelectedIdx = 0;
+
+      if (combined.length === 0) {
+        listEl.innerHTML = '<div class="p-3 text-center text-muted small">Không tìm thấy lệnh hoặc Rider khớp từ khóa.</div>';
+        return;
+      }
+
+      listEl.innerHTML = combined.map((it, i) => `
+        <div class="kv2-cmd-item ${i === window._kv2CmdSelectedIdx ? 'is-selected' : ''}" onclick="window.thucThiLenhCmd(${i})">
+          <span class="text-truncate"><i class="bi ${it.icon} me-2"></i><b>${window.escapeHtmlSafe(it.title)}</b></span>
+          <span class="badge bg-light text-secondary border flex-shrink-0">${window.escapeHtmlSafe(it.hint)}</span>
+        </div>`).join('');
+    };
+
+    window.thucThiLenhCmd = function(idx) {
+      const item = window._kv2CmdCurrentList[idx];
+      window.dongBangTimNhanhCmd();
+      if (item && typeof item.run === 'function') item.run();
+    };
+
+    document.addEventListener('keydown', function(e) {
+      const ov = document.getElementById('kv2CmdPaletteOverlay');
+      const isOpen = Boolean(ov && ov.classList.contains('is-open'));
+      if ((e.ctrlKey || e.metaKey) && String(e.key || '').toLowerCase() === 'k') {
+        e.preventDefault();
+        if (isOpen) window.dongBangTimNhanhCmd();
+        else window.moBangTimNhanhCmd();
+        return;
+      }
+      if (!isOpen && e.key === '/' && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName) && !document.querySelector('.modal.show')) {
+        const roleU = String(window.currentUser?.role || '').toUpperCase();
+        if (window.currentUser && roleU !== 'RIDER') {
+          e.preventDefault();
+          window.moBangTimNhanhCmd();
+        }
+        return;
+      }
+      if (!isOpen) return;
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        window.dongBangTimNhanhCmd();
+      } else if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        const len = window._kv2CmdCurrentList.length;
+        if (len > 0) {
+          window._kv2CmdSelectedIdx = (window._kv2CmdSelectedIdx + 1) % len;
+          window.renderDanhSachCmd();
+        }
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        const len = window._kv2CmdCurrentList.length;
+        if (len > 0) {
+          window._kv2CmdSelectedIdx = (window._kv2CmdSelectedIdx - 1 + len) % len;
+          window.renderDanhSachCmd();
+        }
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        window.thucThiLenhCmd(window._kv2CmdSelectedIdx);
+      }
+    });
 
     async function khoiTaoAdminControlCenter(isStaff) {
       const strip = document.getElementById('adminControlCenterStrip');
       if (!strip) return;
       strip.style.display = isStaff ? 'block' : 'none';
       if (!isStaff) return;
+      window.apDungTuyChonHienThiPC();
+      let savedMode = '';
+      try { savedMode = localStorage.getItem('KV2_ADMIN_CC_MODE') || ''; } catch (e) {}
+      const defaultToTicker = savedMode ? (savedMode === 'ticker') : (window.innerWidth >= 768);
+      window.toggleAdminControlCenter(defaultToTicker);
       if (typeof window.tinhNhanhSoBkDeliHomNay === 'function') window.tinhNhanhSoBkDeliHomNay();
     }
 
@@ -6952,7 +7627,20 @@ let currentUser = null;
       const isOtherFte = roleUpper === 'FTE_OTHER_KV';
 
       const btnGuideFte = document.getElementById('btnOpenGuideFteTop');
-      if (btnGuideFte) btnGuideFte.style.display = isRider ? 'none' : 'inline-flex';
+      if (btnGuideFte) btnGuideFte.style.display = isRider ? 'none' : 'flex';
+      const adminDropSec = document.getElementById('kv2DropdownAdminSection');
+      if (adminDropSec) adminDropSec.style.display = roleUpper === 'SUPER_ADMIN' ? 'block' : 'none';
+      const avEl = document.getElementById('kv2NavAvatarInitials');
+      if (avEl) {
+        const words = String(user.name || 'KV').trim().split(/\s+/).filter(Boolean);
+        avEl.innerText = words.length >= 2
+          ? (words[words.length - 2][0] + words[words.length - 1][0]).toUpperCase()
+          : String(user.name || 'KV').substring(0, 2).toUpperCase();
+      }
+      const ddTitle = document.getElementById('kv2DropdownUserTitle');
+      const ddSub = document.getElementById('kv2DropdownUserSub');
+      if (ddTitle) ddTitle.innerText = user.name || user.username || user.id || 'Người dùng KV2';
+      if (ddSub) ddSub.innerText = `${roleUpper}${user.id ? ' • ID: ' + user.id : ''}${user.coverage ? ' • ' + user.coverage : ''}`;
       document.body.classList.toggle('role-rider', isRider);
 
             if (roleUpper === 'SUPER_ADMIN') {
@@ -6965,8 +7653,8 @@ let currentUser = null;
           badgeMob.className = 'badge bg-warning text-dark font-monospace';
           badgeMob.innerText = `👑 ${user.name}`;
         }
-        if (btnAdmin) btnAdmin.style.display = 'inline-block';
-        if (btnAccAdmin) btnAccAdmin.style.display = 'inline-flex';
+        if (btnAdmin) btnAdmin.style.display = 'flex';
+        if (btnAccAdmin) btnAccAdmin.style.display = 'flex';
         const subBarHH = document.getElementById('barSubTabHangHoaMobile');
         if (subBarHH) subBarHH.classList.remove('d-none');
         capNhatThanhDayStaffMobileTheoQuyen(user);
