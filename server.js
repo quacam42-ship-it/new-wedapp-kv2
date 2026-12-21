@@ -7242,6 +7242,17 @@ app.post('/api/xin-off/update', requireAuth, async (req, res) => {
     const riderName = req.authAccess.role === 'RIDER' ? req.authAccess.name : (bodyRiderName || existingRow[2] || '');
     const keptRequestId = String(existingRow[10] || requestId || `REQ_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`).trim();
 
+    // Chống lách cổng đăng ký tuần sau bằng cách tạo đơn tuần này rồi sửa sang ngày tuần sau (T2–T4)
+    if (req.authAccess.role === 'RIDER' && !isDemoRiderId(riderId) && !isFullWeek) {
+      const scopeUpd = kiemTraNgayCoThuocTuanSauHoacXaHonVN(ngayBatDau, ngayKetThuc, selectedDates);
+      if (scopeUpd.hasBeyondNextWeek) {
+        return { status: 400, body: { success: false, message: '⏳ Ngày bạn chọn vượt quá tuần sau. Bạn vui lòng đợi tới ngày mở cổng đăng ký!' } };
+      }
+      if (scopeUpd.hasNextWeek && scopeUpd.isMonToWed) {
+        return { status: 403, body: { success: false, message: '🔒 Cổng đăng ký lịch OFF tuần sau chỉ mở từ Thứ 5 đến hết Thứ 7 hằng tuần. Bạn vui lòng đợi tới ngày mở cổng đăng ký!' } };
+      }
+    }
+
     const { ngayNghiHienThi, totalDaysFinal, tongNgayText, hopLe } = buildXinOffDateInfo(
       ngayBatDau, ngayKetThuc, selectedDates, tongNgay, Boolean(isFullWeek)
     );
@@ -7325,22 +7336,112 @@ function kiemTraTrongKhungDangKyTuanSauVN() {
   return dow === 4 || dow === 5 || dow === 6;
 }
 
+function kiemTraNgayCoThuocTuanSauHoacXaHonVN(ngayBatDau, ngayKetThuc, selectedDates) {
+  const todayVN = getTodayVNDateObj();
+  const dowVN = todayVN.getDay(); // 0=CN, 1=T2..3=T4, 4=T5..6=T7
+  const currWk = layKhungTuanMonSun(todayVN);
+  const nextMon = new Date(currWk.mon.getFullYear(), currWk.mon.getMonth(), currWk.mon.getDate() + 7);
+  nextMon.setHours(0, 0, 0, 0);
+  const nextSun = new Date(nextMon.getFullYear(), nextMon.getMonth(), nextMon.getDate() + 6);
+  nextSun.setHours(23, 59, 59, 999);
+
+  const isoList = [];
+  if (Array.isArray(selectedDates) && selectedDates.length > 0) {
+    selectedDates.forEach(s => { if (s) isoList.push(String(s).trim()); });
+  } else {
+    if (ngayBatDau) isoList.push(String(ngayBatDau).trim());
+    if (ngayKetThuc) isoList.push(String(ngayKetThuc).trim());
+  }
+
+  let hasNextWeek = false;
+  let hasBeyondNextWeek = false;
+  const parseIsoMs = (iso) => {
+    const p = String(iso || '').split('-').map(Number);
+    if (p.length !== 3 || !p[0] || !p[1] || !p[2]) return null;
+    const d = new Date(p[0], p[1] - 1, p[2]);
+    d.setHours(12, 0, 0, 0);
+    return isNaN(d.getTime()) ? null : d.getTime();
+  };
+
+  if (isoList.length === 2 && !Array.isArray(selectedDates)) {
+    const sMs = parseIsoMs(isoList[0]);
+    const eMs = parseIsoMs(isoList[1]);
+    if (sMs !== null && eMs !== null && eMs >= sMs) {
+      if (sMs <= nextSun.getTime() && eMs >= nextMon.getTime()) hasNextWeek = true;
+      if (eMs > nextSun.getTime()) hasBeyondNextWeek = true;
+    }
+  } else {
+    isoList.forEach(iso => {
+      const ms = parseIsoMs(iso);
+      if (ms === null) return;
+      if (ms >= nextMon.getTime() && ms <= nextSun.getTime()) hasNextWeek = true;
+      if (ms > nextSun.getTime()) hasBeyondNextWeek = true;
+    });
+  }
+
+  return {
+    dowVN,
+    isMonToWed: dowVN === 1 || dowVN === 2 || dowVN === 3,
+    isThuToSat: dowVN === 4 || dowVN === 5 || dowVN === 6,
+    isSunday: dowVN === 0,
+    hasNextWeek,
+    hasBeyondNextWeek
+  };
+}
+
 app.post('/api/xin-off/create', requireAuth, async (req, res) => {
   try {
-    const { riderId: bodyRiderId, riderName: bodyRiderName, ngayBatDau, ngayKetThuc, selectedDates, tongNgay, lyDo, hinhAnhBase64, isWeeklyNextWeek, isFullWeek } = req.body;
+    const { riderId: bodyRiderId, riderName: bodyRiderName, ngayBatDau, ngayKetThuc, selectedDates, tongNgay, lyDo, hinhAnhBase64, isWeeklyNextWeek, isFullWeek, isSundayAfterLock } = req.body;
     const riderId = req.authAccess.role === 'RIDER' ? req.authAccess.id : String(bodyRiderId || '').trim();
     const riderName = req.authAccess.role === 'RIDER' ? req.authAccess.name : String(bodyRiderName || '').trim();
     if (!riderId) return res.status(400).json({ success: false, message: 'Thiếu mã Rider!' });
-    if (isWeeklyNextWeek && !kiemTraTrongKhungDangKyTuanSauVN()) {
+
+    const isDemoAcc = isDemoRiderId(riderId);
+    // Cổng đăng ký lịch tuần sau: Acc giả Sandbox (999999) được phép mở để test, Rider thật BẮT BUỘC khóa đúng khung giờ Thứ 5 -> Thứ 7
+    if (isWeeklyNextWeek && !isDemoAcc && !kiemTraTrongKhungDangKyTuanSauVN()) {
       return res.status(403).json({
         success: false,
-        message: 'Cổng đăng ký lịch OFF tuần sau chỉ mở từ Thứ 5 đến hết Thứ 7 hằng tuần!'
+        message: '🔒 Cổng đăng ký lịch OFF tuần sau chỉ mở từ Thứ 5 đến hết Thứ 7 hằng tuần! Bạn vui lòng đợi tới ngày mở cổng đăng ký.'
       });
     }
 
-    const { ngayNghiHienThi, totalDaysFinal, tongNgayText, hopLe } = buildXinOffDateInfo(
+    let sundayLateNotice = false;
+    if (!isWeeklyNextWeek && !isFullWeek && req.authAccess.role === 'RIDER') {
+      const dateScope = kiemTraNgayCoThuocTuanSauHoacXaHonVN(ngayBatDau, ngayKetThuc, selectedDates);
+      if (!isDemoAcc) {
+        if (dateScope.hasBeyondNextWeek) {
+          return res.status(400).json({
+            success: false,
+            message: '⏳ Ngày bạn chọn vượt quá tuần sau. Bạn vui lòng đợi tới khung Thứ 5 → Thứ 7 trước tuần đó khi mở cổng đăng ký!'
+          });
+        }
+        if (dateScope.hasNextWeek) {
+          if (dateScope.isMonToWed) {
+            return res.status(403).json({
+              success: false,
+              message: '🔒 Chưa tới ngày mở cổng đăng ký lịch OFF tuần sau (Thứ 5 → Thứ 7 hằng tuần). Bạn vui lòng đợi tới ngày mở cổng đăng ký!'
+            });
+          }
+          if (dateScope.isThuToSat) {
+            return res.status(400).json({
+              success: false,
+              redirectToNextWeek: true,
+              message: '📅 Ngày bạn chọn thuộc tuần sau — Cổng đăng ký lịch OFF tuần sau đang MỞ (Thứ 5 → Thứ 7). Vui lòng đăng ký tại bảng "Đăng ký lịch tuần sau"!'
+            });
+          }
+          if (dateScope.isSunday) {
+            sundayLateNotice = true;
+          }
+        }
+      } else if (isSundayAfterLock && dateScope.hasNextWeek) {
+        sundayLateNotice = true;
+      }
+    }
+
+    const { ngayNghiHienThi, totalDaysFinal, tongNgayText, hopLe: rawHopLe } = buildXinOffDateInfo(
       ngayBatDau, ngayKetThuc, selectedDates, tongNgay, Boolean(isFullWeek)
     );
+    const hopLe = sundayLateNotice ? 'Sau chốt CN (Liên hệ Phúc Anh)' : rawHopLe;
 
     // Xác thực chống tách đơn 1 ngày & kiểm tra trùng slot phía Server (từ RAM cache < 1ms)
     const [allOffRows, riderPack] = await Promise.all([
@@ -7359,7 +7460,7 @@ app.post('/api/xin-off/create', requireAuth, async (req, res) => {
       return res.status(checkRule.status || 400).json({ success: false, message: checkRule.message });
     }
 
-    if (isDemoRiderId(riderId)) {
+    if (isDemoAcc) {
       const demoTs = new Date().toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' });
       const demoReqId = `DEMO_REQ_${Date.now()}`;
       demoRiderSandbox.requests.push({
@@ -7382,7 +7483,9 @@ app.post('/api/xin-off/create', requireAuth, async (req, res) => {
       return res.json({
         success: true,
         requestId: demoReqId,
-        message: '[CHẾ ĐỘ TEST DEMO] Đã gửi đơn thử nghiệm thành công (chỉ lưu tạm trong RAM, KHÔNG ghi lên Sheet thật)!'
+        message: sundayLateNotice
+          ? '[CHẾ ĐỘ TEST DEMO] Đã gửi đơn thử nghiệm thành công! (Lưu ý Chủ nhật: Đã chốt xong lịch tuần sau, vui lòng liên hệ Phúc Anh để được duyệt đơn — KHÔNG ghi lên Sheet thật)'
+          : '[CHẾ ĐỘ TEST DEMO] Đã gửi đơn thử nghiệm thành công (chỉ lưu tạm trong RAM, KHÔNG ghi lên Sheet thật)!'
       });
     }
 
@@ -7405,10 +7508,10 @@ app.post('/api/xin-off/create', requireAuth, async (req, res) => {
 
     scheduleCoalescedAdminXinOffPush({
       riderLabel: `${riderName} (${riderId})`,
-      title: isFullWeek ? '💪 Đăng ký làm FULL tuần sau' : (isWeeklyNextWeek ? '📅 Đăng ký lịch OFF tuần sau mới' : '📋 Đơn xin OFF mới cần duyệt'),
+      title: isFullWeek ? '💪 Đăng ký làm FULL tuần sau' : (isWeeklyNextWeek ? '📅 Đăng ký lịch OFF tuần sau mới' : (sundayLateNotice ? '⚠️ Đơn OFF tuần sau (Sau chốt CN)' : '📋 Đơn đăng ký OFF mới cần duyệt')),
       body: isFullWeek
         ? `${riderName} (${riderId}) đăng ký làm FULL tuần sau (${ngayNghiHienThi})`
-        : `${riderName} (${riderId}) xin nghỉ ${ngayNghiHienThi} (${totalDaysFinal} ngày)`,
+        : `${riderName} (${riderId}) xin nghỉ ${ngayNghiHienThi} (${totalDaysFinal} ngày)${sundayLateNotice ? ' — Sau chốt CN' : ''}`,
       url: '/'
     });
 
@@ -7417,7 +7520,11 @@ app.post('/api/xin-off/create', requireAuth, async (req, res) => {
       requestId,
       message: isFullWeek
         ? 'Đã gửi đăng ký làm FULL tuần sau thành công!'
-        : (isWeeklyNextWeek ? 'Đã gửi đăng ký lịch OFF tuần sau thành công!' : 'Gửi đơn xin OFF thành công!')
+        : (isWeeklyNextWeek
+            ? 'Đã gửi đăng ký lịch OFF tuần sau thành công!'
+            : (sundayLateNotice
+                ? 'Đã gửi đơn đăng ký OFF thành công! Lưu ý: Đã chốt xong lịch tuần sau, bạn vui lòng liên hệ Phúc Anh để được duyệt đơn.'
+                : 'Gửi đơn đăng ký OFF thành công!'))
     });
   } catch (error) { res.status(500).json({ success: false, message: error.message }); }
 });

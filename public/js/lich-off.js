@@ -3,6 +3,17 @@ if (typeof API_BASE === 'undefined') {
   window.API_BASE = '/api';
 }
 
+function kv2Notify(msg, type = 'auto', durationMs = 0) {
+  if (typeof window.kv2Toast === 'function') window.kv2Toast(msg, type, durationMs);
+  else alert(msg);
+}
+
+async function kv2AskConfirm(optsOrMsg) {
+  if (typeof window.kv2Confirm === 'function') return await window.kv2Confirm(optsOrMsg);
+  const msg = typeof optsOrMsg === 'string' ? optsOrMsg : (optsOrMsg?.message || 'Xác nhận thao tác?');
+  return window.confirm(msg);
+}
+
 // CÁC BIẾN TOÀN CỤC CHO BẢNG ĐIỀN OFF MỚI
 let sessionDraftMap = {};
 let cachedPayloadNewOff = null;
@@ -588,6 +599,72 @@ function kiemTraDonTrongTuanGuiClient(ngayNghiStr, timestampStr) {
   });
 }
 
+function layKhungTuanSauClient() {
+  const today = layNgayHomNayVNClient();
+  const currWk = layKhungTuanMonSunClient(today);
+  const monCurr = new Date(currWk.startMs);
+  const nextMon = new Date(monCurr.getFullYear(), monCurr.getMonth(), monCurr.getDate() + 7);
+  nextMon.setHours(0, 0, 0, 0);
+  const nextSun = new Date(nextMon.getFullYear(), nextMon.getMonth(), nextMon.getDate() + 6);
+  nextSun.setHours(23, 59, 59, 999);
+  const pad = (n) => String(n).padStart(2, '0');
+  return {
+    startMs: nextMon.getTime(),
+    endMs: nextSun.getTime(),
+    currEndMs: currWk.endMs,
+    label: `${pad(nextMon.getDate())}/${pad(nextMon.getMonth() + 1)} → ${pad(nextSun.getDate())}/${pad(nextSun.getMonth() + 1)}`
+  };
+}
+
+function phanTichPhamViNgayTuanSauClient(startIso, endIso) {
+  const nw = layKhungTuanSauClient();
+  const res = {
+    hasNextWeek: false,
+    hasBeyondNextWeek: false,
+    nextWeekPickedIsos: [],
+    nextWeekLabel: nw.label
+  };
+  if (!startIso) return res;
+  const p1 = String(startIso).trim().split('-').map(Number);
+  if (p1.length !== 3 || !p1[0] || !p1[1] || !p1[2]) return res;
+  const sDt = new Date(p1[0], p1[1] - 1, p1[2]);
+  sDt.setHours(12, 0, 0, 0);
+  let eDt = new Date(sDt.getTime());
+  if (endIso) {
+    const p2 = String(endIso).trim().split('-').map(Number);
+    if (p2.length === 3 && p2[0] && p2[1] && p2[2]) {
+      const parsedEnd = new Date(p2[0], p2[1] - 1, p2[2]);
+      parsedEnd.setHours(12, 0, 0, 0);
+      if (parsedEnd >= sDt) eDt = parsedEnd;
+    }
+  }
+  const pad = (n) => String(n).padStart(2, '0');
+  for (let dt = new Date(sDt), guard = 0; dt <= eDt && guard < 31; dt.setDate(dt.getDate() + 1), guard++) {
+    const ms = dt.getTime();
+    if (ms >= nw.startMs && ms <= nw.endMs) {
+      res.hasNextWeek = true;
+      res.nextWeekPickedIsos.push(`${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}`);
+    } else if (ms > nw.endMs) {
+      res.hasBeyondNextWeek = true;
+    }
+  }
+  return res;
+}
+
+function damBaoAlertCanhBaoTuanSauTrongFormOff() {
+  let box = document.getElementById('alertCanhBaoTuanSauTrongFormOff');
+  if (!box) {
+    const anchor = document.getElementById('alertOffDotXuatTrongTuan');
+    if (anchor) {
+      box = document.createElement('div');
+      box.id = 'alertCanhBaoTuanSauTrongFormOff';
+      box.className = 'alert py-2 px-2 mb-2 small fw-semibold d-none';
+      anchor.insertAdjacentElement('afterend', box);
+    }
+  }
+  return box;
+}
+
 function kiemTraNgayXinOff() {
   const startDateVal = document.getElementById('txtNgayXinOff').value;
   const endDateVal = document.getElementById('txtNgayKetThuc').value;
@@ -599,10 +676,23 @@ function kiemTraNgayXinOff() {
   const fileAnh = document.getElementById('fileAnhMinhChung');
   const tongSoNgayEl = document.getElementById('tongSoNgayNghiVal');
   const alertTrongTuan = document.getElementById('alertOffDotXuatTrongTuan');
+  const alertTuanSau = damBaoAlertCanhBaoTuanSauTrongFormOff();
+  const btnGui = document.getElementById('btnGuiDonXinOff');
 
   let isUrgent = false;
   let isInCurrentWeek = false;
   let totalDays = 0;
+  let blockReason = '';
+  let isSundayAfterLock = false;
+
+  if (btnGui) {
+    btnGui.disabled = false;
+    btnGui.innerHTML = '<i class="bi bi-send-fill me-1"></i> Gửi Đơn';
+  }
+  if (alertTuanSau) {
+    alertTuanSau.className = 'alert py-2 px-2 mb-2 small fw-semibold d-none';
+    alertTuanSau.innerHTML = '';
+  }
 
   if (startDateVal) {
     const today = layNgayHomNayVNClient();
@@ -622,7 +712,69 @@ function kiemTraNgayXinOff() {
         totalDays = 0;
       }
     }
+
+    // KIỂM TRA NẾU RIDER CHỌN NGÀY RƠI VÀO TUẦN SAU (DỰA THEO TUẦN HIỆN TẠI)
+    const scope = phanTichPhamViNgayTuanSauClient(startDateVal, isNhieuNgay ? endDateVal : startDateVal);
+    const portalSt = kiemTraTrongKhungMoTuanSauVN();
+
+    if (scope.hasBeyondNextWeek) {
+      blockReason = `⏳ Ngày bạn chọn vượt quá tuần sau (${scope.nextWeekLabel}). Bạn vui lòng đợi tới khung Thứ 5 → Thứ 7 trước tuần đó khi mở cổng đăng ký!`;
+      if (alertTuanSau) {
+        alertTuanSau.className = 'alert alert-danger border-danger py-2 px-2 mb-2 small fw-semibold';
+        alertTuanSau.innerHTML = `<i class="bi bi-lock-fill me-1"></i><b>Chưa tới đợt mở cổng đăng ký!</b><br>Ngày bạn chọn vượt quá tuần sau (${scope.nextWeekLabel}). Bạn vui lòng đợi tới ngày mở cổng đăng ký.`;
+      }
+      if (btnGui) {
+        btnGui.disabled = true;
+        btnGui.innerHTML = '<i class="bi bi-lock-fill me-1"></i> Đợi tới ngày mở cổng đăng ký';
+      }
+    } else if (scope.hasNextWeek) {
+      if (portalSt.isOpen) {
+        // Thứ 5 -> Thứ 7 (hoặc Sandbox đang mở cổng test): Cảnh báo + TỰ ĐỘNG CHUYỂN sang bảng Đăng ký lịch OFF tuần sau!
+        const pickedNW = scope.nextWeekPickedIsos.slice();
+        const modalOffEl = document.getElementById('modalRiderXinOff');
+        const isModalVisible = Boolean(modalOffEl && modalOffEl.classList.contains('show'));
+        if (isModalVisible && !window.editingOffRowIndex) {
+          kv2Notify(`📅 Ngày bạn chọn thuộc TUẦN SAU (${scope.nextWeekLabel}) — Cổng đang MỞ (${portalSt.tenThu}). Tự động chuyển sang bảng Đăng ký lịch tuần sau!`, 'info', 5400);
+          document.getElementById('txtNgayXinOff').value = '';
+          const endIn = document.getElementById('txtNgayKetThuc');
+          if (endIn) endIn.value = '';
+          bootstrap.Modal.getInstance(modalOffEl)?.hide();
+          setTimeout(() => {
+            window.moModalDangKyLichTuanSauRider(
+              pickedNW,
+              `📅 Đã tự động chuyển từ mục Đăng ký OFF sang bảng Đăng ký lịch tuần sau (vì ngày bạn chọn thuộc tuần ${scope.nextWeekLabel}).`
+            );
+          }, 220);
+          return;
+        }
+      } else if (portalSt.mode === 'SUNDAY_CLOSED') {
+        // CHỦ NHẬT: Vẫn cho điền & gửi + hiện cảnh báo đã chốt xong lịch tuần sau, liên hệ Phúc Anh để duyệt!
+        isSundayAfterLock = true;
+        if (alertTuanSau) {
+          alertTuanSau.className = 'alert alert-warning border-danger border-2 py-2 px-2 mb-2 small fw-semibold text-dark';
+          alertTuanSau.innerHTML = `⚠️ <b class="text-danger">Đã chốt xong lịch tuần sau (${scope.nextWeekLabel})!</b><br>Hôm nay là <b>${escapeHtmlOffTip(portalSt.tenThu)}</b>. Bạn vẫn có thể điền &amp; gửi đơn này, nhưng <b>vui lòng liên hệ Phúc Anh để được duyệt đơn</b>!`;
+        }
+        if (btnGui) {
+          btnGui.disabled = false;
+          btnGui.innerHTML = '<i class="bi bi-send-fill me-1"></i> Gửi Đơn (Liên hệ Phúc Anh duyệt)';
+        }
+      } else {
+        // THỨ 2 -> THỨ 4 (ngoài khung Thứ 5 -> Thứ 7): Cảnh báo + chặn gửi
+        blockReason = `🔒 Cổng đăng ký lịch OFF tuần sau chỉ mở từ Thứ 5 đến hết Thứ 7 hằng tuần (hôm nay ${portalSt.tenThu}). Bạn vui lòng đợi tới ngày mở cổng đăng ký!`;
+        if (alertTuanSau) {
+          alertTuanSau.className = 'alert alert-danger border-danger py-2 px-2 mb-2 small fw-semibold';
+          alertTuanSau.innerHTML = `🔒 <b>Chưa tới ngày mở cổng đăng ký lịch tuần sau!</b><br>Hôm nay là <b>${escapeHtmlOffTip(portalSt.tenThu)}</b> — Cổng đăng ký lịch tuần sau (${scope.nextWeekLabel}) chỉ mở từ <b>Thứ 5 đến hết Thứ 7</b> hằng tuần.<br>👉 <b>Bạn vui lòng đợi tới ngày mở cổng đăng ký!</b>`;
+        }
+        if (btnGui) {
+          btnGui.disabled = true;
+          btnGui.innerHTML = '<i class="bi bi-lock-fill me-1"></i> Vui lòng đợi tới ngày mở cổng (T5 → T7)';
+        }
+      }
+    }
   }
+
+  window._xinOffFormBlockReason = blockReason;
+  window._xinOffFormSundayAfterLock = isSundayAfterLock;
 
   if (alertTrongTuan) {
     if (isInCurrentWeek) {
@@ -751,7 +903,7 @@ let pendingXinOffSubmission = null;
 async function guiDonXinOff() {
   let user = window.currentUser;
   if (!user) { const saved = localStorage.getItem('KV2_LOGGED_USER'); if (saved) user = JSON.parse(saved); }
-  if (!user) return alert("Lỗi: Không tìm thấy thông tin tài khoản!");
+  if (!user) return kv2Notify("Lỗi: Không tìm thấy thông tin tài khoản!", 'danger');
 
   const isTuanSau = document.getElementById('nghiTuanSau')?.checked;
   const isNhieuNgay = document.getElementById('nghiNhieuNgay')?.checked;
@@ -767,7 +919,7 @@ async function guiDonXinOff() {
   if (isTuanSau) {
     const pickedIsos = [...(window.riderSelectedNextWeekDates || [])].sort();
     if (pickedIsos.length === 0) {
-      alert("Vui lòng bấm chọn ít nhất 1 ngày OFF trong thanh lịch tuần sau!");
+      kv2Notify("Vui lòng bấm chọn ít nhất 1 ngày OFF trong thanh lịch tuần sau!", 'warning');
       return;
     }
     const nextWeekMap = {};
@@ -780,7 +932,7 @@ async function guiDonXinOff() {
       .filter(x => x.spec);
 
     if (specialHits.length > 0 && !lydo) {
-      alert(`⚠️ Ngày ${specialHits[0].d.dateStr} là ngày đặc biệt (${specialHits[0].spec.label}). Vui lòng ghi rõ lý do trước khi gửi!`);
+      kv2Notify(`⚠️ Ngày ${specialHits[0].d.dateStr} là ngày đặc biệt (${specialHits[0].spec.label}). Vui lòng ghi rõ lý do trước khi gửi!`, 'warning');
       return;
     }
     if (!lydo) lydo = 'Đăng ký lịch OFF tuần sau';
@@ -828,19 +980,41 @@ async function guiDonXinOff() {
   const tongSoNgayEl = document.getElementById('tongSoNgayNghiVal');
   const totalDays = tongSoNgayEl ? parseInt(tongSoNgayEl.innerText) : 1;
 
-    const isOffPhep = loaiOffRider === 'OFF PHÉP';
-  if (!ngayBatDau || !lydo) { alert("Vui lòng nhập Ngày và Lý do!"); return; }
+  const isOffPhep = loaiOffRider === 'OFF PHÉP';
+  if (!ngayBatDau || !lydo) { kv2Notify("Vui lòng nhập Ngày và Lý do!", 'warning'); return; }
+
+  // Kiểm tra lại luật chọn ngày tuần sau trước khi chốt gửi
+  const scopeSubmit = phanTichPhamViNgayTuanSauClient(ngayBatDau, isNhieuNgay ? ngayKetThuc : ngayBatDau);
+  const portalSubmit = kiemTraTrongKhungMoTuanSauVN();
+  if (scopeSubmit.hasBeyondNextWeek) {
+    kv2Notify(`⏳ Ngày bạn chọn vượt quá tuần sau (${scopeSubmit.nextWeekLabel}). Bạn vui lòng đợi tới ngày mở cổng đăng ký!`, 'warning', 5000);
+    return;
+  }
+  if (scopeSubmit.hasNextWeek) {
+    if (portalSubmit.isOpen && !window.editingOffRowIndex) {
+      kv2Notify(`📅 Ngày bạn chọn thuộc tuần sau (${scopeSubmit.nextWeekLabel}) — Cổng đang MỞ (${portalSubmit.tenThu}). Đang chuyển sang bảng Đăng ký lịch tuần sau!`, 'info', 5200);
+      bootstrap.Modal.getInstance(document.getElementById('modalRiderXinOff'))?.hide();
+      setTimeout(() => window.moModalDangKyLichTuanSauRider(scopeSubmit.nextWeekPickedIsos, `📅 Đã chuyển sang bảng Đăng ký lịch tuần sau (${scopeSubmit.nextWeekLabel}).`), 200);
+      return;
+    }
+    if (portalSubmit.mode === 'LOCKED_EARLY') {
+      kv2Notify(`🔒 Chưa tới ngày mở cổng đăng ký lịch OFF tuần sau (chỉ mở Thứ 5 → Thứ 7 hằng tuần). Bạn vui lòng đợi tới ngày mở cổng đăng ký!`, 'danger', 5200);
+      return;
+    }
+  }
+  const isSundayLateSubmit = Boolean(scopeSubmit.hasNextWeek && portalSubmit.mode === 'SUNDAY_CLOSED');
+
   if (isOffPhep && lydo.length < 3) {
-    alert("⚠️ Nghỉ OFF PHÉP (Phép năm): Bắt buộc ghi rõ lí do trước khi gửi!");
+    kv2Notify("⚠️ Nghỉ OFF PHÉP (Phép năm): Bắt buộc ghi rõ lí do trước khi gửi!", 'warning');
     document.getElementById('txtLyDoXinOff')?.focus();
     return;
   }
   if (isNhieuNgay) {
-    if (!ngayKetThuc) { alert("Vui lòng chọn ngày kết thúc!"); return; }
-    if (totalDays <= 0) { alert("Ngày kết thúc phải bằng hoặc sau ngày bắt đầu!"); return; }
+    if (!ngayKetThuc) { kv2Notify("Vui lòng chọn ngày kết thúc!", 'warning'); return; }
+    if (totalDays <= 0) { kv2Notify("Ngày kết thúc phải bằng hoặc sau ngày bắt đầu!", 'warning'); return; }
   }
 
-    const todayCheck = new Date(); todayCheck.setHours(0, 0, 0, 0);
+  const todayCheck = new Date(); todayCheck.setHours(0, 0, 0, 0);
   const startDateCheck = new Date(ngayBatDau); startDateCheck.setHours(0, 0, 0, 0);
   const isUrgentOff = Math.ceil((startDateCheck - todayCheck) / (1000 * 60 * 60 * 24)) <= 0;
   const isProofRequired = isOffPhep || isUrgentOff;
@@ -850,9 +1024,9 @@ async function guiDonXinOff() {
   if (!khungAnh.classList.contains('d-none') || isProofRequired || isNhieuNgay) {
     const file = document.getElementById('fileAnhMinhChung').files[0];
     if (isProofRequired && !file && !window.editingOffRowIndex) {
-      alert(isOffPhep
+      kv2Notify(isOffPhep
         ? "⚠️ Nghỉ OFF PHÉP (Phép năm): Bắt buộc chụp và tải lên Ảnh màn hình App đã đăng ký phép!"
-        : "Bạn xin OFF gấp, bắt buộc phải chọn tải lên Ảnh minh chứng!");
+        : "⚠️ Bạn xin OFF gấp, bắt buộc phải chọn tải lên Ảnh minh chứng!", 'warning', 4800);
       return;
     }
     if (file) {
@@ -860,8 +1034,7 @@ async function guiDonXinOff() {
     }
   }
 
-
-    const ngayHienThi = isNhieuNgay
+  const ngayHienThi = isNhieuNgay
     ? `Từ ${dinhDangNgayKemThuISO(ngayBatDau)} đến ${dinhDangNgayKemThuISO(ngayKetThuc)}`
     : dinhDangNgayKemThuISO(ngayBatDau);
 
@@ -878,7 +1051,8 @@ async function guiDonXinOff() {
       ngayKetThuc: isNhieuNgay ? ngayKetThuc : '',
       tongNgay: soNgayChot,
       lyDo: `[${loaiOffRider}] ${lydo}`,
-      hinhAnhBase64: base64Img
+      hinhAnhBase64: base64Img,
+      isSundayAfterLock: isSundayLateSubmit
     }
   };
 
@@ -886,13 +1060,13 @@ async function guiDonXinOff() {
   const bodyConfirm = document.getElementById('bodyXacNhanGuiXinOff');
   if (bodyConfirm) {
     bodyConfirm.innerHTML = `
+      ${isSundayLateSubmit ? '<div class="alert alert-warning border-danger py-2 px-2 mb-2 small fw-semibold text-dark">⚠️ <b class="text-danger">Đã chốt xong lịch tuần sau!</b> Sau khi gửi đơn, bạn <b>vui lòng liên hệ Phúc Anh</b> để được duyệt đơn.</div>' : ''}
       <table class="table table-sm table-bordered mb-0" style="font-size:13px;">
         <tbody>
           <tr><th class="bg-light text-start" style="width:36%;">Mã Rider / Họ Tên:</th><td class="text-start fw-bold text-primary">${user.id} — ${user.name}</td></tr>
-          <tr><th class="bg-light text-start">Loại hình nghỉ:</th><td class="text-start"><span class="badge bg-danger">${loaiOffRider}</span>${isDonTrongTuanHienTai ? ' <span class="badge bg-warning text-dark border border-danger ms-1">⚠️ Tính OFF đột xuất (Trong tuần)</span>' : ''}</td></tr>
-                    <tr><th class="bg-light text-start">Thời gian xin nghỉ:</th><td class="text-start fw-bold text-dark">${ngayHienThi} <span class="text-primary">• ${soNgayChot} ngày</span></td></tr>
-
-          <tr><th class="bg-light text-start">Lý do nghỉ:</th><td class="text-start">${lydo}</td></tr>
+          <tr><th class="bg-light text-start">Loại hình nghỉ:</th><td class="text-start"><span class="badge bg-danger">${loaiOffRider}</span>${isDonTrongTuanHienTai ? ' <span class="badge bg-warning text-dark border border-danger ms-1">⚠️ Tính OFF đột xuất (Trong tuần)</span>' : ''}${isSundayLateSubmit ? ' <span class="badge bg-warning text-dark border border-danger ms-1">⚠️ Sau chốt CN</span>' : ''}</td></tr>
+          <tr><th class="bg-light text-start">Thời gian xin nghỉ:</th><td class="text-start fw-bold text-dark">${ngayHienThi} <span class="text-primary">• ${soNgayChot} ngày</span></td></tr>
+          <tr><th class="bg-light text-start">Lý do nghỉ:</th><td class="text-start">${escapeHtmlOffTip(lydo)}</td></tr>
           <tr><th class="bg-light text-start">Ảnh minh chứng:</th><td class="text-start">${base64Img ? '<span class="text-success fw-bold">✅ Đã đính kèm ảnh</span>' : '<span class="text-muted">Không có</span>'}</td></tr>
         </tbody>
       </table>`;
@@ -913,7 +1087,7 @@ window.xacNhanChotGuiDonXinOff = async function() {
     });
     const data = await res.json();
     if (data.success) {
-      alert("✅ " + data.message);
+      kv2Notify("✅ " + data.message, 'success', 4800);
             bootstrap.Modal.getInstance(document.getElementById('modalXacNhanGuiXinOff'))?.hide();
       bootstrap.Modal.getInstance(document.getElementById('modalRiderXinOff'))?.hide();
       bootstrap.Modal.getInstance(document.getElementById('modalDangKyLichTuanSauRider'))?.hide();
@@ -921,10 +1095,10 @@ window.xacNhanChotGuiDonXinOff = async function() {
       window.editingOffRowIndex = null;
       if (typeof loadLichSuCuaRider === 'function') loadLichSuCuaRider(pendingXinOffSubmission.userId);
     } else {
-      alert("❌ Lỗi: " + data.message);
+      kv2Notify("❌ Lỗi: " + data.message, 'danger');
     }
   } catch (e) {
-    alert("Lỗi mạng! Không thể kết nối tới máy chủ.");
+    kv2Notify("❌ Lỗi mạng! Không thể kết nối tới máy chủ.", 'danger');
   } finally {
     if (btn) { btn.disabled = false; btn.innerHTML = '<i class="bi bi-check-circle-fill me-1"></i> Xác nhận gửi đơn'; }
   }
@@ -1246,7 +1420,7 @@ async function moBangDuyetOff(initialFilter = 'ALL') {
 
 window.xemAnhDuyetOffTheoRow = function(rowIndex) {
   const src = window._duyetOffImgMap && window._duyetOffImgMap[rowIndex];
-  if (!src) return alert('Đơn này không có ảnh minh chứng!');
+  if (!src) return kv2Notify('Đơn này không có ảnh minh chứng!', 'info');
   if (typeof window.xemAnhMinhChung === 'function') {
     window.xemAnhMinhChung(src);
   } else {
@@ -1352,7 +1526,7 @@ window.xacNhanTuChoiDonOffModal = async function() {
   const ta = document.getElementById('txtLyDoTuChoiOffModal');
   const lyDoTuChoi = (ta?.value || '').trim();
   if (lyDoTuChoi.length < 2) {
-    alert('⚠️ Vui lòng nhập lí do từ chối đơn trước khi xác nhận!');
+    kv2Notify('⚠️ Vui lòng nhập lí do từ chối đơn trước khi xác nhận!', 'warning');
     ta?.focus();
     return;
   }
@@ -1378,7 +1552,7 @@ window.xacNhanTuChoiDonOffModal = async function() {
     });
     const data = await res.json();
     if (res.ok && data.success) {
-      alert('✅ ' + (data.message || 'Đã từ chối đơn!'));
+      kv2Notify('✅ ' + (data.message || 'Đã từ chối đơn!'), 'success');
       const src = target.sourceModal;
       window.dongModalNhapLyDoTuChoiOff();
 
@@ -1396,10 +1570,10 @@ window.xacNhanTuChoiDonOffModal = async function() {
       }
       if (typeof loadRiderData === 'function') loadRiderData(true);
     } else {
-      alert('❌ Lỗi: ' + (data.message || 'Không thể từ chối đơn!'));
+      kv2Notify('❌ Lỗi: ' + (data.message || 'Không thể từ chối đơn!'), 'danger');
     }
   } catch (e) {
-    alert('❌ Lỗi kết nối mạng!');
+    kv2Notify('❌ Lỗi kết nối mạng!', 'danger');
   } finally {
     if (btn) { btn.disabled = false; btn.innerHTML = '<i class="bi bi-x-lg me-1"></i>Xác nhận Từ chối'; }
   }
@@ -1517,7 +1691,7 @@ window.xacNhanYeuCauBoSungOffModal = async function() {
   const ta = document.getElementById('txtNoiDungBoSungOffModal');
   const yeuCauBoSung = (ta?.value || '').trim();
   if (yeuCauBoSung.length < 2) {
-    alert('⚠️ Vui lòng nhập rõ thông tin cần Rider bổ sung trước khi gửi!');
+    kv2Notify('⚠️ Vui lòng nhập rõ thông tin cần Rider bổ sung trước khi gửi!', 'warning');
     ta?.focus();
     return;
   }
@@ -1542,7 +1716,7 @@ window.xacNhanYeuCauBoSungOffModal = async function() {
     });
     const data = await res.json();
     if (res.ok && data.success) {
-      alert('✅ ' + (data.message || 'Đã gửi yêu cầu bổ sung thông tin cho Rider!'));
+      kv2Notify('✅ ' + (data.message || 'Đã gửi yêu cầu bổ sung thông tin cho Rider!'), 'success');
       const src = target.sourceModal;
       window.dongModalYeuCauBoSungOff();
 
@@ -1560,10 +1734,10 @@ window.xacNhanYeuCauBoSungOffModal = async function() {
       }
       if (typeof window.dongBoThongBaoDonChoDuyet === 'function') window.dongBoThongBaoDonChoDuyet();
     } else {
-      alert('❌ Lỗi: ' + (data.message || 'Không thể gửi yêu cầu bổ sung!'));
+      kv2Notify('❌ Lỗi: ' + (data.message || 'Không thể gửi yêu cầu bổ sung!'), 'danger');
     }
   } catch (e) {
-    alert('❌ Lỗi kết nối mạng!');
+    kv2Notify('❌ Lỗi kết nối mạng!', 'danger');
   } finally {
     if (btn) { btn.disabled = false; btn.innerHTML = '<i class="bi bi-send-fill me-1"></i>Gửi yêu cầu bổ sung'; }
   }
@@ -1580,7 +1754,13 @@ async function chotDuyetOff(rowIndex, trangThaiMoi) {
     return;
   }
   const msgConfirm = `Xác nhận [DUYỆT] đơn này?\n(Hệ thống sẽ tự động điền vào TỔNG QUAN RD, Lịch Ops 1-2 và lưu Log)`;
-  if (!confirm(msgConfirm)) return;
+  const okDuyet = await kv2AskConfirm({
+    title: 'Xác nhận duyệt đơn OFF',
+    message: msgConfirm,
+    confirmText: 'Duyệt đơn',
+    tone: 'success'
+  });
+  if (!okDuyet) return;
   try {
     const nguoiDuyet = typeof layTenNguoiThaoTac === 'function' ? layTenNguoiThaoTac() : '';
     const reqObj = window._duyetOffItemsMap && window._duyetOffItemsMap[rowIndex];
@@ -1590,11 +1770,11 @@ async function chotDuyetOff(rowIndex, trangThaiMoi) {
     });
     const data = await res.json();
     if (data.success) {
-      if (data.message) alert("✅ " + data.message);
+      if (data.message) kv2Notify("✅ " + data.message, 'success');
       await moBangDuyetOff();
       if (typeof loadRiderData === 'function') loadRiderData(true);
-    } else alert("Lỗi: " + data.message);
-  } catch(e) { alert("Lỗi kết nối mạng!"); }
+    } else kv2Notify("❌ Lỗi: " + data.message, 'danger');
+  } catch(e) { kv2Notify("❌ Lỗi kết nối mạng!", 'danger'); }
 }
 
 
@@ -3229,7 +3409,7 @@ if (typeof window.kiemTraQuyenSua === 'function' && !window.kiemTraQuyenSua('lic
   }
   
   const sheetTb = window.loaiBackupHienTai === 'PICK' ? 'KV2 PICK' : 'KV2 DELI';
-  alert(`✅ Đã lưu thành công ${backupMatches.length} lượt gán tuyến lên Sheet ${sheetTb}!`);
+  kv2Notify(`✅ Đã lưu thành công ${backupMatches.length} lượt gán tuyến lên Sheet ${sheetTb}!`, 'success');
 };
 
 // ================= HÀM MỞ POPUP CHI TIẾT QUẬN -> 2 THẺ COT 1 & COT 2 -> 2 BẢNG SONG SONG (ĐI LÀM & OFF) =================
@@ -4283,7 +4463,7 @@ function renderTableNewOff(skipSaveCurrent) {
   capNhatDemOFF();
 }
 
-function toggleDayOffBtn(id, dateStr, thuStr, btnEl) {
+async function toggleDayOffBtn(id, dateStr, thuStr, btnEl) {
   if (!newOffSyncSession[id]) {
     newOffSyncSession[id] = { addedDates: [], removedDates: [], loaiOff: "OFF", tuyenBK: "", backup: "", note: "" };
   }
@@ -4298,7 +4478,13 @@ function toggleDayOffBtn(id, dateStr, thuStr, btnEl) {
   const ngayNgan = String(dateStr || '').substring(0, 5);
 
   if (isOriginallyOnSheet && !isRemovedFromSheet) {
-    if (!confirm(`Ngày ${dateStr} đã có lịch OFF trên Sheet.\nBạn có muốn gỡ ngày OFF này (chuyển sang chế độ Thay đổi ngày OFF) không?`)) return;
+    const okRm = await kv2AskConfirm({
+      title: 'Gỡ ngày OFF trên Sheet',
+      message: `Ngày ${dateStr} đã có lịch OFF trên Sheet.\nBạn có muốn gỡ ngày OFF này (chuyển sang chế độ Thay đổi ngày OFF) không?`,
+      confirmText: 'Gỡ ngày OFF',
+      tone: 'warning'
+    });
+    if (!okRm) return;
     newDraft.removedDates.push(dateStr);
     btnEl.className = 'btn btn-outline-secondary bg-light text-dark p-1 text-center';
     btnEl.innerHTML = `${thuGoc}<br><span class="fw-bold">${ngayNgan}</span>`;
@@ -4313,7 +4499,7 @@ function toggleDayOffBtn(id, dateStr, thuStr, btnEl) {
   } else {
     const dacBiet = kiemTraNgayDacBiet(dateStr, thuStr);
     if (dacBiet) {
-      alert(`⚠️ CẢNH BÁO HẠN CHẾ OFF:\nNgày ${dateStr} là ngày ${dacBiet.label}.\n\nYêu cầu: Bạn bắt buộc phải ghi rõ lý do vào cột "Ghi chú" trên bảng mới có thể Lưu và Đồng bộ!`);
+      kv2Notify(`⚠️ Ngày ${dateStr} là ngày ${dacBiet.label}. Bắt buộc ghi rõ lý do vào cột "Ghi chú" trước khi Lưu!`, 'warning', 5200);
     }
     newDraft.addedDates.push(dateStr);
     btnEl.className = 'btn btn-danger text-white border-primary border-2 shadow-sm p-1 text-center';
@@ -4450,7 +4636,7 @@ function moPopupXacNhanNewOff() {
         if (dacBiet) { needNote = true; specialLabel = dacBiet.label; break; }
       }
       if (needNote && (!newDraft.note || newDraft.note.trim() === '')) {
-        alert(`❌ LỖI THIẾU GHI CHÚ:\nRider ${r.id} - ${r.name} xin OFF mới vào ngày đặc biệt (${specialLabel}).\nVui lòng điền rõ lý do vào ô "Ghi chú" trên bảng trước khi Lưu!`);
+        kv2Notify(`❌ Thiếu ghi chú: Rider ${r.id} - ${r.name} xin OFF ngày đặc biệt (${specialLabel}). Vui lòng điền rõ lý do vào ô Ghi chú!`, 'danger', 5500);
         hasValidationError = true;
         break;
       }
@@ -4507,7 +4693,7 @@ function moPopupXacNhanNewOff() {
 
   if (hasValidationError) return;
   if (danhSachGui.length === 0) {
-    alert("⚠️ Chưa có lượt đăng ký OFF mới nào trong phiên này để đồng bộ!\n(Các ô tô đỏ sẵn là lịch đã có trên Sheet từ trước).");
+    kv2Notify("⚠️ Chưa có lượt đăng ký OFF mới nào trong phiên này để đồng bộ!", 'warning');
     return;
   }
 
@@ -4567,7 +4753,7 @@ async function thucHienLuuDongBoNewOff() {
     const data = await res.json();
 
     if (res.ok && data.success) {
-      alert("✅ " + data.message);
+      kv2Notify("✅ " + data.message, 'success', 4800);
       bootstrap.Modal.getInstance(document.getElementById('modalConfirmNewOff')).hide();
       bootstrap.Modal.getInstance(document.getElementById('modalDangKyAllRider')).hide();
       newOffSyncSession = {};
@@ -4575,10 +4761,10 @@ async function thucHienLuuDongBoNewOff() {
       luuNgamHaiPhienOff();
       lamMoiDuLieu();
     } else {
-      alert("❌ Lỗi: " + (data.error || data.message));
+      kv2Notify("❌ Lỗi: " + (data.error || data.message), 'danger');
     }
   } catch (e) {
-    alert("❌ Lỗi hệ thống: " + e.message);
+    kv2Notify("❌ Lỗi hệ thống: " + e.message, 'danger');
   } finally {
     btnConfirm.disabled = false;
     btnConfirm.innerHTML = "✅ Xác nhận & Lưu ngay";
@@ -4735,7 +4921,10 @@ function damBaoModalPreviewOffTuanSau() {
                   Đọc trực tiếp đơn chờ duyệt từ DUYỆT OFF RIDER KV2 kết hợp lịch đã có trên TỔNG QUAN RD
                 </div>
               </div>
-              <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+              <div class="d-flex align-items-center gap-2 flex-shrink-0">
+                <button type="button" class="kv2-help-btn" onclick="moModalHuongDanFTE('APPROVE')" title="Hướng dẫn Preview &amp; Duyệt tổng nhóm tuần sau">?</button>
+                <button type="button" class="btn-close btn-close-white m-0" data-bs-dismiss="modal"></button>
+              </div>
             </div>
 
             <!-- THANH LỌC (TUẦN + CA + QUẬN + CHỌN NHÓM + TÌM KIẾM) -->
@@ -5583,7 +5772,13 @@ window.duyetTongNhomTuanSau = async function(gIdx, groupName, rowIndices) {
   if (typeof window.kiemTraQuyenSua === 'function' && !window.kiemTraQuyenSua('lichOff')) return;
   if (!Array.isArray(rowIndices) || rowIndices.length === 0) return;
 
-  if (!confirm(`Xác nhận DUYỆT TỔNG ${rowIndices.length} đơn xin OFF của nhóm [${groupName}]?\n(Hệ thống sẽ tự động cập nhật trạng thái "Đã duyệt" trên DUYỆT OFF RIDER KV2 và điền lịch vào TỔNG QUAN RD + Lịch Ops 1-2 + Lưu Log)`)) {
+  const okBatch = await kv2AskConfirm({
+    title: `Duyệt tổng nhóm ${groupName}`,
+    message: `Xác nhận DUYỆT TỔNG ${rowIndices.length} đơn xin OFF của nhóm [${groupName}]?\n(Hệ thống sẽ tự động cập nhật "Đã duyệt" trên DUYỆT OFF RIDER KV2 và điền lịch vào TỔNG QUAN RD + Lịch Ops 1-2 + Lưu Log)`,
+    confirmText: `Duyệt ${rowIndices.length} đơn`,
+    tone: 'success'
+  });
+  if (!okBatch) {
     return;
   }
 
@@ -5602,16 +5797,16 @@ window.duyetTongNhomTuanSau = async function(gIdx, groupName, rowIndices) {
     });
     const data = await res.json();
     if (res.ok && data.success) {
-      alert('✅ ' + data.message);
+      kv2Notify('✅ ' + data.message, 'success', 4600);
       await window.moModalPreviewOffTuanSau(true);
             
 
     } else {
-      alert('❌ Lỗi: ' + (data.message || 'Không thể duyệt tổng!'));
+      kv2Notify('❌ Lỗi: ' + (data.message || 'Không thể duyệt tổng!'), 'danger');
       if (btn) { btn.disabled = false; btn.innerHTML = `<i class="bi bi-check-all me-1"></i>Duyệt tổng nhóm (${rowIndices.length} đơn)`; }
     }
   } catch (err) {
-    alert('❌ Lỗi kết nối máy chủ: ' + err.message);
+    kv2Notify('❌ Lỗi kết nối máy chủ: ' + err.message, 'danger');
     if (btn) { btn.disabled = false; btn.innerHTML = `<i class="bi bi-check-all me-1"></i>Duyệt tổng nhóm (${rowIndices.length} đơn)`; }
   }
 };
@@ -5627,7 +5822,13 @@ window.xuLyDonLeTrongPreview = async function(rowIndex, newStatus) {
     return;
   }
 
-  if (!confirm(`Xác nhận [${newStatus.toUpperCase()}] đơn này?`)) return;
+  const okOne = await kv2AskConfirm({
+    title: 'Xác nhận duyệt đơn',
+    message: `Xác nhận [${newStatus.toUpperCase()}] đơn này?`,
+    confirmText: 'Xác nhận',
+    tone: 'success'
+  });
+  if (!okOne) return;
   try {
     const nguoiDuyet = typeof layTenNguoiThaoTac === 'function' ? layTenNguoiThaoTac() : '';
     const prevObj = (window.previewNextWeekPendingCache || []).find(r => Number(r.rowIndex) === Number(rowIndex));
@@ -5638,15 +5839,15 @@ window.xuLyDonLeTrongPreview = async function(rowIndex, newStatus) {
     });
     const data = await res.json();
     if (res.ok && data.success) {
-      alert('✅ ' + (data.message || 'Đã cập nhật đơn!'));
+      kv2Notify('✅ ' + (data.message || 'Đã cập nhật đơn!'), 'success');
       await window.moModalPreviewOffTuanSau(true);
             
 
     } else {
-      alert('❌ Lỗi: ' + (data.message || 'Không cập nhật được!'));
+      kv2Notify('❌ Lỗi: ' + (data.message || 'Không cập nhật được!'), 'danger');
     }
   } catch (e) {
-    alert('❌ Lỗi kết nối mạng!');
+    kv2Notify('❌ Lỗi kết nối mạng!', 'danger');
   }
 };
 
@@ -5824,14 +6025,50 @@ window.capNhatBadgePreviewTuanSau = async function(preloadedList = null) {
 // ======= Ô ĐĂNG KÝ LỊCH OFF TUẦN SAU CHO RIDER (THỨ 5 → HẾT THỨ 7) =====
 // =======================================================================
 
+window._demoRiderPortalOverride = 'OPEN'; // CHỈ DÙNG CHO ACC SANDBOX 999999: 'OPEN' | 'LOCKED_EARLY' | 'SUNDAY_CLOSED'
+
+function laTaiKhoanDemoRiderClient() {
+  let u = window.currentUser;
+  if (!u) { try { u = JSON.parse(localStorage.getItem('KV2_LOGGED_USER') || 'null'); } catch (e) {} }
+  return Boolean(u && String(u.role || '').toUpperCase() === 'RIDER' && (u.isDemo || String(u.id || '').trim() === '999999'));
+}
+
+window.datCheDoCongSandboxRider = function(portalMode) {
+  if (!laTaiKhoanDemoRiderClient()) return;
+  window._demoRiderPortalOverride = portalMode || 'OPEN';
+  document.querySelectorAll('#demoRiderPortalChips .kv2-chip').forEach(btn => {
+    btn.classList.toggle('is-active', btn.getAttribute('data-portal-mode') === window._demoRiderPortalOverride);
+  });
+  window.capNhatODangKyTuanSauRider();
+  if (document.getElementById('modalRiderXinOff')?.classList.contains('show')) {
+    kiemTraNgayXinOff();
+  }
+};
+
 function kiemTraTrongKhungMoTuanSauVN() {
   const nowVN = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Ho_Chi_Minh' }));
-  const dow = nowVN.getDay(); // 0=CN, 1=T2, 2=T3, 3=T4, 4=T5, 5=T6, 6=T7
-  const tenThu = ['Chủ nhật', 'Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7'][dow] || '';
+  const realDow = nowVN.getDay(); // 0=CN, 1=T2, 2=T3, 3=T4, 4=T5, 5=T6, 6=T7
+  const realTenThu = ['Chủ nhật', 'Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7'][realDow] || '';
+  const realIsOpen = realDow === 4 || realDow === 5 || realDow === 6;
+
+  // RIÊNG ACC GIẢ SANDBOX (999999): Mở cổng đăng ký tuần sau để test (cổng Rider thật vẫn khóa cứng đúng khung giờ!)
+  if (laTaiKhoanDemoRiderClient()) {
+    const ov = window._demoRiderPortalOverride || 'OPEN';
+    if (ov === 'LOCKED_EARLY') {
+      return { isOpen: false, dow: 2, tenThu: 'Thứ 3 (Giả lập Sandbox)', mode: 'LOCKED_EARLY', isDemoBypass: true };
+    }
+    if (ov === 'SUNDAY_CLOSED') {
+      return { isOpen: false, dow: 0, tenThu: 'Chủ nhật (Giả lập Sandbox)', mode: 'SUNDAY_CLOSED', isDemoBypass: true };
+    }
+    return { isOpen: true, dow: 5, tenThu: `${realTenThu} • Sandbox mở test`, mode: 'OPEN', isDemoBypass: true };
+  }
+
   return {
-    isOpen: dow === 4 || dow === 5 || dow === 6,
-    dow,
-    tenThu
+    isOpen: realIsOpen,
+    dow: realDow,
+    tenThu: realTenThu,
+    mode: realIsOpen ? 'OPEN' : (realDow === 0 ? 'SUNDAY_CLOSED' : 'LOCKED_EARLY'),
+    isDemoBypass: false
   };
 }
 
@@ -5849,13 +6086,24 @@ window.capNhatODangKyTuanSauRider = function() {
   if (lblDates) lblDates.innerText = `Tuần sau: ${rangeTxt}`;
 
   if (st.isOpen) {
-    box.className = 'border rounded p-2 mb-2 bg-success-subtle text-start shadow-sm border-success border-start border-4';
-    if (badge) { badge.className = 'badge bg-success'; badge.innerText = 'ĐANG MỞ'; }
-    if (lblNote) lblNote.innerHTML = `<span class="text-success fw-semibold">Hôm nay ${st.tenThu} — Bấm để chọn ngày OFF tuần sau (đóng sau 23:59 Thứ 7)</span>`;
+    box.className = 'rider-quick-btn border border-success bg-success-subtle text-start shadow-sm';
+    if (badge) {
+      badge.className = st.isDemoBypass ? 'badge bg-primary' : 'badge bg-success';
+      badge.innerText = st.isDemoBypass ? '🧪 MỞ TEST' : 'ĐANG MỞ';
+    }
+    if (lblNote) {
+      lblNote.innerHTML = st.isDemoBypass
+        ? `<span class="text-primary fw-semibold">Sandbox 999999 mở cổng test (Rider thật vẫn khóa đúng T5 → T7)</span>`
+        : `<span class="text-success fw-semibold">Hôm nay ${st.tenThu} — Bấm chọn ngày OFF tuần sau (đóng 23:59 T7)</span>`;
+    }
+  } else if (st.mode === 'SUNDAY_CLOSED') {
+    box.className = 'rider-quick-btn border border-warning bg-warning-subtle text-start shadow-sm';
+    if (badge) { badge.className = 'badge bg-warning text-dark'; badge.innerText = '⚠️ ĐÃ CHỐT'; }
+    if (lblNote) lblNote.innerHTML = `<span class="text-danger fw-semibold">Đã chốt lịch tuần sau (${st.tenThu}) — Nếu cần nghỉ gấp, vào <b>Đăng ký OFF</b> &amp; liên hệ <b>Phúc Anh</b></span>`;
   } else {
-    box.className = 'border rounded p-2 mb-2 bg-light text-start shadow-sm border-secondary border-start border-4 opacity-75';
+    box.className = 'rider-quick-btn border border-secondary bg-light text-start shadow-sm opacity-75';
     if (badge) { badge.className = 'badge bg-secondary'; badge.innerText = '🔒 ĐÃ ĐÓNG'; }
-    if (lblNote) lblNote.innerHTML = `<span class="text-danger">Hôm nay ${st.tenThu} — Chỉ mở đăng ký từ <b>Thứ 5</b> đến hết <b>Thứ 7</b> hằng tuần</span>`;
+    if (lblNote) lblNote.innerHTML = `<span class="text-danger">Hôm nay ${st.tenThu} — Chỉ mở từ <b>Thứ 5</b> đến hết <b>Thứ 7</b> hằng tuần</span>`;
   }
 };
 
@@ -5959,7 +6207,10 @@ function damBaoModalDangKyTuanSauRider() {
                 <h6 class="modal-title fw-bold mb-0"><i class="bi bi-calendar2-week-fill me-1"></i>ĐĂNG KÝ LỊCH TUẦN SAU</h6>
                 <div class="small opacity-75" id="subModalTuanSauRider" style="font-size:11.5px;"></div>
               </div>
-              <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+              <div class="d-flex align-items-center gap-2 flex-shrink-0">
+                <button type="button" class="kv2-help-btn" onclick="moModalHuongDanRider()" title="Hướng dẫn Đăng ký lịch OFF tuần sau">?</button>
+                <button type="button" class="btn-close btn-close-white m-0" data-bs-dismiss="modal"></button>
+              </div>
             </div>
             <div class="modal-body p-3">
               <div id="alertTrangThaiMoTuanSauModal" class="alert alert-success py-2 small mb-2"></div>
@@ -6259,17 +6510,20 @@ window.renderThanhNgayModalTuanSauRider = function() {
   }).join('');
 };
 
-window.moModalDangKyLichTuanSauRider = function() {
+window.moModalDangKyLichTuanSauRider = function(preselectIsos = [], redirectBannerText = '') {
   let user = window.currentUser;
   if (!user) { try { user = JSON.parse(localStorage.getItem('KV2_LOGGED_USER') || 'null'); } catch (e) {} }
   if (!user || user.role !== 'RIDER') { alert('Chỉ Rider mới có thể sử dụng chức năng này!'); return; }
 
   const st = kiemTraTrongKhungMoTuanSauVN();
   const days = lay7NgayTuanSauChuan();
+  const validIsoSet = new Set(days.map(d => d.iso));
   const rangeTxt = days.length === 7 ? `${days[0].dateStr} ➔ ${days[6].dateStr}` : '';
 
   const modalEl = damBaoModalDangKyTuanSauRider();
-  window.riderSelectedNextWeekDates = [];
+  window.riderSelectedNextWeekDates = (Array.isArray(preselectIsos) && st.isOpen)
+    ? [...new Set(preselectIsos.filter(iso => validIsoSet.has(iso)))].sort()
+    : [];
   window.riderNextWeekMode = 'OFF';
   window.editingOffRowIndex = null;
 
@@ -6303,14 +6557,23 @@ window.moModalDangKyLichTuanSauRider = function() {
 
   if (st.isOpen) {
     if (alertEl) {
-      alertEl.className = 'alert alert-success py-2 small mb-2';
-      alertEl.innerHTML = `✅ <b>Đang trong thời gian mở đăng ký</b> (${st.tenThu}) — Cổng mở từ <b>Thứ 5</b> đến hết <b>Thứ 7 (23:59)</b>.`;
+      alertEl.className = st.isDemoBypass ? 'alert alert-primary py-2 small mb-2' : 'alert alert-success py-2 small mb-2';
+      const redirectLine = redirectBannerText ? `<div class="mt-1 pt-1 border-top border-primary-subtle fw-semibold">${escapeHtmlOffTip(redirectBannerText)}</div>` : '';
+      alertEl.innerHTML = st.isDemoBypass
+        ? `🧪 <b>CHẾ ĐỘ SANDBOX TEST (ACC 999999):</b> Cổng đăng ký tuần sau đang MỞ để test (không ghi Sheet thật). Với Rider thật, hệ thống vẫn khóa đúng khung <b>Thứ 5 → Thứ 7</b>.${redirectLine}`
+        : `✅ <b>Đang trong thời gian mở đăng ký</b> (${st.tenThu}) — Cổng mở từ <b>Thứ 5</b> đến hết <b>Thứ 7 (23:59)</b>.${redirectLine}`;
     }
     if (btnGui) { btnGui.disabled = false; btnGui.innerHTML = '<i class="bi bi-send-fill me-1"></i>Gửi Đăng Ký Lịch Tuần Sau'; }
+  } else if (st.mode === 'SUNDAY_CLOSED') {
+    if (alertEl) {
+      alertEl.className = 'alert alert-warning border-danger py-2 small mb-2 text-dark';
+      alertEl.innerHTML = `⚠️ <b class="text-danger">Đã chốt xong lịch tuần sau!</b> (Hôm nay là ${st.tenThu}). Nếu bạn có việc cần nghỉ tuần sau, hãy dùng mục <b>Đăng ký OFF</b> để gửi đơn và <b>liên hệ Phúc Anh</b> để được duyệt.`;
+    }
+    if (btnGui) { btnGui.disabled = true; btnGui.innerHTML = '<i class="bi bi-lock-fill me-1"></i>Đã chốt lịch tuần sau (Liên hệ Phúc Anh)'; }
   } else {
     if (alertEl) {
       alertEl.className = 'alert alert-danger py-2 small mb-2';
-      alertEl.innerHTML = `🔒 <b>Đã hết / chưa tới thời gian đăng ký!</b> (Hôm nay là ${st.tenThu}). Hệ thống chỉ cho đăng ký lịch tuần sau từ <b>Thứ 5 đến hết Thứ 7 hằng tuần</b>.`;
+      alertEl.innerHTML = `🔒 <b>Chưa tới thời gian mở cổng đăng ký!</b> (Hôm nay là ${st.tenThu}). Cổng chỉ mở từ <b>Thứ 5 đến hết Thứ 7 hằng tuần</b> — bạn vui lòng đợi tới ngày mở cổng đăng ký.`;
     }
     if (btnGui) { btnGui.disabled = true; btnGui.innerHTML = '<i class="bi bi-lock-fill me-1"></i>Cổng đăng ký đang đóng (Mở T5 → T7)'; }
   }
@@ -6323,13 +6586,13 @@ window.moModalDangKyLichTuanSauRider = function() {
 window.guiDangKyLichTuanSauRider = async function() {
   const st = kiemTraTrongKhungMoTuanSauVN();
   if (!st.isOpen) {
-    alert('🔒 Cổng đăng ký lịch tuần sau chỉ mở từ Thứ 5 đến hết Thứ 7 hằng tuần!');
+    kv2Notify('🔒 Cổng đăng ký lịch tuần sau chỉ mở từ Thứ 5 đến hết Thứ 7 hằng tuần!', 'danger', 4800);
     return;
   }
 
   let user = window.currentUser;
   if (!user) { try { user = JSON.parse(localStorage.getItem('KV2_LOGGED_USER') || 'null'); } catch (e) {} }
-  if (!user) return alert('Không tìm thấy tài khoản Rider!');
+  if (!user) return kv2Notify('Không tìm thấy tài khoản Rider!', 'danger');
 
   const days = lay7NgayTuanSauChuan();
   const rangeTxt = days.length === 7 ? `${days[0].dateStr} ➔ ${days[6].dateStr}` : '';
@@ -6375,7 +6638,7 @@ window.guiDangKyLichTuanSauRider = async function() {
   // TRƯỜNG HỢP 2: ĐĂNG KÝ NGÀY OFF TUẦN SAU
   const pickedIsos = [...(window.riderSelectedNextWeekDates || [])].sort();
   if (pickedIsos.length === 0) {
-    alert('Vui lòng bấm chọn ít nhất 1 ngày muốn OFF hoặc chuyển sang mục "Đăng ký làm FULL tuần"!');
+    kv2Notify('Vui lòng bấm chọn ít nhất 1 ngày muốn OFF hoặc chuyển sang mục "Đăng ký làm FULL tuần"!', 'warning');
     return;
   }
 
@@ -6385,14 +6648,14 @@ window.guiDangKyLichTuanSauRider = async function() {
   const hasSlotConflict = slotConflicts.length > 0;
 
   if (isOffPhep && lydo.length < 3) {
-    alert('⚠️ Nghỉ OFF PHÉP (Phép năm): Bắt buộc ghi rõ lí do trước khi gửi!');
+    kv2Notify('⚠️ Nghỉ OFF PHÉP (Phép năm): Bắt buộc ghi rõ lí do trước khi gửi!', 'warning');
     document.getElementById('txtLyDoModalTuanSauRider')?.focus();
     return;
   }
   if (hasSlotConflict && lydo.length < 5) {
     const cfFirst = slotConflicts[0];
     const hFirst = cfFirst.holders[0];
-    alert(`⚠️ CẢNH BÁO TRÙNG NGÀY OFF (${cfFirst.day.dateStr})!\n\nBạn đã đăng ký SAU Rider ${hFirst.riderName} (${hFirst.riderId}).\nVui lòng ghi rõ lý do (tối thiểu 5 ký tự) và đính kèm ảnh bằng chứng (nếu có) trước khi gửi!`);
+    kv2Notify(`⚠️ Trùng ngày OFF (${cfFirst.day.dateStr}) sau Rider ${hFirst.riderName} (${hFirst.riderId}). Vui lòng ghi rõ lý do (>=5 ký tự)!`, 'warning', 5400);
     document.getElementById('txtLyDoModalTuanSauRider')?.focus();
     return;
   }
@@ -6401,9 +6664,9 @@ window.guiDangKyLichTuanSauRider = async function() {
     : [];
   const totalCumulativeNW = pickedIsos.length + myExistingDatesNW.length;
   if ((pickedIsos.length >= 2 || totalCumulativeNW >= 2) && lydo.length < 5) {
-    alert(myExistingDatesNW.length > 0
-      ? `⚠️ CHẶN TÁCH ĐƠN VƯỢT HẠN MỨC TUẦN!\nBạn đã có đơn OFF tuần sau (${myExistingDatesNW.join(', ')}), đăng ký thêm sẽ thành ${totalCumulativeNW} ngày/tuần.\nBắt buộc nhập rõ lý do (tối thiểu 5 ký tự) + bằng chứng (nếu có) trước khi gửi!`
-      : '⚠️ Quy định nhóm chỉ đăng ký tiêu chuẩn 1 ngày OFF/tuần!\nBạn đang chọn từ 2 ngày trở lên, bắt buộc nhập rõ lý do (và ảnh bằng chứng nếu có) trước khi gửi!');
+    kv2Notify(myExistingDatesNW.length > 0
+      ? `⚠️ Bạn đã có đơn OFF tuần sau (${myExistingDatesNW.join(', ')}), tổng thành ${totalCumulativeNW} ngày/tuần. Vui lòng nhập rõ lý do (>=5 ký tự)!`
+      : '⚠️ Quy định nhóm tiêu chuẩn 1 ngày OFF/tuần! Chọn từ 2 ngày trở lên bắt buộc nhập rõ lý do!', 'warning', 5400);
     document.getElementById('txtLyDoModalTuanSauRider')?.focus();
     return;
   }
@@ -6417,7 +6680,7 @@ window.guiDangKyLichTuanSauRider = async function() {
     .filter(x => x.spec);
 
   if (specialHits.length > 0 && !lydo) {
-    alert(`⚠️ Ngày ${specialHits[0].d.dateStr} là ngày đặc biệt (${specialHits[0].spec.label}). Vui lòng nhập rõ lý do trước khi gửi!`);
+    kv2Notify(`⚠️ Ngày ${specialHits[0].d.dateStr} là ngày đặc biệt (${specialHits[0].spec.label}). Vui lòng nhập rõ lý do trước khi gửi!`, 'warning');
     document.getElementById('txtLyDoModalTuanSauRider')?.focus();
     return;
   }
@@ -6428,7 +6691,7 @@ window.guiDangKyLichTuanSauRider = async function() {
   const fileInput = document.getElementById('fileAnhMinhChungTuanSauRider');
   const file = ((pickedIsos.length >= 2 || isOffPhep || hasSlotConflict) && fileInput && fileInput.files) ? fileInput.files[0] : null;
   if (isOffPhep && !file) {
-    alert('⚠️ Nghỉ OFF PHÉP (Phép năm): Bắt buộc chụp và tải lên Ảnh màn hình App đã đăng ký phép!');
+    kv2Notify('⚠️ Nghỉ OFF PHÉP (Phép năm): Bắt buộc chụp và tải lên Ảnh màn hình App đã đăng ký phép!', 'warning', 5000);
     return;
   }
 
@@ -6487,7 +6750,8 @@ window.guiDangKyLichTuanSauRider = async function() {
 // =======================================================================
 
 window._riderGroupOverviewPendingCache = [];
-window._riderGroupOverviewOnlyHasOff = false;
+window._riderGroupOverviewFilterMode = 'ALL'; // 'ALL' | 'ACTIVE' | 'ME'
+window._riderGroupOverviewDayFilter = ''; // '' or 'DD/MM'
 
 function layGiaTriLichSheetTheoDDMM(rd, ddmm) {
   if (!rd || !rd.dailySchedule) return '';
@@ -6503,43 +6767,32 @@ function damBaoModalTongQuanNhomRider() {
     wrap.innerHTML = `
       <div class="modal fade" id="modalTongQuanNhomTuanSauRider" tabindex="-1" aria-hidden="true" style="z-index: 1085; background: rgba(15,23,42,0.55);">
         <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable" style="max-width: 96vw;">
-          <div class="modal-content border-0 shadow-lg" style="border-radius: 16px;">
-            <div class="modal-header bg-primary text-white py-2 px-3">
-              <div>
-                <h6 class="modal-title fw-bold mb-0" id="titleModalTongQuanNhomRider">
-                  <i class="bi bi-people-fill text-warning me-1"></i>TỔNG QUAN LỊCH OFF NHÓM CỦA BẠN
+          <div class="modal-content border-0 shadow-lg" style="border-radius: 18px; overflow: hidden;">
+            <div class="modal-header text-white py-2 px-3" style="background: linear-gradient(135deg, #0f172a 0%, #1d4ed8 100%);">
+              <div style="min-width:0;">
+                <h6 class="modal-title fw-bold mb-0 text-truncate" id="titleModalTongQuanNhomRider" style="font-size:0.94rem;">
+                  <i class="bi bi-people-fill text-warning me-1"></i>TỔNG QUAN LỊCH OFF NHÓM
                 </h6>
-                <div class="small opacity-75" id="subModalTongQuanNhomRider" style="font-size: 11.5px;"></div>
+                <div class="small opacity-75 text-truncate" id="subModalTongQuanNhomRider" style="font-size: 11px;"></div>
               </div>
-              <button type="button" class="btn-close btn-close-white" onclick="window.dongModalTongQuanNhomRider()"></button>
+              <button type="button" class="btn-close btn-close-white m-0 ms-2" onclick="window.dongModalTongQuanNhomRider()"></button>
             </div>
 
-            <div class="px-3 py-2 bg-white border-bottom d-flex flex-wrap align-items-center justify-content-between gap-2" style="font-size: 11.5px;">
-              <div class="d-flex flex-wrap align-items-center gap-2">
-                <span><span class="badge bg-danger">OFF</span> Đã duyệt OFF</span>
-                <span><span class="badge bg-success">FULL</span> Đã duyệt FULL</span>
-                <span><span class="badge bg-warning text-dark border border-danger">CHỜ DUYỆT</span> Đơn đang chờ FTE duyệt</span>
-              </div>
-              <div class="d-flex align-items-center gap-2">
-                <div class="form-check form-switch mb-0">
-                  <input class="form-check-input" type="checkbox" id="chkOnlyActiveRiderGroupOverview"
-                         onchange="window._riderGroupOverviewOnlyHasOff = this.checked; window.renderTongQuanLichOffNhomRider();">
-                  <label class="form-check-label fw-bold text-primary" for="chkOnlyActiveRiderGroupOverview" style="cursor:pointer;">Chỉ hiện người có đơn</label>
-                </div>
-                <button type="button" class="btn btn-xs btn-outline-primary fw-bold py-0 px-2" onclick="window.moModalTongQuanLichOffNhomRider(true)">
-                  <i class="bi bi-arrow-clockwise me-1"></i>Tải lại
-                </button>
-              </div>
+            <div class="px-2 px-md-3 py-2 bg-white border-bottom d-flex flex-wrap align-items-center justify-content-between gap-2">
+              <div id="barChipTongQuanNhomRider" class="d-flex flex-wrap gap-1"></div>
+              <button type="button" class="btn btn-xs btn-outline-primary fw-bold py-1 px-2" style="font-size:11px;" onclick="window.moModalTongQuanLichOffNhomRider(true)">
+                <i class="bi bi-arrow-clockwise me-1"></i>Tải lại
+              </button>
             </div>
 
-            <div class="modal-body p-2 p-md-3 bg-light" id="bodyModalTongQuanNhomRider" style="max-height: 68vh;">
+            <div class="modal-body p-2 p-md-3 bg-light" id="bodyModalTongQuanNhomRider" style="max-height: 70vh;">
               <div class="text-center py-4 text-muted">
                 <span class="spinner-border spinner-border-sm text-primary me-2"></span>Đang tải lịch nhóm của bạn...
               </div>
             </div>
 
             <div class="modal-footer bg-white border-top py-2 px-3 d-flex justify-content-between align-items-center">
-              <div class="small text-muted" id="footerModalTongQuanNhomRider"></div>
+              <div class="small text-muted" id="footerModalTongQuanNhomRider" style="font-size:11.5px;"></div>
               <button type="button" class="btn btn-sm btn-secondary fw-bold px-4" onclick="window.dongModalTongQuanNhomRider()">Đóng</button>
             </div>
           </div>
@@ -6550,6 +6803,16 @@ function damBaoModalTongQuanNhomRider() {
   }
   return modalEl;
 }
+
+window.chonLocTongQuanNhomRider = function(mode) {
+  window._riderGroupOverviewFilterMode = mode || 'ALL';
+  window.renderTongQuanLichOffNhomRider();
+};
+
+window.chonNgayLocTongQuanNhomRider = function(ddmm) {
+  window._riderGroupOverviewDayFilter = (window._riderGroupOverviewDayFilter === ddmm) ? '' : ddmm;
+  window.renderTongQuanLichOffNhomRider();
+};
 
 window.dongModalTongQuanNhomRider = function() {
   const modalEl = document.getElementById('modalTongQuanNhomTuanSauRider');
@@ -6567,9 +6830,8 @@ window.moModalTongQuanLichOffNhomRider = async function(isRefreshOnly = false) {
   const modalEl = damBaoModalTongQuanNhomRider();
   const bodyEl = document.getElementById('bodyModalTongQuanNhomRider');
   if (!isRefreshOnly) {
-    window._riderGroupOverviewOnlyHasOff = false;
-    const chk = document.getElementById('chkOnlyActiveRiderGroupOverview');
-    if (chk) chk.checked = false;
+    window._riderGroupOverviewFilterMode = 'ALL';
+    window._riderGroupOverviewDayFilter = '';
     bootstrap.Modal.getOrCreateInstance(modalEl, { backdrop: false }).show();
   }
   if (bodyEl) {
@@ -6595,6 +6857,7 @@ window.renderTongQuanLichOffNhomRider = function() {
   const titleEl = document.getElementById('titleModalTongQuanNhomRider');
   const subEl = document.getElementById('subModalTongQuanNhomRider');
   const footerEl = document.getElementById('footerModalTongQuanNhomRider');
+  const chipBar = document.getElementById('barChipTongQuanNhomRider');
   if (!bodyEl) return;
 
   let user = window.currentUser;
@@ -6613,10 +6876,9 @@ window.renderTongQuanLichOffNhomRider = function() {
   const rangeTxt = weekDays.length === 7 ? `${weekDays[0].dateStr} ➔ ${weekDays[6].dateStr}` : '';
 
   if (titleEl) {
-    titleEl.innerHTML = `<i class="bi bi-people-fill text-warning me-1"></i>LỊCH OFF NHÓM: ${escapeHtmlOffTip(myGroupName)}`;
+    titleEl.innerHTML = `<i class="bi bi-people-fill text-warning me-1"></i>LỊCH NHÓM TUẦN SAU: ${escapeHtmlOffTip(myGroupName)}`;
   }
 
-  // Gom đơn chờ duyệt tuần sau theo mã Rider
   const pendingByRider = {};
   (window._riderGroupOverviewPendingCache || []).forEach(req => {
     const rId = String(req.riderId || '').trim();
@@ -6642,10 +6904,11 @@ window.renderTongQuanLichOffNhomRider = function() {
     pendingByRider[rId].push({ ...req, isFullReq, inWeekDates, loaiReq });
   });
 
-  // Lọc tất cả Rider cùng nhóm và sắp xếp theo thứ tự Phường
   const groupRiders = (ridersData || [])
     .filter(rd => chuanHoaTenNhomPreview(rd) === myGroupName)
     .sort((a, b) => {
+      if (String(a.id).trim() === myId) return -1;
+      if (String(b.id).trim() === myId) return 1;
       const cmpW = soSanhPhuongPreview(a, b);
       if (cmpW !== 0) return cmpW;
       return (a.name || '').localeCompare(b.name || '', 'vi');
@@ -6654,7 +6917,6 @@ window.renderTongQuanLichOffNhomRider = function() {
   const dayTotals = Array(weekDays.length).fill(0);
   const dayApprovedTotals = Array(weekDays.length).fill(0);
   const dayPendingTotals = Array(weekDays.length).fill(0);
-
   let totalPendingReqs = 0;
   let totalApprovedRiders = 0;
 
@@ -6664,16 +6926,29 @@ window.renderTongQuanLichOffNhomRider = function() {
     const fullReq = reqs.find(rq => rq.isFullReq);
 
     const approvedOffDates = [];
+    const activeDaySet = new Set();
+    const dayPills = [];
+
     weekDays.forEach((wd, dIdx) => {
       const sv = layGiaTriLichSheetTheoDDMM(rd, wd.dateStr);
       const isSheetOff = sv.toLowerCase().includes('off');
-      const hasPendOff = reqs.some(rq => !rq.isFullReq && rq.inWeekDates.includes(wd.dateStr));
+      const matchingReq = reqs.find(rq => !rq.isFullReq && rq.inWeekDates.includes(wd.dateStr));
       if (isSheetOff) {
         approvedOffDates.push(wd.dateStr);
         dayApprovedTotals[dIdx]++;
+        activeDaySet.add(wd.dateStr);
       }
-      if (hasPendOff) dayPendingTotals[dIdx]++;
-      if (isSheetOff || hasPendOff) dayTotals[dIdx]++;
+      if (matchingReq) {
+        dayPendingTotals[dIdx]++;
+        activeDaySet.add(wd.dateStr);
+      }
+      if (isSheetOff || matchingReq) dayTotals[dIdx]++;
+
+      if (matchingReq) {
+        dayPills.push({ ddmm: wd.dateStr, thuNgan: wd.thuNgan, type: 'PENDING', label: `${wd.thuNgan} ${wd.dateStr} • Chờ (${matchingReq.loaiReq})` });
+      } else if (isSheetOff) {
+        dayPills.push({ ddmm: wd.dateStr, thuNgan: wd.thuNgan, type: 'APPROVED', label: `${wd.thuNgan} ${wd.dateStr} • ${sv}` });
+      }
     });
 
     const hasApprovedFull = approvedOffDates.length === 0 &&
@@ -6689,109 +6964,165 @@ window.renderTongQuanLichOffNhomRider = function() {
       fullReq,
       approvedOffDates,
       hasApprovedFull,
+      activeDaySet,
+      dayPills,
       hasAnyRecord: reqs.length > 0 || approvedOffDates.length > 0 || hasApprovedFull
     };
   });
 
   if (subEl) {
-    subEl.innerText = `Tuần sau: ${rangeTxt} • ${groupRiders.length} Rider chung nhóm • ${totalApprovedRiders} RD đã duyệt • ${totalPendingReqs} đơn chờ duyệt`;
+    subEl.innerText = `Tuần ${rangeTxt} • ${groupRiders.length} RD • ${totalApprovedRiders} đã duyệt • ${totalPendingReqs} chờ duyệt`;
   }
 
-  const shownEntries = window._riderGroupOverviewOnlyHasOff
-    ? entries.filter(e => e.hasAnyRecord || e.isMe)
-    : entries;
+  const activeCnt = entries.filter(e => e.hasAnyRecord).length;
+  if (chipBar) {
+    const fMode = window._riderGroupOverviewFilterMode || 'ALL';
+    const mk = (k, lbl, cnt, tone) => `
+      <button type="button" class="kv2-chip ${tone} ${fMode === k ? 'is-active' : ''}" onclick="window.chonLocTongQuanNhomRider('${k}')">
+        ${lbl}${cnt !== null ? ` <span class="badge bg-secondary ms-1">${cnt}</span>` : ''}
+      </button>`;
+    chipBar.innerHTML = [
+      mk('ALL', 'Tất cả nhóm', entries.length, ''),
+      mk('ACTIVE', '📌 Có lịch OFF/FULL', activeCnt, 'chip-amber'),
+      mk('ME', '👤 Chỉ tôi', null, 'chip-blue')
+    ].join('');
+  }
+
+  const selDay = window._riderGroupOverviewDayFilter || '';
+  const fMode = window._riderGroupOverviewFilterMode || 'ALL';
+  let shownEntries = entries.filter(e => {
+    if (fMode === 'ACTIVE' && !e.hasAnyRecord && !e.isMe) return false;
+    if (fMode === 'ME' && !e.isMe) return false;
+    if (selDay && !e.activeDaySet.has(selDay)) return false;
+    return true;
+  });
+
+  // Đẩy người có lịch OFF/chờ duyệt lên trên cho dễ review
+  shownEntries = [...shownEntries].sort((a, b) => {
+    if (a.isMe !== b.isMe) return a.isMe ? -1 : 1;
+    if (a.hasAnyRecord !== b.hasAnyRecord) return a.hasAnyRecord ? -1 : 1;
+    return 0;
+  });
 
   if (footerEl) {
-    footerEl.innerText = `Hiển thị ${shownEntries.length}/${groupRiders.length} Rider trong nhóm ${myGroupName} (${rangeTxt})`;
+    footerEl.innerText = `Hiển thị ${shownEntries.length}/${groupRiders.length} Rider${selDay ? ` • Đang lọc ngày ${selDay}` : ''}`;
   }
 
+  // 1. DẢI TỔNG QUAN 7 NGÀY TUẦN SAU (BẤM VÀO 1 NGÀY ĐỂ LỌC NHANH)
+  const daySummaryGridHtml = `
+    <div class="bg-white rounded-3 border shadow-sm p-2 mb-2">
+      <div class="d-flex justify-content-between align-items-center mb-1">
+        <span class="fw-bold text-dark" style="font-size:11.5px;"><i class="bi bi-calendar-week text-primary me-1"></i>Tổng quan 7 ngày tuần sau (chạm 1 ngày để lọc)</span>
+        ${selDay ? `<button type="button" class="btn btn-xs btn-outline-secondary py-0 px-2" style="font-size:10px;" onclick="window.chonNgayLocTongQuanNhomRider('')">Bỏ lọc ${selDay}</button>` : ''}
+      </div>
+      <div style="display:grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px;">
+        ${weekDays.map((wd, dIdx) => {
+          const tot = dayTotals[dIdx];
+          const pCnt = dayPendingTotals[dIdx];
+          const isPickedDay = selDay === wd.dateStr;
+          const spec = kiemTraNgayDacBiet(wd.dateStr, wd.thu);
+          const bgStyle = isPickedDay
+            ? 'background:#0f172a; color:#fff; border:2px solid #38bdf8;'
+            : (tot > 0
+                ? 'background:#fff1f2; color:#9f1239; border:1.5px solid #fda4af;'
+                : (spec ? 'background:#fffbeb; color:#92400e; border:1.5px solid #fcd34d;' : 'background:#f0fdf4; color:#166534; border:1px solid #bbf7d0;'));
+          return `
+            <button type="button" class="rounded-3 py-1 px-1 text-center" style="${bgStyle} cursor:pointer; line-height:1.15;" onclick="window.chonNgayLocTongQuanNhomRider('${wd.dateStr}')">
+              <div class="fw-bold" style="font-size:10px;">${wd.thuNgan}${spec ? '!' : ''}</div>
+              <div class="font-monospace" style="font-size:10px; opacity:0.85;">${wd.dateStr}</div>
+              <div class="fw-bold mt-1" style="font-size:10.5px;">${tot > 0 ? `${tot} RD` : 'Trống'}</div>
+              ${pCnt > 0 ? `<div style="font-size:8.5px; opacity:0.85;">(${pCnt} chờ)</div>` : ''}
+            </button>`;
+        }).join('')}
+      </div>
+    </div>`;
+
+  // 2. GIAO DIỆN MOBILE TINH GỌN (THẺ CARD, KHÔNG KÉO NGANG)
+  const mobileCardsHtml = shownEntries.length === 0
+    ? `<div class="bg-white rounded-3 border p-4 text-center text-muted small">Không có thành viên nào khớp bộ lọc đang chọn.</div>`
+    : shownEntries.map(entry => {
+        const { rd, isMe, fullReq, hasApprovedFull, dayPills } = entry;
+        let pillsHtml = '';
+        if (dayPills.length > 0) {
+          pillsHtml = dayPills.map(p => p.type === 'PENDING'
+            ? `<span class="badge bg-warning text-dark border border-danger" style="font-size:10.5px;">⏳ ${escapeHtmlOffTip(p.label)}</span>`
+            : `<span class="badge bg-danger" style="font-size:10.5px;">🔴 ${escapeHtmlOffTip(p.label)}</span>`
+          ).join(' ');
+        } else if (fullReq) {
+          pillsHtml = '<span class="badge bg-warning text-dark border border-success" style="font-size:10.5px;">⏳ Chờ duyệt Làm FULL tuần</span>';
+        } else if (hasApprovedFull) {
+          pillsHtml = '<span class="badge bg-success" style="font-size:10.5px;">✅ Đã duyệt Làm FULL tuần</span>';
+        } else {
+          pillsHtml = '<span class="text-muted small" style="font-size:11px;">Chưa đăng ký tuần sau</span>';
+        }
+
+        const borderCls = isMe ? 'border-primary border-2' : (entry.hasAnyRecord ? 'border-warning' : 'border-secondary-subtle');
+        const bgStyle = isMe ? 'background:#eff6ff;' : 'background:#ffffff;';
+        return `
+          <div class="rounded-3 border ${borderCls} shadow-sm px-2 py-2" style="${bgStyle}">
+            <div class="d-flex justify-content-between align-items-center gap-2">
+              <div style="min-width:0;">
+                <span class="fw-bold text-dark" style="font-size:12.5px;">${escapeHtmlOffTip(rd.name)}</span>
+                ${isMe ? '<span class="badge bg-primary ms-1" style="font-size:9px;">Bạn</span>' : ''}
+              </div>
+              <span class="text-muted font-monospace flex-shrink-0" style="font-size:10.5px;">P.${escapeHtmlOffTip(rd.phuongDeli || '-')} • ${escapeHtmlOffTip(rd.id)}</span>
+            </div>
+            <div class="d-flex flex-wrap gap-1 mt-1">${pillsHtml}</div>
+          </div>`;
+      }).join('');
+
+  // 3. GIAO DIỆN DESKTOP TINH GỌN
   let rowsHtml = '';
   if (shownEntries.length === 0) {
-    rowsHtml = `<tr><td colspan="${weekDays.length + 3}" class="text-center py-4 text-muted">Chưa có Rider nào trong nhóm đăng ký lịch tuần sau.</td></tr>`;
+    rowsHtml = `<tr><td colspan="${weekDays.length + 2}" class="text-center py-4 text-muted">Không có thành viên nào khớp bộ lọc đang chọn.</td></tr>`;
   } else {
     shownEntries.forEach((entry, idx) => {
       const { rd, isMe, reqs, fullReq, approvedOffDates, hasApprovedFull } = entry;
-
       const dayCellsHtml = weekDays.map(wd => {
         const sheetVal = layGiaTriLichSheetTheoDDMM(rd, wd.dateStr);
         const isSheetOff = sheetVal.toLowerCase().includes('off');
         const matchingReq = reqs.find(rq => !rq.isFullReq && rq.inWeekDates.includes(wd.dateStr));
         const approvedFullInfo = approvedOffDates.length === 0 && rd.approvedFullDays ? rd.approvedFullDays[wd.dateStr] : null;
-
         if (matchingReq) {
-          return `<td class="p-1 bg-warning-subtle">
-            <span class="badge bg-warning text-dark border border-danger fw-bold d-block" style="font-size:10px;">CHỜ: ${escapeHtmlOffTip(matchingReq.loaiReq)}</span>
-            ${isSheetOff ? `<span class="badge bg-danger mt-1" style="font-size:9px;">Đã: ${escapeHtmlOffTip(sheetVal)}</span>` : ''}
-          </td>`;
+          return `<td class="p-1 bg-warning-subtle"><span class="badge bg-warning text-dark border border-danger fw-bold" style="font-size:10px;">CHỜ</span></td>`;
         }
         if (isSheetOff) {
-          return `<td class="p-1"><span class="badge bg-danger opacity-75" style="font-size:10px;">${escapeHtmlOffTip(sheetVal)}</span></td>`;
+          return `<td class="p-1"><span class="badge bg-danger" style="font-size:10px;">${escapeHtmlOffTip(sheetVal)}</span></td>`;
         }
         if (fullReq) {
-          return `<td class="p-1 bg-warning-subtle"><span class="badge bg-warning text-dark border border-success fw-bold" style="font-size:10px;">CHỜ: FULL</span></td>`;
+          return `<td class="p-1 bg-warning-subtle"><span class="badge bg-warning text-dark" style="font-size:10px;">CHỜ FULL</span></td>`;
         }
         if (approvedFullInfo) {
-          return `<td class="p-1 bg-success-subtle"><span class="badge bg-success text-white fw-bold" style="font-size:10px;">FULL</span></td>`;
+          return `<td class="p-1 bg-success-subtle"><span class="badge bg-success" style="font-size:10px;">FULL</span></td>`;
         }
         return `<td class="text-muted small">—</td>`;
       }).join('');
-
-      const statusParts = [];
-      if (reqs.length > 0) {
-        reqs.forEach(rq => {
-          statusParts.push(`<div><span class="badge bg-warning text-dark border border-danger" style="font-size:10px;">Chờ duyệt</span> <b class="${rq.isFullReq ? 'text-success' : 'text-danger'}" style="font-size:11px;">${escapeHtmlOffTip(rq.ngayNghi)}</b></div>`);
-        });
-      }
-      if (approvedOffDates.length > 0) {
-        statusParts.push(`<div><span class="badge bg-danger" style="font-size:10px;">Đã duyệt OFF</span> <span class="small fw-semibold text-dark">${approvedOffDates.join(', ')}</span></div>`);
-      } else if (hasApprovedFull) {
-        statusParts.push(`<div><span class="badge bg-success" style="font-size:10px;">Đã duyệt FULL</span></div>`);
-      }
-      const statusCellHtml = statusParts.length > 0 ? statusParts.join('') : '<span class="text-muted small">Chưa đăng ký</span>';
-
       const rowCls = isMe ? 'table-info' : (reqs.length > 0 ? 'table-warning' : '');
       rowsHtml += `
         <tr class="${rowCls}">
           <td class="text-muted small">${idx + 1}</td>
           <td class="text-start">
-            <div class="fw-bold text-dark" style="font-size:12px;">
-              ${escapeHtmlOffTip(rd.name)} ${isMe ? '<span class="badge bg-primary ms-1" style="font-size:9.5px;">Bạn</span>' : ''}
-            </div>
-            <div class="text-muted" style="font-size:10.5px;">
-              <span class="font-monospace">${escapeHtmlOffTip(rd.id)}</span> • P.${escapeHtmlOffTip(rd.phuongDeli || '-')}
-            </div>
+            <div class="fw-bold text-dark" style="font-size:12px;">${escapeHtmlOffTip(rd.name)} ${isMe ? '<span class="badge bg-primary ms-1" style="font-size:9px;">Bạn</span>' : ''}</div>
+            <div class="text-muted font-monospace" style="font-size:10.5px;">${escapeHtmlOffTip(rd.id)} • P.${escapeHtmlOffTip(rd.phuongDeli || '-')}</div>
           </td>
           ${dayCellsHtml}
-          <td class="text-start p-1">${statusCellHtml}</td>
         </tr>`;
     });
   }
 
   bodyEl.innerHTML = `
-    <div class="table-responsive bg-white rounded border shadow-sm">
+    ${daySummaryGridHtml}
+    <div class="d-md-none d-flex flex-column gap-2">${mobileCardsHtml}</div>
+    <div class="table-responsive bg-white rounded-3 border shadow-sm d-none d-md-block">
       <table class="table table-sm table-bordered table-hover align-middle text-center mb-0" style="font-size: 12px;">
-        <thead class="sticky-top">
+        <thead class="table-light sticky-top">
           <tr>
             <th style="width: 34px;">#</th>
-            <th class="text-start" style="min-width: 155px;">Rider / Phường</th>
+            <th class="text-start" style="min-width: 175px;">Rider / Phường</th>
             ${weekDays.map(wd => {
               const spec = kiemTraNgayDacBiet(wd.dateStr, wd.thu);
               return `<th class="${spec ? spec.bgClass : ''}" style="min-width: 68px;"><div>${wd.thuNgan}</div><div class="fw-bold">${wd.dateStr}</div></th>`;
             }).join('')}
-            <th class="text-start" style="min-width: 155px;">Trạng thái đơn</th>
-          </tr>
-          <tr style="background:#e2e8f0; font-size:11px;" class="fw-bold">
-            <td colspan="2" class="text-end pe-2 text-dark">Tổng OFF nhóm (Đã duyệt + Chờ):</td>
-            ${dayTotals.map((tot, dIdx) => {
-              const pCnt = dayPendingTotals[dIdx];
-              return `<td style="background:#e2e8f0;">
-                <span class="badge ${tot > 0 ? 'bg-danger' : 'bg-light text-muted border'}">${tot}</span>
-                ${pCnt > 0 ? `<div class="text-primary" style="font-size:10px;">(+${pCnt} chờ)</div>` : ''}
-              </td>`;
-            }).join('')}
-            <td class="text-start text-muted small" style="background:#e2e8f0;">
-              ${totalApprovedRiders} đã duyệt • ${totalPendingReqs} chờ
-            </td>
           </tr>
         </thead>
         <tbody>${rowsHtml}</tbody>
@@ -7493,7 +7824,7 @@ window.renderBangTongHopBackupDaXep = function() {
 
 window.copyBangTongHopBackupZalo = function() {
   const rows = window._kv2LastFilteredSummaryBkRows || [];
-  if (rows.length === 0) return alert('Không có dữ liệu để sao chép!');
+  if (rows.length === 0) return kv2Notify('Không có dữ liệu để sao chép!', 'warning');
   const ngayXem = document.getElementById('selectNgayTongQuanOff')?.value || layNgayHomNayVNDDMM().ddmm;
   const loai = window.loaiBackupHienTai || 'DELI';
   const lines = [`📋 TỔNG HỢP XẾP BACKUP ${loai} — NGÀY ${ngayXem} (${rows.length} tuyến):`];
@@ -7503,8 +7834,8 @@ window.copyBangTongHopBackupZalo = function() {
     lines.push(`${idx + 1}. [${r.caBk}] ${r.tenBk} (${r.idBk}) ➔ ${r.tenGoc} - ${r.tuyenGan}${zTxt}${hTxt}`);
   });
   navigator.clipboard.writeText(lines.join('\n'))
-    .then(() => alert(`✅ Đã sao chép ${rows.length} dòng tổng hợp tuyến Backup! Dán thẳng vào Zalo (Ctrl + V) để gửi.`))
-    .catch(() => alert('Không thể sao chép tự động, vui lòng thử lại!'));
+    .then(() => kv2Notify(`✅ Đã sao chép ${rows.length} dòng tổng hợp tuyến Backup! Dán thẳng vào Zalo (Ctrl + V) để gửi.`, 'success'))
+    .catch(() => kv2Notify('❌ Không thể sao chép tự động, vui lòng thử lại!', 'danger'));
 };
 
 // =======================================================================
@@ -8142,6 +8473,9 @@ window.renderBoxNhomHoacTuyenBkRider = function() {
   }
 };
 
+window._nhomCuaToiFilterState = { status: 'ALL', kw: '' };
+window._nhomCuaToiMembersCache = null;
+
 function damBaoModalNhomCuaToiRider() {
   let modalEl = document.getElementById('modalNhomCuaToiRider');
   if (!modalEl) {
@@ -8149,17 +8483,17 @@ function damBaoModalNhomCuaToiRider() {
     wrap.innerHTML = `
       <div class="modal fade" id="modalNhomCuaToiRider" tabindex="-1" aria-hidden="true" style="z-index: 1080;">
         <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable" style="max-width: 96vw;">
-          <div class="modal-content border-0 shadow-lg" style="border-radius: 16px;">
-            <div class="modal-header bg-primary text-white py-2 px-3">
-              <div>
-                <h6 class="modal-title fw-bold mb-0" id="titleModalNhomCuaToiRider">
-                  <i class="bi bi-people-fill text-warning me-2"></i>NHÓM CỦA TÔI — LỊCH &amp; BACKUP THẾ TUYẾN HÔM NAY
+          <div class="modal-content border-0 shadow-lg" style="border-radius: 18px; overflow: hidden;">
+            <div class="modal-header text-white py-2 px-3" style="background: linear-gradient(135deg, #0f172a 0%, #1d4ed8 100%);">
+              <div style="min-width:0;">
+                <h6 class="modal-title fw-bold mb-0 text-truncate" id="titleModalNhomCuaToiRider" style="font-size:0.94rem;">
+                  <i class="bi bi-people-fill text-warning me-2"></i>NHÓM CỦA TÔI — LỊCH &amp; BACKUP HÔM NAY
                 </h6>
-                <div class="small opacity-75" id="subTitleModalNhomCuaToiRider" style="font-size:11.5px;"></div>
+                <div class="small opacity-75 text-truncate" id="subTitleModalNhomCuaToiRider" style="font-size:11px;"></div>
               </div>
-              <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+              <button type="button" class="btn-close btn-close-white m-0 ms-2" data-bs-dismiss="modal"></button>
             </div>
-            <div class="modal-body p-2 p-md-3 bg-light" id="bodyModalNhomCuaToiRider" style="max-height: 70vh;"></div>
+            <div class="modal-body p-2 p-md-3 bg-light" id="bodyModalNhomCuaToiRider" style="max-height: 72vh;"></div>
             <div class="modal-footer bg-white border-top py-2 px-3 d-flex justify-content-between align-items-center">
               <button type="button" class="btn btn-sm btn-outline-primary fw-bold" onclick="window.moModalNhomCuaToiRider(true)">
                 <i class="bi bi-arrow-clockwise me-1"></i>Tải lại mới nhất
@@ -8175,13 +8509,190 @@ function damBaoModalNhomCuaToiRider() {
   return modalEl;
 }
 
+window.locNhomCuaToiRider = function(statusKey) {
+  window._nhomCuaToiFilterState.status = statusKey || 'ALL';
+  window.renderDanhSachNhomCuaToiRider();
+};
+
+window.timNhomCuaToiRider = function(val) {
+  window._nhomCuaToiFilterState.kw = (val || '').trim().toLowerCase();
+  window.renderDanhSachNhomCuaToiRider();
+};
+
+window.renderDanhSachNhomCuaToiRider = function() {
+  const bodyEl = document.getElementById('bodyModalNhomCuaToiRider');
+  const cache = window._nhomCuaToiMembersCache;
+  if (!bodyEl || !cache) return;
+
+  const { enriched, sharedHubs, totalCnt, offCnt, bkAssignedCnt } = cache;
+  const f = window._nhomCuaToiFilterState || { status: 'ALL', kw: '' };
+
+  const filtered = enriched.filter(it => {
+    if (f.status === 'OFF' && !it.isOff) return false;
+    if (f.status === 'BK' && it.bks.length === 0) return false;
+    if (f.status === 'WORK' && it.isOff) return false;
+    if (f.kw) {
+      const hay = `${it.m.name} ${it.m.id} ${it.m.phuongDeli || ''} ${it.zonesStr} ${it.bks.map(b => b.tenBk).join(' ')}`.toLowerCase();
+      if (!hay.includes(f.kw)) return false;
+    }
+    return true;
+  });
+
+  // Khối gộp Hub trả hàng chung của nhóm (chỉ hiện 1 lần ở trên thay vì lặp 17 lần!)
+  const sharedHubHtml = sharedHubs.length > 0
+    ? `<div class="bg-white rounded-3 border border-success-subtle shadow-sm p-2 mb-2">
+         <div class="d-flex align-items-center justify-content-between mb-1">
+           <span class="fw-bold text-success" style="font-size:11px;"><i class="bi bi-geo-alt-fill me-1"></i>HUB TRẢ HÀNG CỦA NHÓM (chạm để mở Google Maps)</span>
+           <span class="badge bg-success-subtle text-success border border-success-subtle" style="font-size:9.5px;">${sharedHubs.length} Hub</span>
+         </div>
+         <div class="d-flex flex-column gap-1">
+           ${sharedHubs.map(h => {
+             const dest = encodeURIComponent(h.diaChi || h.tenHub || '');
+             const mapsUrl = `https://www.google.com/maps/dir/?api=1&destination=${dest}`;
+             return `
+               <a href="${mapsUrl}" target="_blank" rel="noopener noreferrer" class="text-decoration-none p-2 rounded-2 bg-success-subtle border border-success-subtle d-flex align-items-center justify-content-between gap-2">
+                 <div style="min-width:0; line-height:1.3;">
+                   <div class="fw-bold text-success text-truncate" style="font-size:11.5px;">
+                     <i class="bi bi-building-fill me-1"></i>${escapeHtmlOffTip(h.tenHub || 'Hub trả hàng')}
+                     ${h.maHub ? `<span class="badge bg-success ms-1" style="font-size:9px;">${escapeHtmlOffTip(h.maHub)}</span>` : ''}
+                   </div>
+                   ${h.diaChi ? `<div class="text-secondary text-truncate" style="font-size:10.5px;">${escapeHtmlOffTip(h.diaChi)}</div>` : ''}
+                 </div>
+                 <span class="badge bg-white text-success border border-success flex-shrink-0" style="font-size:10px;"><i class="bi bi-map-fill me-1"></i>Maps</span>
+               </a>`;
+           }).join('')}
+         </div>
+       </div>`
+    : '';
+
+  const mkChip = (k, lbl, cnt, tone) => `
+    <button type="button" class="kv2-chip ${tone} ${f.status === k ? 'is-active' : ''}" onclick="window.locNhomCuaToiRider('${k}')">
+      ${lbl} <span class="badge bg-secondary ms-1">${cnt}</span>
+    </button>`;
+
+  const filterBarHtml = `
+    <div class="bg-white rounded-3 border shadow-sm p-2 mb-2 d-flex flex-wrap align-items-center justify-content-between gap-2">
+      <div class="d-flex flex-wrap gap-1">
+        ${mkChip('ALL', 'Tất cả', totalCnt, '')}
+        ${mkChip('OFF', '🔴 OFF hôm nay', offCnt, 'chip-red')}
+        ${mkChip('BK', '🛡️ Có Backup', bkAssignedCnt, 'chip-green')}
+        ${mkChip('WORK', '🟢 Đi làm', totalCnt - offCnt, 'chip-blue')}
+      </div>
+      <input type="text" class="form-control form-control-sm" style="max-width:210px;" value="${escapeHtmlOffTip(f.kw)}" placeholder="🔍 Tìm tên, ID, phường..." oninput="window.timNhomCuaToiRider(this.value)">
+    </div>`;
+
+  // Mobile: Thẻ thành viên siêu gọn (không kéo ngang)
+  const mobileListHtml = filtered.length === 0
+    ? '<div class="bg-white rounded-3 border p-4 text-center text-muted small">Không có thành viên nào khớp bộ lọc.</div>'
+    : filtered.map(it => {
+        const { m, isMe, isOff, schedVal, bks, zonesStr } = it;
+        const stBadge = isOff
+          ? `<span class="badge bg-danger flex-shrink-0" style="font-size:10px;">${escapeHtmlOffTip(schedVal || 'OFF')}</span>`
+          : '<span class="badge bg-success-subtle text-success border border-success-subtle flex-shrink-0" style="font-size:10px;">Đi làm</span>';
+        const cardBorder = isMe ? 'border-primary border-2' : (isOff ? 'border-danger border-2' : 'border-secondary-subtle');
+        const cardBg = isMe ? 'background:#eff6ff;' : (isOff ? 'background:#fff5f5;' : 'background:#ffffff;');
+
+        let bkLineHtml = '';
+        if (bks.length > 0) {
+          bkLineHtml = bks.map(b => `
+            <div class="mt-1 px-2 py-1 rounded-2 bg-success-subtle border border-success-subtle d-flex align-items-center justify-content-between gap-2" style="font-size:11px;">
+              <div class="text-truncate">
+                <span class="badge ${b.loai === 'PICK' ? 'bg-warning text-dark' : 'bg-success'} me-1" style="font-size:9px;">${b.loai}</span>
+                <b class="text-success">${escapeHtmlOffTip(b.tenBk)}</b>
+                <span class="text-muted font-monospace" style="font-size:10px;">(${escapeHtmlOffTip(b.idBk)})</span>
+              </div>
+              ${b.phone ? `<a href="tel:${escapeHtmlOffTip(b.phone)}" class="badge bg-success text-white text-decoration-none flex-shrink-0"><i class="bi bi-telephone-fill me-1"></i>${escapeHtmlOffTip(b.phone)}</a>` : ''}
+            </div>`).join('');
+        } else if (isOff) {
+          bkLineHtml = '<div class="mt-1"><span class="badge bg-warning-subtle text-danger border border-warning" style="font-size:10px;">⏳ Chưa xếp Backup thế tuyến</span></div>';
+        }
+
+        return `
+          <div class="rounded-3 border ${cardBorder} shadow-sm px-2 py-2" style="${cardBg}">
+            <div class="d-flex justify-content-between align-items-center gap-2">
+              <div class="fw-bold text-dark text-truncate" style="font-size:12.5px;">
+                ${escapeHtmlOffTip(m.name)} ${isMe ? '<span class="badge bg-primary ms-1" style="font-size:9px;">Bạn</span>' : ''}
+              </div>
+              ${stBadge}
+            </div>
+            <div class="d-flex flex-wrap align-items-center gap-1 text-muted mt-0" style="font-size:10.5px;">
+              <span class="font-monospace fw-semibold text-dark">${escapeHtmlOffTip(m.id)}</span>
+              <span>•</span>
+              <span>P.${escapeHtmlOffTip(m.phuongDeli || '-')}</span>
+              ${zonesStr ? `<span>•</span><span class="badge bg-primary-subtle text-primary border border-primary-subtle font-monospace" style="font-size:9.5px;">${escapeHtmlOffTip(zonesStr)}</span>` : ''}
+            </div>
+            ${bkLineHtml}
+          </div>`;
+      }).join('');
+
+  // Desktop: Bảng gọn sạch không lặp khối Hub to
+  const desktopRowsHtml = filtered.length === 0
+    ? '<tr><td colspan="5" class="text-center py-4 text-muted">Không có thành viên nào khớp bộ lọc.</td></tr>'
+    : filtered.map((it, idx) => {
+        const { m, isMe, isOff, schedVal, bks, zonesStr } = it;
+        const stHtml = isOff
+          ? `<span class="badge bg-danger">${escapeHtmlOffTip(schedVal || 'OFF')}</span>`
+          : '<span class="badge bg-success-subtle text-success border border-success-subtle">Đi làm</span>';
+        let bkCell = '<span class="text-muted small">—</span>';
+        if (bks.length > 0) {
+          bkCell = bks.map(b => `
+            <div class="p-1 rounded bg-success-subtle border border-success-subtle mb-1">
+              <span class="badge ${b.loai === 'PICK' ? 'bg-warning text-dark' : 'bg-success'} me-1" style="font-size:9px;">${b.loai}</span>
+              <b class="text-success">${escapeHtmlOffTip(b.tenBk)}</b> <span class="font-monospace text-muted small">(${escapeHtmlOffTip(b.idBk)})</span>
+              ${b.phone ? `<span class="ms-2 font-monospace small text-dark"><i class="bi bi-telephone-fill me-1"></i>${escapeHtmlOffTip(b.phone)}</span>` : ''}
+            </div>`).join('');
+        } else if (isOff) {
+          bkCell = '<span class="badge bg-warning-subtle text-danger border border-warning">Chưa xếp Backup</span>';
+        }
+        const rowCls = isMe ? 'table-info' : (isOff ? 'table-danger' : '');
+        return `
+          <tr class="${rowCls}">
+            <td class="text-muted small">${idx + 1}</td>
+            <td class="text-start">
+              <div class="fw-bold text-dark">${escapeHtmlOffTip(m.name)} ${isMe ? '<span class="badge bg-primary ms-1" style="font-size:9.5px;">Bạn</span>' : ''}</div>
+              <div class="small text-muted font-monospace">${escapeHtmlOffTip(m.id)} • ${escapeHtmlOffTip(m.quanDeli || '')} (P.${escapeHtmlOffTip(m.phuongDeli || '-')})</div>
+            </td>
+            <td>${zonesStr ? `<span class="badge bg-primary-subtle text-primary border border-primary-subtle font-monospace">${escapeHtmlOffTip(zonesStr)}</span>` : '<span class="text-muted">—</span>'}</td>
+            <td>${stHtml}</td>
+            <td class="text-start">${bkCell}</td>
+          </tr>`;
+      }).join('');
+
+  bodyEl.innerHTML = `
+    <div class="row g-2 text-center mb-2">
+      <div class="col-4"><div class="bg-white rounded-3 border p-2 shadow-sm"><div class="text-muted fw-bold" style="font-size:10px;">THÀNH VIÊN</div><div class="fs-5 fw-bold font-monospace text-dark">${totalCnt}</div></div></div>
+      <div class="col-4"><div class="bg-danger-subtle rounded-3 border border-danger-subtle p-2 shadow-sm"><div class="text-danger fw-bold" style="font-size:10px;">OFF HÔM NAY</div><div class="fs-5 fw-bold font-monospace text-danger">${offCnt}</div></div></div>
+      <div class="col-4"><div class="bg-success-subtle rounded-3 border border-success-subtle p-2 shadow-sm"><div class="text-success fw-bold" style="font-size:10px;">CÓ BACKUP</div><div class="fs-5 fw-bold font-monospace text-success">${bkAssignedCnt}</div></div></div>
+    </div>
+    ${sharedHubHtml}
+    ${filterBarHtml}
+    <div class="d-md-none d-flex flex-column gap-2">${mobileListHtml}</div>
+    <div class="table-responsive bg-white rounded-3 border shadow-sm d-none d-md-block">
+      <table class="table table-sm table-bordered table-hover align-middle text-center mb-0" style="font-size: 12.5px;">
+        <thead class="table-light sticky-top">
+          <tr>
+            <th style="width: 38px;">#</th>
+            <th class="text-start" style="min-width: 195px;">Rider / Địa Bàn</th>
+            <th style="width: 130px;">Mã Zone</th>
+            <th style="width: 95px;">Lịch Hôm Nay</th>
+            <th class="text-start" style="min-width: 225px;">Backup Xếp Thế Tuyến</th>
+          </tr>
+        </thead>
+        <tbody>${desktopRowsHtml}</tbody>
+      </table>
+    </div>`;
+};
+
 window.moModalNhomCuaToiRider = async function(forceReload = false) {
   const modalEl = damBaoModalNhomCuaToiRider();
   const bodyEl = document.getElementById('bodyModalNhomCuaToiRider');
   const titleEl = document.getElementById('titleModalNhomCuaToiRider');
   const subEl = document.getElementById('subTitleModalNhomCuaToiRider');
 
-  if (!forceReload) bootstrap.Modal.getOrCreateInstance(modalEl).show();
+  if (!forceReload) {
+    window._nhomCuaToiFilterState = { status: 'ALL', kw: '' };
+    bootstrap.Modal.getOrCreateInstance(modalEl).show();
+  }
   if (bodyEl) {
     bodyEl.innerHTML = '<div class="text-center py-5 text-muted"><span class="spinner-border spinner-border-sm text-primary me-2"></span>Đang tải danh sách nhóm, tên Backup thế tuyến &amp; Hub trả hàng...</div>';
   }
@@ -8207,12 +8718,38 @@ window.moModalNhomCuaToiRider = async function(forceReload = false) {
       const aOff = layGiaTriLichSheetTheoDDMM(a, today.ddmm).toLowerCase().includes('off') ? 0 : 1;
       const bOff = layGiaTriLichSheetTheoDDMM(b, today.ddmm).toLowerCase().includes('off') ? 0 : 1;
       if (aOff !== bOff) return aOff - bOff;
+      if (String(a.id).trim() === String(myRd.id).trim()) return -1;
+      if (String(b.id).trim() === String(myRd.id).trim()) return 1;
       const cmpW = soSanhPhuongPreview(a, b);
       if (cmpW !== 0) return cmpW;
       return (a.name || '').localeCompare(b.name || '', 'vi');
     });
 
-  const offCnt = members.filter(m => layGiaTriLichSheetTheoDDMM(m, today.ddmm).toLowerCase().includes('off')).length;
+  const hubDedupMap = new Map();
+  let offCnt = 0;
+  let bkAssignedCnt = 0;
+
+  const enriched = members.map(m => {
+    const isMe = String(m.id).trim() === String(myRd.id).trim();
+    const schedVal = layGiaTriLichSheetTheoDDMM(m, today.ddmm);
+    const isOff = schedVal.toLowerCase().includes('off');
+    if (isOff) offCnt++;
+    const rawBks = timBackupTheTuyenChoRider(m.id, m.name, bkToday);
+    const bks = rawBks.map(b => {
+      const bkRdObj = rdList.find(x => String(x.id).trim() === String(b.idBk).trim());
+      return { ...b, phone: bkRdObj?.phone || '' };
+    });
+    if (bks.length > 0) bkAssignedCnt++;
+    const zoneHub = traCuuZoneVaHubChoTuyen(m.id, m.name, `${m.quanDeli || ''} (P.${m.phuongDeli || '-'})`);
+    const zonesStr = (zoneHub && Array.isArray(zoneHub.zones) && zoneHub.zones.length > 0) ? zoneHub.zones.join(', ') : '';
+    const hubsList = (zoneHub && Array.isArray(zoneHub.hubs)) ? zoneHub.hubs : [];
+    hubsList.forEach(h => {
+      const hk = `${h.maHub || ''}|${h.tenHub || ''}`.trim();
+      if (hk && !hubDedupMap.has(hk)) hubDedupMap.set(hk, h);
+    });
+    return { m, isMe, schedVal, isOff, bks, zonesStr };
+  });
+
   if (titleEl) {
     titleEl.innerHTML = `<i class="bi bi-people-fill text-warning me-2"></i>NHÓM CỦA TÔI: ${escapeHtmlOffTip(myGroupName)}`;
   }
@@ -8220,66 +8757,14 @@ window.moModalNhomCuaToiRider = async function(forceReload = false) {
     subEl.innerText = `Ngày ${today.full} • ${members.length} thành viên • ${offCnt} RD OFF hôm nay`;
   }
 
-  const rowsHtml = members.map((m, idx) => {
-    const isMe = String(m.id).trim() === String(myRd.id).trim();
-    const schedVal = layGiaTriLichSheetTheoDDMM(m, today.ddmm);
-    const isOff = schedVal.toLowerCase().includes('off');
-    const bks = timBackupTheTuyenChoRider(m.id, m.name, bkToday);
-    const zoneHub = traCuuZoneVaHubChoTuyen(m.id, m.name, `${m.quanDeli || ''} (P.${m.phuongDeli || '-'})`);
-
-    const stHtml = isOff
-      ? `<span class="badge bg-danger">${escapeHtmlOffTip(schedVal || 'OFF')}</span>`
-      : '<span class="badge bg-success-subtle text-success border border-success-subtle">Đi làm</span>';
-
-    let bkCellHtml = '<span class="text-muted small">—</span>';
-    if (bks.length > 0) {
-      bkCellHtml = bks.map(b => {
-        const bkRdObj = rdList.find(x => String(x.id).trim() === String(b.idBk).trim());
-        const phoneTxt = bkRdObj?.phone ? `<div class="small text-secondary font-monospace"><i class="bi bi-telephone-fill me-1"></i>${escapeHtmlOffTip(bkRdObj.phone)}</div>` : '';
-        const lBadge = b.loai === 'PICK'
-          ? '<span class="badge bg-warning text-dark me-1" style="font-size:9.5px;">PICK</span>'
-          : '<span class="badge bg-success me-1" style="font-size:9.5px;">DELI</span>';
-        return `
-          <div class="p-1 rounded bg-success-subtle border border-success-subtle mb-1">
-            <div class="fw-bold text-success">${lBadge}${escapeHtmlOffTip(b.tenBk)} <span class="font-monospace text-muted fw-normal">(${escapeHtmlOffTip(b.idBk)})</span></div>
-            ${phoneTxt}
-          </div>`;
-      }).join('');
-    } else if (isOff) {
-      bkCellHtml = '<span class="badge bg-warning-subtle text-danger border border-warning">Chưa xếp Backup</span>';
-    }
-
-    const rowCls = isMe ? 'table-info' : (isOff ? 'table-danger' : '');
-    return `
-      <tr class="${rowCls}">
-        <td class="text-muted small">${idx + 1}</td>
-        <td class="text-start">
-          <div class="fw-bold text-dark">${escapeHtmlOffTip(m.name)} ${isMe ? '<span class="badge bg-primary ms-1" style="font-size:9.5px;">Bạn</span>' : ''}</div>
-          <div class="small text-muted font-monospace">${escapeHtmlOffTip(m.id)} • ${escapeHtmlOffTip(m.quanDeli || '')} (P.${escapeHtmlOffTip(m.phuongDeli || '-')})</div>
-        </td>
-        <td>${stHtml}</td>
-        <td class="text-start">${bkCellHtml}</td>
-        <td class="text-start">${renderHtmlZoneVaHub(zoneHub)}</td>
-      </tr>`;
-  }).join('');
-
-  if (bodyEl) {
-    bodyEl.innerHTML = `
-      <div class="table-responsive bg-white rounded border shadow-sm">
-        <table class="table table-sm table-bordered table-hover align-middle text-center mb-0" style="font-size: 12.5px;">
-          <thead class="sticky-top">
-            <tr>
-              <th style="width: 38px;">#</th>
-              <th class="text-start" style="min-width: 185px;">Rider / Địa Bàn</th>
-              <th style="width: 100px;">Lịch Hôm Nay</th>
-              <th class="text-start" style="min-width: 215px;">Backup Xếp Thế Tuyến</th>
-              <th class="text-start" style="min-width: 235px;">Mã Zone &amp; Hub Trả Hàng</th>
-            </tr>
-          </thead>
-          <tbody>${rowsHtml}</tbody>
-        </table>
-      </div>`;
-  }
+  window._nhomCuaToiMembersCache = {
+    enriched,
+    sharedHubs: [...hubDedupMap.values()],
+    totalCnt: members.length,
+    offCnt,
+    bkAssignedCnt
+  };
+  window.renderDanhSachNhomCuaToiRider();
 };
 
 window.taiDuLieuHoSoBoSungRider = async function(forceReload = false) {
@@ -8460,6 +8945,7 @@ function damBaoModalTongHopDonXinPhep() {
                 </div>
               </div>
               <div class="d-flex align-items-center gap-2 flex-shrink-0">
+                <button type="button" class="kv2-help-btn" onclick="moModalHuongDanFTE('APPROVE')" title="Hướng dẫn Tổng hợp đơn, Yêu cầu bổ sung &amp; Log duyệt phép">?</button>
                 <button type="button" class="btn btn-sm btn-warning text-dark fw-bold py-1 px-2 text-nowrap" style="font-size:11.5px;" onclick="window.moModalLogDuyetPhep()">
                   <i class="bi bi-journal-text me-1"></i>Log duyệt phép
                 </button>
@@ -8688,7 +9174,7 @@ window.apDungBoLocTongHopDon = function() {
 
 window.xemAnhTongHopOffTheoRow = function(rowIndex) {
   const src = window._tongHopOffImgMap && window._tongHopOffImgMap[rowIndex];
-  if (!src) return alert('Đơn này không có ảnh minh chứng!');
+  if (!src) return kv2Notify('Đơn này không có ảnh minh chứng!', 'info');
   if (typeof window.xemAnhMinhChung === 'function') {
     window.xemAnhMinhChung(src);
   } else {
@@ -8707,7 +9193,13 @@ window.xuLyDonTrongTongHop = async function(rowIndex, newStatus) {
     window.moModalYeuCauBoSungOff(rowIndex, 'TONG_HOP');
     return;
   }
-  if (!confirm('Xác nhận [DUYỆT] đơn này?\n(Đơn trong tuần hiện tại sẽ tự động điền OFF đột xuất lên TỔNG QUAN RD, Ops 1-2 & LƯU ĐIỀN OFF)')) return;
+  const okTh = await kv2AskConfirm({
+    title: 'Xác nhận duyệt đơn OFF',
+    message: 'Xác nhận [DUYỆT] đơn này?\n(Đơn trong tuần hiện tại sẽ tự động điền OFF đột xuất lên TỔNG QUAN RD, Ops 1-2 & LƯU ĐIỀN OFF)',
+    confirmText: 'Duyệt đơn',
+    tone: 'success'
+  });
+  if (!okTh) return;
   try {
     const nguoiDuyet = typeof layTenNguoiThaoTac === 'function' ? layTenNguoiThaoTac() : '';
     const thObj = (window._allOffRequestsCache || []).find(r => Number(r.rowIndex) === Number(rowIndex));
@@ -8718,7 +9210,7 @@ window.xuLyDonTrongTongHop = async function(rowIndex, newStatus) {
     });
     const data = await res.json();
     if (res.ok && data.success) {
-      alert('✅ ' + (data.message || 'Đã duyệt đơn!'));
+      kv2Notify('✅ ' + (data.message || 'Đã duyệt đơn!'), 'success');
       await window.moModalTongHopDonXinPhep(true);
       if (document.getElementById('modalDuyetOff')?.classList.contains('show')) await moBangDuyetOff();
       if (document.getElementById('modalLogDuyetPhep')?.classList.contains('show') && typeof window.moModalLogDuyetPhep === 'function') {
@@ -8727,10 +9219,10 @@ window.xuLyDonTrongTongHop = async function(rowIndex, newStatus) {
       if (typeof loadRiderData === 'function') loadRiderData(true);
       if (typeof window.dongBoThongBaoDonChoDuyet === 'function') window.dongBoThongBaoDonChoDuyet();
     } else {
-      alert('❌ Lỗi: ' + (data.message || 'Không thể duyệt đơn!'));
+      kv2Notify('❌ Lỗi: ' + (data.message || 'Không thể duyệt đơn!'), 'danger');
     }
   } catch (e) {
-    alert('❌ Lỗi kết nối máy chủ!');
+    kv2Notify('❌ Lỗi kết nối máy chủ!', 'danger');
   }
 };
 
@@ -8945,7 +9437,10 @@ function damBaoModalLogDuyetPhep() {
                   Ghi nhận đầy đủ tên FTE duyệt, từ chối, yêu cầu bổ sung &amp; phản hồi bổ sung của Rider (chỉ hiển thị tên, không ghi vai trò)
                 </div>
               </div>
-              <button type="button" class="btn-close btn-close-white m-0" onclick="window.dongModalLogDuyetPhep()"></button>
+              <div class="d-flex align-items-center gap-2 flex-shrink-0">
+                <button type="button" class="kv2-help-btn" onclick="moModalHuongDanFTE('APPROVE')" title="Hướng dẫn đọc Nhật ký (Log) duyệt phép">?</button>
+                <button type="button" class="btn-close btn-close-white m-0" onclick="window.dongModalLogDuyetPhep()"></button>
+              </div>
             </div>
             <div class="px-3 py-2 bg-white border-bottom d-flex flex-wrap align-items-center gap-2">
               <div id="barChipLogDuyetPhep" class="d-flex flex-wrap gap-1"></div>
@@ -9288,7 +9783,7 @@ window.guiThongTinBoSungRider = async function() {
   const file = fileIn?.files?.[0];
 
   if (!noiDungBoSung && !file) {
-    alert('⚠️ Vui lòng nhập nội dung bổ sung hoặc tải lên ảnh minh chứng trước khi gửi!');
+    kv2Notify('⚠️ Vui lòng nhập nội dung bổ sung hoặc tải lên ảnh minh chứng trước khi gửi!', 'warning');
     ta?.focus();
     return;
   }
@@ -9301,7 +9796,7 @@ window.guiThongTinBoSungRider = async function() {
     if (file) {
       base64Img = await nenAnhMinhChungSacNet(file);
       if (!base64Img) {
-        alert('❌ Không thể nén ảnh minh chứng dưới mức giới hạn. Vui lòng chọn ảnh nhẹ hơn hoặc chụp lại!');
+        kv2Notify('❌ Không thể nén ảnh minh chứng dưới mức giới hạn. Vui lòng chọn ảnh nhẹ hơn hoặc chụp lại!', 'danger');
         return;
       }
     }
@@ -9318,17 +9813,17 @@ window.guiThongTinBoSungRider = async function() {
     });
     const data = await res.json();
     if (res.ok && data.success) {
-      alert('✅ ' + (data.message || 'Đã gửi thông tin bổ sung thành công!'));
+      kv2Notify('✅ ' + (data.message || 'Đã gửi thông tin bổ sung thành công!'), 'success');
       bootstrap.Modal.getInstance(document.getElementById('modalRiderBoSungThongTinOff'))?.hide();
       window._riderSupplementTarget = null;
       let user = window.currentUser;
       if (!user) { try { user = JSON.parse(localStorage.getItem('KV2_LOGGED_USER') || 'null'); } catch (e) {} }
       if (user?.id && typeof loadLichSuCuaRider === 'function') loadLichSuCuaRider(user.id);
     } else {
-      alert('❌ Lỗi: ' + (data.message || 'Không thể gửi thông tin bổ sung!'));
+      kv2Notify('❌ Lỗi: ' + (data.message || 'Không thể gửi thông tin bổ sung!'), 'danger');
     }
   } catch (e) {
-    alert('❌ Lỗi kết nối máy chủ!');
+    kv2Notify('❌ Lỗi kết nối máy chủ!', 'danger');
   } finally {
     if (btn) { btn.disabled = false; btn.innerHTML = '<i class="bi bi-send-fill me-1"></i>Gửi bổ sung thông tin'; }
   }

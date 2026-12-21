@@ -11,9 +11,31 @@
   <link rel="apple-touch-icon" href="https://cdn-icons-png.flaticon.com/512/1048/1048313.png">
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css">
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
   <style>
     :root {
+      --kv2-font-sans: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --kv2-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      /* Hệ màu ngữ nghĩa chuẩn KV2 (4 tông thống nhất toàn app) */
+      --kv2-primary: #2563eb;
+      --kv2-primary-soft: #eff6ff;
+      --kv2-primary-border: #bfdbfe;
+      --kv2-success: #16a34a;
+      --kv2-success-soft: #f0fdf4;
+      --kv2-success-border: #bbf7d0;
+      --kv2-warning: #d97706;
+      --kv2-warning-soft: #fffbeb;
+      --kv2-warning-border: #fde68a;
+      --kv2-danger: #dc2626;
+      --kv2-danger-soft: #fff1f2;
+      --kv2-danger-border: #fecdd3;
+      --kv2-radius-card: 16px;
+      --kv2-radius-modal: 18px;
+      --kv2-radius-ctrl: 10px;
+      --kv2-shadow-sm: 0 2px 8px rgba(15, 23, 42, 0.05);
+      --kv2-shadow-md: 0 12px 30px rgba(15, 23, 42, 0.12);
       --canvas-bg: #f8fafc;
       --canvas-navy: #0f172a;
       --canvas-navy-soft: #1e293b;
@@ -25,8 +47,127 @@
     body {
       background-color: var(--canvas-bg);
       color: var(--canvas-text);
-      font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-family: var(--kv2-font-sans);
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -0.006em;
       -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    .font-monospace, code, pre {
+      font-family: var(--kv2-font-mono) !important;
+      font-variant-numeric: tabular-nums;
+    }
+
+    h1, h2, h3, h4, h5, h6, .modal-title, .brand-title, .fw-bold {
+      letter-spacing: -0.012em;
+    }
+
+    /* Chuẩn hóa khoảng thở, bo góc & độ rõ toàn app */
+    .modal-content {
+      border-radius: var(--kv2-radius-modal) !important;
+      border: 1px solid var(--canvas-border) !important;
+      box-shadow: 0 22px 52px rgba(15, 23, 42, 0.22) !important;
+      overflow: hidden;
+    }
+    .btn { border-radius: var(--kv2-radius-ctrl); }
+    .form-control, .form-select { border-radius: var(--kv2-radius-ctrl); }
+
+    /* Nút ? giải thích nhanh theo từng ngữ cảnh */
+    .kv2-help-btn {
+      width: 24px;
+      height: 24px;
+      padding: 0;
+      border-radius: 999px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 12px;
+      font-weight: 800;
+      line-height: 1;
+      border: 1.5px solid rgba(255,255,255,0.45);
+      background: rgba(255,255,255,0.16);
+      color: #ffffff;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: transform 0.14s ease, background-color 0.14s ease;
+    }
+    .kv2-help-btn:hover { background: rgba(255,255,255,0.3); transform: scale(1.07); }
+    .kv2-help-btn.is-light {
+      border-color: var(--kv2-primary-border);
+      background: var(--kv2-primary-soft);
+      color: var(--kv2-primary);
+    }
+    .kv2-help-btn.is-light:hover { background: #dbeafe; }
+
+    /* Hệ thống Toast trượt hiện đại thay alert() */
+    #kv2ToastContainer {
+      position: fixed;
+      top: 14px;
+      right: 14px;
+      z-index: 2150;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      width: min(390px, calc(100vw - 24px));
+      pointer-events: none;
+    }
+    @media (max-width: 576px) {
+      #kv2ToastContainer {
+        top: 10px;
+        right: 12px;
+        left: 12px;
+        width: auto;
+      }
+    }
+    .kv2-toast {
+      pointer-events: auto;
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      background: #0f172a;
+      color: #f8fafc;
+      border-radius: 14px;
+      padding: 11px 13px;
+      font-size: 12.5px;
+      line-height: 1.45;
+      box-shadow: 0 14px 32px rgba(15, 23, 42, 0.32);
+      border-left: 4px solid var(--kv2-primary);
+      animation: kv2ToastIn 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .kv2-toast.is-success { border-left-color: #22c55e; }
+    .kv2-toast.is-danger  { border-left-color: #ef4444; }
+    .kv2-toast.is-warning { border-left-color: #f59e0b; }
+    .kv2-toast.is-info    { border-left-color: #38bdf8; }
+    .kv2-toast-icon { font-size: 16px; line-height: 1.2; flex-shrink: 0; margin-top: 1px; }
+    .kv2-toast-text { flex: 1; min-width: 0; white-space: pre-line; word-break: break-word; font-weight: 500; }
+    .kv2-toast-close {
+      background: transparent;
+      border: none;
+      color: #94a3b8;
+      padding: 0 2px;
+      font-size: 15px;
+      line-height: 1;
+      cursor: pointer;
+    }
+    .kv2-toast-close:hover { color: #ffffff; }
+    .kv2-toast.is-leaving { opacity: 0; transform: translateY(-8px) scale(0.98); transition: all 0.18s ease; }
+    @keyframes kv2ToastIn {
+      from { opacity: 0; transform: translateY(-10px) scale(0.97); }
+      to   { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    /* Chấm tiến độ Tour 3 bước */
+    .kv2-tour-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 999px;
+      background: #cbd5e1;
+      transition: all 0.2s ease;
+    }
+    .kv2-tour-dot.is-active {
+      width: 24px;
+      background: var(--kv2-primary);
     }
 
     .has-off-highlight { background-color: #fff1f2 !important; }
@@ -1226,6 +1367,9 @@
  <button class="btn btn-xs btn-outline-warning py-0 px-2 fw-bold shadow-sm" id="btnEnablePushPhone" style="font-size:0.74rem; height:26px;" onclick="dangKyThongBaoDienThoai()" title="Bật nhận thông báo duyệt đơn OFF về điện thoại">
    <i class="bi bi-bell-fill me-1"></i>Bật TB
  </button>
+      <button class="btn btn-xs btn-outline-light py-0 px-2 fw-bold shadow-sm" id="btnOpenGuideFteTop" style="display:none; font-size:0.74rem; height:26px;" onclick="moModalHuongDanFTE()" title="Hướng dẫn sử dụng từng mục dành cho FTE / Admin">
+        <i class="bi bi-book-half text-warning me-1"></i>Hướng dẫn FTE
+      </button>
       <button class="btn btn-xs btn-outline-info py-0 px-2 fw-bold shadow-sm" id="btnOpenFeedbackTop" style="font-size:0.74rem; height:26px;" onclick="moModalGopYWeb()" title="Gửi góp ý cải tiến web KV2">
         <i class="bi bi-chat-heart-fill me-1"></i>Góp ý
       </button>
@@ -1276,9 +1420,14 @@
       <span class="small fw-bold text-secondary" style="font-size:0.74rem;">
         <i class="bi bi-grid-1x2-fill text-primary me-1"></i>TRUNG TÂM ĐIỀU HÀNH NHANH KV2
       </span>
-      <button type="button" class="btn btn-xs btn-outline-secondary py-0 px-2" style="font-size:0.7rem;" id="btnToggleAdminCc" onclick="toggleAdminControlCenter()">
-        <i class="bi bi-chevron-up me-1"></i>Thu gọn
-      </button>
+      <div class="d-flex align-items-center gap-1">
+        <button type="button" class="btn btn-xs btn-outline-primary bg-white fw-bold py-0 px-2" style="font-size:0.7rem;" onclick="moModalHuongDanFTE()" title="Xem hướng dẫn vận hành từng mục dành cho FTE mới">
+          <i class="bi bi-book-half me-1"></i>Hướng dẫn FTE
+        </button>
+        <button type="button" class="btn btn-xs btn-outline-secondary py-0 px-2" style="font-size:0.7rem;" id="btnToggleAdminCc" onclick="toggleAdminControlCenter()">
+          <i class="bi bi-chevron-up me-1"></i>Thu gọn
+        </button>
+      </div>
     </div>
     <div id="adminCcCardsRow" class="row g-2">
       <div class="col-6 col-lg-3">
@@ -1393,7 +1542,10 @@
         <div class="col-12 col-xl-2">
           <div class="card shadow-sm h-100 border-0">
             <div class="card-body d-flex flex-column justify-content-center align-items-center text-center p-2 p-md-3">
-              <h6 class="fw-bold text-primary mb-2 mb-md-3"><i class="bi bi-calendar-plus me-1"></i> ĐIỀN OFF</h6>
+              <div class="d-flex align-items-center justify-content-center gap-2 mb-2 mb-md-3">
+                <h6 class="fw-bold text-primary mb-0"><i class="bi bi-calendar-plus me-1"></i> ĐIỀN OFF</h6>
+                <button type="button" class="kv2-help-btn is-light" onclick="moModalHuongDanFTE('LICH_OFF')" title="Giải thích nhanh mục Ma trận &amp; Điền OFF">?</button>
+              </div>
               <div class="off-action-grid-mobile w-100">
                 <button class="btn btn-primary w-100 py-2 fw-bold shadow-sm" onclick="moBangDangKyAllRider()">
                   <i class="bi bi-table me-1"></i> Đăng Ký Lịch Tuần
@@ -1530,7 +1682,7 @@
         </div>
         <div class="card-body p-0">
           <div class="table-responsive">
-            <table class="table table-hover table-bordered align-middle text-center mb-0 off-matrix-table" style="font-size: 13px; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;">
+            <table class="table table-hover table-bordered align-middle text-center mb-0 off-matrix-table" style="font-size: 13px;">
               <thead class="table-dark sticky-top" id="theadMaTranOff"></thead>
               <tbody id="tbodyMaTranOff"></tbody>
             </table>
@@ -1622,6 +1774,7 @@
         <button type="button" id="btnChipHangHoaInbound" class="kv2-chip chip-blue" onclick="chuyenSubTabHangHoa('INBOUND')">
           <i class="bi bi-box-arrow-in-down"></i>INBOUND (Sản lượng ngày &amp; tuần)
         </button>
+        <button type="button" class="kv2-help-btn is-light ms-auto" onclick="moModalHuongDanFTE('HANG_HOA')" title="Hướng dẫn nhanh mục Hàng Hóa &amp; Đơn HV">?</button>
       </div>
 
       <!-- THANH ĐỒNG BỘ + NÚT CẬP NHẬT NGAY -->
@@ -2138,6 +2291,7 @@
         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
           <div class="d-flex align-items-center gap-2">
             <span class="badge bg-dark px-2 py-1"><i class="bi bi-shield-lock-fill text-warning me-1"></i>ĐIỀU KHIỂN NHANH MÃ QR</span>
+            <button type="button" class="kv2-help-btn is-light" onclick="moModalHuongDanFTE('OTHER')" title="Hướng dẫn mở / khóa cổng Điểm danh QR">?</button>
             <span class="small text-muted d-none d-md-inline">Chế độ <b>Khóa hẳn QR</b> sẽ khóa cứng mã, không tự động mở lại kể cả khi tới khung giờ.</span>
           </div>
           <div class="d-flex flex-wrap gap-2">
@@ -2415,9 +2569,14 @@
               <span class="fw-bold text-primary" style="font-size: 12.5px;">Chuyển nhanh kịch bản Rider &amp; Backup (Không ghi Google Sheets thật)</span>
               <span id="demoRiderModeStatus" class="badge bg-success-subtle text-success border border-success-subtle" style="font-size: 10.5px;">Sẵn sàng</span>
             </div>
-            <button type="button" class="btn btn-xs btn-outline-danger bg-white fw-bold py-1 px-2" style="font-size: 11px;" onclick="window.chuyenCheDoDemoRider('RIDER_THUONG', true)">
-              <i class="bi bi-arrow-counterclockwise me-1"></i>Reset Sandbox
-            </button>
+            <div class="d-flex align-items-center gap-1">
+              <button type="button" class="btn btn-xs btn-outline-primary bg-white fw-bold py-1 px-2" style="font-size: 11px;" onclick="window.moTourHuongDanLanDau('RIDER', true)">
+                <i class="bi bi-stars me-1"></i>Test Tour 3 bước
+              </button>
+              <button type="button" class="btn btn-xs btn-outline-danger bg-white fw-bold py-1 px-2" style="font-size: 11px;" onclick="window.chuyenCheDoDemoRider('RIDER_THUONG', true)">
+                <i class="bi bi-arrow-counterclockwise me-1"></i>Reset Sandbox
+              </button>
+            </div>
           </div>
           <div id="demoRiderModeChips" class="d-flex flex-wrap gap-2">
             <button type="button" class="kv2-chip chip-blue is-active" data-demo-mode="RIDER_THUONG" onclick="window.chuyenCheDoDemoRider('RIDER_THUONG')">🏍️ Rider Tuyến</button>
@@ -2429,6 +2588,14 @@
           </div>
           <div id="demoRiderModeDesc" class="small text-secondary mt-2 pt-2 border-top border-primary-subtle" style="font-size: 11.5px; line-height: 1.35;">
             <b>Đang test:</b> COT 1 • Q2 P.An Phú • 2 đơn tồn (&lt;3 xanh nhấp nháy) • 1 ngày OFF tuần • Đủ hồ sơ
+          </div>
+          <div class="mt-2 pt-2 border-top border-primary-subtle d-flex flex-wrap align-items-center gap-2">
+            <span class="small fw-bold text-dark" style="font-size: 11px;"><i class="bi bi-calendar-check-fill text-success me-1"></i>Cổng ĐK Tuần Sau (riêng Acc 999999 — Rider thật luôn khóa theo giờ VN):</span>
+            <div id="demoRiderPortalChips" class="d-flex flex-wrap gap-1">
+              <button type="button" class="kv2-chip chip-green is-active" data-portal-mode="OPEN" onclick="window.datCheDoCongSandboxRider('OPEN')">🧪 Mở cổng test (T5–T7)</button>
+              <button type="button" class="kv2-chip chip-red" data-portal-mode="LOCKED_EARLY" onclick="window.datCheDoCongSandboxRider('LOCKED_EARLY')">🔒 Giả lập T2–T4 (Khóa)</button>
+              <button type="button" class="kv2-chip chip-amber" data-portal-mode="SUNDAY_CLOSED" onclick="window.datCheDoCongSandboxRider('SUNDAY_CLOSED')">⚠️ Giả lập Chủ nhật (Đã chốt)</button>
+            </div>
           </div>
         </div>
       </div>
@@ -2607,9 +2774,9 @@
                         class="rider-quick-btn border border-danger bg-danger-subtle"
                         onclick="moBangXinOff()">
                   <div class="fw-bold text-danger mb-1" style="font-size:12px;">
-                    <i class="bi bi-envelope-paper-fill me-1"></i>Xin OFF Đột xuất
+                    <i class="bi bi-envelope-paper-fill me-1"></i>Đăng ký OFF
                   </div>
-                  <div class="text-dark fw-semibold" style="font-size:11px;">Nghỉ phép / Nghỉ gấp</div>
+                  <div class="text-dark fw-semibold" style="font-size:11px;">Nghỉ phép / Nghỉ ngày</div>
                   <div class="text-muted" style="font-size:9.5px;">Gửi đơn kèm lý do &amp; ảnh</div>
                 </button>
               </div>
@@ -2659,7 +2826,7 @@
     </div>
 
     <!-- MODAL HƯỚNG DẪN SỬ DỤNG NHANH CHO RIDER -->
-    <div class="modal fade" id="modalHuongDanRider" tabindex="-1" aria-hidden="true">
+    <div class="modal fade" id="modalHuongDanRider" tabindex="-1" aria-hidden="true" style="z-index: 1110; background: rgba(15,23,42,0.48);">
       <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content border-0 shadow-lg" style="border-radius: 16px;">
           <div class="modal-header bg-primary text-white py-2 px-3">
@@ -2684,15 +2851,18 @@
               • Nếu ngày đã có người đăng ký trước (ô màu đỏ), hệ thống vẫn cho gửi nhưng bắt buộc ghi rõ lý do + ảnh bằng chứng (nếu có).
             </div>
             <div class="p-2 rounded bg-danger-subtle border border-danger-subtle mb-2">
-              <b class="text-danger"><i class="bi bi-4-circle-fill me-1"></i>Xin OFF đột xuất / OFF Phép:</b><br>
-              Dùng nút <b>Xin OFF Đột xuất</b>. Trường hợp nghỉ trong ngày hoặc <b>OFF Phép</b> bắt buộc chụp ảnh minh chứng (ảnh màn hình App đã đăng ký phép) và ghi rõ lý do.
+              <b class="text-danger"><i class="bi bi-4-circle-fill me-1"></i>Đăng ký OFF / OFF Phép:</b><br>
+              Dùng nút <b>Đăng ký OFF</b>. Nếu chọn ngày rơi vào <b>tuần sau</b>: từ <b>T5 → T7</b> hệ thống tự chuyển sang bảng <b>ĐK lịch tuần sau</b>; từ <b>T2 → T4</b> vui lòng đợi tới ngày mở cổng; riêng <b>Chủ nhật</b> lịch tuần sau đã chốt, bạn vẫn điền được nhưng vui lòng <b>liên hệ Phúc Anh</b> để duyệt. Nghỉ gấp hoặc <b>OFF Phép</b> bắt buộc ảnh minh chứng.
             </div>
             <div class="p-2 rounded bg-light border">
               <b class="text-dark"><i class="bi bi-5-circle-fill me-1"></i>Bật thông báo &amp; Cài App:</b><br>
               Bấm <b>Bật TB</b> trên thanh đầu hồ sơ để nhận thông báo tức thì khi FTE duyệt/từ chối đơn OFF; bấm <b>Tải App</b> để ghim ra màn hình chính điện thoại.
             </div>
           </div>
-          <div class="modal-footer py-2 px-3 bg-light">
+          <div class="modal-footer py-2 px-3 bg-light d-flex justify-content-between align-items-center">
+            <button type="button" class="btn btn-sm btn-outline-primary fw-bold" data-bs-dismiss="modal" onclick="window.moTourHuongDanLanDau('RIDER', true)">
+              <i class="bi bi-stars me-1"></i>Xem lại Tour 3 bước
+            </button>
             <button type="button" class="btn btn-sm btn-primary fw-bold px-4" data-bs-dismiss="modal">Đã hiểu!</button>
           </div>
         </div>
@@ -2784,6 +2954,38 @@
       </button>
     </nav>
 
+    <!-- MODAL HƯỚNG DẪN TỪNG MỤC DÀNH CHO FTE / ADMIN (NGƯỜI MỚI DỄ LÀM NGAY) -->
+    <div class="modal fade" id="modalHuongDanFTE" tabindex="-1" aria-hidden="true" style="z-index: 1110; background: rgba(15,23,42,0.48);">
+      <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content border-0 shadow-lg" style="border-radius: 18px; overflow: hidden;">
+          <div class="modal-header text-white py-2 px-3" style="background: linear-gradient(135deg, #0f172a 0%, #1d4ed8 100%);">
+            <div>
+              <h6 class="modal-title fw-bold mb-0"><i class="bi bi-book-half text-warning me-2"></i>HƯỚNG DẪN VẬN HÀNH TỪNG MỤC — DÀNH CHO FTE KV2</h6>
+              <div class="small opacity-75" style="font-size: 11px;">Chọn từng mục bên dưới để xem quy trình thao tác nhanh (1 → 2 → 3) và các lưu ý quan trọng</div>
+            </div>
+            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+          </div>
+          <div class="px-3 py-2 bg-white border-bottom">
+            <div id="fteGuideTopicChips" class="d-flex flex-wrap gap-1">
+              <button type="button" class="kv2-chip chip-blue is-active" data-fte-guide="OVERVIEW" onclick="chonMucHuongDanFTE('OVERVIEW')">⚡ Tổng quan &amp; KPI</button>
+              <button type="button" class="kv2-chip chip-amber" data-fte-guide="APPROVE" onclick="chonMucHuongDanFTE('APPROVE')">✅ Duyệt phép &amp; Bổ sung</button>
+              <button type="button" class="kv2-chip chip-red" data-fte-guide="LICH_OFF" onclick="chonMucHuongDanFTE('LICH_OFF')">📅 Ma trận &amp; Điền OFF</button>
+              <button type="button" class="kv2-chip chip-green" data-fte-guide="BACKUP" onclick="chonMucHuongDanFTE('BACKUP')">🛡️ Xếp Backup</button>
+              <button type="button" class="kv2-chip chip-red" data-fte-guide="HANG_HOA" onclick="chonMucHuongDanFTE('HANG_HOA')">📦 Hàng Hóa &amp; HV</button>
+              <button type="button" class="kv2-chip" data-fte-guide="OTHER" onclick="chonMucHuongDanFTE('OTHER')">📸 Điểm danh QR &amp; Khác</button>
+            </div>
+          </div>
+          <div class="modal-body p-3 bg-light" id="bodyModalHuongDanFTE" style="min-height: 360px;"></div>
+          <div class="modal-footer bg-white border-top py-2 px-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <button type="button" class="btn btn-sm btn-outline-primary fw-bold" data-bs-dismiss="modal" onclick="window.moTourHuongDanLanDau('FTE', true)">
+              <i class="bi bi-stars me-1"></i>Xem lại Tour 3 bước FTE
+            </button>
+            <button type="button" class="btn btn-sm btn-primary fw-bold px-4" data-bs-dismiss="modal">Đã hiểu</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <!-- NGĂN KÉO MENU MỞ RỘNG & QUẢN TRỊ CHO MOBILE FTE / ADMIN -->
     <div class="modal fade" id="modalStaffMobileDrawer" tabindex="-1" aria-hidden="true">
       <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
@@ -2817,6 +3019,11 @@
 
             <div class="small fw-bold text-secondary text-uppercase mb-2" style="font-size:11px;">Tiện ích hệ thống</div>
             <div class="row g-2">
+              <div class="col-12">
+                <button type="button" class="btn btn-sm btn-primary fw-bold w-100 py-2 shadow-sm" data-bs-dismiss="modal" onclick="moModalHuongDanFTE()">
+                  <i class="bi bi-book-half text-warning me-1"></i>📖 Hướng dẫn vận hành từng mục (FTE)
+                </button>
+              </div>
               <div class="col-6">
                 <button type="button" class="btn btn-sm btn-outline-primary bg-white fw-bold w-100 py-2" data-bs-dismiss="modal" onclick="moModalGopYWeb()">
                   <i class="bi bi-chat-heart-fill text-danger me-1"></i>Góp ý Web
@@ -3235,7 +3442,7 @@
 
           <!-- VÙNG XEM TRƯỚC & CHỤP ẢNH -->
           <div class="d-flex justify-content-center" style="overflow-x: auto;">
-            <div id="khungChupAnhBaoCaoPending" style="width: 960px; min-width: 960px; background: #f8fafc; border-radius: 14px; border: 1px solid #cbd5e1; overflow: hidden; font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;">
+            <div id="khungChupAnhBaoCaoPending" style="width: 960px; min-width: 960px; background: #f8fafc; border-radius: 14px; border: 1px solid #cbd5e1; overflow: hidden; font-family: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;">
               <!-- Nội dung báo cáo Canvas được JS tự động vẽ vào đây -->
             </div>
           </div>
@@ -3562,13 +3769,16 @@
   <div class="modal fade" id="modalRiderXinOff" tabindex="-1" aria-hidden="true" style="z-index: 1060;">
     <div class="modal-dialog modal-dialog-centered">
       <div class="modal-content border-0 shadow">
-        <div class="modal-header bg-primary text-white py-2">
-          <h6 class="fw-bold mb-0"><i class="bi bi-envelope-paper-fill me-1"></i>ĐƠN XIN NGHỈ (OFF)</h6>
-          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+        <div class="modal-header bg-primary text-white py-2 d-flex align-items-center justify-content-between">
+          <div class="d-flex align-items-center gap-2">
+            <h6 class="fw-bold mb-0"><i class="bi bi-envelope-paper-fill me-1"></i>ĐĂNG KÝ OFF</h6>
+            <button type="button" class="kv2-help-btn" onclick="moModalHuongDanRider()" title="Xem hướng dẫn Đăng ký OFF">?</button>
+          </div>
+          <button type="button" class="btn-close btn-close-white m-0" data-bs-dismiss="modal"></button>
         </div>
         <div class="modal-body p-3">
-          <div class="alert alert-info py-2 small mb-3 border-info shadow-sm" style="font-size: 13px;">
-            💡 Các đơn xin nghỉ trong <b>tuần hiện tại (Thứ 2 → Chủ nhật)</b> đều tính là <b class="text-danger">OFF đột xuất</b>. Xin OFF gấp (trong ngày) bắt buộc phải tải lên ảnh minh chứng.
+          <div class="alert alert-info py-2 small mb-3 border-info shadow-sm" style="font-size: 12.5px; line-height: 1.4;">
+            💡 Đơn trong <b>tuần hiện tại (T2 → CN)</b> tính là <b class="text-danger">OFF đột xuất</b>. Nếu chọn ngày <b>tuần sau</b>: từ <b>T5 → T7</b> tự chuyển sang bảng <b>ĐK lịch tuần sau</b>; <b>T2 → T4</b> đợi ngày mở cổng; riêng <b>Chủ nhật</b> vẫn gửi được nhưng cần <b>liên hệ Phúc Anh</b> để duyệt.
           </div>
           
                <!-- THANH CHỌN LOẠI NGHỈ -->
@@ -3635,7 +3845,10 @@
     <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable" style="max-width: 1380px;">
       <div class="modal-content bg-light">
         <div class="modal-header bg-warning text-dark py-2 px-2 px-md-3 d-flex align-items-center justify-content-between gap-2">
-          <h6 class="fw-bold mb-0 text-truncate" style="font-size: 0.92rem;"><i class="bi bi-ui-checks me-1"></i>DUYỆT ĐƠN XIN OFF</h6>
+          <div class="d-flex align-items-center gap-2" style="min-width:0;">
+            <h6 class="fw-bold mb-0 text-truncate" style="font-size: 0.92rem;"><i class="bi bi-ui-checks me-1"></i>DUYỆT ĐƠN XIN OFF</h6>
+            <button type="button" class="kv2-help-btn is-light" onclick="moModalHuongDanFTE('APPROVE')" title="Hướng dẫn nhanh mục Duyệt đơn OFF &amp; Bổ sung thông tin">?</button>
+          </div>
           <div class="d-flex align-items-center gap-1 gap-sm-2 flex-shrink-0">
             <button type="button" class="btn btn-sm btn-outline-dark bg-white fw-bold py-1 px-2 shadow-sm text-nowrap" style="font-size:11.5px;" onclick="moModalLogDuyetPhep()">
               <i class="bi bi-journal-check text-primary me-1"></i><span class="d-none d-md-inline">Log duyệt phép</span><span class="d-md-none">Log</span>
@@ -3703,9 +3916,12 @@
   <div class="modal fade" id="modalChiTietBackup" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
       <div class="modal-content bg-light">
-        <div class="modal-header py-2" id="modalHeaderBackup" style="color: white;">
-          <h6 class="modal-title fw-bold mb-0" id="titleModalBackup">CHI TIẾT BACKUP</h6>
-          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+        <div class="modal-header py-2 d-flex align-items-center justify-content-between" id="modalHeaderBackup" style="color: white;">
+          <div class="d-flex align-items-center gap-2">
+            <h6 class="modal-title fw-bold mb-0" id="titleModalBackup">CHI TIẾT BACKUP</h6>
+            <button type="button" class="kv2-help-btn" onclick="moModalHuongDanFTE('BACKUP')" title="Hướng dẫn nhanh mục Xếp Backup Deli / Pick">?</button>
+          </div>
+          <button type="button" class="btn-close btn-close-white m-0" data-bs-dismiss="modal"></button>
         </div>
         <div class="modal-body p-2">
           <div id="vungGhepCapBackup" class="alert alert-warning py-2 mb-2 d-none shadow-sm border-warning align-items-center justify-content-between" style="font-size: 13px;">
@@ -3867,10 +4083,313 @@
   </div>
 
 
+  <!-- HỆ THỐNG TOAST TRƯỢT + MODAL XÁC NHẬN HIỆN ĐẠI + TOUR 3 BƯỚC LẦN ĐẦU -->
+  <div id="kv2ToastContainer" aria-live="polite" aria-atomic="true"></div>
+
+  <div class="modal fade" id="modalKv2Confirm" tabindex="-1" aria-hidden="true" style="z-index: 2060; background: rgba(15,23,42,0.52);">
+    <div class="modal-dialog modal-dialog-centered modal-sm" style="max-width: 410px;">
+      <div class="modal-content border-0 shadow-lg">
+        <div class="modal-header py-2 px-3 bg-primary text-white" id="hdrKv2Confirm">
+          <h6 class="modal-title fw-bold mb-0" id="titleKv2Confirm"><i class="bi bi-question-circle-fill me-1"></i>Xác nhận thao tác</h6>
+          <button type="button" class="btn-close btn-close-white" id="btnCloseKv2Confirm"></button>
+        </div>
+        <div class="modal-body p-3">
+          <div id="msgKv2Confirm" class="small text-dark" style="white-space: pre-line; line-height: 1.5; font-size: 13px;"></div>
+        </div>
+        <div class="modal-footer bg-light py-2 px-3 d-flex justify-content-end gap-2">
+          <button type="button" class="btn btn-sm btn-outline-secondary fw-bold px-3" id="btnCancelKv2Confirm">Hủy</button>
+          <button type="button" class="btn btn-sm btn-primary fw-bold px-4" id="btnOkKv2Confirm">Xác nhận</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal fade" id="modalKv2OnboardingTour" tabindex="-1" aria-hidden="true" style="z-index: 1120; background: rgba(15,23,42,0.58);">
+    <div class="modal-dialog modal-dialog-centered" style="max-width: 460px;">
+      <div class="modal-content border-0 shadow-lg">
+        <div class="modal-header py-2 px-3 text-white" style="background: linear-gradient(135deg, #0f172a 0%, #2563eb 100%);">
+          <div class="d-flex align-items-center gap-2">
+            <span class="badge bg-warning text-dark font-monospace" id="badgeTourStep">1 / 3</span>
+            <h6 class="modal-title fw-bold mb-0" id="titleTourHeader">Chào mừng đến với KV2</h6>
+          </div>
+          <button type="button" class="btn-close btn-close-white" onclick="window.hoanTatTourHuongDan()"></button>
+        </div>
+        <div class="modal-body p-3 bg-light" id="bodyKv2OnboardingTour"></div>
+        <div class="modal-footer bg-white py-2 px-3 d-flex align-items-center justify-content-between">
+          <button type="button" class="btn btn-sm btn-link text-muted text-decoration-none fw-semibold px-1" onclick="window.hoanTatTourHuongDan()">Bỏ qua</button>
+          <div class="d-flex align-items-center gap-1" id="dotsKv2OnboardingTour"></div>
+          <div class="d-flex align-items-center gap-1">
+            <button type="button" class="btn btn-sm btn-outline-secondary fw-bold px-2 d-none" id="btnPrevKv2Tour" onclick="window.chuyenBuocTour(-1)">←</button>
+            <button type="button" class="btn btn-sm btn-primary fw-bold px-3" id="btnNextKv2Tour" onclick="window.chuyenBuocTour(1)">Tiếp theo →</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-  <script src="/js/lich-off.js?v=20261221i"></script>
+  <script>
+    // ================= HỆ THỐNG TOAST & MODAL XÁC NHẬN HIỆN ĐẠI KV2 =================
+    window.kv2Toast = function(message, type = 'auto', durationMs = 0) {
+      const text = String(message ?? '').trim();
+      if (!text) return;
+      let tone = type;
+      if (!tone || tone === 'auto') {
+        const low = text.toLowerCase();
+        if (text.includes('❌') || low.includes('lỗi') || low.includes('không thể') || low.includes('chặn') || text.includes('🔒')) tone = 'danger';
+        else if (text.includes('⚠️') || low.includes('cảnh báo') || low.includes('lưu ý') || low.includes('vui lòng') || low.includes('bắt buộc')) tone = 'warning';
+        else if (text.includes('✅') || low.includes('thành công') || low.includes('đã duyệt') || low.includes('đã gửi') || low.includes('đã lưu') || low.includes('đã bật')) tone = 'success';
+        else tone = 'info';
+      }
+      const container = document.getElementById('kv2ToastContainer');
+      if (!container) { alert(text); return; }
+
+      while (container.children.length >= 3) {
+        container.firstElementChild?.remove();
+      }
+      const iconMap = {
+        success: '<i class="bi bi-check-circle-fill text-success"></i>',
+        danger:  '<i class="bi bi-x-octagon-fill text-danger"></i>',
+        warning: '<i class="bi bi-exclamation-triangle-fill text-warning"></i>',
+        info:    '<i class="bi bi-info-circle-fill text-info"></i>'
+      };
+      const cleanText = text.replace(/^(?:✅|❌|⚠️|ℹ️)\s*/u, '');
+      const el = document.createElement('div');
+      el.className = `kv2-toast is-${tone}`;
+      const iconSpan = document.createElement('span');
+      iconSpan.className = 'kv2-toast-icon';
+      iconSpan.innerHTML = iconMap[tone] || iconMap.info;
+      const msgSpan = document.createElement('span');
+      msgSpan.className = 'kv2-toast-text';
+      msgSpan.textContent = cleanText;
+      const closeBtn = document.createElement('button');
+      closeBtn.type = 'button';
+      closeBtn.className = 'kv2-toast-close';
+      closeBtn.setAttribute('aria-label', 'Đóng');
+      closeBtn.innerHTML = '&times;';
+
+      const dismiss = () => {
+        if (!el.parentNode) return;
+        el.classList.add('is-leaving');
+        setTimeout(() => el.remove(), 190);
+      };
+      closeBtn.onclick = dismiss;
+      el.appendChild(iconSpan);
+      el.appendChild(msgSpan);
+      el.appendChild(closeBtn);
+      container.appendChild(el);
+
+      const ms = durationMs > 0 ? durationMs : (cleanText.length > 100 ? 5200 : (tone === 'danger' || tone === 'warning' ? 4400 : 3400));
+      setTimeout(dismiss, ms);
+    };
+
+    window.kv2Confirm = function(optionsOrMsg) {
+      return new Promise((resolve) => {
+        const opts = typeof optionsOrMsg === 'string' ? { message: optionsOrMsg } : (optionsOrMsg || {});
+        const modalEl = document.getElementById('modalKv2Confirm');
+        if (!modalEl || typeof bootstrap === 'undefined') {
+          resolve(window.confirm(opts.message || 'Xác nhận thao tác?'));
+          return;
+        }
+        const hdr = document.getElementById('hdrKv2Confirm');
+        const titleEl = document.getElementById('titleKv2Confirm');
+        const msgEl = document.getElementById('msgKv2Confirm');
+        const btnOk = document.getElementById('btnOkKv2Confirm');
+        const btnCancel = document.getElementById('btnCancelKv2Confirm');
+        const btnClose = document.getElementById('btnCloseKv2Confirm');
+
+        const tone = opts.tone || 'primary';
+        const toneHdr = tone === 'danger' ? 'bg-danger text-white' : (tone === 'warning' ? 'bg-warning text-dark' : (tone === 'success' ? 'bg-success text-white' : 'bg-primary text-white'));
+        const toneBtn = tone === 'danger' ? 'btn-danger' : (tone === 'warning' ? 'btn-warning text-dark' : (tone === 'success' ? 'btn-success' : 'btn-primary'));
+
+        if (hdr) hdr.className = `modal-header py-2 px-3 ${toneHdr}`;
+        if (btnClose) btnClose.className = tone === 'warning' ? 'btn-close' : 'btn-close btn-close-white';
+        if (titleEl) titleEl.innerHTML = `<i class="bi ${tone === 'danger' ? 'bi-exclamation-octagon-fill' : (tone === 'success' ? 'bi-check-circle-fill' : 'bi-question-circle-fill')} me-1"></i>${opts.title || 'Xác nhận thao tác'}`;
+        if (msgEl) msgEl.textContent = opts.message || 'Bạn chắc chắn muốn thực hiện thao tác này?';
+        if (btnOk) { btnOk.className = `btn btn-sm fw-bold px-4 ${toneBtn}`; btnOk.textContent = opts.confirmText || 'Xác nhận'; }
+        if (btnCancel) btnCancel.textContent = opts.cancelText || 'Hủy';
+
+        const hadOpenModal = document.querySelectorAll('.modal.show').length > 0;
+        let settled = false;
+        const finish = (val) => {
+          if (settled) return;
+          settled = true;
+          bootstrap.Modal.getInstance(modalEl)?.hide();
+          if (hadOpenModal) setTimeout(() => document.body.classList.add('modal-open'), 160);
+          resolve(val);
+        };
+
+        btnOk.onclick = () => finish(true);
+        btnCancel.onclick = () => finish(false);
+        btnClose.onclick = () => finish(false);
+        modalEl.addEventListener('hidden.bs.modal', () => finish(false), { once: true });
+
+        const inst = bootstrap.Modal.getOrCreateInstance(modalEl);
+        if (inst && inst._config) inst._config.backdrop = hadOpenModal ? false : true;
+        inst.show();
+      });
+    };
+
+    window.kv2ShowStackedModal = function(modalEl) {
+      if (!modalEl || typeof bootstrap === 'undefined') return;
+      const hadOpenModal = Array.from(document.querySelectorAll('.modal.show')).some(el => el !== modalEl);
+      const inst = bootstrap.Modal.getOrCreateInstance(modalEl);
+      if (inst && inst._config) inst._config.backdrop = hadOpenModal ? false : true;
+      if (hadOpenModal) {
+        modalEl.addEventListener('hidden.bs.modal', () => {
+          if (document.querySelectorAll('.modal.show').length > 0) {
+            document.body.classList.add('modal-open');
+          }
+        }, { once: true });
+      }
+      inst.show();
+    };
+
+    // ================= TOUR HƯỚNG DẪN 3 BƯỚC LẦN ĐẦU (RIDER & FTE) =================
+    const KV2_ONBOARDING_STEPS = {
+      RIDER: [
+        {
+          icon: 'bi-speedometer2', color: '#2563eb', bg: '#eff6ff',
+          title: '1. Xem Lịch OFF & Đơn tồn ngay trang chủ',
+          desc: 'Mỗi sáng chỉ cần mở trang chủ để kiểm tra 3 thông tin quan trọng nhất:',
+          bullets: [
+            'Ô <b>Lịch OFF tuần</b> &amp; <b>Đơn tồn tuyến</b> (tự nhấp nháy xanh khi &lt;3 đơn, cảnh báo đỏ khi có đơn HV cần quét).',
+            'Ô <b>Nhóm của tôi</b> (hoặc <b>Tuyến Backup hôm nay</b>) có sẵn Mã Zone và chạm mở <b>Google Maps chỉ đường Hub trả hàng</b>.'
+          ]
+        },
+        {
+          icon: 'bi-calendar2-check-fill', color: '#16a34a', bg: '#f0fdf4',
+          title: '2. Đăng ký OFF & Bổ sung thông tin 1 chạm',
+          desc: 'Đăng ký nghỉ rõ ràng, nhận kết quả minh bạch có tên Điều phối duyệt/từ chối:',
+          bullets: [
+            '<b>ĐK OFF Tuần sau</b> mở từ <b>Thứ 5 → hết Thứ 7</b>. Nếu chọn ngày tuần sau trong <b>Đăng ký OFF</b>, hệ thống tự chuyển bảng đúng khung giờ.',
+            'Khi Điều phối yêu cầu bổ sung thông tin, bấm nút vàng <b>Bổ sung thông tin</b> ngay trong bảng kết quả để gửi lại ảnh/lý do.'
+          ]
+        },
+        {
+          icon: 'bi-bell-fill', color: '#d97706', bg: '#fffbeb',
+          title: '3. Điền đủ Hồ sơ & Bật Thông Báo',
+          desc: 'Hoàn thiện nhanh trong 10 giây để không bỏ lỡ thông báo quan trọng:',
+          bullets: [
+            'Bấm nút <b>Hồ sơ</b> góc trên cập nhật đủ <b>SĐT, Quận ở, Biển số xe</b> để Điều phối hỗ trợ khi cần gấp.',
+            'Bấm <b>Bật TB</b> để nhận thông báo đẩy ngay khi đơn nghỉ được duyệt hoặc cần bổ sung!'
+          ]
+        }
+      ],
+      FTE: [
+        {
+          icon: 'bi-grid-1x2-fill', color: '#2563eb', bg: '#eff6ff',
+          title: '1. Nhìn 4 ô KPI nhanh mỗi đầu ca',
+          desc: 'Trung tâm điều hành nhanh KV2 giúp FTE nắm toàn bộ tình hình ca trong 5 giây:',
+          bullets: [
+            '<b>Đơn tồn chưa gán &amp; HV</b> • <b>Xếp Backup Deli 1 chạm</b> • <b>Đơn OFF chờ duyệt</b> • <b>Performance nhân sự</b>.',
+            'Trên điện thoại, dùng <b>5 nút thanh đáy</b> để chuyển nhanh Tuyến RD, Lịch OFF, Hàng hóa, Xếp BK.'
+          ]
+        },
+        {
+          icon: 'bi-ui-checks', color: '#d97706', bg: '#fffbeb',
+          title: '2. Duyệt phép thông minh & Yêu cầu bổ sung',
+          desc: 'Xử lý đơn nhanh, chống lách 1 ngày/tuần và ghi nhận Log minh bạch theo tên FTE:',
+          bullets: [
+            'Dùng chip lọc ưu tiên (<b>Trùng slot / Vượt hạn mức / Chờ bổ sung</b>) và 3 nút <b>Duyệt / Bổ sung / Từ chối</b>.',
+            'Mọi thao tác tự lưu tên bạn (không ghi vai trò) vào <b>📜 Log duyệt phép</b> và bắn Push báo về Rider.'
+          ]
+        },
+        {
+          icon: 'bi-question-circle-fill', color: '#16a34a', bg: '#f0fdf4',
+          title: '3. Bấm nút ? bất cứ lúc nào khi cần hướng dẫn',
+          desc: 'Người mới nhận ca có sẵn sổ tay thao tác ngay trong từng mục:',
+          bullets: [
+            'Mọi mục lớn (<b>Duyệt OFF, Xếp Backup, Hàng Hóa, Điểm Danh QR</b>) đều có nút tròn <b>?</b> ở tiêu đề mở thẳng đúng mục hướng dẫn.',
+            'Nhớ kiểm tra mở cổng <b>Điểm danh QR (COT 1 / COT 2)</b> mỗi đầu ca vì hệ thống mặc định khóa sau mỗi lần cập nhật.'
+          ]
+        }
+      ]
+    };
+
+    window._kv2TourState = { role: 'RIDER', step: 0 };
+
+    window.renderBuocTourHuongDan = function() {
+      const st = window._kv2TourState;
+      const steps = KV2_ONBOARDING_STEPS[st.role] || KV2_ONBOARDING_STEPS.RIDER;
+      const cur = steps[st.step] || steps[0];
+
+      const badge = document.getElementById('badgeTourStep');
+      const titleHdr = document.getElementById('titleTourHeader');
+      const body = document.getElementById('bodyKv2OnboardingTour');
+      const dots = document.getElementById('dotsKv2OnboardingTour');
+      const btnPrev = document.getElementById('btnPrevKv2Tour');
+      const btnNext = document.getElementById('btnNextKv2Tour');
+
+      if (badge) badge.textContent = `${st.step + 1} / ${steps.length}`;
+      if (titleHdr) titleHdr.textContent = st.role === 'FTE' ? 'Làm quen nhanh — FTE KV2' : 'Làm quen nhanh — Rider KV2';
+      if (body) {
+        body.innerHTML = `
+          <div class="bg-white rounded-4 border p-3 shadow-sm">
+            <div class="d-flex align-items-center gap-3 mb-2">
+              <div class="rounded-4 d-flex align-items-center justify-content-center flex-shrink-0" style="width:48px; height:48px; background:${cur.bg}; color:${cur.color}; font-size:22px;">
+                <i class="bi ${cur.icon}"></i>
+              </div>
+              <div>
+                <div class="fw-bold text-dark" style="font-size:14.5px; line-height:1.3;">${cur.title}</div>
+                <div class="small text-muted mt-0" style="font-size:12px;">${cur.desc}</div>
+              </div>
+            </div>
+            <div class="d-flex flex-column gap-2 mt-2">
+              ${cur.bullets.map(b => `
+                <div class="p-2 px-3 rounded-3 bg-light border small text-dark" style="font-size:12.5px; line-height:1.45;">
+                  <i class="bi bi-check2-circle me-1" style="color:${cur.color};"></i>${b}
+                </div>`).join('')}
+            </div>
+          </div>`;
+      }
+      if (dots) {
+        dots.innerHTML = steps.map((_, idx) => `<span class="kv2-tour-dot ${idx === st.step ? 'is-active' : ''}"></span>`).join('');
+      }
+      if (btnPrev) btnPrev.classList.toggle('d-none', st.step === 0);
+      if (btnNext) {
+        const isLast = st.step >= steps.length - 1;
+        btnNext.textContent = isLast ? 'Bắt đầu sử dụng 🚀' : 'Tiếp theo →';
+        btnNext.className = isLast ? 'btn btn-sm btn-success fw-bold px-3' : 'btn btn-sm btn-primary fw-bold px-3';
+      }
+    };
+
+    window.chuyenBuocTour = function(delta) {
+      const st = window._kv2TourState;
+      const steps = KV2_ONBOARDING_STEPS[st.role] || KV2_ONBOARDING_STEPS.RIDER;
+      const next = st.step + delta;
+      if (next >= steps.length) {
+        window.hoanTatTourHuongDan();
+        return;
+      }
+      st.step = Math.max(0, next);
+      window.renderBuocTourHuongDan();
+    };
+
+    window.hoanTatTourHuongDan = function() {
+      const st = window._kv2TourState;
+      const key = st.role === 'FTE' ? 'KV2_ONBOARDING_SEEN_FTE_v1' : 'KV2_ONBOARDING_SEEN_RIDER_v1';
+      try { localStorage.setItem(key, '1'); } catch (e) {}
+      bootstrap.Modal.getInstance(document.getElementById('modalKv2OnboardingTour'))?.hide();
+    };
+
+    window.moTourHuongDanLanDau = function(roleType = 'RIDER', forceOpen = false) {
+      const rKey = String(roleType || 'RIDER').toUpperCase() === 'RIDER' ? 'RIDER' : 'FTE';
+      const storageKey = rKey === 'FTE' ? 'KV2_ONBOARDING_SEEN_FTE_v1' : 'KV2_ONBOARDING_SEEN_RIDER_v1';
+      if (!forceOpen) {
+        try { if (localStorage.getItem(storageKey) === '1') return; } catch (e) {}
+      }
+      window._kv2TourState = { role: rKey, step: 0 };
+      window.renderBuocTourHuongDan();
+      const modalEl = document.getElementById('modalKv2OnboardingTour');
+      if (modalEl) {
+        setTimeout(() => window.kv2ShowStackedModal(modalEl), forceOpen ? 160 : 0);
+      }
+    };
+  </script>
+  <script src="/js/lich-off.js?v=20261221k"></script>
   <script src="/js/thong-tin-rider.js?v=20261221h"></script>
-  <script src="/js/profile_rider.js?v=20261221i"></script>
+  <script src="/js/profile_rider.js?v=20261221k"></script>
   <script src="/js/performance_rider.js?v=20261110"></script>
   <script src="/js/doi-des.js?v=20261220"></script>
   <script src="/js/lich-xe.js?v=20261220"></script>
@@ -3879,7 +4398,7 @@
   <script>
     window.moModalHuongDanRider = function() {
       const m = document.getElementById('modalHuongDanRider');
-      if (m) bootstrap.Modal.getOrCreateInstance(m).show();
+      if (m) window.kv2ShowStackedModal(m);
     };
 
     // ========= HỘP GÓP Ý CẢI TIẾN WEB KV2 =========
@@ -3920,7 +4439,7 @@
       const ta = document.getElementById('txtNoiDungGopY');
       const content = (ta?.value || '').trim();
       if (content.length < 5) {
-        alert('⚠️ Vui lòng nhập nội dung góp ý rõ ràng (tối thiểu 5 ký tự)!');
+        window.kv2Toast('⚠️ Vui lòng nhập nội dung góp ý rõ ràng (tối thiểu 5 ký tự)!', 'warning');
         ta?.focus();
         return;
       }
@@ -3940,13 +4459,13 @@
         });
         const data = await res.json();
         if (res.ok && data.success) {
-          alert('✅ ' + data.message);
+          window.kv2Toast('✅ ' + data.message, 'success');
           bootstrap.Modal.getInstance(document.getElementById('modalGopYWeb'))?.hide();
         } else {
-          alert('❌ ' + (data.message || 'Không thể gửi góp ý lúc này!'));
+          window.kv2Toast('❌ ' + (data.message || 'Không thể gửi góp ý lúc này!'), 'danger');
         }
       } catch (e) {
-        alert('❌ Lỗi kết nối máy chủ khi gửi góp ý!');
+        window.kv2Toast('❌ Lỗi kết nối máy chủ khi gửi góp ý!', 'danger');
       } finally {
         if (btn) { btn.disabled = false; btn.innerHTML = '<i class="bi bi-send-fill me-1"></i>Gửi góp ý ngay'; }
       }
@@ -5515,8 +6034,8 @@ let currentModalAllOrders = [];
 
     function copyAllShipmentIds() {
       if (String(window.currentUser?.role || '').toUpperCase() === 'RIDER') return;
-      if (currentModalShipmentIds.length === 0) { alert("Không có mã đơn để sao chép!"); return; }
-      navigator.clipboard.writeText(currentModalShipmentIds.join('\n')).then(() => { alert(`Đã sao chép ${currentModalShipmentIds.length} mã đơn vào bộ nhớ tạm!`); }).catch(err => alert("Lỗi sao chép: " + err));
+      if (currentModalShipmentIds.length === 0) { window.kv2Toast('Không có mã đơn để sao chép!', 'warning'); return; }
+      navigator.clipboard.writeText(currentModalShipmentIds.join('\n')).then(() => { window.kv2Toast(`✅ Đã sao chép ${currentModalShipmentIds.length} mã đơn vào bộ nhớ tạm!`, 'success'); }).catch(err => window.kv2Toast('Lỗi sao chép: ' + err, 'danger'));
     }
 
     // ================= TẢI ĐIỂM DANH =================
@@ -5562,10 +6081,10 @@ let currentModalAllOrders = [];
       try {
         const res = await fetch(`${API_BASE}/diem-danh/sync-pick-the`, { method: 'POST', credentials: 'same-origin' });
         const data = await res.json();
-        alert(data.success ? ('✅ ' + data.message) : ('❌ ' + (data.message || 'Lỗi đồng bộ Pick thế!')));
+        window.kv2Toast(data.success ? ('✅ ' + data.message) : ('❌ ' + (data.message || 'Lỗi đồng bộ Pick thế!')), data.success ? 'success' : 'danger');
         if (data.success) loadLichSuDiemDanh();
       } catch (e) {
-        alert('❌ Lỗi kết nối khi đồng bộ Pick thế!');
+        window.kv2Toast('❌ Lỗi kết nối khi đồng bộ Pick thế!', 'danger');
       } finally {
         if (btn) { btn.disabled = false; btn.innerHTML = '<i class="bi bi-arrow-repeat me-1"></i>Đồng bộ Pick thế'; }
       }
@@ -5912,7 +6431,13 @@ let currentModalAllOrders = [];
       } else {
         msgConfirm = `⏰ Xác nhận chuyển ${labelTarget} về chế độ TỰ ĐỘNG THEO KHUNG GIỜ đã cài đặt?`;
       }
-      if (!confirm(msgConfirm)) return;
+      const okQr = await window.kv2Confirm({
+        title: cheDoMoi === 'DONG' ? 'Khóa hẳn mã QR' : (cheDoMoi === 'EP_MO' ? 'Mở tự do mã QR' : 'Chế độ tự động QR'),
+        message: msgConfirm,
+        confirmText: 'Xác nhận',
+        tone: cheDoMoi === 'DONG' ? 'danger' : (cheDoMoi === 'EP_MO' ? 'success' : 'primary')
+      });
+      if (!okQr) return;
 
       try {
         const res = await fetch(`${API_BASE}/cap-nhat-cau-hinh-ca`, {
@@ -5926,15 +6451,16 @@ let currentModalAllOrders = [];
         });
         const data = await res.json();
         if (!res.ok || !data.success) {
-          alert('❌ ' + (data.message || 'Không thể cập nhật trạng thái cổng điểm danh!'));
+          window.kv2Toast('❌ ' + (data.message || 'Không thể cập nhật trạng thái cổng điểm danh!'), 'danger');
           return;
         }
         if (data.cauHinhMoi) {
           cauHinh2CaHienTai = data.cauHinhMoi;
           capNhatGiaoDien2Ca(cauHinh2CaHienTai);
         }
+        window.kv2Toast(`✅ Đã cập nhật cổng QR ${labelTarget} thành công!`, 'success');
       } catch (e) {
-        alert('❌ Lỗi kết nối máy chủ khi cập nhật chế độ mã QR!');
+        window.kv2Toast('❌ Lỗi kết nối máy chủ khi cập nhật chế độ mã QR!', 'danger');
         loadCauHinhDiemDanh();
       }
     }
@@ -5980,9 +6506,9 @@ let currentModalAllOrders = [];
         const noteLock = dangKhoaHan
           ? '\n\n⚠️ Lưu ý: Mã QR hiện vẫn đang KHÓA HẲN — bấm nút "Theo giờ" hoặc "Mở tự do" khi cần mở lại.'
           : '';
-        alert(`✅ Đã lưu khung giờ cho ${tenCa}: ${formatTextHienThi(gMoEl.value, pMoEl.value)} đến ${formatTextHienThi(gDongEl.value, pDongEl.value)}!${noteLock}`);
+        window.kv2Toast(`✅ Đã lưu khung giờ cho ${tenCa}: ${formatTextHienThi(gMoEl.value, pMoEl.value)} đến ${formatTextHienThi(gDongEl.value, pDongEl.value)}!${noteLock}`, 'success', 4800);
       } catch (e) {
-        alert('❌ Lỗi lưu khung giờ!');
+        window.kv2Toast('❌ Lỗi lưu khung giờ!', 'danger');
       }
     }
 
@@ -6102,17 +6628,25 @@ let currentUser = null;
           localStorage.setItem('KV2_LOGGED_USER', JSON.stringify(data.user));
           window.location.reload();
         } else {
-          alert('⚠️ ' + (data.message || 'Phiên lưu đã hết hạn, vui lòng nhập lại mật khẩu!'));
+          window.kv2Toast('⚠️ ' + (data.message || 'Phiên lưu đã hết hạn, vui lòng nhập lại mật khẩu!'), 'warning');
           napTaiKhoanDaLuuTrenMay();
         }
       } catch (e) {
-        alert('❌ Lỗi kết nối máy chủ!');
+        window.kv2Toast('❌ Lỗi kết nối máy chủ!', 'danger');
         if (btnEl) { btnEl.disabled = false; btnEl.innerHTML = oldHtml; }
       }
     }
 
     async function quenTaiKhoanDaLuu(accountKey, clearAll = false) {
-      if (clearAll && !confirm('Xóa toàn bộ tài khoản đã lưu trên thiết bị này?')) return;
+      if (clearAll) {
+        const okDel = await window.kv2Confirm({
+          title: 'Xóa tài khoản đã lưu',
+          message: 'Xóa toàn bộ tài khoản đã lưu trên thiết bị này?',
+          confirmText: 'Xóa tất cả',
+          tone: 'danger'
+        });
+        if (!okDel) return;
+      }
       try {
         await fetch(`${API_BASE}/auth/forget-remembered`, {
           method: 'POST',
@@ -6339,12 +6873,18 @@ let currentUser = null;
 
     async function submitLoginFTE() {
       const u = (document.getElementById('loginFteUsername')?.value || '').trim(), p = (document.getElementById('loginFtePassword')?.value || '').trim(), btn = document.getElementById('btnActionLoginFTE');
-      if (!u || !p) { alert("Vui lòng điền đầy đủ Mã Ops / Tên đăng nhập và Mật khẩu!"); return; }
+      if (!u || !p) { window.kv2Toast('Vui lòng điền đầy đủ Mã Ops / Tên đăng nhập và Mật khẩu!', 'warning'); return; }
 
       // Cảnh báo rõ nếu Rider nhập mã ID số (không có chữ Ops) vào mục FTE / Admin
       if (/^\d{4,12}$/.test(u)) {
         kiemTraNhapSaiMucFTE('loginFteUsername', 'warnFteLoginWrongTab', false);
-        const goRider = confirm(`⚠️ BẠN ĐANG ĐĂNG NHẬP SAI MỤC!\n\nMã "${u}" không có chữ "Ops" — đây là Mã ID của RIDER.\nMục FTE / Admin chỉ dành cho nhân sự có mã Ops.\n\nBấm [OK] để chuyển sang mục RIDER ngay!`);
+        const goRider = await window.kv2Confirm({
+          title: 'Bạn đang đăng nhập sai mục',
+          message: `Mã "${u}" không có chữ "Ops" — đây là Mã ID của RIDER.\nMục FTE / Admin chỉ dành cho nhân sự có mã Ops.\n\nBạn có muốn chuyển sang mục RIDER ngay không?`,
+          confirmText: 'Chuyển sang RIDER',
+          cancelText: 'Ở lại',
+          tone: 'warning'
+        });
         if (goRider) {
           chuyenSangTabRiderVoiId(u);
           return;
@@ -6377,12 +6917,12 @@ let currentUser = null;
             window.location.reload();
           }
         } else {
-          alert("❌ " + (data.message || "Mã Ops hoặc mật khẩu không chính xác!"));
+          window.kv2Toast('❌ ' + (data.message || 'Mã Ops hoặc mật khẩu không chính xác!'), 'danger');
           if (data.wrongTabRider) chuyenSangTabRiderVoiId(u);
           if (btn) { btn.disabled = false; btn.innerHTML = '<i class="bi bi-box-arrow-in-right me-1"></i> ĐĂNG NHẬP FTE / ADMIN'; }
         }
       } catch (e) {
-        alert("❌ Lỗi kết nối máy chủ! Vui lòng thử lại.");
+        window.kv2Toast('❌ Lỗi kết nối máy chủ! Vui lòng thử lại.', 'danger');
         if (btn) { btn.disabled = false; btn.innerHTML = '<i class="bi bi-box-arrow-in-right me-1"></i> ĐĂNG NHẬP FTE / ADMIN'; }
       }
     }
@@ -6411,6 +6951,8 @@ let currentUser = null;
       const isRider = roleUpper === 'RIDER';
       const isOtherFte = roleUpper === 'FTE_OTHER_KV';
 
+      const btnGuideFte = document.getElementById('btnOpenGuideFteTop');
+      if (btnGuideFte) btnGuideFte.style.display = isRider ? 'none' : 'inline-flex';
       document.body.classList.toggle('role-rider', isRider);
 
             if (roleUpper === 'SUPER_ADMIN') {
@@ -6434,6 +6976,7 @@ let currentUser = null;
         if (typeof window.taiVaCapNhatTheOffDotXuat === 'function') window.taiVaCapNhatTheOffDotXuat();
         khoiTaoAdminControlCenter(true);
         tuDongDongBoPushNeuDaCapQuyen(user);
+        setTimeout(() => { if (typeof window.moTourHuongDanLanDau === 'function') window.moTourHuongDanLanDau('FTE', false); }, 750);
 
         return;
       }
@@ -6484,6 +7027,7 @@ let currentUser = null;
         if (typeof window.checkThongBaoRider === 'function') window.checkThongBaoRider(user.id);
         if (typeof window.khoiTaoThanhDemoRider === 'function') window.khoiTaoThanhDemoRider(user);
         khoiTaoAdminControlCenter(false);
+        setTimeout(() => { if (typeof window.moTourHuongDanLanDau === 'function') window.moTourHuongDanLanDau('RIDER', false); }, 750);
       } else {
         if (btnRiderProfile) btnRiderProfile.style.display = 'none';
         if (btnRiderXinOff) btnRiderXinOff.style.display = 'none';
@@ -6497,10 +7041,10 @@ let currentUser = null;
         const btnZalo = document.getElementById('btn-sub-groupZalo');
         if (btnZalo) btnZalo.style.display = 'inline-block';
 
-                if (typeof window.checkDonChuaDuyet === 'function') window.checkDonChuaDuyet(true);
+        if (typeof window.checkDonChuaDuyet === 'function') window.checkDonChuaDuyet(true);
         if (typeof window.taiVaCapNhatTheOffDotXuat === 'function') window.taiVaCapNhatTheOffDotXuat();
         khoiTaoAdminControlCenter(true);
-
+        setTimeout(() => { if (typeof window.moTourHuongDanLanDau === 'function') window.moTourHuongDanLanDau('FTE', false); }, 750);
       }
 
       // Tự động áp quyền Xem / Sửa cho TOÀN BỘ menu có trên thanh điều hướng
@@ -6535,7 +7079,13 @@ let currentUser = null;
     }
 
     async function xuLyDangXuat() {
-      if (confirm("Bạn có chắc chắn muốn đăng xuất khỏi hệ thống không?")) {
+      const okOut = await window.kv2Confirm({
+        title: 'Đăng xuất hệ thống',
+        message: 'Bạn có chắc chắn muốn đăng xuất khỏi tài khoản hiện tại không?',
+        confirmText: 'Đăng xuất',
+        tone: 'danger'
+      });
+      if (okOut) {
         try { await fetch(`${API_BASE}/auth/logout`, { method: 'POST', credentials: 'same-origin' }); } catch (e) {}
         localStorage.removeItem('KV2_LOGGED_USER');
         sessionStorage.clear();
@@ -6586,27 +7136,27 @@ let currentUser = null;
 
     async function thucHienDoiMatKhau() {
       const role = document.getElementById('chgPassRole')?.value, username = document.getElementById('chgPassUsername')?.value, oldPassword = document.getElementById('chgPassOld')?.value, newPassword = document.getElementById('chgPassNew')?.value, confirmPassword = document.getElementById('chgPassConfirm')?.value;
-      if (!username || !oldPassword || !newPassword || !confirmPassword) { alert("Vui lòng nhập đầy đủ các trường!"); return; }
-      if (newPassword !== confirmPassword) { alert("Mật khẩu mới và Nhập lại không khớp nhau!"); return; }
+      if (!username || !oldPassword || !newPassword || !confirmPassword) { window.kv2Toast('Vui lòng nhập đầy đủ các trường!', 'warning'); return; }
+      if (newPassword !== confirmPassword) { window.kv2Toast('Mật khẩu mới và Nhập lại không khớp nhau!', 'warning'); return; }
 
       try {
         const res = await fetch('/api/auth/change-password', { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify({ role, username, oldPassword, newPassword, rememberMe: window._pendingRememberMe !== false }) });
         const data = await res.json();
         if (data.success) {
-          alert("✅ " + data.message);
+          window.kv2Toast('✅ ' + data.message, 'success');
           document.querySelectorAll('.modal-backdrop').forEach(el => el.remove());
           document.body.classList.remove('modal-open'); document.body.style = '';
           if (window.tempPendingUser) { localStorage.setItem('KV2_LOGGED_USER', JSON.stringify(window.tempPendingUser)); }
-          window.location.reload();
-        } else { alert("❌ " + data.message); }
-      } catch (e) { alert("Lỗi kết nối máy chủ!"); }
+          setTimeout(() => window.location.reload(), 650);
+        } else { window.kv2Toast('❌ ' + data.message, 'danger'); }
+      } catch (e) { window.kv2Toast('❌ Lỗi kết nối máy chủ!', 'danger'); }
     }
 
     async function submitLoginRider() {
       const riderId = (document.getElementById('loginRiderId')?.value || '').trim(), password = (document.getElementById('loginRiderPassword')?.value || '').trim(), btn = document.getElementById('btnActionLoginRider');
       const rememberMe = Boolean(document.getElementById('chkRememberRider')?.checked ?? true);
       window._pendingRememberMe = rememberMe;
-      if (!riderId || !password) { alert("Vui lòng nhập đầy đủ Mã ID và Mật khẩu!"); return; }
+      if (!riderId || !password) { window.kv2Toast('Vui lòng nhập đầy đủ Mã ID và Mật khẩu!', 'warning'); return; }
       if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Đang kiểm tra...'; }
 
       try {
@@ -6631,11 +7181,11 @@ let currentUser = null;
             localStorage.setItem('KV2_LOGGED_USER', JSON.stringify(data.user)); window.location.reload();
           }
         } else {
-          alert("❌ " + (data.message || "Mã ID hoặc Mật khẩu không hợp lệ!"));
+          window.kv2Toast('❌ ' + (data.message || 'Mã ID hoặc Mật khẩu không hợp lệ!'), 'danger');
           if (btn) { btn.disabled = false; btn.innerHTML = '<i class="bi bi-box-arrow-in-right me-1"></i> VÀO HỆ THỐNG'; }
         }
       } catch (e) {
-        alert("❌ Lỗi kết nối máy chủ! Vui lòng thử lại.");
+        window.kv2Toast('❌ Lỗi kết nối máy chủ! Vui lòng thử lại.', 'danger');
         if (btn) { btn.disabled = false; btn.innerHTML = '<i class="bi bi-box-arrow-in-right me-1"></i> VÀO HỆ THỐNG'; }
       }
     }
@@ -8478,17 +9028,17 @@ loadTodayBackupDeliAssignments().then(() => veKhungAnhBaoCaoPending());
 
     async function dangKyThongBaoDienThoai() {
       if (!('Notification' in window) || !('serviceWorker' in navigator)) {
-        alert('Trình duyệt trên máy này chưa hỗ trợ thông báo đẩy! Trên iPhone, hãy bấm Chia sẻ → "Thêm vào màn hình chính" trước.');
+        window.kv2Toast('Trình duyệt trên máy này chưa hỗ trợ thông báo đẩy! Trên iPhone, hãy bấm Chia sẻ → "Thêm vào màn hình chính" trước.', 'warning', 5500);
         return;
       }
       const perm = await Notification.requestPermission();
       if (perm !== 'granted') {
-        alert('Bạn chưa cấp quyền Thông báo cho trình duyệt!');
+        window.kv2Toast('⚠️ Bạn chưa cấp quyền Thông báo cho trình duyệt!', 'warning');
         return;
       }
       const u = window.currentUser || JSON.parse(localStorage.getItem('KV2_LOGGED_USER') || 'null');
       await tuDongDongBoPushNeuDaCapQuyen(u);
-      alert('✅ Đã bật thông báo duyệt đơn OFF về điện thoại thành công!');
+      window.kv2Toast('✅ Đã bật thông báo duyệt đơn OFF về điện thoại thành công!', 'success');
     }
 
     // ==================== BỘ CHUYỂN CHẾ ĐỘ SANDBOX CHO RIÊNG ACC GIẢ RIDER 999999 ====================
@@ -8513,6 +9063,126 @@ loadTodayBackupDeliAssignments().then(() => veKhungAnhBaoCaoPending());
       }
     };
 
+    // ==================== HƯỚNG DẪN TỪNG MỤC DÀNH CHO FTE / ADMIN ====================
+    const FTE_GUIDE_SECTIONS = {
+      OVERVIEW: {
+        title: '⚡ Tổng quan ca & 4 ô KPI điều hành nhanh',
+        summary: 'Màn hình đầu tiên FTE nên nhìn mỗi đầu ca (7H COT 1 & 11H COT 2) để nắm tồn kho, Backup và đơn OFF tồn đọng trong 5 giây.',
+        steps: [
+          '<b>Bước 1 — Xem thanh thông báo vàng đầu trang:</b> Nếu có đơn xin OFF mới hoặc Rider vừa bổ sung thông tin, bấm ngay <b>Duyệt ngay</b>.',
+          '<b>Bước 2 — Kiểm tra 4 ô KPI nhanh (Trung tâm điều hành):</b><br>• Ô 1 <b>Đơn tồn chưa gán</b> (bấm mở Pending + HV).<br>• Ô 2 <b>Xếp Backup Deli hôm nay</b> (bấm mở thẳng bảng ghép tuyến BK).<br>• Ô 3 <b>Đơn OFF chờ duyệt</b> (báo ngay số đơn trùng slot / vượt hạn mức / chờ bổ sung).<br>• Ô 4 <b>Nhân sự KV2</b> (bấm xem Performance).',
+          '<b>Bước 3 — Dùng thanh đáy / nút ☰ Menu trên điện thoại:</b> Khi dùng mobile, 5 nút đáy giúp chuyển 1 chạm giữa Tuyến RD, Lịch OFF, Hàng hóa, Xếp BK và Menu mở rộng.'
+        ],
+        tip: 'Nút ↻ góc trên bên phải giúp nạp dữ liệu tươi mới nhất từ Google Sheets nếu vừa có đồng nghiệp cập nhật.',
+        actionLabel: 'Đi tới Tuyến Rider',
+        actionFn: "chuyenTab('tuyenRider')"
+      },
+      APPROVE: {
+        title: '✅ Duyệt đơn OFF, Yêu cầu bổ sung & Log duyệt phép',
+        summary: 'Xử lý tập trung toàn bộ đơn xin nghỉ phép/đột xuất của Rider, chống lách luật 1 ngày/tuần và ghi nhận minh bạch tên FTE thao tác.',
+        steps: [
+          '<b>Bước 1 — Mở "Duyệt đơn OFF" & lọc ưu tiên (Smart Triage):</b> Dùng các chip lọc <b>⏳ Chờ duyệt</b>, <b>📝 Chờ bổ sung</b>, <b>🚨 Trùng slot</b>, <b>📌 Vượt 1 ngày/tuần</b>, <b>⚡ OFF đột xuất</b>, <b>📋 OFF Phép</b>.',
+          '<b>Bước 2 — Kiểm tra ảnh & Preview tuần nhóm:</b> Bấm <b>Xem ảnh</b> (bắt buộc với OFF Phép / nghỉ gấp) và bấm <b>Preview</b> để kiểm tra nhóm đó ngày đó có bị trống tuyến không.',
+          '<b>Bước 3 — Chọn 1 trong 3 hành động:</b><br>• <b>✓ Duyệt (Xanh):</b> Tự động điền lịch vào cả 2 Sheet (<i>TỔNG QUAN RD</i> &amp; <i>Ops 1-2</i>), lưu Log và bắn Push kèm <b>tên bạn</b> về Rider.<br>• <b>📝 Yêu cầu bổ sung (Vàng):</b> Chọn nhanh mẫu (ảnh App phép năm, ghi rõ lý do...) để yêu cầu Rider bổ sung. Khi Rider gửi bổ sung, đơn tự quay lại <b>Chờ duyệt</b> gắn nhãn <i>✓ Đã bổ sung TT</i>.<br>• <b>✕ Từ chối (Đỏ):</b> Bắt buộc nhập lý do rõ ràng — hệ thống báo tên bạn + lý do về hồ sơ Rider.',
+          '<b>Bước 4 — Duyệt nhanh tuần sau &amp; tra Log:</b> Dùng <b>Preview tuần sau</b> → <b>Duyệt tổng nhóm</b> (tự bỏ qua đơn đang chờ bổ sung). Bấm <b>📜 Log duyệt phép</b> để tra toàn bộ lịch sử ai đã duyệt/từ chối/bổ sung.'
+        ],
+        tip: 'Hệ thống chỉ ghi <b>Tên FTE</b> (không ghi vai trò) vào Log và thông báo cho Rider. Riêng đơn xin tuần sau gửi vào Chủ nhật sẽ có nhãn <b>Sau chốt CN (Liên hệ Phúc Anh)</b>.',
+        actionLabel: 'Mở bảng Duyệt đơn OFF ngay',
+        actionFn: 'moBangDuyetOff()'
+      },
+      LICH_OFF: {
+        title: '📅 Ma trận OFF & Điền OFF chủ động',
+        summary: 'Theo dõi tổng số người nghỉ theo từng Quận/Ca trong tuần và điền/đổi ngày OFF trực tiếp cho Rider.',
+        steps: [
+          '<b>Bước 1 — Chọn tuần ở ô chọn Tuần:</b> Xem bảng <b>MA TRẬN OFF</b> (trên điện thoại cột Địa bàn/Ca tự ghim dính khi vuốt ngang). Bấm vào bất kỳ con số đỏ nào để xem danh sách Rider OFF ngày đó.',
+          '<b>Bước 2 — Điền OFF / Đổi ngày OFF:</b> Chọn 1 trong 4 nút Điền OFF (theo COT/chế độ) → chọn Rider → chọn ngày → nhập lý do → bấm Lưu. Chọn chế độ <b>Thêm mới (NEW)</b> hoặc <b>Thay thế/Xóa ngày cũ (REPLACE)</b>.',
+          '<b>Bước 3 — Kiểm tra 5 ô Quận theo ngày:</b> Dùng dropdown ngày để xem nhanh Q2, Q4, Q7, Q9, Bình Thạnh hôm nay ai OFF và ai là Backup khả dụng.'
+        ],
+        tip: 'Mọi lần điền OFF đều tự đồng bộ lên cả 2 Sheet <b>TỔNG QUAN RD</b> và <b>Ops 1-2</b> đồng thời ghi vết vào tab <b>LƯU ĐIỀN OFF</b>.',
+        actionLabel: 'Đi tới mục Lịch OFF',
+        actionFn: "chuyenTab('lichOff')"
+      },
+      BACKUP: {
+        title: '🛡️ Xếp Backup (Deli & Pick) thế tuyến',
+        summary: 'Ghép nhân sự Backup vào các tuyến Rider OFF hoặc tuyến Phường còn trống, giúp Rider Backup thấy ngay Mã Zone + Hub trả hàng trên điện thoại.',
+        steps: [
+          '<b>Bước 1 — Mở bảng Xếp Backup:</b> Bấm nhanh ô KPI xanh lá <b>Xếp Backup Deli hôm nay</b> ở đầu trang (hoặc vào Lịch OFF → Xếp Backup Deli / Pick).',
+          '<b>Bước 2 — Lọc theo Ca (COT 1 / COT 2) & Nhóm BK:</b> Cột trái là danh sách tuyến cần gánh (lọc được theo Quận), cột phải là nhân sự Backup khả dụng (phân tách rõ <b>BK Chung</b>, <b>BK Bình Thạnh</b>, theo ghi chú Note).',
+          '<b>Bước 3 — Ghép tuyến & Lưu:</b> Chọn tuyến ở cột trái → chọn Backup ở cột phải (hỗ trợ xếp kép nhiều tuyến cho 1 BK) → bấm <b>Lưu &amp; Đồng bộ</b> để ghi lên Sheet <i>KV2 DELI / KV2 PICK</i>.',
+          '<b>Bước 4 — Sửa hoặc Hủy gán:</b> Bấm chế độ sửa trên thẻ BK đã gán để gỡ tuyến và hoàn tất lưu.'
+        ],
+        tip: 'Ngay sau khi bạn lưu xếp BK, trên điện thoại Rider Backup sẽ hiện tức thì khối <b>TUYẾN BACKUP HÔM NAY</b> kèm giờ lấy hàng 7H/11H, đơn tồn, Mã Zone và nút mở Google Maps tới Hub trả hàng.',
+        actionLabel: 'Mở Xếp Backup Deli hôm nay',
+        actionFn: 'window.moXepBackupDeliHomNayNgay && window.moXepBackupDeliHomNayNgay()'
+      },
+      HANG_HOA: {
+        title: '📦 Hàng Hóa (Pending Attempt, Inbound & Đơn HV)',
+        summary: 'Theo dõi tồn tuyến theo thời gian thực, ưu tiên xử lý các kiện hàng giá trị cao (HV) chưa bàn giao và xuất ảnh báo cáo nhóm.',
+        steps: [
+          '<b>Bước 1 — Chuyển nhanh 2 chế độ:</b> Bấm chip <b>PENDING ATTEMPT</b> (tồn kho &amp; bàn giao HV) hoặc <b>INBOUND</b> (sản lượng ngày/tuần).',
+          '<b>Bước 2 — Theo dõi đơn HV nóng:</b> Bấm các badge <b>IP Chưa bàn giao</b> / <b>IP Đã bàn giao</b> / <b>Đơn HV</b> để lọc nhanh các kiện giá trị cao cần nhắc Rider quét ngay.',
+          '<b>Bước 3 — Xuất ảnh báo cáo nhanh:</b> Dùng nút chụp ảnh báo cáo trên thanh công cụ để tải ảnh tổng hợp gửi ngay vào Group Zalo điều phối.'
+        ],
+        tip: 'Rider khi xem danh sách mã đơn chưa quét trên app bị <b>khóa copy/bôi đen mã đơn</b> để bắt buộc quét mã vạch kiện hàng thật, còn FTE/Admin vẫn copy bình thường.',
+        actionLabel: 'Đi tới mục Hàng Hóa',
+        actionFn: "chuyenSubTabHangHoa('PENDING')"
+      },
+      OTHER: {
+        title: '📸 Điểm danh QR, Performance, Đổi Des & Lịch Xe',
+        summary: 'Vận hành chấm công QR chống điểm danh hộ và theo dõi các phân hệ phụ trợ vận hành KV2.',
+        steps: [
+          '<b>Bước 1 — Điểm danh QR (Quan trọng):</b> Mỗi khi hệ thống khởi động lại, cả 2 cổng QR <b>COT 1 &amp; COT 2 mặc định KHÓA</b>. Đầu ca FTE vào tab <b>Điểm Danh</b> để mở cổng đúng ca; mã QR tự xoay vòng mỗi 3 phút chống chụp ảnh gửi qua Zalo.',
+          '<b>Bước 2 — Kiểm tra ảnh &amp; GPS chấm công:</b> Xem danh sách đi trễ / ngoài phạm vi / ảnh chụp trực tiếp có watermark ngay trong bảng Điểm danh.',
+          '<b>Bước 3 — Các mục tra cứu khác:</b><br>• <b>Performance:</b> Xem hiệu suất giao/nhận và tỷ lệ hoàn thành.<br>• <b>Thông Tin Chung:</b> Tra Hub To Hub (có Google Maps chỉ đường), Group Zalo, Quy định.<br>• <b>Đổi Des &amp; Lịch Xe:</b> Theo dõi lịch xe tải Outbound và yêu cầu đổi Destination.'
+        ],
+        tip: 'Chỉ tài khoản <b>Super Admin</b> mới thấy nút <b>🔑 Cấp MK Acc</b> (quản lý MK Rider/FTE &amp; Hộp Góp Ý Web) và <b>👑 Quản Lý FTE</b>.',
+        actionLabel: 'Đi tới mục Điểm Danh QR',
+        actionFn: "chuyenTab('diemDanh')"
+      }
+    };
+
+    window.chonMucHuongDanFTE = function(topicKey) {
+      const key = FTE_GUIDE_SECTIONS[topicKey] ? topicKey : 'OVERVIEW';
+      const sec = FTE_GUIDE_SECTIONS[key];
+      document.querySelectorAll('#fteGuideTopicChips .kv2-chip').forEach(btn => {
+        btn.classList.toggle('is-active', btn.getAttribute('data-fte-guide') === key);
+      });
+      const body = document.getElementById('bodyModalHuongDanFTE');
+      if (!body) return;
+      body.innerHTML = `
+        <div class="bg-white rounded-4 border shadow-sm p-3">
+          <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 pb-2 mb-2 border-bottom">
+            <h6 class="fw-bold text-primary mb-0">${sec.title}</h6>
+            <button type="button" class="btn btn-sm btn-outline-primary fw-bold py-1 px-3" data-bs-dismiss="modal" onclick="${sec.actionFn}">
+              ${sec.actionLabel} <i class="bi bi-arrow-right ms-1"></i>
+            </button>
+          </div>
+          <p class="small text-secondary mb-3" style="line-height:1.45;">${sec.summary}</p>
+          <div class="d-flex flex-column gap-2 mb-3">
+            ${sec.steps.map((st, i) => `
+              <div class="p-2 px-3 rounded-3 bg-light border d-flex align-items-start gap-2" style="font-size:12.5px; line-height:1.5;">
+                <span class="badge rounded-pill bg-primary flex-shrink-0 mt-1" style="min-width:22px;">${i + 1}</span>
+                <div class="text-dark">${st}</div>
+              </div>`).join('')}
+          </div>
+          <div class="alert alert-warning border-warning py-2 px-3 mb-0 small text-dark" style="border-radius:12px; line-height:1.45;">
+            <i class="bi bi-exclamation-circle-fill text-warning-emphasis me-1"></i><b>Lưu ý vận hành:</b> ${sec.tip}
+          </div>
+        </div>`;
+    };
+
+    window.moModalHuongDanFTE = function(initialTopic) {
+      let topic = initialTopic;
+      if (!topic) {
+        if (currentTab === 'lichOff') topic = 'LICH_OFF';
+        else if (currentTab === 'hangHoa') topic = 'HANG_HOA';
+        else if (currentTab === 'diemDanh' || currentTab === 'doiDes' || currentTab === 'lichXe') topic = 'OTHER';
+        else topic = 'OVERVIEW';
+      }
+      window.chonMucHuongDanFTE(topic);
+      window.kv2ShowStackedModal(document.getElementById('modalHuongDanFTE'));
+    };
+
     window.khoiTaoThanhDemoRider = function(userObj) {
       const bar = document.getElementById('demoRiderSandboxBar');
       if (!bar) return;
@@ -8521,6 +9191,11 @@ loadTodayBackupDeliAssignments().then(() => veKhungAnhBaoCaoPending());
       bar.classList.toggle('d-none', !isDemo);
       if (isDemo) {
         window.capNhatGiaoDienThanhDemoRider(u.demoMode || 'RIDER_THUONG');
+        if (typeof window.datCheDoCongSandboxRider === 'function') {
+          window.datCheDoCongSandboxRider(window._demoRiderPortalOverride || 'OPEN');
+        }
+      } else if (typeof window.capNhatODangKyTuanSauRider === 'function') {
+        window.capNhatODangKyTuanSauRider();
       }
     };
 
@@ -8569,6 +9244,11 @@ loadTodayBackupDeliAssignments().then(() => veKhungAnhBaoCaoPending());
         }
 
         window.capNhatGiaoDienThanhDemoRider(data.mode || modeKey);
+        if (doReset && typeof window.datCheDoCongSandboxRider === 'function') {
+          window.datCheDoCongSandboxRider('OPEN');
+        } else if (typeof window.capNhatODangKyTuanSauRider === 'function') {
+          window.capNhatODangKyTuanSauRider();
+        }
         if (typeof window.chuyenTab === 'function') window.chuyenTab('profile');
         if (typeof window.hienThiLichOffThucTe === 'function') window.hienThiLichOffThucTe('999999');
         if (typeof window.taiDuLieuHoSoBoSungRider === 'function') await window.taiDuLieuHoSoBoSungRider(true);
@@ -8582,7 +9262,7 @@ loadTodayBackupDeliAssignments().then(() => veKhungAnhBaoCaoPending());
           stEl.className = 'badge bg-danger text-white';
           stEl.innerText = 'Lỗi chuyển chế độ';
         }
-        alert('❌ ' + (err.message || 'Lỗi chuyển chế độ test'));
+        window.kv2Toast('❌ ' + (err.message || 'Lỗi chuyển chế độ test'), 'danger');
       }
     };
 

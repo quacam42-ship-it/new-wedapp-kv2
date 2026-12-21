@@ -300,13 +300,14 @@ window.capNhatHoSoRider = async function() {
         if (saved) user = JSON.parse(saved);
     } catch(e) {}
     
-    if (!user) return alert("Vui lòng đăng nhập lại!");
+    const _toast = (m, t = 'auto') => (typeof window.kv2Toast === 'function' ? window.kv2Toast(m, t) : alert(m));
+    if (!user) return _toast("Vui lòng đăng nhập lại!", 'warning');
     
     const phoneInput = chuanHoaSdtClient(document.getElementById('profPhone')?.value || '');
     const quanOInput = (document.getElementById('profQuanO')?.value || '').trim();
     const bsxInput = (document.getElementById('profBienSoXe')?.value || '').trim().toUpperCase();
 
-    if (!phoneInput || phoneInput.length < 9) return alert("Vui lòng nhập số điện thoại hợp lệ (VD: 0901234567)!");
+    if (!phoneInput || phoneInput.length < 9) return _toast("Vui lòng nhập số điện thoại hợp lệ (VD: 0901234567)!", 'warning');
     const phoneEl = document.getElementById('profPhone');
     if (phoneEl) phoneEl.value = phoneInput;
 
@@ -322,7 +323,7 @@ window.capNhatHoSoRider = async function() {
         });
         const data = await res.json();
         if (data.success) {
-            alert("✅ " + data.message);
+            _toast("✅ " + data.message, 'success');
             window.khoaHoSoRiderLai();
             user.phone = data.phone || phoneInput;
             user.quanO = quanOInput;
@@ -336,9 +337,9 @@ window.capNhatHoSoRider = async function() {
             window.capNhatCanhBaoThieuThongTinRider(user);
             const hasAll3 = Boolean(user.phone && user.phone.length >= 9 && user.quanO && user.bienSoXe);
             if (hasAll3 && typeof window.toggleDrawerHoSoRider === 'function') window.toggleDrawerHoSoRider(false);
-        } else alert("❌ Lỗi: " + data.message);
+        } else _toast("❌ Lỗi: " + data.message, 'danger');
     } catch (e) {
-        alert("Lỗi kết nối máy chủ!");
+        _toast("❌ Lỗi kết nối máy chủ!", 'danger');
     }
 };
 window.capNhatSDTRider = window.capNhatHoSoRider;
@@ -597,7 +598,8 @@ window.xemAnhMinhChung = function(base64Str) {
         `);
         win.document.close();
     } else {
-        alert("⚠️ Vui lòng cho phép trang web bật Popup để xem ảnh nhé!");
+        if (typeof window.kv2Toast === 'function') window.kv2Toast("⚠️ Vui lòng cho phép trang web bật Popup để xem ảnh nhé!", 'warning');
+        else alert("⚠️ Vui lòng cho phép trang web bật Popup để xem ảnh nhé!");
     }
 };
 
