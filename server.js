@@ -1378,9 +1378,20 @@ async function fetchRiderDataCached(force = false) {
       const row = values[r];
       if (!row || !row[3] || !row[3].toString().trim()) continue; // Kiểm tra trực tiếp cột Mã ID (row[3] = Cột P)
 
+      const rIdClean = (row[3] || '').toString().trim();
       const dailySchedule = {};
       dateHeaders.forEach(dh => {
-        dailySchedule[dh.date] = (row[dh.colIdx] || '').toString().trim();
+        let cellVal = (row[dh.colIdx] || '').toString().trim();
+        const mOv = dh.date.match(/^(\d{1,2})[\/\-](\d{1,2})/);
+        if (mOv && rIdClean) {
+          const ovKey = `${rIdClean}|${String(mOv[1]).padStart(2, '0')}/${String(mOv[2]).padStart(2, '0')}`;
+          const ov = recentApprovedOffOverlay.get(ovKey);
+          if (ov) {
+            if (Date.now() < ov.expiresAt) cellVal = ov.val;
+            else recentApprovedOffOverlay.delete(ovKey);
+          }
+        }
+        dailySchedule[dh.date] = cellVal;
       });
 
       let rawQuanDeli = (row[8] || '').toString().trim();
@@ -1389,8 +1400,6 @@ async function fetchRiderDataCached(force = false) {
       const isBackup = rawQuanDeli.toUpperCase().includes('BK') || rawPhuongDeli.toUpperCase().includes('BACKUP');
       const rawZoneDeli = (row[10] || '').toString().trim();
       const hasNoteCol = /^\d+$/.test((row[12] || '').toString().trim());
-
-      const rIdClean = (row[3] || '').toString().trim();
       const extraInfo = riderExtraMap[rIdClean] || {};
       const rawNhomColX = (row[nhomColIdx] || '').toString().trim();
       const hasTongOffColZ = /^\d+$/.test((row[13] || '').toString().trim());
@@ -3855,7 +3864,203 @@ function chuanHoaNgayDDMM(dStr) {
 // HÀM TỰ ĐỘNG DÒ TỌA ĐỘ VÀ GHI/XÓA LỊCH OFF TRÊN TỔNG QUAN RD & OPS 1-2
 const sheetTitleByGidCache = {};
 const sheetOffLayoutCache = {};
-const SHEET_OFF_LAYOUT_TTL_MS = 180000; // Cache bố cục tiêu đề ngày & dòng ID Rider 3 phút để duyệt OFF cực nhanh
+const SHEET_OFF_LAYOUT_TTL_MS = 600000; // Cache bố cục tiêu đề ngày & dòng ID Rider 10 phút để duyệt OFF cực nhanh
+
+// RAM Overlay tức thì (TTL 2 phút) giúp lịch OFF hiển thị ngay < 1ms trong khi Google Sheets 36-tab tính lại 176 công thức BYCOL+OFFSET ngầm
+const recentApprovedOffOverlay = new Map();
+function applyOffOverlayToRiderCache(riderPayloads) {
+  if (!Array.isArray(riderPayloads) || riderPayloads.length === 0) return;
+  const expiresAt = Date.now() + 120000;
+  const byRider = new Map();
+  riderPayloads.forEach(p => {
+    const rid = String(p?.id || '').trim();
+    if (!rid) return;
+    const dates = Array.isArray(p.dates) ? p.dates : (p.ngayOff ? [p.ngayOff] : []);
+    const val = (p.loaiOff !== undefined && p.loaiOff !== null) ? String(p.loaiOff) : 'OFF';
+    dates.forEach(d => {
+      const ddmm = chuanHoaNgayDDMM(d);
+      if (!ddmm) return;
+      recentApprovedOffOverlay.set(`${rid}|${ddmm}`, { val, expiresAt });
+      if (!byRider.has(rid)) byRider.set(rid, []);
+      byRider.get(rid).push({ ddmm, val });
+    });
+  });
+
+  if (cachedRiderDataResponse && Array.isArray(cachedRiderDataResponse.riders) && Array.isArray(cachedRiderDataResponse.dateHeaders)) {
+    let touched = false;
+    cachedRiderDataResponse.riders.forEach(rd => {
+      const patches = byRider.get(String(rd.id || '').trim());
+      if (!patches || !rd.dailySchedule) return;
+      patches.forEach(({ ddmm, val }) => {
+        cachedRiderDataResponse.dateHeaders.forEach(dh => {
+          const m = dh.date.match(/^(\d{1,2})[\/\-](\d{1,2})/);
+          if (m && `${String(m[1]).padStart(2, '0')}/${String(m[2]).padStart(2, '0')}` === ddmm) {
+            rd.dailySchedule[dh.date] = val;
+            touched = true;
+          }
+        });
+      });
+    });
+    if (touched) {
+      cachedRiderDataPack = buildJsonPack(cachedRiderDataResponse);
+    }
+  }
+}
+
+// HÀNG ĐỢI ĐỒNG BỘ GỘP BATCH CHỐNG TREO 30s DO GOOGLE SHEETS TÍNH LẠI CÔNG THỨC VOLATILE (BYCOL+OFFSET)
+// - Gom nhiều đơn duyệt liên tiếp (350ms) thành 1 lệnh batchUpdate duy nhất cho mỗi workbook
+// - Tuần tự hóa 2 lệnh cùng workbook TỔNG QUAN (TỔNG QUAN RD -> LƯU ĐIỀN OFF) để không tranh chấp khóa workbook 2x15s=30s
+// - Tự retry tối đa 3 lần (3s -> 8s -> 15s) + ép flush sạch khi gracefulShutdown
+const offSheetSyncEngine = (() => {
+  let jobSeq = 0;
+  const pendingJobs = [];
+  const recentHistory = [];
+  let flushTimer = null;
+  let activeFlushPromise = null;
+
+  function recordHistory(entry) {
+    const idx = recentHistory.findIndex(x => x.id === entry.id);
+    if (idx !== -1) recentHistory[idx] = { ...recentHistory[idx], ...entry };
+    else {
+      recentHistory.unshift(entry);
+      if (recentHistory.length > 25) recentHistory.length = 25;
+    }
+  }
+
+  async function runOneBatch(batch) {
+    const t0 = Date.now();
+    const mergedPayloads = [];
+    const mergedLuuOff = [];
+    const mergedAudit = [];
+    batch.forEach(j => {
+      recordHistory({ id: j.id, status: 'SYNCING', updatedAt: Date.now() });
+      if (Array.isArray(j.riderPayloads)) mergedPayloads.push(...j.riderPayloads);
+      if (Array.isArray(j.luuOffRows)) mergedLuuOff.push(...j.luuOffRows);
+      if (Array.isArray(j.auditLogRows)) mergedAudit.push(...j.auditLogRows);
+    });
+
+    // Chạy SONG SONG 3 WORKBOOK KHÁC NHAU — TUYỆT ĐỐI KHÔNG ghi song song 2 tab trên cùng 1 workbook TỔNG QUAN!
+    let resMain = { updatedCells: 0 };
+    let resOps = { updatedCells: 0 };
+    const warnings = [];
+
+    const taskTongQuanWorkbook = (async () => {
+      if (mergedPayloads.length > 0) {
+        resMain = await capNhatLichOffVaoSheet(SPREADSHEET_TONG_QUAN_ID, 'TỔNG QUAN RD', mergedPayloads, 'NEW');
+        if (!resMain || resMain.updatedCells === 0) {
+          warnings.push('TỔNG QUAN RD: 0 ô được ghi (kiểm tra Mã RD/cột ngày)');
+        }
+      }
+      if (mergedLuuOff.length > 0) {
+        await sheets.spreadsheets.values.append({
+          spreadsheetId: SPREADSHEET_TONG_QUAN_ID,
+          range: "'LƯU ĐIỀN OFF'!A:K",
+          valueInputOption: 'RAW',
+          requestBody: { values: mergedLuuOff }
+        });
+      }
+    })();
+
+    const taskOpsWorkbook = (async () => {
+      if (mergedPayloads.length > 0) {
+        resOps = await capNhatLichOffVaoSheet(SPREADSHEET_OPS_1_2_ID, GID_OPS_1_2, mergedPayloads, 'NEW');
+        if (!resOps || resOps.updatedCells === 0) {
+          warnings.push('Ops 1-2: 0 ô được ghi (kiểm tra Mã RD/cột ngày)');
+        }
+      }
+    })();
+
+    const taskAuditWorkbook = (async () => {
+      if (mergedAudit.length > 0) {
+        await ghiLogDuyetPhep(mergedAudit);
+      }
+    })();
+
+    await Promise.all([taskTongQuanWorkbook, taskOpsWorkbook, taskAuditWorkbook]);
+    const durationMs = Date.now() - t0;
+    const status = warnings.length > 0 ? 'WARN' : 'DONE';
+    const detail = warnings.length > 0
+      ? warnings.join('; ')
+      : `Đã điền ${resMain.updatedCells || 0} ô TỔNG QUAN RD & ${resOps.updatedCells || 0} ô Ops 1-2 (${(durationMs / 1000).toFixed(1)}s)`;
+
+    batch.forEach(j => {
+      recordHistory({ id: j.id, status, detail, durationMs, updatedAt: Date.now() });
+    });
+
+    // Làm mới cache rider nền để khớp 100% với Sheet thật sau khi ghi xong
+    if (mergedPayloads.length > 0) {
+      lastRiderDataFetchTime = 0;
+      fetchRiderDataCached(true).catch(() => {});
+    }
+    return { resMain, resOps, warnings, durationMs };
+  }
+
+  async function processLoop() {
+    while (pendingJobs.length > 0) {
+      const batch = pendingJobs.splice(0, 20);
+      try {
+        await runOneBatch(batch);
+      } catch (err) {
+        console.error('[OFF-SYNC] Lỗi đồng bộ Sheet OFF:', err.message);
+        const retryBatch = [];
+        batch.forEach(j => {
+          j.attempts = (j.attempts || 0) + 1;
+          if (j.attempts <= 3) {
+            retryBatch.push(j);
+            recordHistory({ id: j.id, status: 'RETRY', detail: `Thử lại lần ${j.attempts}/3: ${err.message}`, updatedAt: Date.now() });
+          } else {
+            recordHistory({ id: j.id, status: 'ERROR', detail: `Thất bại sau 3 lần: ${err.message}`, updatedAt: Date.now() });
+          }
+        });
+        if (retryBatch.length > 0) {
+          const delayMs = retryBatch[0].attempts === 1 ? 3000 : (retryBatch[0].attempts === 2 ? 8000 : 15000);
+          pendingJobs.unshift(...retryBatch);
+          await new Promise(r => setTimeout(r, delayMs));
+        }
+      }
+    }
+  }
+
+  function scheduleFlush(delayMs = 350) {
+    if (activeFlushPromise) return;
+    if (flushTimer) clearTimeout(flushTimer);
+    flushTimer = setTimeout(() => {
+      flushTimer = null;
+      if (pendingJobs.length === 0 || activeFlushPromise) return;
+      activeFlushPromise = processLoop().finally(() => {
+        activeFlushPromise = null;
+        if (pendingJobs.length > 0) scheduleFlush(250);
+      });
+    }, delayMs);
+    if (typeof flushTimer.unref === 'function') flushTimer.unref();
+  }
+
+  return {
+    enqueue({ label, riderPayloads = [], luuOffRows = [], auditLogRows = [] }) {
+      const id = `SYNC_${Date.now()}_${++jobSeq}`;
+      const job = { id, label: label || 'Duyệt OFF', riderPayloads, luuOffRows, auditLogRows, createdAt: Date.now(), attempts: 0 };
+      pendingJobs.push(job);
+      recordHistory({ id, label: job.label, status: 'QUEUED', detail: 'Đang xếp hàng điền 2 Sheet...', createdAt: job.createdAt, updatedAt: Date.now() });
+      scheduleFlush(350);
+      return id;
+    },
+    async flushAll() {
+      if (flushTimer) { clearTimeout(flushTimer); flushTimer = null; }
+      if (activeFlushPromise) await activeFlushPromise;
+      if (pendingJobs.length > 0) {
+        activeFlushPromise = processLoop().finally(() => { activeFlushPromise = null; });
+        await activeFlushPromise;
+      }
+    },
+    getStatus() {
+      return {
+        pendingCount: pendingJobs.length,
+        isFlushing: Boolean(activeFlushPromise || flushTimer),
+        recent: recentHistory.slice(0, 10)
+      };
+    }
+  };
+})();
 
 function buildOffLayoutFromHeaderAndIds(headerRows, idRows, sheetTitle) {
   let bestDateRowIdx = 1;
@@ -4048,7 +4253,7 @@ async function capNhatLichOffVaoSheet(spreadsheetId, sheetTitleOrGid, ridersData
   if (updateDataList.length > 0) {
     await sheets.spreadsheets.values.batchUpdate({
       spreadsheetId,
-      requestBody: { valueInputOption: 'USER_ENTERED', data: updateDataList },
+      requestBody: { valueInputOption: 'RAW', data: updateDataList },
     });
   }
 
@@ -4101,16 +4306,21 @@ app.post('/api/dong-bo-hang-loat', requireMenuEdit('lichOff'), async (req, res) 
       ];
     });
 
-        if (updateLogRows.length > 0) {
-      await sheets.spreadsheets.values.append({
-        spreadsheetId: SPREADSHEET_TONG_QUAN_ID,
-        range: "'LƯU ĐIỀN OFF'!A:K",
-        valueInputOption: 'USER_ENTERED',
-        requestBody: { values: updateLogRows },
-      }).catch(e => console.warn("Lỗi ghi log LƯU ĐIỀN OFF:", e.message));
+    if (updateLogRows.length > 0) {
+      // Đẩy log LƯU ĐIỀN OFF vào hàng đợi ngầm để không phải đợi Google Sheets tính công thức lần 2 (~15s)!
+      offSheetSyncEngine.enqueue({
+        label: `Log Điền OFF (${updateLogRows.length} RD)`,
+        riderPayloads: [],
+        luuOffRows: updateLogRows,
+        auditLogRows: []
+      });
     }
-    cachedRiderDataResponse = null;
-    lastRiderDataFetchTime = 0;
+    if (mode === 'NEW') {
+      applyOffOverlayToRiderCache(ridersData);
+    } else {
+      cachedRiderDataResponse = null;
+      lastRiderDataFetchTime = 0;
+    }
 
 
     // 4. Lưu gộp dữ liệu ghép tuyến lên KV2 DELI (nếu có)
@@ -8510,6 +8720,11 @@ app.post('/api/xin-off/supplement', requireAuth, async (req, res) => {
   }
 });
 
+// API: Trạng thái đồng bộ ngầm các đơn OFF đã duyệt lên TỔNG QUAN RD & Ops 1-2 (< 1ms từ RAM)
+app.get('/api/xin-off/sync-status', requireMenuView('lichOff'), (req, res) => {
+  res.json({ success: true, ...offSheetSyncEngine.getStatus() });
+});
+
 // API: Đẩy Trạng thái (Duyệt / Từ chối / Yêu cầu bổ sung) đơn lẻ (CHỈ NGƯỜI CÓ QUYỀN SỬA LỊCH OFF + MUTEX CHỐNG DUYỆT TRÙNG + LOG FTE CHỈ TÊN)
 app.post('/api/xin-off/update-status', requireMenuEdit('lichOff'), async (req, res) => {
   try {
@@ -8655,6 +8870,7 @@ app.post('/api/xin-off/update-status', requireMenuEdit('lichOff'), async (req, r
           ? `Đã gửi yêu cầu bổ sung thông tin cho ${riderName} • Người yêu cầu: ${fteName}!`
           : `Đã cập nhật trạng thái đơn • Người duyệt: ${fteName}!`);
 
+    let syncJobId = null;
     if (newStatus === 'Đã duyệt' && riderId && ngayNghiStr) {
       const mDoiNgay = lyDoGoc.match(/\[ĐỔI NGÀY OFF:\s*Hủy\s*(\d{1,2}\/\d{1,2})\s*(?:→|->)\s*Đổi sang\s*(\d{1,2}\/\d{1,2})\]/i);
       const mLamBu = lyDoGoc.match(/\[LÀM BÙ\s*\/\s*HỦY OFF:\s*(\d{1,2}\/\d{1,2})\]/i);
@@ -8680,39 +8896,29 @@ app.post('/api/xin-off/update-status', requireMenuEdit('lichOff'), async (req, r
         const logType = mDoiNgay ? 'Đổi ngày OFF' : 'Hủy OFF đi làm bù';
         const logRow = [[nowActionTs, ngayNghiStr, riderId, riderName, caRider, diaBanRider, logDesc, mDoiNgay ? 1 : 0, lyDoLogClean || '—', fteName, logType]];
 
-        await Promise.all([
-          capNhatLichOffVaoSheet(SPREADSHEET_TONG_QUAN_ID, 'TỔNG QUAN RD', swapPayload, 'NEW'),
-          capNhatLichOffVaoSheet(SPREADSHEET_OPS_1_2_ID, GID_OPS_1_2, swapPayload, 'NEW'),
-          sheets.spreadsheets.values.append({
-            spreadsheetId: SPREADSHEET_TONG_QUAN_ID,
-            range: "'LƯU ĐIỀN OFF'!A:K",
-            valueInputOption: 'USER_ENTERED',
-            requestBody: { values: logRow }
-          }).catch(() => {}),
-          ghiLogDuyetPhep([auditLogEntry]).catch(() => {})
-        ]);
+        // Cập nhật RAM ngay lập tức (< 1ms) & đưa 2 Sheet nặng vào hàng đợi gộp batch chống treo 30s
+        applyOffOverlayToRiderCache(swapPayload);
+        syncJobId = offSheetSyncEngine.enqueue({
+          label: `${riderName} (${logDesc})`,
+          riderPayloads: swapPayload,
+          luuOffRows: logRow,
+          auditLogRows: [auditLogEntry]
+        });
 
         syncMessage = mDoiNgay
-          ? `Đã tự động XÓA ngày OFF cũ (${oldOffDate}) và ĐIỀN OFF ngày mới (${newOffDate}) cho ${riderName} trên cả 2 Sheet (${fteName})!`
-          : `Đã tự động HỦY ngày OFF (${oldOffDate}) để ${riderName} đi làm bù trên cả 2 Sheet (${fteName})!`;
-        cachedRiderDataResponse = null;
-        lastRiderDataFetchTime = 0;
+          ? `Đã duyệt ĐỔI OFF (Hủy ${oldOffDate} → ${newOffDate}) cho ${riderName} • Đang tự động điền 2 Sheet (${fteName})!`
+          : `Đã duyệt HỦY OFF (${oldOffDate}) đi làm bù cho ${riderName} • Đang tự động cập nhật 2 Sheet (${fteName})!`;
       } else if (isFullReq) {
         const matchLoaiFull = lyDoGoc.match(/^\[(.*?)\]\s*(.*)$/);
         const lyDoFull = matchLoaiFull ? matchLoaiFull[2].trim() : lyDoGoc;
         syncMessage = `Đã duyệt đăng ký LÀM FULL TUẦN (${ngayNghiStr}) cho ${riderName} (${fteName})!`;
         const logRow = [[nowActionTs, ngayNghiStr, riderId, riderName, '—', '—', `LÀM FULL (${ngayNghiStr})`, 0, lyDoFull || '—', fteName, 'Duyệt đăng ký làm FULL']];
-        await Promise.all([
-          sheets.spreadsheets.values.append({
-            spreadsheetId: SPREADSHEET_TONG_QUAN_ID,
-            range: "'LƯU ĐIỀN OFF'!A:K",
-            valueInputOption: 'USER_ENTERED',
-            requestBody: { values: logRow }
-          }).catch(() => {}),
-          ghiLogDuyetPhep([auditLogEntry]).catch(() => {})
-        ]);
-        cachedRiderDataResponse = null;
-        lastRiderDataFetchTime = 0;
+        syncJobId = offSheetSyncEngine.enqueue({
+          label: `${riderName} (LÀM FULL)`,
+          riderPayloads: [],
+          luuOffRows: logRow,
+          auditLogRows: [auditLogEntry]
+        });
       } else {
         const datesList = tachChuoiNgayNghi(ngayNghiStr);
         const { isOffPhep, giaTriOffThuong, lyDoThucSu } = tachLoaiOffVaLyDoSach(lyDoGoc);
@@ -8737,22 +8943,13 @@ app.post('/api/xin-off/update-status', requireMenuEdit('lichOff'), async (req, r
 
         let caRider = '—', diaBanRider = '—', tuanLamViecStr = 'Tuần hiện tại';
         try {
-          // Ưu tiên lấy Ca & Địa bàn ngay từ RAM cache để tiết kiệm 1 lượt đọc Sheet TỔNG QUAN RD!M3:W
+          // Lấy Ca & Địa bàn trực tiếp từ RAM cache (0ms, KHÔNG gọi lại Google Sheets!)
           const rdRamList = cachedRiderDataResponse && Array.isArray(cachedRiderDataResponse.riders) ? cachedRiderDataResponse.riders : null;
           const rdRam = rdRamList ? rdRamList.find(r => String(r.id || '').trim() === riderId) : null;
           if (rdRam) {
             caRider = String(rdRam.ca || '—').trim() || '—';
             const qDeli = String(rdRam.quanDeli || '').trim();
             diaBanRider = qDeli ? `${qDeli} (P.${String(rdRam.phuongDeli || '').trim() || '-'})` : (String(rdRam.quanPick || '').trim() || '—');
-          } else {
-            const resRdInfo = await sheets.spreadsheets.values.get({ spreadsheetId: SPREADSHEET_TONG_QUAN_ID, range: "'TỔNG QUAN RD'!M3:W" });
-            const rdRows = resRdInfo.data.values || [];
-            const foundRd = rdRows.find(r => (r[3] || '').toString().trim() === riderId);
-            if (foundRd) {
-              caRider = (foundRd[2] || '—').toString().trim();
-              const qDeli = (foundRd[8] || '').toString().trim();
-              diaBanRider = qDeli ? `${qDeli} (P.${(foundRd[9] || '').toString().trim() || '-'})` : (foundRd[5] || '—');
-            }
           }
           if (datesList[0]) {
             const firstDt = ddmmToDateWithRef(datesList[0], refSubmitDate) || nowVN;
@@ -8778,38 +8975,30 @@ app.post('/api/xin-off/update-status', requireMenuEdit('lichOff'), async (req, r
           logRow.push([nowActionTs, tuanLamViecStr, riderId, riderName, caRider, diaBanRider, `${loaiGhiLog} (${datesThuong.join(', ')})`, datesThuong.length, lyDoThucSu || '—', fteName, 'Duyệt đơn xin OFF']);
         }
 
-        // Chạy SONG SONG cả 4 tác vụ ghi độc lập (TỔNG QUAN RD + Ops 1-2 + LƯU ĐIỀN OFF + LOG_DUYET_PHEP) để rút thời gian duyệt từ ~10s xuống ~1.5s
-        const [resMain, resOps] = await Promise.all([
-          capNhatLichOffVaoSheet(SPREADSHEET_TONG_QUAN_ID, 'TỔNG QUAN RD', riderPayload, 'NEW'),
-          capNhatLichOffVaoSheet(SPREADSHEET_OPS_1_2_ID, GID_OPS_1_2, riderPayload, 'NEW'),
-          logRow.length > 0
-            ? sheets.spreadsheets.values.append({
-                spreadsheetId: SPREADSHEET_TONG_QUAN_ID,
-                range: "'LƯU ĐIỀN OFF'!A:K",
-                valueInputOption: 'USER_ENTERED',
-                requestBody: { values: logRow }
-              }).catch(() => {})
-            : Promise.resolve(),
-          ghiLogDuyetPhep([auditLogEntry]).catch(() => {})
-        ]);
+        // 1) Áp RAM overlay ngay lập tức (< 1ms) để Ma trận OFF & Hồ sơ Rider thấy chữ OFF tức thì
+        // 2) Đưa 4 tác vụ điền Sheet vào hàng đợi gộp batch chạy ngầm (không bắt Admin ngồi chờ 30s Google tính lại 176 công thức BYCOL+OFFSET!)
+        applyOffOverlayToRiderCache(riderPayload);
+        syncJobId = offSheetSyncEngine.enqueue({
+          label: `${riderName} (${datesList.join(', ')})`,
+          riderPayloads: riderPayload,
+          luuOffRows: logRow,
+          auditLogRows: [auditLogEntry]
+        });
 
         const nhanThongBao = datesDotXuat.length > 0 && datesThuong.length > 0
           ? `OFF đột xuất (${datesDotXuat.join(', ')}) & ${giaTriOffThuong} (${datesThuong.join(', ')})`
           : (datesDotXuat.length > 0 ? 'OFF đột xuất' : giaTriOffThuong);
 
-        const warns = [];
-        if (!resMain || resMain.updatedCells === 0) warns.push('chưa ghi được vào TỔNG QUAN RD (kiểm tra Mã RD/cột ngày)');
-        if (!resOps || resOps.updatedCells === 0) warns.push('chưa ghi được vào Ops 1-2 (kiểm tra Mã RD/cột ngày)');
-        syncMessage = warns.length === 0
-          ? `Đã tự động điền [${nhanThongBao}] (${datesList.join(', ')}) cho ${riderName} vào cả 2 Sheet (Người duyệt: ${fteName})!`
-          : `Đã duyệt đơn cho ${riderName} (${datesList.join(', ')}) bởi ${fteName}, LƯU Ý: ${warns.join('; ')}!`;
-
-        cachedRiderDataResponse = null;
-        lastRiderDataFetchTime = 0;
+        syncMessage = `Đã duyệt [${nhanThongBao}] (${datesList.join(', ')}) cho ${riderName} (${fteName}) — Đang tự động điền lên TỔNG QUAN RD & Ops 1-2!`;
       }
     } else {
-      // Từ chối / Yêu cầu bổ sung: ghi nhật ký duyệt phép
-      await ghiLogDuyetPhep([auditLogEntry]).catch(() => {});
+      // Từ chối / Yêu cầu bổ sung: đẩy log vào hàng đợi ngầm để phản hồi tức thì < 0.8s
+      syncJobId = offSheetSyncEngine.enqueue({
+        label: `${riderName} (${newStatus})`,
+        riderPayloads: [],
+        luuOffRows: [],
+        auditLogRows: [auditLogEntry]
+      });
     }
 
     // Báo tên FTE duyệt / từ chối / yêu cầu bổ sung về cho Rider qua Web Push (CHỈ TÊN, KHÔNG GHI VAI TRÒ)
@@ -8837,7 +9026,7 @@ app.post('/api/xin-off/update-status', requireMenuEdit('lichOff'), async (req, r
     // Xóa cache thêm 1 lần ở cuối sau khi tất cả Sheet đã ghi xong để chống tuyệt đối request nền cũ làm sống lại đơn đã duyệt
     xoaCacheXinOff();
     xoaCacheBkDaGan();
-    return { status: 200, body: { success: true, rowIndex, requestId: reqIdFinal, newStatus, nguoiDuyet: fteName, thoiGianXuLy: nowActionTs, message: syncMessage } };
+    return { status: 200, body: { success: true, rowIndex, requestId: reqIdFinal, newStatus, nguoiDuyet: fteName, thoiGianXuLy: nowActionTs, syncJobId, syncStatus: 'QUEUED', message: syncMessage } };
     });
     res.status(out.status).json(out.body);
   } catch (error) { res.status(500).json({ success: false, message: error.message }); }
@@ -9025,38 +9214,19 @@ app.post('/api/xin-off/approve-batch', requireMenuEdit('lichOff'), async (req, r
     });
     xoaCacheXinOff();
 
-    // 2. Đồng bộ SONG SONG 1 lần lên TỔNG QUAN RD + Lịch Ops 1-2 + LƯU ĐIỀN OFF + LOG_DUYET_PHEP
-    let updatedMainCells = 0;
-    const batchSyncTasks = [];
-    if (statusTarget === 'Đã duyệt') {
-      if (riderPayloads.length > 0) {
-        batchSyncTasks.push(
-          capNhatLichOffVaoSheet(SPREADSHEET_TONG_QUAN_ID, 'TỔNG QUAN RD', riderPayloads, 'NEW').then(r => { updatedMainCells = r?.updatedCells || 0; }),
-          capNhatLichOffVaoSheet(SPREADSHEET_OPS_1_2_ID, GID_OPS_1_2, riderPayloads, 'NEW')
-        );
-      }
-      if (logRows.length > 0) {
-        batchSyncTasks.push(
-          sheets.spreadsheets.values.append({
-            spreadsheetId: SPREADSHEET_TONG_QUAN_ID,
-            range: "'LƯU ĐIỀN OFF'!A:K",
-            valueInputOption: 'USER_ENTERED',
-            requestBody: { values: logRows }
-          }).catch(() => {})
-        );
-      }
-      cachedRiderDataResponse = null;
-      lastRiderDataFetchTime = 0;
+    // 2. Cập nhật RAM tức thì + Đưa đồng bộ 2 Sheet (TỔNG QUAN RD + Ops 1-2 + LƯU ĐIỀN OFF + LOG_DUYET_PHEP) vào hàng đợi gộp batch chạy ngầm (< 1s phản hồi!)
+    let syncJobId = null;
+    if (statusTarget === 'Đã duyệt' && riderPayloads.length > 0) {
+      applyOffOverlayToRiderCache(riderPayloads);
     }
+    syncJobId = offSheetSyncEngine.enqueue({
+      label: `Duyệt tổng ${pushTargets.length} đơn${groupName ? ` (${groupName})` : ''}`,
+      riderPayloads: statusTarget === 'Đã duyệt' ? riderPayloads : [],
+      luuOffRows: statusTarget === 'Đã duyệt' ? logRows : [],
+      auditLogRows
+    });
 
-    if (auditLogRows.length > 0) {
-      batchSyncTasks.push(ghiLogDuyetPhep(auditLogRows).catch(() => {}));
-    }
-    if (batchSyncTasks.length > 0) {
-      await Promise.all(batchSyncTasks);
-    }
-
-    // Xóa cache thêm 1 lần ở cuối sau khi đồng bộ xong để chống tuyệt đối đơn đã duyệt hiện lại
+    // Xóa cache xin OFF ngay để chống tuyệt đối đơn đã duyệt hiện lại
     xoaCacheXinOff();
     xoaCacheBkDaGan();
 
@@ -9080,7 +9250,9 @@ app.post('/api/xin-off/approve-batch', requireMenuEdit('lichOff'), async (req, r
         success: true,
         approvedCount: pushTargets.length,
         nguoiDuyet: fteName,
-        message: `Đã ${statusTarget.toUpperCase()} tổng ${pushTargets.length} đơn${groupName ? ` của nhóm [${groupName}]` : ''} bởi ${fteName} (đồng bộ ${updatedMainCells} ô lên TỔNG QUAN RD & Ops 1-2)!`
+        syncJobId,
+        syncStatus: 'QUEUED',
+        message: `Đã ${statusTarget.toUpperCase()} tổng ${pushTargets.length} đơn${groupName ? ` của nhóm [${groupName}]` : ''} bởi ${fteName} — Đang tự động điền đồng bộ lên TỔNG QUAN RD & Ops 1-2!`
       }
     };
     });
@@ -12795,6 +12967,17 @@ const server = app.listen(PORT, '0.0.0.0', () => {
       Promise.allSettled([
         fetchRiderDataCached(false),
         layDuLieuSheetXinOff(false),
+        damBaoSheetXinOffDuCot(),
+        damBaoTabLogDuyetPhep(),
+        layLayoutSheetOffNhanh(SPREADSHEET_TONG_QUAN_ID, 'TỔNG QUAN RD', false),
+        (async () => {
+          const opsMeta = await sheets.spreadsheets.get({ spreadsheetId: SPREADSHEET_OPS_1_2_ID, fields: 'sheets.properties(title,sheetId)' });
+          const foundOps = (opsMeta.data.sheets || []).find(s => s.properties.sheetId === GID_OPS_1_2);
+          if (foundOps) {
+            sheetTitleByGidCache[`${SPREADSHEET_OPS_1_2_ID}_${GID_OPS_1_2}`] = foundOps.properties.title;
+            await layLayoutSheetOffNhanh(SPREADSHEET_OPS_1_2_ID, foundOps.properties.title, false);
+          }
+        })(),
         triggerHangHoaComputeBackground(),
         triggerPerformanceComputeBackground(),
         damBaoSheetViPhamHeaders()
@@ -12812,7 +12995,8 @@ async function gracefulShutdown(signal) {
     await Promise.all([
       diemDanhWriteQueue.flushAll(),
       anhDiemDanhWriteQueue.flushAll(),
-      xinOffCreateQueue.flushAll()
+      xinOffCreateQueue.flushAll(),
+      offSheetSyncEngine.flushAll()
     ]);
   } catch (e) {}
   server.close(() => process.exit(0));

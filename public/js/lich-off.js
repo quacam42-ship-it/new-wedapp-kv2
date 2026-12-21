@@ -1625,7 +1625,10 @@ window.xacNhanTuChoiDonOffModal = async function() {
       if (document.getElementById('modalLogDuyetPhep')?.classList.contains('show') && typeof window.moModalLogDuyetPhep === 'function') {
         await window.moModalLogDuyetPhep(true);
       }
-      if (typeof loadRiderData === 'function') loadRiderData(true);
+      if (typeof loadRiderData === 'function') loadRiderData(false);
+      if (data.syncJobId && typeof window.theoDoiTienDoDongBoOffSheet === 'function') {
+        window.theoDoiTienDoDongBoOffSheet(data.syncJobId);
+      }
     } else {
       kv2Notify('❌ Lỗi: ' + (data.message || 'Không thể từ chối đơn!'), 'danger');
     }
@@ -1838,7 +1841,7 @@ async function chotDuyetOff(rowIndex, trangThaiMoi) {
       savedBtnStates.push({ btn, html: btn.innerHTML, disabled: btn.disabled });
       btn.disabled = true;
       if (btn.classList.contains('btn-success')) {
-        btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Đang điền Sheet...';
+        btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Đang duyệt...';
       }
     });
   });
@@ -1865,7 +1868,10 @@ async function chotDuyetOff(rowIndex, trangThaiMoi) {
       if (document.getElementById('modalLogDuyetPhep')?.classList.contains('show') && typeof window.moModalLogDuyetPhep === 'function') {
         window.moModalLogDuyetPhep(true);
       }
-      if (typeof loadRiderData === 'function') loadRiderData(true);
+      if (typeof loadRiderData === 'function') loadRiderData(false);
+      if (data.syncJobId && typeof window.theoDoiTienDoDongBoOffSheet === 'function') {
+        window.theoDoiTienDoDongBoOffSheet(data.syncJobId);
+      }
     } else {
       rowNodes.forEach(node => { node.style.opacity = ''; node.style.pointerEvents = ''; });
       savedBtnStates.forEach(s => { s.btn.innerHTML = s.html; s.btn.disabled = s.disabled; });
@@ -1879,6 +1885,66 @@ async function chotDuyetOff(rowIndex, trangThaiMoi) {
     window._duyetOffBusyRows.delete(rowIndex);
   }
 }
+
+// Theo dõi tiến độ hàng đợi đồng bộ nền lên TỔNG QUAN RD & Ops 1-2 (chỉ poll khi đang có đơn đồng bộ, tự dừng ngay khi xong!)
+window._offSyncPollTimer = null;
+window._offSyncNotifiedJobs = window._offSyncNotifiedJobs || new Set();
+window.theoDoiTienDoDongBoOffSheet = function(targetJobId) {
+  const badge = document.getElementById('badgeDongBoOffSheetLive');
+  if (badge) {
+    badge.className = 'badge rounded-pill bg-dark text-warning border border-dark d-inline-flex align-items-center gap-1';
+    badge.innerHTML = '<span class="spinner-border spinner-border-sm" style="width:10px;height:10px;"></span>Đang đồng bộ 2 Sheet...';
+  }
+  if (window._offSyncPollTimer) clearTimeout(window._offSyncPollTimer);
+
+  let ticks = 0;
+  const pollOnce = async () => {
+    ticks++;
+    try {
+      const r = await fetch(`${API_BASE}/xin-off/sync-status?_t=${Date.now()}`, { cache: 'no-store' });
+      if (!r.ok) return;
+      const st = await r.json();
+      const b = document.getElementById('badgeDongBoOffSheetLive');
+      const recent = Array.isArray(st.recent) ? st.recent : [];
+      const hitJob = targetJobId ? recent.find(j => j.id === targetJobId) : recent[0];
+
+      if (st.pendingCount > 0 || st.isFlushing) {
+        if (b) {
+          b.className = 'badge rounded-pill bg-dark text-warning d-inline-flex align-items-center gap-1';
+          b.innerHTML = `<span class="spinner-border spinner-border-sm" style="width:10px;height:10px;"></span>Đang điền Sheet nền${st.pendingCount > 0 ? ` (${st.pendingCount} chờ)` : ''}...`;
+        }
+        if (ticks < 30) {
+          window._offSyncPollTimer = setTimeout(pollOnce, 2500);
+        }
+        return;
+      }
+
+      if (hitJob && !window._offSyncNotifiedJobs.has(hitJob.id)) {
+        window._offSyncNotifiedJobs.add(hitJob.id);
+        if (hitJob.status === 'ERROR' || hitJob.status === 'WARN') {
+          if (b) {
+            b.className = 'badge rounded-pill bg-danger text-white';
+            b.innerText = '⚠️ Kiểm tra điền Sheet';
+          }
+          if (typeof kv2Notify === 'function') {
+            kv2Notify(`⚠️ Đồng bộ Sheet [${hitJob.label}]: ${hitJob.detail}`, 'warning', 7000);
+          }
+        } else {
+          if (b) {
+            b.className = 'badge rounded-pill bg-success text-white';
+            b.innerText = `✅ Đã điền 2 Sheet (${((hitJob.durationMs || 0) / 1000).toFixed(1)}s)`;
+            setTimeout(() => { if (b && b.classList.contains('bg-success')) b.classList.add('d-none'); }, 6000);
+          }
+        }
+      } else if (b) {
+        b.className = 'badge rounded-pill bg-success text-white';
+        b.innerText = '✅ Đã đồng bộ xong 2 Sheet';
+        setTimeout(() => { if (b && b.classList.contains('bg-success')) b.classList.add('d-none'); }, 5000);
+      }
+    } catch (e) {}
+  };
+  window._offSyncPollTimer = setTimeout(pollOnce, 2000);
+};
 
 
 function xemDanhSachOffTuan(quanFilter, caFilter, title) {
