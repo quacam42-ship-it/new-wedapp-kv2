@@ -1374,20 +1374,25 @@
       }
       body:not(.role-rider) .top-navbar .canvas-nav-dropdown {
         width: 100% !important;
+        flex-direction: column !important;
+        align-items: stretch !important;
       }
       /* Menu con Hàng Hóa xổ DỌC ngay bên dưới nút Hàng Hóa trong thanh Sidebar (KHÔNG bay ngang che bảng dữ liệu!) */
       body:not(.role-rider) .top-navbar .canvas-nav-dropdown .canvas-dropdown-menu {
         position: static !important;
+        float: none !important;
+        inset: auto !important;
+        transform: none !important;
         top: auto !important;
         left: auto !important;
         display: none;
         width: 100% !important;
         min-width: 0 !important;
-        margin: 3px 0 4px 0 !important;
-        padding: 4px 0 4px 12px !important;
-        background: rgba(15, 23, 42, 0.45) !important;
+        margin: 4px 0 4px 0 !important;
+        padding: 4px 4px 4px 10px !important;
+        background: rgba(15, 23, 42, 0.48) !important;
         border: 0 !important;
-        border-left: 2px solid rgba(59, 130, 246, 0.55) !important;
+        border-left: 2px solid rgba(59, 130, 246, 0.65) !important;
         border-radius: 0 10px 10px 0 !important;
         box-shadow: none !important;
       }
@@ -8115,7 +8120,8 @@ let currentUser = null;
         const btnNav = document.getElementById(m.btnId);
         if (btnNav) {
           const wrapEl = btnNav.closest('.canvas-nav-dropdown') || btnNav;
-          wrapEl.style.display = p.view ? 'inline-flex' : 'none';
+          const isDropdownWrap = wrapEl.classList.contains('canvas-nav-dropdown');
+          wrapEl.style.display = p.view ? (isDropdownWrap ? 'flex' : 'inline-flex') : 'none';
         }
         if (m.editBtns && m.editBtns.length > 0) {
           m.editBtns.forEach(bId => {
@@ -8132,7 +8138,8 @@ let currentUser = null;
     function datTrangThaiMenuToanBo(viewAll, editAll) {
       document.querySelectorAll('#mainMenuGroup .menu-btn').forEach(btn => {
         const wrapEl = btn.closest('.canvas-nav-dropdown') || btn;
-        wrapEl.style.display = viewAll ? 'inline-flex' : '';
+        const isDropdownWrap = wrapEl.classList.contains('canvas-nav-dropdown');
+        wrapEl.style.display = viewAll ? (isDropdownWrap ? 'flex' : 'inline-flex') : '';
       });
       ['btnSubmitGAS', 'btnToggleCOT1', 'btnToggleCOT2'].forEach(id => { const el = document.getElementById(id); if (el) el.style.display = editAll ? '' : 'none'; });
       setTimeout(capNhatMuiTenMenu, 100);
