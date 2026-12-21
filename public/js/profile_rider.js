@@ -28,10 +28,12 @@ window.checkThongBaoRider = async function(riderId) {
 // KIỂM TRA SỐ ĐƠN CHỜ DUYỆT (CHO FTE) CHẠY NGẦM
 window.checkDonChuaDuyet = async function(showTopBanner = true) {
     try {
-        const res = await fetch(`${window.API_BASE}/xin-off/list?_t=${Date.now()}`);
+        const res = await fetch(`${window.API_BASE}/xin-off/list?_t=${Date.now()}`, { cache: 'no-store' });
         const data = await res.json();
         if (data.success && Array.isArray(data.data)) {
-            const pending = data.data.length;
+            const waitingApprove = data.data.filter(d => !String(d.trangThai || '').toLowerCase().includes('bổ sung'));
+            const waitingNeedInfo = data.data.filter(d => String(d.trangThai || '').toLowerCase().includes('bổ sung'));
+            const pending = waitingApprove.length;
             const badgeBtn = document.getElementById('badgePendingOff');
             if (badgeBtn) {
                 badgeBtn.innerText = pending;
@@ -51,8 +53,9 @@ window.checkDonChuaDuyet = async function(showTopBanner = true) {
             const bannerTxt = document.getElementById('txtBannerDuyetOffDauTrang');
             if (banner && bannerTxt) {
                 if (pending > 0 && showTopBanner) {
-                    const previewNames = data.data.slice(0, 3).map(d => `${escProfileHtml(d.riderName)} (${escProfileHtml(d.ngayNghi)})`).join(', ');
-                    bannerTxt.innerHTML = `Có <b class="text-danger">${pending} đơn xin OFF</b> đang chờ duyệt: <b>${previewNames}</b>${pending > 3 ? '...' : ''}`;
+                    const previewNames = waitingApprove.slice(0, 3).map(d => `${escProfileHtml(d.riderName)} (${escProfileHtml(d.ngayNghi)})`).join(', ');
+                    const needInfoTag = waitingNeedInfo.length > 0 ? ` <span class="badge bg-info text-dark ms-1">📝 ${waitingNeedInfo.length} chờ bổ sung</span>` : '';
+                    bannerTxt.innerHTML = `Có <b class="text-danger">${pending} đơn xin OFF</b> đang chờ duyệt: <b>${previewNames}</b>${pending > 3 ? '...' : ''}${needInfoTag}`;
                     banner.style.display = 'flex';
                 } else {
                     banner.style.display = 'none';
@@ -154,40 +157,84 @@ document.addEventListener('DOMContentLoaded', () => {
 
 async function loadLichSuCuaRider(riderId) {
     const tbody = document.getElementById('tbodyRiderHistory');
+    const bannerBoSung = document.getElementById('bannerRiderCanBoSungOff');
     if (!tbody) return;
     tbody.innerHTML = '<tr><td colspan="3" class="text-muted py-3"><div class="spinner-border spinner-border-sm text-primary me-1"></div>Đang nạp dữ liệu...</td></tr>';
     
     try {
-        const res = await fetch(`${window.API_BASE}/xin-off/my-requests?riderId=${riderId}`);
+        const res = await fetch(`${window.API_BASE}/xin-off/my-requests?riderId=${encodeURIComponent(riderId)}&_t=${Date.now()}`, { cache: 'no-store' });
         const data = await res.json();
         
         if (data.success && data.data.length > 0) {
             window._riderMyReqByRow = {};
+            const needInfoItems = data.data.filter(it => String(it.trangThai || '').toLowerCase().includes('bổ sung'));
+            if (bannerBoSung) {
+                if (needInfoItems.length > 0) {
+                    bannerBoSung.classList.remove('d-none');
+                    bannerBoSung.innerHTML = `<i class="bi bi-exclamation-triangle-fill text-danger me-1"></i>Bạn có <b class="text-danger">${needInfoItems.length} đơn xin nghỉ</b> cần <b>bổ sung thêm thông tin</b> theo yêu cầu của Điều phối. Vui lòng bấm nút <b>"Bổ sung thông tin"</b> bên dưới để hoàn tất!`;
+                } else {
+                    bannerBoSung.classList.add('d-none');
+                    bannerBoSung.innerHTML = '';
+                }
+            }
+
             let html = '';
             data.data.forEach(item => {
                 const rowIdxNum = parseInt(item.rowIndex, 10) || 0;
                 window._riderMyReqByRow[rowIdxNum] = item;
-                let badgeClass = 'bg-secondary';
-                let editBtn = '';
-                
-                if (item.trangThai === 'Đã duyệt') badgeClass = 'bg-success';
-                else if (item.trangThai === 'Từ chối') badgeClass = 'bg-danger';
-                else if (item.trangThai === 'Chờ duyệt') {
-                    // Tránh tiêm mã XSS qua onclick: chỉ truyền rowIndex dạng số nguyên
-                    editBtn = `<button class="btn btn-xs btn-outline-primary mt-1 py-0 px-2 shadow-sm" style="font-size:10px;" onclick="window.moSuaDonXinOffTheoDong(${rowIdxNum})"><i class="bi bi-pencil-square me-1"></i>Sửa đơn</button>`;
+                const stText = String(item.trangThai || 'Chờ duyệt').trim();
+                const stLower = stText.toLowerCase();
+                const fteClean = typeof window.chuanHoaTenFteChiTenClient === 'function'
+                    ? window.chuanHoaTenFteChiTenClient(item.nguoiDuyet || '')
+                    : String(item.nguoiDuyet || '').trim();
+                const ngayHienThi = typeof window.dinhDangChuoiNgayNghiKemThu === 'function'
+                    ? window.dinhDangChuoiNgayNghiKemThu(item.ngayNghi, item.timestamp)
+                    : (item.ngayNghi || '');
+
+                let statusHtml = '';
+                let rowCls = '';
+
+                if (stLower.includes('bổ sung')) {
+                    rowCls = 'table-warning';
+                    const fteHtml = fteClean
+                        ? `<div class="text-dark fw-semibold mt-1" style="font-size:11px;"><i class="bi bi-person-fill text-warning-emphasis me-1"></i>Yêu cầu bởi: <b>${escProfileHtml(fteClean)}</b></div>`
+                        : '';
+                    const reqNote = String(item.yeuCauBoSung || '').trim();
+                    const noteBox = `<div class="kv2-supplement-box text-dark mt-1 text-start bg-warning-subtle border border-warning rounded px-2 py-1" style="font-size:11px; line-height:1.3;"><i class="bi bi-chat-dots-fill text-warning-emphasis me-1"></i><b>Yêu cầu bổ sung:</b> ${escProfileHtml(reqNote || 'Vui lòng bổ sung thêm thông tin / ảnh minh chứng')}</div>`;
+                    const supplementBtn = `<button type="button" class="btn btn-xs btn-warning text-dark fw-bold mt-1 py-1 px-2 shadow-sm w-100" style="font-size:11px;" onclick="window.moBoSungThongTinDonOff(${rowIdxNum})"><i class="bi bi-pencil-square me-1"></i>Bổ sung thông tin</button>`;
+                    statusHtml = `<span class="badge bg-warning text-dark border border-dark"><i class="bi bi-exclamation-circle-fill me-1"></i>Yêu cầu bổ sung</span>${fteHtml}${noteBox}${supplementBtn}`;
+                } else if (stLower.includes('duyệt') && !stLower.includes('chờ')) {
+                    const fteHtml = fteClean
+                        ? `<div class="text-success fw-semibold mt-1" style="font-size:11px;"><i class="bi bi-person-check-fill me-1"></i>Duyệt bởi: <b>${escProfileHtml(fteClean)}</b></div>`
+                        : '';
+                    statusHtml = `<span class="badge bg-success"><i class="bi bi-check-circle-fill me-1"></i>Đã duyệt</span>${fteHtml}`;
+                } else if (stLower.includes('từ chối')) {
+                    const fteHtml = fteClean
+                        ? `<div class="text-danger fw-semibold mt-1" style="font-size:11px;"><i class="bi bi-person-x-fill me-1"></i>Từ chối bởi: <b>${escProfileHtml(fteClean)}</b></div>`
+                        : '';
+                    const lyDoTc = String(item.lyDoTuChoi || '').trim();
+                    const rejectBox = lyDoTc
+                        ? `<div class="kv2-reject-reason-box text-danger fw-semibold mt-1 text-start bg-danger-subtle border border-danger-subtle rounded px-2 py-1" style="font-size:11px; line-height:1.3;"><i class="bi bi-chat-left-text-fill me-1"></i>Lí do từ chối: ${escProfileHtml(lyDoTc)}</div>`
+                        : '';
+                    statusHtml = `<span class="badge bg-danger"><i class="bi bi-x-circle-fill me-1"></i>Từ chối</span>${fteHtml}${rejectBox}`;
+                } else {
+                    const daBoSung = String(item.yeuCauBoSung || '').includes('[ĐÃ BỔ SUNG');
+                    const daBoSungTag = daBoSung
+                        ? `<div><span class="badge bg-success-subtle text-success border border-success mt-1" style="font-size:9.5px;">✓ Đã bổ sung TT</span></div>`
+                        : '';
+                    const editBtn = `<button type="button" class="btn btn-xs btn-outline-primary mt-1 py-0 px-2 shadow-sm" style="font-size:10px;" onclick="window.moSuaDonXinOffTheoDong(${rowIdxNum})"><i class="bi bi-pencil-square me-1"></i>Sửa đơn</button>`;
+                    statusHtml = `<span class="badge bg-secondary">${escProfileHtml(stText)}</span>${daBoSungTag}<div>${editBtn}</div>`;
                 }
                 
-                html += `<tr>
+                html += `<tr class="${rowCls}" data-rider-history-v2="1">
                     <td class="small text-muted">${escProfileHtml(item.timestamp)}</td>
-                    <td class="fw-bold text-dark">${escProfileHtml(item.ngayNghi)} <br><span class="badge bg-primary mt-1" style="font-size:10px;">${escProfileHtml(item.tongNgay)}</span></td>
-                    <td>
-                      <span class="badge ${badgeClass}">${escProfileHtml(item.trangThai)}</span>
-                      ${editBtn ? '<br>' + editBtn : ''}
-                    </td>
+                    <td class="fw-bold text-dark">${escProfileHtml(ngayHienThi)} <br><span class="badge bg-primary mt-1" style="font-size:10px;">${escProfileHtml(item.tongNgay)}</span></td>
+                    <td>${statusHtml}</td>
                 </tr>`;
             });
             tbody.innerHTML = html;
         } else {
+            if (bannerBoSung) { bannerBoSung.classList.add('d-none'); bannerBoSung.innerHTML = ''; }
             tbody.innerHTML = '<tr><td colspan="3" class="text-muted py-3">Bạn chưa có đơn xin nghỉ nào.</td></tr>';
         }
     } catch (e) {

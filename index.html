@@ -2646,6 +2646,7 @@
                 <i class="bi bi-calendar3 me-1"></i>Lịch tháng
               </button>
             </div>
+            <div id="bannerRiderCanBoSungOff" class="alert alert-warning border-warning py-2 px-2 small mb-2 d-none" style="border-radius:10px; line-height:1.35;"></div>
             <div class="table-responsive" style="max-height: 430px;">
               <table class="table table-sm table-bordered align-middle text-center mb-0" style="font-size:12px;">
                 <thead class="table-light sticky-top"><tr><th>Ngày Gửi</th><th>Ngày Nghỉ</th><th>Trạng Thái</th></tr></thead>
@@ -3635,9 +3636,12 @@
       <div class="modal-content bg-light">
         <div class="modal-header bg-warning text-dark py-2 px-2 px-md-3 d-flex align-items-center justify-content-between gap-2">
           <h6 class="fw-bold mb-0 text-truncate" style="font-size: 0.92rem;"><i class="bi bi-ui-checks me-1"></i>DUYỆT ĐƠN XIN OFF</h6>
-          <div class="d-flex align-items-center gap-2 flex-shrink-0">
+          <div class="d-flex align-items-center gap-1 gap-sm-2 flex-shrink-0">
+            <button type="button" class="btn btn-sm btn-outline-dark bg-white fw-bold py-1 px-2 shadow-sm text-nowrap" style="font-size:11.5px;" onclick="moModalLogDuyetPhep()">
+              <i class="bi bi-journal-check text-primary me-1"></i><span class="d-none d-md-inline">Log duyệt phép</span><span class="d-md-none">Log</span>
+            </button>
             <button type="button" class="btn btn-sm btn-dark fw-bold py-1 px-2 shadow-sm text-nowrap" style="font-size:11.5px;" onclick="moModalTongHopDonXinPhep()">
-              <i class="bi bi-folder2-open text-warning me-1"></i><span class="d-none d-sm-inline">Xem tổng hợp tất cả đơn</span><span class="d-sm-none">Tổng hợp đơn</span>
+              <i class="bi bi-folder2-open text-warning me-1"></i><span class="d-none d-sm-inline">Xem tổng hợp tất cả đơn</span><span class="d-sm-none">Tổng hợp</span>
             </button>
             <button type="button" class="btn-close m-0" data-bs-dismiss="modal"></button>
           </div>
@@ -3670,7 +3674,7 @@
                   <th style="width: 80px;">Tổng Ngày</th>
                   <th class="text-start">Lý Do</th>
                   <th style="width: 145px;">Check Báo Trước</th>
-                  <th style="width: 100px;">Trạng Thái</th>
+                  <th style="width: 135px;">Thao Tác / Duyệt</th>
                   <th style="width: 90px;">Minh Chứng</th>
                 </tr>
               </thead>
@@ -3864,9 +3868,9 @@
 
 
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-  <script src="/js/lich-off.js?v=20261221h"></script>
+  <script src="/js/lich-off.js?v=20261221i"></script>
   <script src="/js/thong-tin-rider.js?v=20261221h"></script>
-  <script src="/js/profile_rider.js?v=20261221h"></script>
+  <script src="/js/profile_rider.js?v=20261221i"></script>
   <script src="/js/performance_rider.js?v=20261110"></script>
   <script src="/js/doi-des.js?v=20261220"></script>
   <script src="/js/lich-xe.js?v=20261220"></script>
@@ -5858,16 +5862,22 @@ let currentModalAllOrders = [];
       }
       if (Array.isArray(partial.pendingOffList)) {
         const list = partial.pendingOffList;
-        const cnt = list.length;
-        const conflicts = list.filter(x => x.hasSlotConflictTag || String(x.lyDo || '').toUpperCase().includes('TRÙNG SLOT')).length;
-        const over = list.filter(x => x.hasOverLimitTag || Number(x.soNgayOffTuanCuaDon || 0) >= 2).length;
+        const waitingApprove = list.filter(x => !String(x.trangThai || '').toLowerCase().includes('bổ sung'));
+        const waitingNeedInfo = list.filter(x => String(x.trangThai || '').toLowerCase().includes('bổ sung'));
+        const cnt = waitingApprove.length;
+        const conflicts = waitingApprove.filter(x => x.hasSlotConflictTag || String(x.lyDo || '').toUpperCase().includes('TRÙNG SLOT')).length;
+        const over = waitingApprove.filter(x => x.hasOverLimitTag || Number(x.soNgayOffTuanCuaDon || 0) >= 2).length;
         const el = document.getElementById('ccKpiDonOff');
         const sub = document.getElementById('ccSubDonOff');
         if (el) el.innerText = `${cnt} đơn`;
         if (sub) {
-          if (conflicts > 0 || over > 0) {
-            sub.className = 'cc-kpi-sub fw-bold text-danger';
-            sub.innerText = `${conflicts > 0 ? `🚨 ${conflicts} trùng slot` : ''}${conflicts > 0 && over > 0 ? ' • ' : ''}${over > 0 ? `📌 ${over} vượt hạn mức` : ''}`;
+          const parts = [];
+          if (conflicts > 0) parts.push(`🚨 ${conflicts} trùng slot`);
+          if (over > 0) parts.push(`📌 ${over} vượt hạn mức`);
+          if (waitingNeedInfo.length > 0) parts.push(`📝 ${waitingNeedInfo.length} chờ bổ sung`);
+          if (parts.length > 0) {
+            sub.className = (conflicts > 0 || over > 0) ? 'cc-kpi-sub fw-bold text-danger' : 'cc-kpi-sub fw-bold text-primary';
+            sub.innerText = parts.join(' • ');
           } else {
             sub.className = 'cc-kpi-sub text-muted';
             sub.innerText = cnt > 0 ? 'Bấm để mở hộp lọc ưu tiên duyệt' : 'Không có đơn tồn đọng';
