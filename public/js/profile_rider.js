@@ -628,3 +628,160 @@ window.khoaHoSoRiderLai = function() {
     if (btnSave) btnSave.style.display = 'none';
 };
 window.khoaSDTRiderLai = window.khoaHoSoRiderLai;
+
+// ===== Ý TƯỞNG 5: RIDER ĐỔI NGÀY OFF HOẶC HỦY OFF ĐI LÀM BÙ (CÓ TỰ KIỂM TRA SLOT) =====
+window._riderSwapOffMode = 'DOI_NGAY';
+
+window.chonCheDoDoiNgayOffRider = function(mode) {
+    window._riderSwapOffMode = mode === 'LAM_BU' ? 'LAM_BU' : 'DOI_NGAY';
+    document.getElementById('chipSwapModeDoi')?.classList.toggle('is-active', window._riderSwapOffMode === 'DOI_NGAY');
+    document.getElementById('chipSwapModeLamBu')?.classList.toggle('is-active', window._riderSwapOffMode === 'LAM_BU');
+    const wrapNewDate = document.getElementById('wrapSwapNewOffDate');
+    const lblReason = document.getElementById('lblSwapOffReason');
+    const btnSub = document.getElementById('btnSubmitSwapOffRider');
+    if (wrapNewDate) wrapNewDate.style.display = window._riderSwapOffMode === 'DOI_NGAY' ? 'block' : 'none';
+    if (lblReason) {
+        lblReason.innerText = window._riderSwapOffMode === 'DOI_NGAY'
+            ? 'Lý do xin đổi ngày OFF (Bắt buộc):'
+            : 'Ghi chú đi làm bù (Không bắt buộc):';
+    }
+    if (btnSub) {
+        btnSub.innerHTML = window._riderSwapOffMode === 'DOI_NGAY'
+            ? '<i class="bi bi-arrow-left-right me-1"></i>Gửi yêu cầu Đổi ngày OFF'
+            : '<i class="bi bi-check-circle-fill me-1"></i>Gửi đăng ký Hủy OFF đi làm bù';
+    }
+};
+
+window.moModalDoiNgayOffRider = function() {
+    const modalEl = document.getElementById('modalRiderDoiNgayOff');
+    if (!modalEl) return;
+    let user = window.currentUser;
+    if (!user) { try { user = JSON.parse(localStorage.getItem('KV2_LOGGED_USER') || 'null'); } catch (e) {} }
+    if (!user) return;
+
+    const rd = (window.ridersData || []).find(r => String(r.id) === String(user.id));
+    const selOld = document.getElementById('selSwapOldOffDate');
+    const inpManualOld = document.getElementById('inpSwapOldOffManual');
+    const inpNew = document.getElementById('inpSwapNewOffDate');
+    const taReason = document.getElementById('txtSwapOffReason');
+
+    const upcomingOffs = [];
+    const now = new Date();
+    const todayMid = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    if (rd && rd.dailySchedule && Array.isArray(window.dateHeadersGlobal)) {
+        window.dateHeadersGlobal.forEach(dh => {
+            const val = String(rd.dailySchedule[dh.date] || '').trim();
+            if (!val.toLowerCase().includes('off')) return;
+            const m = String(dh.date || '').match(/(\d{1,2})[\/\-](\d{1,2})/);
+            if (!m) return;
+            const dNum = parseInt(m[1], 10);
+            const mNum = parseInt(m[2], 10);
+            let yNum = now.getFullYear();
+            if (now.getMonth() >= 10 && mNum <= 2) yNum += 1;
+            else if (now.getMonth() <= 1 && mNum >= 11) yNum -= 1;
+            const dtMs = new Date(yNum, mNum - 1, dNum).getTime();
+            if (dtMs >= todayMid) {
+                const ddmm = `${String(dNum).padStart(2, '0')}/${String(mNum).padStart(2, '0')}`;
+                upcomingOffs.push({ ddmm, label: `${dh.thu || ''} (${ddmm}) — ${val}` });
+            }
+        });
+    }
+
+    if (selOld) {
+        if (upcomingOffs.length > 0) {
+            selOld.innerHTML = upcomingOffs.map(o => `<option value="${escProfileHtml(o.ddmm)}">${escProfileHtml(o.label)}</option>`).join('')
+                + '<option value="__MANUAL__">-- Nhập ngày khác thủ công --</option>';
+            selOld.style.display = 'block';
+            if (inpManualOld) inpManualOld.classList.add('d-none');
+        } else {
+            selOld.innerHTML = '<option value="__MANUAL__">Chưa có ngày OFF sắp tới trên lịch — Chọn ngày bên dưới</option>';
+            if (inpManualOld) inpManualOld.classList.remove('d-none');
+        }
+    }
+    if (inpNew) inpNew.value = '';
+    if (taReason) taReason.value = '';
+    window.chonCheDoDoiNgayOffRider('DOI_NGAY');
+    bootstrap.Modal.getOrCreateInstance(modalEl).show();
+};
+
+window.onChonNgayCuSwapOff = function(val) {
+    const inpManualOld = document.getElementById('inpSwapOldOffManual');
+    if (inpManualOld) inpManualOld.classList.toggle('d-none', val !== '__MANUAL__');
+};
+
+window.guiYeuCauDoiNgayOffRider = async function() {
+    let user = window.currentUser;
+    if (!user) { try { user = JSON.parse(localStorage.getItem('KV2_LOGGED_USER') || 'null'); } catch (e) {} }
+    if (!user) return;
+
+    const mode = window._riderSwapOffMode || 'DOI_NGAY';
+    const selOldVal = document.getElementById('selSwapOldOffDate')?.value || '';
+    let ngayCu = selOldVal;
+    if (!ngayCu || ngayCu === '__MANUAL__') {
+        const rawMan = document.getElementById('inpSwapOldOffManual')?.value || '';
+        if (rawMan && rawMan.includes('-')) {
+            const p = rawMan.split('-');
+            ngayCu = `${p[2]}/${p[1]}`;
+        } else {
+            ngayCu = rawMan.trim();
+        }
+    }
+    if (!ngayCu) {
+        if (typeof kv2Notify === 'function') kv2Notify('⚠️ Vui lòng chọn ngày OFF cũ cần đổi/hủy!', 'warning');
+        return;
+    }
+
+    let ngayMoi = '';
+    if (mode === 'DOI_NGAY') {
+        const rawNew = document.getElementById('inpSwapNewOffDate')?.value || '';
+        if (!rawNew) {
+            if (typeof kv2Notify === 'function') kv2Notify('⚠️ Vui lòng chọn ngày OFF mới muốn đổi sang!', 'warning');
+            return;
+        }
+        const p = rawNew.split('-');
+        ngayMoi = p.length === 3 ? `${p[2]}/${p[1]}` : rawNew;
+        if (ngayMoi === ngayCu) {
+            if (typeof kv2Notify === 'function') kv2Notify('⚠️ Ngày OFF mới phải khác ngày OFF cũ!', 'warning');
+            return;
+        }
+    }
+
+    const lyDo = (document.getElementById('txtSwapOffReason')?.value || '').trim();
+    if (mode === 'DOI_NGAY' && lyDo.length < 3) {
+        if (typeof kv2Notify === 'function') kv2Notify('⚠️ Vui lòng ghi rõ lý do xin đổi ngày OFF!', 'warning');
+        return;
+    }
+
+    const btn = document.getElementById('btnSubmitSwapOffRider');
+    const oldHtml = btn ? btn.innerHTML : '';
+    if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Đang gửi yêu cầu...'; }
+
+    try {
+        const res = await fetch(`${window.API_BASE}/xin-off/doi-ngay`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                mode,
+                ngayCu,
+                ngayMoi,
+                lyDo,
+                riderId: user.id,
+                riderName: user.name
+            })
+        });
+        const data = await res.json();
+        if (res.ok && data.success) {
+            if (typeof kv2Notify === 'function') kv2Notify('✅ ' + data.message, 'success', 5500);
+            else alert('✅ ' + data.message);
+            bootstrap.Modal.getInstance(document.getElementById('modalRiderDoiNgayOff'))?.hide();
+            if (typeof loadLichSuCuaRider === 'function') loadLichSuCuaRider(user.id);
+        } else {
+            if (typeof kv2Notify === 'function') kv2Notify('❌ ' + (data.message || 'Không thể gửi yêu cầu!'), 'danger');
+            else alert('❌ ' + (data.message || 'Không thể gửi yêu cầu!'));
+        }
+    } catch (e) {
+        if (typeof kv2Notify === 'function') kv2Notify('❌ Lỗi kết nối máy chủ!', 'danger');
+    } finally {
+        if (btn) { btn.disabled = false; btn.innerHTML = oldHtml; }
+    }
+};

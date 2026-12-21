@@ -8,6 +8,13 @@ let isPerfTwoColumnMode = true;
 let currentPerfModalOrders = [];
 let currentPerfModalStatusFilter = 'ALL';
 let currentPerfShipmentIds = [];
+let currentPerfWarnTab = 'NGOAI_KHO'; // 'NGOAI_KHO' | 'KHAC_KV' | 'ON_HOLD' | 'ANOMALIES'
+let currentPerfWarnNkFilter = 'TOP20'; // 'TOP20' | 'ALL' | 'COT1' | 'COT2'
+let currentPerfWarnOhLevel = 'ALL'; // 'ALL' | 'RAT_CAO' | 'CAO' | 'TRUNG_BINH' | 'THAP'
+let isPerfWarnPanelCollapsed = false;
+let globalOpsAnomaliesData = null;
+let globalMonthlyKpiData = null;
+let monthlyKpiFilter = { month: '', quan: 'ALL', rank: 'ALL', kw: '' };
 
 // Trạng thái cho Bảng điều khiển hiệu suất (Lịch sử Tháng / Tuần / Ngày)
 let currentPerfMainMode = 'TODAY'; // 'TODAY' | 'HISTORY'
@@ -112,8 +119,48 @@ function khoiTaoGiaoDienPerformanceDOM() {
       }
       .perf-sheet-table td {
         font-size: 0.75rem;
-        padding: 5px 4px !important;
+        padding: 6px 4px !important;
         vertical-align: middle;
+        line-height: 1.45;
+      }
+      .perf-rider-name-safe {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        line-height: 1.48 !important;
+        padding-top: 2px;
+        padding-bottom: 1px;
+      }
+      .perf-alert-card {
+        background: #ffffff;
+        border: 1.5px solid #e2e8f0;
+        border-radius: 14px;
+        overflow: hidden;
+      }
+      .perf-alert-table th {
+        background: #0f172a !important;
+        color: #f8fafc !important;
+        font-size: 0.72rem;
+        padding: 7px 8px !important;
+        white-space: nowrap;
+      }
+      .perf-alert-table td {
+        font-size: 0.75rem;
+        padding: 6px 8px !important;
+        vertical-align: middle;
+        line-height: 1.45;
+      }
+      .perf-kpi-warn-amber {
+        border: 1.5px solid #fcd34d !important;
+        background: linear-gradient(180deg, #fffbeb 0%, #ffffff 100%) !important;
+      }
+      .perf-kpi-warn-red {
+        border: 1.5px solid #fca5a5 !important;
+        background: linear-gradient(180deg, #fff1f2 0%, #ffffff 100%) !important;
+      }
+      .perf-kpi-warn-ok {
+        border: 1.5px solid #86efac !important;
+        background: linear-gradient(180deg, #f0fdf4 0%, #ffffff 100%) !important;
       }
       .perf-summary-row td {
         background-color: #fefce8 !important;
@@ -216,14 +263,17 @@ function khoiTaoGiaoDienPerformanceDOM() {
       .scr-pill-bad  { background: #fee2e2; color: #dc2626; font-weight: 700; padding: 2px 8px; border-radius: 999px; font-size: 0.73rem; }
     </style>
 
-    <!-- THANH CHUYỂN 2 CHẾ ĐỘ PERFORMANCE + QUẢN LÝ PHƯỜNG PICK -->
+    <!-- THANH CHUYỂN 3 CHẾ ĐỘ PERFORMANCE + QUẢN LÝ PHƯỜNG PICK -->
     <div id="perfModeSwitcherBar" class="canvas-pill-bar shadow-sm mb-3">
       <div class="d-flex flex-wrap align-items-center gap-2">
         <button type="button" class="canvas-pill-btn active" id="btnPerfModeToday" onclick="window.switchPerfMainMode('TODAY')">
           <i class="bi bi-speedometer2 me-1"></i>Performance Today (Live)
         </button>
         <button type="button" class="canvas-pill-btn" id="btnPerfModeHistory" onclick="window.switchPerfMainMode('HISTORY')">
-          <i class="bi bi-graph-up-arrow me-1"></i>Bảng điều khiển hiệu suất (Tháng / Tuần / Ngày)
+          <i class="bi bi-graph-up-arrow me-1"></i>Hiệu suất (Tháng / Tuần / Ngày)
+        </button>
+        <button type="button" class="canvas-pill-btn" id="btnPerfModeKpiMonth" onclick="window.switchPerfMainMode('KPI_MONTH')">
+          <i class="bi bi-award-fill text-warning me-1"></i>Báo cáo KPI &amp; Vi phạm Tháng
         </button>
       </div>
       <div class="d-flex flex-wrap align-items-center gap-2">
@@ -250,8 +300,8 @@ function khoiTaoGiaoDienPerformanceDOM() {
         </button>
       </div>
 
-      <!-- 5 THẺ KPI TỔNG QUAN PERFORMANCE TOÀN TRẠM -->
-      <div class="row row-cols-2 row-cols-md-5 g-2 mb-2">
+      <!-- 6 THẺ KPI TỔNG QUAN PERFORMANCE TOÀN TRẠM & CẢNH BÁO LIVE -->
+      <div class="row row-cols-2 row-cols-md-3 row-cols-xl-6 g-2 mb-2">
         <div class="col">
           <div class="sheet-kpi-card sheet-kpi-q2" onclick="window.xemChiTietDonPerformance('ALL', 'TẤT CẢ RIDER KV2', 'ALL')">
             <div class="sheet-kpi-title"><span>TỔNG QUÉT (ASSIGNED)</span> <i class="bi bi-search"></i></div>
@@ -261,31 +311,71 @@ function khoiTaoGiaoDienPerformanceDOM() {
         </div>
         <div class="col">
           <div class="sheet-kpi-card sheet-kpi-mp" onclick="window.xemChiTietDonPerformance('ALL', 'TẤT CẢ ĐƠN ĐÃ GIAO (DELIVERED)', 'DELIVERED')">
-            <div class="sheet-kpi-title"><span>DELIVERED (ĐÃ GIAO)</span> <i class="bi bi-search"></i></div>
+            <div class="sheet-kpi-title"><span>DELIVERED (ĐÃ GIAO)</span> <i class="bi bi-check-circle-fill text-success"></i></div>
             <div class="sheet-kpi-val text-success" id="perfKpiDelivered">0</div>
             <div class="sheet-kpi-sub" id="perfSubDelivered">Hoàn thành: 0.0%</div>
           </div>
         </div>
         <div class="col">
           <div class="sheet-kpi-card sheet-kpi-q4" onclick="window.xemChiTietDonPerformance('ALL', 'TẤT CẢ ĐƠN ĐANG GIAO (DELIVERING)', 'DELIVERING')">
-            <div class="sheet-kpi-title"><span>DELIVERING (ĐANG GIAO)</span> <i class="bi bi-search"></i></div>
+            <div class="sheet-kpi-title"><span>DELIVERING (ĐANG GIAO)</span> <i class="bi bi-truck"></i></div>
             <div class="sheet-kpi-val" style="color:#b45309;" id="perfKpiDelivering">0</div>
             <div class="sheet-kpi-sub" id="perfSubDelivering">0.0% tổng đơn</div>
           </div>
         </div>
         <div class="col">
-          <div class="sheet-kpi-card sheet-kpi-total" onclick="window.xemChiTietDonPerformance('ALL', 'TẤT CẢ ĐƠN ON-HOLD HÔM NAY', 'ON_HOLD')">
-            <div class="sheet-kpi-title"><span>ON-HOLD (HÔM NAY)</span> <i class="bi bi-search"></i></div>
+          <div class="sheet-kpi-card sheet-kpi-total" onclick="window.nhayDenCanhBaoPerf('ON_HOLD')">
+            <div class="sheet-kpi-title"><span>⏸️ ON-HOLD NHIỀU</span> <i class="bi bi-exclamation-octagon-fill text-danger"></i></div>
             <div class="sheet-kpi-val text-danger" id="perfKpiOnHold">0</div>
-            <div class="sheet-kpi-sub" id="perfSubOnHold">0.0% tổng đơn</div>
+            <div class="sheet-kpi-sub" id="perfSubOnHold">0.0% • 0 RD vi phạm</div>
           </div>
         </div>
-        <div class="col-12 col-md">
-          <div class="sheet-kpi-card sheet-kpi-hv" onclick="window.xemChiTietDonPerformance('ALL', 'ĐƠN HV ĐANG CHẠY', 'HV')">
-            <div class="sheet-kpi-title"><span><i class="bi bi-shield-fill-exclamation text-warning me-1"></i>TỶ LỆ HOÀN THÀNH</span></div>
-            <div class="sheet-kpi-val" id="perfKpiRate">0.0%</div>
-            <div class="sheet-kpi-sub" id="perfSubRate">Sáng: 0.0% | Chiều: 0.0%</div>
+        <div class="col">
+          <div class="sheet-kpi-card perf-kpi-warn-amber" id="cardKpiPerfNgoaiKho" onclick="window.nhayDenCanhBaoPerf('NGOAI_KHO')">
+            <div class="sheet-kpi-title text-warning-emphasis"><span>⚠️ QUÉT NGOÀI KHO</span> <i class="bi bi-clock-history"></i></div>
+            <div class="sheet-kpi-val" style="color:#d97706;" id="perfKpiNgoaiKho">0</div>
+            <div class="sheet-kpi-sub" id="perfSubNgoaiKho">C1 &gt;13h30 • C2 &gt;17h30</div>
           </div>
+        </div>
+        <div class="col">
+          <div class="sheet-kpi-card perf-kpi-warn-ok" id="cardKpiPerfKhacKv" onclick="window.nhayDenCanhBaoPerf('KHAC_KV')">
+            <div class="sheet-kpi-title"><span>🚨 KHÁC KHU VỰC</span> <i class="bi bi-shield-exclamation"></i></div>
+            <div class="sheet-kpi-val" id="perfKpiKhacKv">0</div>
+            <div class="sheet-kpi-sub" id="perfSubKhacKv">0 Rider ngoài KV2</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- TRUNG TÂM CẢNH BÁO VẬN HÀNH LIVE: QUÉT NGOÀI KHO / RIDER KHÁC KV / ON-HOLD NHIỀU -->
+      <div class="perf-alert-card shadow-sm mb-2" id="perfAlertCenterCard">
+        <div class="px-3 py-2 bg-white border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2">
+          <div class="d-flex flex-wrap align-items-center gap-1" id="perfWarnTabsBar">
+            <span class="fw-bold text-dark small me-1"><i class="bi bi-broadcast text-danger me-1"></i>CẢNH BÁO LIVE:</span>
+            <button type="button" class="kv2-chip chip-amber is-active" id="chipPerfWarnNgoaiKho" onclick="window.chonTabCanhBaoPerf('NGOAI_KHO')">
+              ⚠️ Quét ngoài kho (Trễ COT) <span class="badge bg-warning text-dark ms-1" id="badgePerfWarnNk">0</span>
+            </button>
+            <button type="button" class="kv2-chip chip-red" id="chipPerfWarnKhacKv" onclick="window.chonTabCanhBaoPerf('KHAC_KV')">
+              🚨 Rider khác khu vực <span class="badge bg-secondary ms-1" id="badgePerfWarnKv">0</span>
+            </button>
+            <button type="button" class="kv2-chip chip-red" id="chipPerfWarnOnHold" onclick="window.chonTabCanhBaoPerf('ON_HOLD')">
+              ⏸️ Tổng đơn OH nhiều <span class="badge bg-danger ms-1" id="badgePerfWarnOh">0</span>
+            </button>
+            <button type="button" class="kv2-chip chip-blue" id="chipPerfWarnAnomalies" onclick="window.chonTabCanhBaoPerf('ANOMALIES')">
+              🔍 Đối soát OFF / BK <span class="badge bg-secondary ms-1" id="badgePerfWarnAnom">0</span>
+            </button>
+          </div>
+          <div class="d-flex align-items-center gap-2">
+            <span class="small text-muted d-none d-lg-inline" id="perfRateInlineSummary">Hoàn thành: <b>0.0%</b></span>
+            <button type="button" class="btn btn-xs btn-dark fw-bold py-0 px-2" style="font-size:0.74rem;" onclick="window.copyCanhBaoPerfZalo()" title="Sao chép danh sách nhắc nhở chuẩn format gửi thẳng Group Zalo">
+              <i class="bi bi-clipboard-check me-1"></i>Copy nhắc Zalo
+            </button>
+            <button type="button" class="btn btn-xs btn-outline-secondary fw-semibold py-0 px-2" style="font-size:0.74rem;" id="btnTogglePerfWarnPanel" onclick="window.toggleThuGonCanhBaoPerf()">
+              <i class="bi bi-chevron-up me-1"></i>Thu gọn
+            </button>
+          </div>
+        </div>
+        <div id="perfAlertPanelBody" class="p-2 bg-light">
+          <div class="text-center py-3 text-muted small">Đang nạp bảng cảnh báo vận hành...</div>
         </div>
       </div>
 
@@ -476,6 +566,69 @@ function khoiTaoGiaoDienPerformanceDOM() {
       </div>
     </div>
 
+    <!-- ========================================================================= -->
+    <!-- CHẾ ĐỘ 3: BÁO CÁO KPI & VI PHẠM TỔNG HỢP THEO THÁNG & QUẬN               -->
+    <!-- ========================================================================= -->
+    <div id="vungPerfModeKpiMonth" style="display:none;">
+      <div class="card border-0 shadow-sm mb-2">
+        <div class="card-body py-2 px-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+          <div class="d-flex flex-wrap align-items-center gap-2">
+            <span class="badge bg-primary py-1 px-2"><i class="bi bi-award-fill text-warning me-1"></i>BÁO CÁO KPI &amp; VI PHẠM THÁNG</span>
+            <select id="selKpiMonthlySelect" class="form-select form-select-sm fw-bold" style="width:130px;" onchange="window.taiBaoCaoKpiThang(false, this.value)"></select>
+            <input type="text" id="txtSearchKpiMonth" class="form-control form-control-sm" style="width:190px;" placeholder="🔍 Tìm tên, ID, phường..." oninput="window.locVaVeBaoCaoKpiThang()">
+          </div>
+          <div class="d-flex flex-wrap align-items-center gap-2">
+            <button type="button" class="btn btn-sm btn-success fw-bold py-1 px-2" onclick="window.xuatExcelBaoCaoKpiThang()">
+              <i class="bi bi-file-earmark-spreadsheet-fill me-1"></i>Xuất Excel (.csv)
+            </button>
+            <button type="button" class="btn btn-sm btn-primary fw-bold py-1 px-2" id="btnChupAnhKpiThang" onclick="window.chupAnhBaoCaoKpiThang()">
+              <i class="bi bi-camera-fill me-1"></i>Chụp Ảnh Dán Zalo
+            </button>
+            <button type="button" class="btn btn-sm btn-dark fw-bold py-1 px-2" onclick="window.copyTopViPhamKpiZalo()">
+              <i class="bi bi-clipboard-check me-1"></i>Copy Nhắc Zalo
+            </button>
+            <button type="button" class="btn btn-sm btn-outline-secondary fw-bold py-1 px-2" onclick="window.taiBaoCaoKpiThang(true)">
+              <i class="bi bi-arrow-repeat"></i>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div id="vungChupAnhKpiThangWrap">
+        <div id="kpiMonthDistrictRow" class="row g-2 mb-2"></div>
+        <div class="card border-0 shadow-sm overflow-hidden">
+          <div class="card-header bg-white py-2 px-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <div class="d-flex flex-wrap gap-1" id="kpiMonthQuanChips"></div>
+            <div class="d-flex flex-wrap gap-1" id="kpiMonthRankChips"></div>
+          </div>
+          <div class="table-responsive" style="max-height: 620px;">
+            <table class="table table-sm table-hover align-middle text-center mb-0" style="font-size: 0.78rem;">
+              <thead class="table-dark sticky-top">
+                <tr>
+                  <th style="width:40px;">#</th>
+                  <th class="text-start">Rider (ID - Họ và tên)</th>
+                  <th>Ca</th>
+                  <th>Quận / Phường</th>
+                  <th>Ngày chạy</th>
+                  <th>Assign</th>
+                  <th>On-Hold</th>
+                  <th>SCR (%)</th>
+                  <th>OFF Đột xuất</th>
+                  <th>Tổng ngày OFF</th>
+                  <th>Ngoài kho (Nay)</th>
+                  <th>Điểm KPI</th>
+                  <th>Xếp loại</th>
+                </tr>
+              </thead>
+              <tbody id="tbodyKpiMonthlyList">
+                <tr><td colspan="13" class="py-4 text-muted">Đang tải báo cáo KPI &amp; Vi phạm tháng...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <!-- MODAL XEM CHI TIẾT MÃ ĐƠN CỦA TỪNG RIDER TRONG PERFORMANCE TODAY -->
     <div class="modal fade" id="modalChiTietDonPerformance" tabindex="-1" aria-hidden="true">
       <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
@@ -500,6 +653,9 @@ function khoiTaoGiaoDienPerformanceDOM() {
                 </button>
                 <button type="button" class="btn btn-outline-danger fw-bold" data-status="ON_HOLD" onclick="window.locTrangThaiDonTrongModalPerf('ON_HOLD')">
                   On-Hold (<span id="cntPerfModalHold">0</span>)
+                </button>
+                <button type="button" class="btn btn-outline-dark fw-bold" data-status="NGOAI_KHO" onclick="window.locTrangThaiDonTrongModalPerf('NGOAI_KHO')">
+                  ⚠️ Ngoài kho (<span id="cntPerfModalNk">0</span>)
                 </button>
               </div>
               <div class="d-flex align-items-center gap-2">
@@ -623,23 +779,29 @@ function khoiTaoGiaoDienPerformanceDOM() {
   }
 }
 
-// CHUYỂN GIỮA PERFORMANCE TODAY (LIVE) VÀ BẢNG ĐIỀU KHIỂN HIỆU SUẤT (THÁNG/TUẦN/NGÀY)
+// CHUYỂN GIỮA PERFORMANCE TODAY (LIVE), LỊCH SỬ HIỆU SUẤT VÀ BÁO CÁO KPI THÁNG
 window.switchPerfMainMode = function(mode) {
   khoiTaoGiaoDienPerformanceDOM();
   currentPerfMainMode = mode;
 
   const vToday = document.getElementById('vungPerfModeToday');
   const vHist = document.getElementById('vungPerfModeHistory');
+  const vKpi = document.getElementById('vungPerfModeKpiMonth');
   const bToday = document.getElementById('btnPerfModeToday');
   const bHist = document.getElementById('btnPerfModeHistory');
+  const bKpi = document.getElementById('btnPerfModeKpiMonth');
 
   if (vToday) vToday.style.display = mode === 'TODAY' ? 'block' : 'none';
   if (vHist) vHist.style.display = mode === 'HISTORY' ? 'block' : 'none';
+  if (vKpi) vKpi.style.display = mode === 'KPI_MONTH' ? 'block' : 'none';
   if (bToday) bToday.classList.toggle('active', mode === 'TODAY');
   if (bHist) bHist.classList.toggle('active', mode === 'HISTORY');
+  if (bKpi) bKpi.classList.toggle('active', mode === 'KPI_MONTH');
 
   if (mode === 'HISTORY' && !globalPerfHistoryData) {
     window.loadPerformanceHistoryData(false);
+  } else if (mode === 'KPI_MONTH') {
+    window.taiBaoCaoKpiThang(false, monthlyKpiFilter.month || '');
   }
 };
 
@@ -954,7 +1116,7 @@ window.renderPerfHistoryDashboard = function() {
             <tr style="cursor:pointer;" onclick="window.xemChiTietNgayRiderHist('${r.id}')">
               <td class="text-center"><span class="rank-pill ${rankCls}">#${idx + 1}</span></td>
               <td class="text-start">
-                <div class="fw-bold text-dark" style="font-size:0.78rem; line-height:1.2;">${r.name}</div>
+                <div class="fw-bold text-dark" style="font-size:0.78rem; line-height:1.45; padding-top:1px;">${r.name}</div>
                 <div class="text-muted font-monospace" style="font-size:0.68rem;">${r.id} • <span class="badge ${caBadge}" style="font-size:0.6rem;">${r.cot}</span></div>
               </td>
               <td class="text-end font-monospace fw-semibold">${r.totalAssign.toLocaleString('vi-VN')}</td>
@@ -1305,7 +1467,8 @@ window.loadPerformanceData = async function(isManual = false) {
   }
 
   try {
-    const res = await fetch(`${window.API_BASE}/performance-data?_t=${Date.now()}`);
+    const forceParam = isManual ? 'force=1&' : '';
+    const res = await fetch(`${window.API_BASE}/performance-data?${forceParam}_t=${Date.now()}`, { cache: 'no-store' });
     const data = await res.json();
     if (data && data.success) {
       globalPerformanceData = data;
@@ -1314,6 +1477,7 @@ window.loadPerformanceData = async function(isManual = false) {
         localStorage.setItem('KV2_LAST_VALID_PERF_V2', JSON.stringify(data));
       } catch (e) {}
       window.capNhatGiaoDienPerformance();
+      window.taiDuLieuDoiSoatBatThuongPerf(isManual);
     }
   } catch (err) {
     console.error('Lỗi tải Performance:', err);
@@ -1331,31 +1495,715 @@ window.capNhatGiaoDienPerformance = function() {
   if (!globalPerformanceData) return;
 
   const d = globalPerformanceData;
-  const t = d.tongToanTram || { assigned: 0, delivered: 0, delivering: 0, onHold: 0, rate: 0, riderCount: 0, hvCount: 0 };
-  const c1 = d.tongCaSang || { rateStr: '0.0%' };
-  const c2 = d.tongCaChieu || { rateStr: '0.0%' };
+  const t = d.tongToanTram || { assigned: 0, delivered: 0, delivering: 0, onHold: 0, rate: 0, riderCount: 0, hvCount: 0, banNgoaiKho: 0, quetCheoKV: 0 };
+  const c1 = d.tongCaSang || { riderCount: 0, rateStr: '0.0%' };
+  const c2 = d.tongCaChieu || { riderCount: 0, rateStr: '0.0%' };
+  const cb = d.canhBaoVanHanh || {
+    ngoaiKho: { tongDon: t.banNgoaiKho || 0, tongDonCot1: 0, tongDonCot2: 0, soRider: 0, top20List: [], allList: [] },
+    khacKhuVuc: { tongDon: t.quetCheoKV || 0, soRider: 0, list: [] },
+    onHoldNhieu: { tongDon: t.onHold || 0, soRider: 0, soRatCao: 0, soCao: 0, list: [] }
+  };
 
   const elTime = document.getElementById('perfLastUpdateTime');
   if (elTime) elTime.innerText = d.lastUpdate || new Date().toLocaleTimeString('vi-VN');
 
-  const pct = (val) => t.assigned > 0 ? `${((val / t.assigned) * 100).toFixed(1)}% tổng đơn` : '0.0% tổng đơn';
+  const pct = (val) => t.assigned > 0 ? `${((val / t.assigned) * 100).toFixed(1)}%` : '0.0%';
 
   if (document.getElementById('perfKpiAssigned')) document.getElementById('perfKpiAssigned').innerText = (t.assigned || 0).toLocaleString('vi-VN');
-  if (document.getElementById('perfSubAssigned')) document.getElementById('perfSubAssigned').innerText = `${t.riderCount || 0} Rider chạy đơn hôm nay`;
+  if (document.getElementById('perfSubAssigned')) document.getElementById('perfSubAssigned').innerText = `${t.riderCount || 0} RD (C1: ${c1.riderCount || 0} • C2: ${c2.riderCount || 0})`;
 
   if (document.getElementById('perfKpiDelivered')) document.getElementById('perfKpiDelivered').innerText = (t.delivered || 0).toLocaleString('vi-VN');
-  if (document.getElementById('perfSubDelivered')) document.getElementById('perfSubDelivered').innerText = `Hoàn thành: ${t.rateStr || '0.0%'}`;
+  if (document.getElementById('perfSubDelivered')) document.getElementById('perfSubDelivered').innerText = `Đạt ${t.rateStr || '0.0%'} (C1: ${c1.rateStr} • C2: ${c2.rateStr})`;
 
   if (document.getElementById('perfKpiDelivering')) document.getElementById('perfKpiDelivering').innerText = (t.delivering || 0).toLocaleString('vi-VN');
-  if (document.getElementById('perfSubDelivering')) document.getElementById('perfSubDelivering').innerText = pct(t.delivering || 0);
+  if (document.getElementById('perfSubDelivering')) document.getElementById('perfSubDelivering').innerText = `${pct(t.delivering || 0)} tổng đơn`;
 
   if (document.getElementById('perfKpiOnHold')) document.getElementById('perfKpiOnHold').innerText = (t.onHold || 0).toLocaleString('vi-VN');
-  if (document.getElementById('perfSubOnHold')) document.getElementById('perfSubOnHold').innerText = pct(t.onHold || 0);
+  if (document.getElementById('perfSubOnHold')) document.getElementById('perfSubOnHold').innerText = `${pct(t.onHold || 0)} • ${cb.onHoldNhieu?.soRider || 0} RD (${cb.onHoldNhieu?.soRatCao || 0} rất cao)`;
 
-  if (document.getElementById('perfKpiRate')) document.getElementById('perfKpiRate').innerText = t.rateStr || '0.0%';
-  if (document.getElementById('perfSubRate')) document.getElementById('perfSubRate').innerText = `Sáng: ${c1.rateStr || '0.0%'} | Chiều: ${c2.rateStr || '0.0%'}`;
+  const nkDon = cb.ngoaiKho?.tongDon ?? (t.banNgoaiKho || 0);
+  if (document.getElementById('perfKpiNgoaiKho')) document.getElementById('perfKpiNgoaiKho').innerText = nkDon.toLocaleString('vi-VN');
+  if (document.getElementById('perfSubNgoaiKho')) {
+    const c1Nk = cb.ngoaiKho?.tongDonCot1 || 0;
+    const c2Nk = cb.ngoaiKho?.tongDonCot2 || 0;
+    document.getElementById('perfSubNgoaiKho').innerText = (c1Nk + c2Nk > 0)
+      ? `C1 >13h30: ${c1Nk} • C2 >17h30: ${c2Nk}`
+      : `C1 >13h30 • C2 >17h30 (${cb.ngoaiKho?.soRider || 0} RD)`;
+  }
 
+  const kvDon = cb.khacKhuVuc?.tongDon ?? (t.quetCheoKV || 0);
+  const kvRd = cb.khacKhuVuc?.soRider || 0;
+  if (document.getElementById('perfKpiKhacKv')) {
+    const elKv = document.getElementById('perfKpiKhacKv');
+    elKv.innerText = kvDon.toLocaleString('vi-VN');
+    elKv.className = `sheet-kpi-val ${kvDon > 0 ? 'text-danger' : 'text-success'}`;
+  }
+  if (document.getElementById('perfSubKhacKv')) {
+    document.getElementById('perfSubKhacKv').innerText = kvDon > 0 ? `🚨 ${kvRd} Rider ngoài KV2` : '✅ 0 Rider khác KV';
+  }
+  const cardKv = document.getElementById('cardKpiPerfKhacKv');
+  if (cardKv) {
+    cardKv.classList.toggle('perf-kpi-warn-red', kvDon > 0);
+    cardKv.classList.toggle('perf-kpi-warn-ok', kvDon === 0);
+  }
+
+  const elRateSum = document.getElementById('perfRateInlineSummary');
+  if (elRateSum) {
+    elRateSum.innerHTML = `Hoàn thành: <b class="text-success">${t.rateStr || '0.0%'}</b> (Sáng <b>${c1.rateStr || '0.0%'}</b> • Chiều <b>${c2.rateStr || '0.0%'}</b>)`;
+  }
+
+  if (document.getElementById('badgePerfWarnNk')) document.getElementById('badgePerfWarnNk').innerText = `${nkDon} đơn`;
+  if (document.getElementById('badgePerfWarnKv')) {
+    const bKv = document.getElementById('badgePerfWarnKv');
+    bKv.innerText = `${kvDon} đơn`;
+    bKv.className = `badge ms-1 ${kvDon > 0 ? 'bg-danger text-white' : 'bg-success text-white'}`;
+  }
+  if (document.getElementById('badgePerfWarnOh')) {
+    document.getElementById('badgePerfWarnOh').innerText = `${cb.onHoldNhieu?.tongDon || t.onHold || 0} • ${cb.onHoldNhieu?.soRider || 0} RD`;
+  }
+
+  window.renderBangCanhBaoPerfLive();
   window.renderBangPerformanceHaiCa();
+};
+
+window.chonTabCanhBaoPerf = function(tabKey) {
+  currentPerfWarnTab = tabKey || 'NGOAI_KHO';
+  isPerfWarnPanelCollapsed = false;
+  const body = document.getElementById('perfAlertPanelBody');
+  if (body) body.style.display = 'block';
+  const btnCol = document.getElementById('btnTogglePerfWarnPanel');
+  if (btnCol) btnCol.innerHTML = '<i class="bi bi-chevron-up me-1"></i>Thu gọn';
+
+  document.getElementById('chipPerfWarnNgoaiKho')?.classList.toggle('is-active', currentPerfWarnTab === 'NGOAI_KHO');
+  document.getElementById('chipPerfWarnKhacKv')?.classList.toggle('is-active', currentPerfWarnTab === 'KHAC_KV');
+  document.getElementById('chipPerfWarnOnHold')?.classList.toggle('is-active', currentPerfWarnTab === 'ON_HOLD');
+  document.getElementById('chipPerfWarnAnomalies')?.classList.toggle('is-active', currentPerfWarnTab === 'ANOMALIES');
+  if (currentPerfWarnTab === 'ANOMALIES' && !globalOpsAnomaliesData) {
+    window.taiDuLieuDoiSoatBatThuongPerf(false);
+  }
+  window.renderBangCanhBaoPerfLive();
+};
+
+window.nhayDenCanhBaoPerf = function(tabKey) {
+  window.chonTabCanhBaoPerf(tabKey);
+  document.getElementById('perfAlertCenterCard')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+};
+
+window.toggleThuGonCanhBaoPerf = function() {
+  isPerfWarnPanelCollapsed = !isPerfWarnPanelCollapsed;
+  const body = document.getElementById('perfAlertPanelBody');
+  const btn = document.getElementById('btnTogglePerfWarnPanel');
+  if (body) body.style.display = isPerfWarnPanelCollapsed ? 'none' : 'block';
+  if (btn) btn.innerHTML = isPerfWarnPanelCollapsed
+    ? '<i class="bi bi-chevron-down me-1"></i>Mở rộng'
+    : '<i class="bi bi-chevron-up me-1"></i>Thu gọn';
+};
+
+window.chonBoLocNgoaiKhoPerf = function(mode) {
+  currentPerfWarnNkFilter = mode || 'TOP20';
+  window.renderBangCanhBaoPerfLive();
+};
+
+window.chonMucDoOnHoldPerf = function(lvl) {
+  currentPerfWarnOhLevel = lvl || 'ALL';
+  window.renderBangCanhBaoPerfLive();
+};
+
+function escPerfHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function renderBadgeMucDoPerf(mucDo, levelKey) {
+  const lbl = escPerfHtml(mucDo || '—');
+  if (levelKey === 'RAT_CAO') return `<span class="badge bg-danger text-white fw-bold">${lbl}</span>`;
+  if (levelKey === 'CAO') return `<span class="badge bg-warning text-dark border border-danger fw-bold">${lbl}</span>`;
+  if (levelKey === 'TRUNG_BINH') return `<span class="badge bg-warning-subtle text-warning-emphasis border border-warning fw-bold">${lbl}</span>`;
+  return `<span class="badge bg-info-subtle text-info-emphasis border border-info-subtle fw-semibold">${lbl}</span>`;
+}
+
+window.renderBangCanhBaoPerfLive = function() {
+  const wrap = document.getElementById('perfAlertPanelBody');
+  if (!wrap || !globalPerformanceData) return;
+
+  const cb = globalPerformanceData.canhBaoVanHanh || {};
+  const nk = cb.ngoaiKho || { tongDon: 0, tongTop20Don: 0, tongDonCot1: 0, tongDonCot2: 0, soRider: 0, top20List: [], allList: [] };
+  const kv = cb.khacKhuVuc || { tongDon: 0, soRider: 0, list: [] };
+  const oh = cb.onHoldNhieu || { tongDon: 0, soRider: 0, soRatCao: 0, soCao: 0, list: [] };
+
+  if (currentPerfWarnTab === 'NGOAI_KHO') {
+    const baseAll = (nk.allList && nk.allList.length > 0) ? nk.allList : (nk.top20List || []);
+    let rows = [];
+    if (currentPerfWarnNkFilter === 'TOP20') rows = (nk.top20List && nk.top20List.length > 0) ? nk.top20List : baseAll.slice(0, 20);
+    else if (currentPerfWarnNkFilter === 'COT1') rows = baseAll.filter(r => !(r.ca || '').includes('2'));
+    else if (currentPerfWarnNkFilter === 'COT2') rows = baseAll.filter(r => (r.ca || '').includes('2'));
+    else rows = baseAll;
+
+    const mkSubChip = (k, label) => `<button type="button" class="kv2-chip chip-amber ${currentPerfWarnNkFilter === k ? 'is-active' : ''}" style="font-size:11px; padding:3px 10px;" onclick="window.chonBoLocNgoaiKhoPerf('${k}')">${label}</button>`;
+
+    let html = `
+      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2 px-1">
+        <div class="d-flex flex-wrap align-items-center gap-1">
+          <span class="badge bg-warning-subtle text-dark border border-warning fw-bold py-1 px-2" style="font-size:11px;">
+            <i class="bi bi-clock-fill text-danger me-1"></i>Quy chuẩn quét trễ COT: <b>COT 1 sau 13h30</b> • <b>COT 2 sau 17h30</b>
+          </span>
+          ${mkSubChip('TOP20', `Top 20 Sheet (${(nk.top20List || []).length})`)}
+          ${mkSubChip('ALL', `Tất cả (${baseAll.length} RD)`)}
+          ${mkSubChip('COT1', `COT 1 >13h30 (${nk.tongDonCot1 || 0} đơn)`)}
+          ${mkSubChip('COT2', `COT 2 >17h30 (${nk.tongDonCot2 || 0} đơn)`)}
+        </div>
+        <button type="button" class="btn btn-xs btn-outline-danger fw-bold py-1 px-2" style="font-size:11px;" onclick="window.xemChiTietDonPerformance('ALL', 'TẤT CẢ ĐƠN QUÉT NGOÀI KHO (TRỄ COT)', 'NGOAI_KHO')">
+          <i class="bi bi-list-ul me-1"></i>Xem tất cả ${nk.tongDon || 0} mã đơn ngoài kho
+        </button>
+      </div>`;
+
+    if (rows.length === 0) {
+      html += `<div class="bg-white rounded-3 border p-3 text-center text-success fw-semibold small">✅ Không có Rider nào quét ngoài kho / trễ COT trong mục lọc này.</div>`;
+    } else {
+      html += `
+        <div class="table-responsive bg-white rounded-3 border" style="max-height: 310px;">
+          <table class="table table-hover table-sm perf-alert-table align-middle mb-0 text-center">
+            <thead class="sticky-top">
+              <tr>
+                <th style="width:42px;">STT</th>
+                <th class="text-start">Rider (ID - Họ và tên)</th>
+                <th>Ca / Quận</th>
+                <th>Đơn ngoài kho</th>
+                <th>% Tổng đơn</th>
+                <th>Giờ quét muộn</th>
+                <th>Mức độ cảnh báo</th>
+                <th style="width:92px;">Chi tiết</th>
+              </tr>
+            </thead>
+            <tbody>`;
+      rows.forEach((r, idx) => {
+        const caBadge = (r.ca || '').includes('2') ? 'badge-cot2' : 'badge-cot1';
+        const safeT = `${r.id || ''} - ${r.name} (Quét ngoài kho)`.replace(/'/g, "\\'");
+        const canClick = Boolean(r.id);
+        html += `
+          <tr ${canClick ? `style="cursor:pointer;" onclick="window.xemChiTietDonPerformance('${escPerfHtml(r.id)}', '${safeT}', 'NGOAI_KHO')"` : ''}>
+            <td class="text-muted fw-semibold">${r.stt || (idx + 1)}</td>
+            <td class="text-start">
+              <div class="fw-bold text-dark" style="line-height:1.45;">${escPerfHtml(r.name)}</div>
+              ${r.id ? `<div class="text-primary fw-semibold" style="font-size:0.68rem;">${escPerfHtml(r.id)}</div>` : ''}
+            </td>
+            <td>
+              ${r.ca ? `<span class="badge ${caBadge}" style="font-size:0.66rem;">${escPerfHtml(r.ca)}</span>` : ''}
+              <span class="small fw-semibold text-secondary ms-1">${escPerfHtml(rutGonTenQuanPerf(r.quanGiao))}</span>
+            </td>
+            <td><span class="badge bg-danger text-white fs-6 px-2 py-1" style="font-size:0.78rem !important;">${r.soDonNgoaiKho}</span></td>
+            <td class="fw-bold text-danger">${escPerfHtml(r.tyLeStr || '—')}</td>
+            <td class="fw-semibold ${r.gioQuetMuonNhat ? 'text-danger' : 'text-muted'}">${escPerfHtml(r.gioQuetMuonNhat || '—')}</td>
+            <td>${renderBadgeMucDoPerf(r.mucDo, r.levelKey)}</td>
+            <td>
+              ${canClick
+                ? `<button type="button" class="btn btn-xs btn-outline-primary py-0 px-2 fw-bold" style="font-size:11px;" onclick="event.stopPropagation(); window.xemChiTietDonPerformance('${escPerfHtml(r.id)}', '${safeT}', 'NGOAI_KHO')">Xem đơn</button>`
+                : '<span class="text-muted small">—</span>'}
+            </td>
+          </tr>`;
+      });
+      html += `</tbody></table></div>`;
+    }
+    wrap.innerHTML = html;
+    return;
+  }
+
+  if (currentPerfWarnTab === 'KHAC_KV') {
+    const rows = kv.list || [];
+    if (rows.length === 0) {
+      wrap.innerHTML = `
+        <div class="bg-white rounded-3 border border-success-subtle p-3 d-flex align-items-center justify-content-between flex-wrap gap-2">
+          <div class="text-success fw-bold small">
+            <i class="bi bi-shield-check fs-5 me-2 align-middle"></i>
+            An toàn! Không phát hiện Rider khu vực khác (ngoài TỔNG QUAN RD KV2) quét chéo hàng hôm nay (0 đơn • 0 Rider).
+          </div>
+          <span class="badge bg-success-subtle text-success border border-success-subtle">Đối soát chuẩn KV2</span>
+        </div>`;
+      return;
+    }
+
+    let html = `
+      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2 px-1">
+        <div class="small fw-bold text-danger">
+          <i class="bi bi-exclamation-triangle-fill me-1"></i>Phát hiện ${rows.length} Rider ngoài danh sách TỔNG QUAN RD KV2 quét tổng ${kv.tongDon || 0} đơn:
+        </div>
+        <button type="button" class="btn btn-xs btn-danger fw-bold py-1 px-2" style="font-size:11px;" onclick="window.xemChiTietDonPerformance('ALL', 'TẤT CẢ ĐƠN RIDER KHÁC KHU VỰC QUÉT', 'CROSS_AREA')">
+          <i class="bi bi-search me-1"></i>Xem toàn bộ mã đơn quét chéo
+        </button>
+      </div>
+      <div class="table-responsive bg-white rounded-3 border border-danger-subtle" style="max-height: 290px;">
+        <table class="table table-hover table-sm perf-alert-table align-middle mb-0 text-center">
+          <thead class="sticky-top">
+            <tr>
+              <th style="width:48px;">STT</th>
+              <th class="text-start">Họ và tên Rider (Khác KV)</th>
+              <th>Mã Rider</th>
+              <th>Số đơn quét</th>
+              <th>Trạng thái đối soát</th>
+              <th style="width:100px;">Chi tiết</th>
+            </tr>
+          </thead>
+          <tbody>`;
+    rows.forEach((r, idx) => {
+      const safeT = `${r.id} - ${r.name} (Rider khác KV2)`.replace(/'/g, "\\'");
+      html += `
+        <tr style="cursor:pointer;" onclick="window.xemChiTietDonPerformance('${escPerfHtml(r.id)}', '${safeT}', 'CROSS_AREA')">
+          <td class="text-muted fw-semibold">${r.stt || (idx + 1)}</td>
+          <td class="text-start fw-bold text-danger">${escPerfHtml(r.name)}</td>
+          <td class="fw-bold text-dark">${escPerfHtml(r.id)}</td>
+          <td><span class="badge bg-danger px-2">${r.soDonQuet}</span></td>
+          <td><span class="badge bg-danger-subtle text-danger border border-danger-subtle">${escPerfHtml(r.trangThai || 'Ngoài KV2')}</span></td>
+          <td><button type="button" class="btn btn-xs btn-outline-danger py-0 px-2 fw-bold" style="font-size:11px;">Xem đơn</button></td>
+        </tr>`;
+    });
+    html += `</tbody></table></div>`;
+    wrap.innerHTML = html;
+    return;
+  }
+
+  if (currentPerfWarnTab === 'ANOMALIES') {
+    const anom = globalOpsAnomaliesData;
+    if (!anom) {
+      wrap.innerHTML = '<div class="bg-white rounded-3 border p-3 text-center text-muted small"><span class="spinner-border spinner-border-sm text-primary me-2"></span>Đang đối soát chéo Lịch OFF hôm nay, Backup đã xếp &amp; Performance Live...</div>';
+      return;
+    }
+    const offScan = anom.offButScanned || [];
+    const bkNoScan = anom.bkAssignedNoScan || [];
+    const gwLabel = anom.goldenWindow === 'COT2'
+      ? '<span class="badge bg-danger">⏰ Đang trong khung giờ vàng COT 2 (sau 17h35)</span>'
+      : (anom.goldenWindow === 'COT1'
+          ? '<span class="badge bg-warning text-dark">⏰ Đang trong khung giờ vàng COT 1 (sau 13h35)</span>'
+          : `<span class="badge bg-light text-dark border">🕒 Giờ VN: ${escPerfHtml(anom.nowVNTime || '--:--')} • Cảnh báo tự động lúc 13h35 &amp; 17h35</span>`);
+
+    let html = `
+      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2 px-1">
+        <div class="d-flex flex-wrap align-items-center gap-2">
+          ${gwLabel}
+          <span class="small text-muted">Ngày đối soát: <b>${escPerfHtml(anom.todayDDMM || '')}</b></span>
+        </div>
+        <button type="button" class="btn btn-xs btn-outline-primary bg-white fw-bold py-0 px-2" style="font-size:11px;" onclick="window.taiDuLieuDoiSoatBatThuongPerf(true)">
+          <i class="bi bi-arrow-repeat me-1"></i>Đối soát lại ngay
+        </button>
+      </div>
+      <div class="row g-2">
+        <div class="col-12 col-lg-6">
+          <div class="bg-white rounded-3 border ${offScan.length > 0 ? 'border-danger' : 'border-success-subtle'} overflow-hidden h-100">
+            <div class="px-2 py-2 ${offScan.length > 0 ? 'bg-danger-subtle text-danger' : 'bg-success-subtle text-success'} fw-bold small d-flex justify-content-between align-items-center">
+              <span>🚫 Rider có lịch OFF hôm nay nhưng VẪN QUÉT HÀNG</span>
+              <span class="badge ${offScan.length > 0 ? 'bg-danger' : 'bg-success'}">${offScan.length} RD</span>
+            </div>`;
+    if (offScan.length === 0) {
+      html += `<div class="p-3 text-center text-success small fw-semibold">✅ Khớp sạch! Không có Rider nghỉ OFF nào phát sinh quét hàng hôm nay.</div>`;
+    } else {
+      html += `<div class="table-responsive" style="max-height:240px;"><table class="table table-sm table-hover perf-alert-table align-middle mb-0 text-center">
+        <thead class="sticky-top"><tr><th class="text-start">Rider (ID)</th><th>Lịch OFF</th><th>Quét</th><th>OH</th></tr></thead><tbody>`;
+      offScan.forEach(r => {
+        const safeT = `${r.id} - ${r.name} (OFF nhưng vẫn quét)`.replace(/'/g, "\\'");
+        html += `<tr style="cursor:pointer;" onclick="window.xemChiTietDonPerformance('${escPerfHtml(r.id)}', '${safeT}', 'ALL')">
+          <td class="text-start"><div class="fw-bold text-dark">${escPerfHtml(r.name)}</div><div class="text-primary" style="font-size:0.68rem;">${escPerfHtml(r.id)} • ${escPerfHtml(r.ca)}</div></td>
+          <td><span class="badge bg-warning text-dark">${escPerfHtml(r.offType)}</span></td>
+          <td><span class="badge bg-danger">${r.assigned} đơn</span></td>
+          <td class="fw-bold text-danger">${r.onHold}</td>
+        </tr>`;
+      });
+      html += `</tbody></table></div>`;
+    }
+    html += `</div></div>
+        <div class="col-12 col-lg-6">
+          <div class="bg-white rounded-3 border ${bkNoScan.some(x => x.isPastThreshold) ? 'border-warning border-2' : 'border-secondary-subtle'} overflow-hidden h-100">
+            <div class="px-2 py-2 ${bkNoScan.length > 0 ? 'bg-warning-subtle text-dark' : 'bg-success-subtle text-success'} fw-bold small d-flex justify-content-between align-items-center">
+              <span>🛡️ Backup ĐÃ XẾP TUYẾN hôm nay nhưng CHƯA QUÉT ĐƠN (0 đơn)</span>
+              <span class="badge ${bkNoScan.length > 0 ? 'bg-warning text-dark' : 'bg-success'}">${bkNoScan.length} BK</span>
+            </div>`;
+    if (bkNoScan.length === 0) {
+      html += `<div class="p-3 text-center text-success small fw-semibold">✅ Toàn bộ Backup đã xếp tuyến hôm nay đều đã quét đơn bình thường!</div>`;
+    } else {
+      html += `<div class="table-responsive" style="max-height:240px;"><table class="table table-sm table-hover perf-alert-table align-middle mb-0 text-center">
+        <thead class="sticky-top"><tr><th class="text-start">Backup (ID)</th><th class="text-start">Tuyến được xếp</th><th>Trạng thái</th></tr></thead><tbody>`;
+      bkNoScan.forEach(b => {
+        html += `<tr class="${b.isPastThreshold ? 'table-danger' : ''}">
+          <td class="text-start"><div class="fw-bold text-dark">${escPerfHtml(b.name)}</div><div class="text-primary" style="font-size:0.68rem;">${escPerfHtml(b.id)} • ${escPerfHtml(b.ca)}</div></td>
+          <td class="text-start small fw-semibold text-secondary">${escPerfHtml((b.routes || []).join(', ') || '—')}</td>
+          <td>${b.isPastThreshold ? `<span class="badge bg-danger">🚨 Quá giờ (${escPerfHtml(b.thresholdLabel)})</span>` : `<span class="badge bg-secondary-subtle text-dark">⏳ Chờ quét</span>`}</td>
+        </tr>`;
+      });
+      html += `</tbody></table></div>`;
+    }
+    html += `</div></div></div>`;
+    wrap.innerHTML = html;
+    return;
+  }
+
+  // TAB 3: TỔNG ĐƠN ON-HOLD NHIỀU CỦA RIDER
+  const allOh = oh.list || [];
+  const kwOh = (document.getElementById('txtSearchPerfWarnOh')?.value || '').trim().toLowerCase();
+  const filteredOh = allOh.filter(r => {
+    const matchLvl = currentPerfWarnOhLevel === 'ALL' || r.levelKey === currentPerfWarnOhLevel;
+    const matchKw = !kwOh || `${r.id} ${r.name} ${r.quanGiao} ${r.ca}`.toLowerCase().includes(kwOh);
+    return matchLvl && matchKw;
+  });
+
+  const cntRC = allOh.filter(x => x.levelKey === 'RAT_CAO').length;
+  const cntCao = allOh.filter(x => x.levelKey === 'CAO').length;
+  const cntTB = allOh.filter(x => x.levelKey === 'TRUNG_BINH').length;
+  const cntThap = allOh.filter(x => x.levelKey === 'THAP').length;
+  const mkOhChip = (k, lbl, tone) => `<button type="button" class="kv2-chip ${tone} ${currentPerfWarnOhLevel === k ? 'is-active' : ''}" style="font-size:11px; padding:3px 10px;" onclick="window.chonMucDoOnHoldPerf('${k}')">${lbl}</button>`;
+
+  let html = `
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2 px-1">
+      <div class="d-flex flex-wrap align-items-center gap-1">
+        ${mkOhChip('ALL', `Tất cả (${allOh.length} RD)`, '')}
+        ${mkOhChip('RAT_CAO', `🚨 Rất cao (${cntRC})`, 'chip-red')}
+        ${mkOhChip('CAO', `⚠️ Cao (${cntCao})`, 'chip-amber')}
+        ${mkOhChip('TRUNG_BINH', `🟡 Trung bình (${cntTB})`, 'chip-amber')}
+        ${mkOhChip('THAP', `ℹ️ Thấp (${cntThap})`, 'chip-blue')}
+      </div>
+      <div class="d-flex align-items-center gap-2">
+        <input type="text" id="txtSearchPerfWarnOh" value="${escPerfHtml(kwOh)}" class="form-control form-control-sm" style="width:190px; font-size:11.5px;" placeholder="Tìm tên, ID, quận..." oninput="window.renderBangCanhBaoPerfLive()">
+        <span class="badge bg-danger text-white py-1 px-2">Tổng ${oh.tongDon || 0} đơn OH</span>
+      </div>
+    </div>`;
+
+  if (filteredOh.length === 0) {
+    html += `<div class="bg-white rounded-3 border p-3 text-center text-muted small">Không có Rider nào khớp điều kiện lọc On-Hold.</div>`;
+  } else {
+    html += `
+      <div class="table-responsive bg-white rounded-3 border" style="max-height: 310px;">
+        <table class="table table-hover table-sm perf-alert-table align-middle mb-0 text-center">
+          <thead class="sticky-top">
+            <tr>
+              <th style="width:44px;">STT</th>
+              <th class="text-start">Rider (ID - Họ và tên)</th>
+              <th>Ca / Quận</th>
+              <th>Số đơn On-Hold</th>
+              <th>Tổng đơn</th>
+              <th>% Đạt</th>
+              <th>Mức độ cảnh báo</th>
+            </tr>
+          </thead>
+          <tbody>`;
+    filteredOh.forEach((r, idx) => {
+      const caBadge = (r.ca || '').includes('2') ? 'badge-cot2' : 'badge-cot1';
+      const safeT = `${r.id} - ${r.name} (On-Hold: ${r.onHold} đơn)`.replace(/'/g, "\\'");
+      html += `
+        <tr style="cursor:pointer;" onclick="window.xemChiTietDonPerformance('${escPerfHtml(r.id)}', '${safeT}', 'ON_HOLD')">
+          <td class="text-muted fw-semibold">${r.stt || (idx + 1)}</td>
+          <td class="text-start">
+            <div class="fw-bold text-dark" style="line-height:1.45;">${escPerfHtml(r.name)}</div>
+            <div class="text-primary fw-semibold" style="font-size:0.68rem;">${escPerfHtml(r.id)}</div>
+          </td>
+          <td>
+            ${r.ca && r.ca !== '—' ? `<span class="badge ${caBadge}" style="font-size:0.66rem;">${escPerfHtml(r.ca)}</span>` : ''}
+            <span class="small fw-semibold text-secondary ms-1">${escPerfHtml(rutGonTenQuanPerf(r.quanGiao))}</span>
+          </td>
+          <td><span class="badge bg-danger text-white px-2 py-1" style="font-size:0.78rem;">${r.onHold}</span></td>
+          <td class="fw-semibold text-dark">${r.assigned || '—'}</td>
+          <td class="fw-bold ${r.rate >= 90 ? 'text-success' : (r.rate >= 75 ? 'text-warning-emphasis' : 'text-danger')}">${escPerfHtml(r.rateStr || '—')}</td>
+          <td>${renderBadgeMucDoPerf(r.mucDo, r.levelKey)}</td>
+        </tr>`;
+    });
+    html += `</tbody></table></div>`;
+  }
+  wrap.innerHTML = html;
+};
+
+// ===== Ý TƯỞNG 1: NÚT 1 CHẠM COPY DANH SÁCH NHẮC NHỞ CHUẨN FORMAT ZALO =====
+function saoChepTextAnToanPerf(text, successMsg) {
+  const showOk = () => {
+    if (typeof kv2Notify === 'function') kv2Notify(successMsg, 'success');
+    else alert(successMsg);
+  };
+  if (navigator.clipboard && window.isSecureContext) {
+    navigator.clipboard.writeText(text).then(showOk).catch(() => {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); showOk(); } catch (e) {}
+      document.body.removeChild(ta);
+    });
+  } else {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand('copy'); showOk(); } catch (e) {}
+    document.body.removeChild(ta);
+  }
+}
+
+window.copyCanhBaoPerfZalo = function(tabOverride) {
+  const tab = tabOverride || currentPerfWarnTab || 'NGOAI_KHO';
+  const todayStr = new Date().toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' });
+  const cb = globalPerformanceData?.canhBaoVanHanh || {};
+
+  if (tab === 'NGOAI_KHO') {
+    const nk = cb.ngoaiKho || {};
+    const baseAll = (nk.allList && nk.allList.length > 0) ? nk.allList : (nk.top20List || []);
+    let list = currentPerfWarnNkFilter === 'TOP20' ? (nk.top20List || baseAll.slice(0, 20))
+      : (currentPerfWarnNkFilter === 'COT1' ? baseAll.filter(r => !(r.ca || '').includes('2'))
+      : (currentPerfWarnNkFilter === 'COT2' ? baseAll.filter(r => (r.ca || '').includes('2')) : baseAll));
+    if (list.length === 0) return (typeof kv2Notify === 'function' ? kv2Notify('Không có Rider quét ngoài kho để sao chép!', 'info') : null);
+    const lines = [
+      `⚠️ NHẮC NHỞ QUÉT HÀNG NGOÀI KHO / TRỄ COT (${todayStr})`,
+      `📌 Quy chuẩn: COT 1 sau 13h30 • COT 2 sau 17h30 | Tổng toàn KV2: ${nk.tongDon || 0} đơn`,
+      ...list.slice(0, 30).map((r, i) => `${i + 1}. ${r.name}${r.id ? ` (${r.id})` : ''} — ${r.ca || ''} ${rutGonTenQuanPerf(r.quanGiao)}: ${r.soDonNgoaiKho} đơn (${r.tyLeStr || '—'})${r.gioQuetMuonNhat ? ` • Muộn nhất ${r.gioQuetMuonNhat}` : ''}`),
+      `👉 Anh/em lưu ý quét hàng đúng khung giờ trong kho giúp Điều Phối KV2 nhé!`
+    ];
+    return saoChepTextAnToanPerf(lines.join('\n'), `✅ Đã sao chép danh sách ${Math.min(list.length, 30)} Rider Quét Ngoài Kho — Dán thẳng vào Zalo (Ctrl+V)!`);
+  }
+
+  if (tab === 'KHAC_KV') {
+    const list = cb.khacKhuVuc?.list || [];
+    if (list.length === 0) return saoChepTextAnToanPerf(`✅ ĐỐI SOÁT KV2 (${todayStr}): 0 Rider khu vực khác quét chéo hàng hôm nay!`, '✅ Đã sao chép báo cáo an toàn 0 đơn quét chéo!');
+    const lines = [
+      `🚨 CẢNH BÁO RIDER KHÁC KHU VỰC QUÉT HÀNG KV2 (${todayStr})`,
+      ...list.map((r, i) => `${i + 1}. ${r.name} (${r.id}) — ${r.soDonQuet} đơn • ${r.trangThai || 'Ngoài KV2'}`)
+    ];
+    return saoChepTextAnToanPerf(lines.join('\n'), `✅ Đã sao chép ${list.length} Rider khác khu vực — Dán thẳng vào Zalo!`);
+  }
+
+  if (tab === 'ON_HOLD') {
+    const allOh = cb.onHoldNhieu?.list || [];
+    const list = allOh.filter(r => currentPerfWarnOhLevel === 'ALL' || r.levelKey === currentPerfWarnOhLevel);
+    if (list.length === 0) return (typeof kv2Notify === 'function' ? kv2Notify('Không có Rider On-Hold phù hợp bộ lọc!', 'info') : null);
+    const lines = [
+      `⏸️ CẢNH BÁO RIDER CÓ ĐƠN ON-HOLD CAO (${todayStr})`,
+      `📊 Tổng: ${cb.onHoldNhieu?.tongDon || 0} đơn OH (${allOh.length} RD) — Đang trích ${Math.min(list.length, 25)} RD ưu tiên:`,
+      ...list.slice(0, 25).map((r, i) => `${i + 1}. ${r.name} (${r.id}) — ${r.ca || ''} ${rutGonTenQuanPerf(r.quanGiao)}: ${r.onHold} đơn OH (${r.mucDo || ''})`),
+      `👉 Nhờ anh/em xử lý dứt điểm đơn tồn/OH và báo cáo rõ lý do cho FTE phụ trách quận!`
+    ];
+    return saoChepTextAnToanPerf(lines.join('\n'), `✅ Đã sao chép ${Math.min(list.length, 25)} Rider On-Hold nhiều — Dán thẳng vào Zalo!`);
+  }
+
+  // ANOMALIES
+  const anom = globalOpsAnomaliesData || {};
+  const offScan = anom.offButScanned || [];
+  const bkNo = anom.bkAssignedNoScan || [];
+  const lines = [
+    `🔍 ĐỐI SOÁT BẤT THƯỜNG VẬN HÀNH KV2 (${todayStr} • ${anom.nowVNTime || ''})`,
+    `1) Rider lịch OFF nhưng vẫn quét hàng (${offScan.length} RD):`,
+    ...(offScan.length ? offScan.map((r, i) => `   - ${r.name} (${r.id} • ${r.ca}): Lịch ${r.offType} nhưng quét ${r.assigned} đơn`) : ['   - Không có']),
+    `2) Backup đã xếp tuyến nhưng chưa quét đơn (${bkNo.length} BK):`,
+    ...(bkNo.length ? bkNo.map((b, i) => `   - ${b.name} (${b.id} • ${b.ca}): Tuyến ${(b.routes || []).join(', ')}${b.isPastThreshold ? ' 🚨 QUÁ GIỜ' : ''}`) : ['   - Không có'])
+  ];
+  return saoChepTextAnToanPerf(lines.join('\n'), '✅ Đã sao chép báo cáo Đối soát OFF/BK — Dán thẳng vào Zalo!');
+};
+
+// ===== Ý TƯỞNG 2: NẠP ĐỐI SOÁT OFF/BK + CẢNH BÁO KHUNG GIỜ VÀNG 13h35 / 17h35 =====
+window.taiDuLieuDoiSoatBatThuongPerf = async function(force = false) {
+  try {
+    const res = await fetch(`${window.API_BASE}/ops-anomalies?${force ? 'force=1&' : ''}_t=${Date.now()}`, { cache: 'no-store' });
+    const data = await res.json();
+    if (!data || !data.success) return;
+    globalOpsAnomaliesData = data;
+    const totalAnom = (data.offButScanned?.length || 0) + (data.bkAssignedNoScan?.length || 0);
+    const bEl = document.getElementById('badgePerfWarnAnom');
+    if (bEl) {
+      bEl.innerText = `${totalAnom}`;
+      bEl.className = `badge ms-1 ${totalAnom > 0 ? 'bg-danger text-white' : 'bg-success text-white'}`;
+    }
+    if (currentPerfWarnTab === 'ANOMALIES') {
+      window.renderBangCanhBaoPerfLive();
+    }
+    // Tự động nhắc 1 lần mỗi ca khi đang ở khung giờ vàng (13h35 COT1 hoặc 17h35 COT2)
+    if (data.goldenWindow === 'COT1' || data.goldenWindow === 'COT2') {
+      const keyShown = `KV2_GOLDEN_ALERT_${data.todayDDMM}_${data.goldenWindow}`;
+      const s = data.summary || {};
+      if (!sessionStorage.getItem(keyShown) && (s.banNgoaiKho > 0 || s.offButScannedCount > 0 || s.bkNoScanLateCount > 0)) {
+        sessionStorage.setItem(keyShown, '1');
+        const caLbl = data.goldenWindow === 'COT1' ? 'COT 1 (sau 13h35)' : 'COT 2 (sau 17h35)';
+        if (typeof kv2Notify === 'function') {
+          kv2Notify(`⏰ Khung giờ vàng ${caLbl}: ${s.banNgoaiKho || 0} đơn ngoài kho • ${s.offButScannedCount || 0} RD OFF vẫn quét • ${s.bkNoScanLateCount || 0} BK quá giờ chưa quét!`, 'warning', 7000);
+        }
+      }
+    }
+  } catch (e) {}
+};
+
+// ===== Ý TƯỞNG 3: BÁO CÁO KPI & VI PHẠM TỔNG HỢP THEO THÁNG & QUẬN (EXCEL + ẢNH ZALO) =====
+window.taiBaoCaoKpiThang = async function(force = false, monthOverride = '') {
+  khoiTaoGiaoDienPerformanceDOM();
+  const tbody = document.getElementById('tbodyKpiMonthlyList');
+  if (tbody) {
+    tbody.innerHTML = '<tr><td colspan="13" class="py-4 text-muted"><span class="spinner-border spinner-border-sm text-primary me-2"></span>Đang tổng hợp KPI Hiệu suất + OFF đột xuất + Quét ngoài kho theo tháng...</td></tr>';
+  }
+  try {
+    const mParam = monthOverride ? `month=${encodeURIComponent(monthOverride)}&` : '';
+    const fParam = force ? 'force=1&' : '';
+    const res = await fetch(`${window.API_BASE}/kpi-monthly-summary?${mParam}${fParam}_t=${Date.now()}`, { cache: 'no-store' });
+    const data = await res.json();
+    if (!data || !data.success) {
+      if (tbody) tbody.innerHTML = `<tr><td colspan="13" class="py-4 text-danger">Lỗi tải báo cáo KPI: ${escPerfHtml(data?.message || '')}</td></tr>`;
+      return;
+    }
+    globalMonthlyKpiData = data;
+    monthlyKpiFilter.month = data.month || '';
+    const sel = document.getElementById('selKpiMonthlySelect');
+    if (sel) {
+      sel.innerHTML = (data.availableMonths || [data.month]).map(m => `<option value="${escPerfHtml(m)}" ${m === data.month ? 'selected' : ''}>Tháng ${escPerfHtml(m)}</option>`).join('');
+    }
+    window.locVaVeBaoCaoKpiThang();
+  } catch (e) {
+    if (tbody) tbody.innerHTML = `<tr><td colspan="13" class="py-4 text-danger">Lỗi kết nối máy chủ: ${escPerfHtml(e.message)}</td></tr>`;
+  }
+};
+
+window.chonQuanKpiThang = function(q) { monthlyKpiFilter.quan = q; window.locVaVeBaoCaoKpiThang(); };
+window.chonRankKpiThang = function(r) { monthlyKpiFilter.rank = r; window.locVaVeBaoCaoKpiThang(); };
+
+function layDanhSachKpiThangDaLoc() {
+  if (!globalMonthlyKpiData) return [];
+  const kw = (document.getElementById('txtSearchKpiMonth')?.value || '').trim().toLowerCase();
+  return (globalMonthlyKpiData.riders || []).filter(r => {
+    const okQ = monthlyKpiFilter.quan === 'ALL' || r.quan === monthlyKpiFilter.quan;
+    const okR = monthlyKpiFilter.rank === 'ALL' || r.rankKey === monthlyKpiFilter.rank;
+    const okK = !kw || `${r.id} ${r.name} ${r.quan} ${r.phuong} ${r.cot}`.toLowerCase().includes(kw);
+    return okQ && okR && okK;
+  });
+}
+
+window.locVaVeBaoCaoKpiThang = function() {
+  if (!globalMonthlyKpiData) return;
+  const d = globalMonthlyKpiData;
+  const distWrap = document.getElementById('kpiMonthDistrictRow');
+  if (distWrap) {
+    const s = d.summary || {};
+    distWrap.innerHTML = `
+      <div class="col-6 col-md-3"><div class="sheet-kpi-card perf-kpi-warn-ok" onclick="window.chonRankKpiThang('XUAT_SAC')"><div class="sheet-kpi-title text-success">🏆 XUẤT SẮC (Tháng ${escPerfHtml(d.month)})</div><div class="sheet-kpi-val text-success">${s.xuatSac || 0}</div><div class="sheet-kpi-sub">KPI ≥ 93 • 0 OFF đột xuất</div></div></div>
+      <div class="col-6 col-md-3"><div class="sheet-kpi-card sheet-kpi-q2" onclick="window.chonRankKpiThang('DAT_CHUAN')"><div class="sheet-kpi-title">✅ ĐẠT CHUẨN</div><div class="sheet-kpi-val text-primary">${s.datChuan || 0}</div><div class="sheet-kpi-sub">${d.daysInMonthCount || 0} ngày dữ liệu</div></div></div>
+      <div class="col-6 col-md-3"><div class="sheet-kpi-card perf-kpi-warn-amber" onclick="window.chonRankKpiThang('CAN_NHAC')"><div class="sheet-kpi-title text-warning-emphasis">⚠️ CẦN NHẮC NHỞ</div><div class="sheet-kpi-val" style="color:#d97706;">${s.canNhac || 0}</div><div class="sheet-kpi-sub">Có OFF đột xuất hoặc SCR &lt; 90%</div></div></div>
+      <div class="col-6 col-md-3"><div class="sheet-kpi-card perf-kpi-warn-red" onclick="window.chonRankKpiThang('VI_PHAM')"><div class="sheet-kpi-title text-danger">🚨 VI PHẠM NHIỀU</div><div class="sheet-kpi-val text-danger">${s.viPham || 0}</div><div class="sheet-kpi-sub">Tổng ${s.totalOffDotXuat || 0} đơn OFF đột xuất tháng</div></div></div>
+      <div class="col-12">
+        <div class="bg-white rounded-3 border p-2 d-flex flex-wrap gap-2 align-items-center" style="font-size:11.5px;">
+          <span class="fw-bold text-dark"><i class="bi bi-geo-alt-fill text-primary me-1"></i>Tổng hợp theo Quận:</span>
+          ${(d.districtSummary || []).map(q => `<span class="badge bg-light text-dark border py-1 px-2" style="cursor:pointer;" onclick="window.chonQuanKpiThang('${escPerfHtml(q.quan)}')"><b>${escPerfHtml(rutGonTenQuanPerf(q.quan))}</b>: ${q.riderCount} RD • SCR <b class="${q.scr >= 92 ? 'text-success' : 'text-danger'}">${q.scr}%</b> • Đột xuất <b class="text-danger">${q.offDotXuat}</b> • Vi phạm <b class="text-danger">${q.viPhamCount}</b></span>`).join('')}
+        </div>
+      </div>`;
+  }
+
+  const qChips = document.getElementById('kpiMonthQuanChips');
+  if (qChips) {
+    const quans = ['ALL', 'Quận 2', 'Quận 4', 'Quận 7', 'Quận 9', 'Bình Thạnh', 'Backup (BK)'];
+    qChips.innerHTML = quans.map(q => `<button type="button" class="kv2-chip chip-blue ${monthlyKpiFilter.quan === q ? 'is-active' : ''}" style="font-size:11px; padding:3px 10px;" onclick="window.chonQuanKpiThang('${q}')">${q === 'ALL' ? 'Toàn KV2' : rutGonTenQuanPerf(q)}</button>`).join('');
+  }
+  const rChips = document.getElementById('kpiMonthRankChips');
+  if (rChips) {
+    const ranks = [
+      { k: 'ALL', l: 'Tất cả', t: '' },
+      { k: 'VI_PHAM', l: '🚨 Vi phạm nhiều', t: 'chip-red' },
+      { k: 'CAN_NHAC', l: '⚠️ Cần nhắc', t: 'chip-amber' },
+      { k: 'XUAT_SAC', l: '🏆 Xuất sắc', t: 'chip-green' }
+    ];
+    rChips.innerHTML = ranks.map(r => `<button type="button" class="kv2-chip ${r.t} ${monthlyKpiFilter.rank === r.k ? 'is-active' : ''}" style="font-size:11px; padding:3px 10px;" onclick="window.chonRankKpiThang('${r.k}')">${r.l}</button>`).join('');
+  }
+
+  const list = layDanhSachKpiThangDaLoc();
+  const tbody = document.getElementById('tbodyKpiMonthlyList');
+  if (!tbody) return;
+  if (list.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="13" class="py-4 text-muted">Không có Rider nào khớp điều kiện lọc.</td></tr>';
+    return;
+  }
+  tbody.innerHTML = list.map((r, idx) => {
+    const caBadge = (r.cot || '').includes('2') ? 'badge-cot2' : 'badge-cot1';
+    const rankBadge = r.rankKey === 'XUAT_SAC' ? 'bg-success' : (r.rankKey === 'VI_PHAM' ? 'bg-danger' : (r.rankKey === 'CAN_NHAC' ? 'bg-warning text-dark' : 'bg-primary-subtle text-primary border border-primary-subtle'));
+    return `
+      <tr class="${r.rankKey === 'VI_PHAM' ? 'table-danger' : ''}">
+        <td class="text-muted">${idx + 1}</td>
+        <td class="text-start">
+          <div class="fw-bold text-dark perf-rider-name-safe">${escPerfHtml(r.name)}</div>
+          <div class="text-primary fw-semibold" style="font-size:0.68rem;">${escPerfHtml(r.id)}</div>
+        </td>
+        <td><span class="badge ${caBadge}">${escPerfHtml(r.cot)}</span></td>
+        <td class="text-start small fw-semibold">${escPerfHtml(rutGonTenQuanPerf(r.quan))} <span class="text-muted fw-normal">• ${escPerfHtml(r.phuong)}</span></td>
+        <td>${r.activeDays}</td>
+        <td class="fw-semibold">${r.totalAssign.toLocaleString('vi-VN')}</td>
+        <td class="fw-bold text-danger">${r.totalOh}</td>
+        <td><span class="badge ${r.scr >= 92 ? 'bg-success-subtle text-success' : (r.scr >= 88 ? 'bg-warning-subtle text-dark' : 'bg-danger text-white')}">${r.activeDays > 0 ? r.scr.toFixed(1) + '%' : '—'}</span></td>
+        <td>${r.offDotXuatThang > 0 ? `<span class="badge bg-danger">${r.offDotXuatThang} lần</span>` : '<span class="text-muted">0</span>'}</td>
+        <td>${r.tongNgayOffThang}</td>
+        <td>${r.ngoaiKhoHomNay > 0 ? `<span class="badge bg-warning text-dark">${r.ngoaiKhoHomNay}</span>` : '<span class="text-muted">0</span>'}</td>
+        <td class="fw-bold ${r.score >= 90 ? 'text-success' : (r.score >= 75 ? 'text-warning-emphasis' : 'text-danger')}">${r.score}</td>
+        <td><span class="badge ${rankBadge}">${escPerfHtml(r.rankLabel)}</span></td>
+      </tr>`;
+  }).join('');
+};
+
+window.xuatExcelBaoCaoKpiThang = function() {
+  const list = layDanhSachKpiThangDaLoc();
+  if (list.length === 0) return (typeof kv2Notify === 'function' ? kv2Notify('Không có dữ liệu để xuất Excel!', 'warning') : null);
+  const headers = ['STT', 'Mã ID', 'Họ và Tên', 'Ca', 'Quận', 'Phường', 'Ngày chạy', 'Tổng Assign', 'Tổng On-Hold', 'SCR (%)', 'OFF Đột Xuất (Tháng)', 'Tổng Ngày OFF', 'Quét Ngoài Kho (Hôm nay)', 'Điểm KPI', 'Xếp Loại'];
+  const escCsv = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const lines = [
+    headers.map(escCsv).join(','),
+    ...list.map((r, i) => [i + 1, r.id, r.name, r.cot, r.quan, r.phuong, r.activeDays, r.totalAssign, r.totalOh, r.scr, r.offDotXuatThang, r.tongNgayOffThang, r.ngoaiKhoHomNay, r.score, r.rankLabel].map(escCsv).join(','))
+  ];
+  const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `BaoCao_KPI_ViPham_KV2_${(monthlyKpiFilter.month || 'Thang').replace('/', '-')}_${monthlyKpiFilter.quan}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+  if (typeof kv2Notify === 'function') kv2Notify(`✅ Đã tải file Excel (.csv) gồm ${list.length} Rider!`, 'success');
+};
+
+window.chupAnhBaoCaoKpiThang = async function() {
+  const targetEl = document.getElementById('vungChupAnhKpiThangWrap');
+  if (!targetEl || typeof html2canvas !== 'function') {
+    return (typeof kv2Notify === 'function' ? kv2Notify('Trình duyệt chưa nạp thư viện chụp ảnh!', 'warning') : null);
+  }
+  const btn = document.getElementById('btnChupAnhKpiThang');
+  if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Đang chụp...'; }
+  try {
+    const canvas = await html2canvas(targetEl, { scale: 2, backgroundColor: '#f8fafc', useCORS: true });
+    canvas.toBlob(async (blob) => {
+      try {
+        if (navigator.clipboard && window.ClipboardItem) {
+          await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+          if (typeof kv2Notify === 'function') kv2Notify('✅ Đã sao chép Ảnh Báo Cáo KPI Tháng — Sang Zalo nhấn Ctrl + V để gửi!', 'success');
+        } else {
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(blob);
+          a.download = `BaoCao_KPI_KV2_${(monthlyKpiFilter.month || '').replace('/', '-')}.png`;
+          a.click();
+          if (typeof kv2Notify === 'function') kv2Notify('✅ Đã tải ảnh PNG Báo Cáo KPI Tháng!', 'success');
+        }
+      } catch (eCopy) {
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `BaoCao_KPI_KV2_${(monthlyKpiFilter.month || '').replace('/', '-')}.png`;
+        a.click();
+        if (typeof kv2Notify === 'function') kv2Notify('✅ Đã tải ảnh PNG Báo Cáo KPI Tháng!', 'success');
+      }
+    }, 'image/png');
+  } catch (e) {
+    if (typeof kv2Notify === 'function') kv2Notify('❌ Lỗi chụp ảnh: ' + e.message, 'danger');
+  } finally {
+    if (btn) { btn.disabled = false; btn.innerHTML = '<i class="bi bi-camera-fill me-1"></i>Chụp Ảnh Dán Zalo'; }
+  }
+};
+
+window.copyTopViPhamKpiZalo = function() {
+  const list = layDanhSachKpiThangDaLoc().filter(r => r.rankKey === 'VI_PHAM' || r.rankKey === 'CAN_NHAC');
+  if (list.length === 0) return (typeof kv2Notify === 'function' ? kv2Notify('Không có Rider vi phạm / cần nhắc trong bộ lọc hiện tại!', 'info') : null);
+  const lines = [
+    `🏆 TỔNG HỢP KPI & NHẮC NHỞ VI PHẠM THÁNG ${monthlyKpiFilter.month} (${monthlyKpiFilter.quan === 'ALL' ? 'TOÀN KV2' : monthlyKpiFilter.quan})`,
+    ...list.slice(0, 25).map((r, i) => `${i + 1}. ${r.name} (${r.id} • ${r.cot} • ${rutGonTenQuanPerf(r.quan)}): KPI ${r.score}đ | SCR ${r.scr.toFixed(1)}% | OH ${r.totalOh} | OFF đột xuất: ${r.offDotXuatThang} | ${r.rankLabel}`),
+    `👉 Đề nghị anh/em cải thiện tỷ lệ giao & hạn chế OFF đột xuất trong tháng!`
+  ];
+  saoChepTextAnToanPerf(lines.join('\n'), `✅ Đã sao chép ${Math.min(list.length, 25)} Rider cần nhắc/vi phạm tháng ${monthlyKpiFilter.month} — Dán Zalo!`);
 };
 
 function locDanhSachRiderPerf(list) {
@@ -1427,12 +2275,16 @@ function veMotBangCaPerf(tbodyId, badgeId, rawList, labelTongCa, caCode) {
     const quanBadgeCls = r.baseQuan === 'Quận 2' ? 'text-primary' : (r.baseQuan === 'Quận 4' ? 'text-warning text-dark' : (r.baseQuan === 'Quận 7' ? 'text-info text-dark' : (r.baseQuan === 'Quận 9' ? 'text-success' : (r.baseQuan === 'Bình Thạnh' ? 'text-danger' : 'text-secondary'))));
     const quanShort = rutGonTenQuanPerf(r.quanGiao);
 
+    const nkBadgeHtml = (r.ngoaiKhoCount && r.ngoaiKhoCount > 0)
+      ? ` <span class="badge bg-warning text-dark border border-warning ms-1" style="font-size:0.6rem; padding:1px 4px;" title="Quét ngoài kho / trễ COT (muộn nhất: ${escPerfHtml(r.gioQuetMuonNhat || '—')})" onclick="event.stopPropagation(); window.xemChiTietDonPerformance('${r.id}', '${safeTitle} - QUÉT NGOÀI KHO', 'NGOAI_KHO')">⚠️ ${r.ngoaiKhoCount} NK</span>`
+      : '';
+
     html += `
       <tr class="perf-rider-row" onclick="window.xemChiTietDonPerformance('${r.id}', '${safeTitle}', 'ALL')">
         <td class="text-muted small">${idx + 1}</td>
-        <td class="text-start text-truncate" title="${r.id} - ${r.name}">
-          <div class="fw-bold text-dark text-truncate" style="line-height:1.15;">${r.name}</div>
-          <div class="font-monospace text-primary fw-semibold" style="font-size:0.67rem; line-height:1.1;">${r.id}</div>
+        <td class="text-start" style="max-width:0;" title="${escPerfHtml(r.id)} - ${escPerfHtml(r.name)}">
+          <div class="fw-bold text-dark perf-rider-name-safe">${escPerfHtml(r.name)}</div>
+          <div class="font-monospace text-primary fw-semibold d-flex align-items-center flex-wrap gap-1" style="font-size:0.67rem; line-height:1.25;"><span>${escPerfHtml(r.id)}</span>${nkBadgeHtml}</div>
         </td>
         <td class="fw-semibold text-truncate ${quanBadgeCls}" title="${r.quanGiao}">${quanShort}</td>
         <td class="font-monospace fw-bold">
@@ -1476,11 +2328,15 @@ window.xemChiTietDonPerformance = async function(riderId, titleLabel, defaultSta
   bootstrap.Modal.getOrCreateInstance(modalEl).show();
 
   try {
-    const res = await fetch(`${window.API_BASE}/performance-rider-orders?riderId=${encodeURIComponent(riderId)}&ca=${encodeURIComponent(caFilter)}&_t=${Date.now()}`);
+    const modeQuery = (defaultStatus === 'NGOAI_KHO' || defaultStatus === 'CROSS_AREA') ? `&mode=${encodeURIComponent(defaultStatus)}` : '';
+    const res = await fetch(`${window.API_BASE}/performance-rider-orders?riderId=${encodeURIComponent(riderId)}&ca=${encodeURIComponent(caFilter)}${modeQuery}&_t=${Date.now()}`, { cache: 'no-store' });
     const data = await res.json();
     let orders = (data && Array.isArray(data.orders)) ? data.orders : [];
     if (defaultStatus === 'HV') {
       orders = orders.filter(o => (o.isHv || '').toLowerCase() === 'yes');
+      defaultStatus = 'ALL';
+    }
+    if (defaultStatus === 'CROSS_AREA') {
       defaultStatus = 'ALL';
     }
     currentPerfModalOrders = orders;
@@ -1489,6 +2345,8 @@ window.xemChiTietDonPerformance = async function(riderId, titleLabel, defaultSta
     document.getElementById('cntPerfModalDeliv').innerText = orders.filter(o => o.statusBucket === 'DELIVERED').length;
     document.getElementById('cntPerfModalIng').innerText = orders.filter(o => o.statusBucket === 'DELIVERING').length;
     document.getElementById('cntPerfModalHold').innerText = orders.filter(o => o.statusBucket === 'ON_HOLD').length;
+    const nkCntEl = document.getElementById('cntPerfModalNk');
+    if (nkCntEl) nkCntEl.innerText = orders.filter(o => o.isNgoaiKho).length;
 
     window.locTrangThaiDonTrongModalPerf(defaultStatus);
   } catch (e) {
@@ -1504,11 +2362,13 @@ window.locTrangThaiDonTrongModalPerf = function(statusKey) {
       if (st === 'DELIVERED') btn.className = 'btn btn-success fw-bold';
       else if (st === 'DELIVERING') btn.className = 'btn btn-warning text-dark fw-bold';
       else if (st === 'ON_HOLD') btn.className = 'btn btn-danger fw-bold';
+      else if (st === 'NGOAI_KHO') btn.className = 'btn btn-dark fw-bold';
       else btn.className = 'btn btn-primary fw-bold';
     } else {
       if (st === 'DELIVERED') btn.className = 'btn btn-outline-success fw-bold';
       else if (st === 'DELIVERING') btn.className = 'btn btn-outline-warning text-dark fw-bold';
       else if (st === 'ON_HOLD') btn.className = 'btn btn-outline-danger fw-bold';
+      else if (st === 'NGOAI_KHO') btn.className = 'btn btn-outline-dark fw-bold';
       else btn.className = 'btn btn-outline-primary fw-bold';
     }
   });
@@ -1521,8 +2381,9 @@ window.veBangDonTrongModalPerf = function() {
 
   const kw = (document.getElementById('txtSearchOrderPerfModal')?.value || '').trim().toLowerCase();
   const filtered = (currentPerfModalOrders || []).filter(o => {
-    const matchSt = currentPerfModalStatusFilter === 'ALL' || o.statusBucket === currentPerfModalStatusFilter;
-    const matchKw = !kw || `${o.shipmentId} ${o.zoneId} ${o.quan} ${o.phuong} ${o.driverName} ${o.onHoldReason} ${o.rawStatus}`.toLowerCase().includes(kw);
+    const matchSt = currentPerfModalStatusFilter === 'ALL'
+      || (currentPerfModalStatusFilter === 'NGOAI_KHO' ? Boolean(o.isNgoaiKho) : o.statusBucket === currentPerfModalStatusFilter);
+    const matchKw = !kw || `${o.shipmentId} ${o.zoneId} ${o.quan} ${o.phuong} ${o.driverName} ${o.onHoldReason} ${o.rawStatus} ${o.ngoaiKhoRule || ''}`.toLowerCase().includes(kw);
     return matchSt && matchKw;
   });
 
@@ -1541,9 +2402,12 @@ window.veBangDonTrongModalPerf = function() {
       : (o.statusBucket === 'DELIVERING' ? '<span class="badge bg-warning text-dark">Delivering</span>' : `<span class="badge bg-danger">${o.rawStatus || 'On-Hold'}</span>`);
     const loaiBadge = `<span class="badge ${o.loaiHang === 'MP' ? 'bg-success-subtle text-success border border-success-subtle' : 'bg-secondary-subtle text-secondary border'}">${o.loaiHang}</span>${isHv ? ' <span class="badge bg-danger text-white">HV</span>' : ''}`;
     const timeStr = o.statusBucket === 'ON_HOLD' ? (o.onHoldTime || o.deliveringTime || o.receivedTime) : (o.deliveringTime || o.receivedTime);
+    const nkFlagHtml = o.isNgoaiKho
+      ? `<div class="mt-1"><span class="badge bg-warning text-dark border border-danger" style="font-size:0.64rem;">⚠️ ${escPerfHtml(o.ngoaiKhoRule || 'Ngoài kho')}</span></div>`
+      : '';
 
     html += `
-      <tr class="${isHv ? 'table-warning' : ''}">
+      <tr class="${o.isNgoaiKho ? 'table-danger' : (isHv ? 'table-warning' : '')}">
         <td class="text-muted small">${idx + 1}</td>
         <td class="font-monospace fw-bold ${o.statusBucket === 'ON_HOLD' ? 'text-danger' : 'text-primary'}">${o.shipmentId}</td>
         <td>${stBadge}</td>
@@ -1551,7 +2415,7 @@ window.veBangDonTrongModalPerf = function() {
         <td class="font-monospace small">${o.zoneId || '—'}</td>
         <td class="text-start small fw-semibold">${o.quan} ${o.phuong ? '• ' + o.phuong : ''}</td>
         <td class="text-start small">${o.driverName} <span class="text-muted font-monospace">(${o.driverId})</span></td>
-        <td class="font-monospace small text-muted">${timeStr || '—'}</td>
+        <td class="font-monospace small ${o.isNgoaiKho ? 'text-danger fw-bold' : 'text-muted'}">${timeStr || '—'}${nkFlagHtml}</td>
         <td class="text-start small text-danger fw-semibold">${o.onHoldReason || ''}</td>
       </tr>`;
   });

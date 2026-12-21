@@ -2365,12 +2365,21 @@ async function moModalBackup(loaiBackup) {
   let danhSachBkDaGan = [];
   let lichSuGanDaChot = [];
   let tuyenDaGanKhac = [];
+  window.bkSmartHistory14d = window.bkSmartHistory14d || {};
   try {
-    const res = await fetch(`${API_BASE}/danh-sach-bk-da-gan?ngay=${encodeURIComponent(ngayXem)}&loai=${loaiBackup}&_t=${Date.now()}`);
+    const reqs = [fetch(`${API_BASE}/danh-sach-bk-da-gan?ngay=${encodeURIComponent(ngayXem)}&loai=${loaiBackup}&_t=${Date.now()}`)];
+    if (loaiBackup === 'DELI') {
+      reqs.push(fetch(`${API_BASE}/bk-smart-suggest?_t=${Date.now()}`));
+    }
+    const [res, resSmart] = await Promise.all(reqs);
     const data = await res.json();
     if (data && data.bkDaGan) danhSachBkDaGan = data.bkDaGan;
     if (data && data.lichSuGan) lichSuGanDaChot = data.lichSuGan;
     if (data && data.tuyenDaGan) tuyenDaGanKhac = data.tuyenDaGan;
+    if (resSmart) {
+      const smartJson = await resSmart.json().catch(() => null);
+      if (smartJson && smartJson.historyByBk) window.bkSmartHistory14d = smartJson.historyByBk;
+    }
   } catch (e) {}
   
   window.danhSachBkDaGanGlobal = danhSachBkDaGan;
@@ -2639,6 +2648,7 @@ function renderNoiDungCaAccordion(containerId, listOff, loaiBackup, caFilter) {
         <div class="card border-0 shadow-sm border-success h-100">
           <div class="card-header bg-success-subtle text-success py-1 fw-bold d-flex flex-wrap align-items-center gap-2" style="font-size:12px; min-height: 54px;">
             <span class="text-nowrap">🟢 ${loaiBackup === 'DELI' ? 'BACKUP SẴN SÀNG' : 'TẤT CẢ RIDER (ĐỂ GÁNH PICK)'}</span>
+            ${loaiBackup === 'DELI' ? `<button type="button" class="btn btn-xs btn-primary fw-bold py-0 px-2 shadow-sm" style="font-size:11px;" onclick="window.tuDongGoiYBackupThongMinh('${caFilter}')" title="Tự động ghép gợi ý Backup quen tuyến 14 ngày / cùng Quận / đang rảnh vào giỏ để duyệt">✨ Tự gợi ý BK</button>` : ''}
             <span class="badge bg-success ms-auto" id="countBkReady_${caFilter}">Khả dụng: ${listBkDiLam.length}</span>
             <div id="vungExitIsolation_${caFilter}"></div>
             ${loaiBackup === 'DELI' ? `
@@ -2682,6 +2692,7 @@ function renderNoiDungCaAccordion(containerId, listOff, loaiBackup, caFilter) {
               <div>
                 <div class="fw-bold ${bkGrp.isQuanBK ? 'text-success' : 'text-danger'}">${rd.name} ${roleBadge}${noteExtraBadge} <span class="bk-route-count-badge"></span></div>
                 <div class="small text-muted font-monospace">${rd.id} - <span class="text-dark fw-semibold">${escapeHtmlOffTip(tuyenHienTai || '')}</span></div>
+                <div class="bk-smart-score-tags mt-1"></div>
                 <div class="bk-assigned-routes-detail small mt-1"></div>
               </div>
               <i class="bi bi-circle text-muted fs-5 check-icon-bk"></i>
@@ -2903,9 +2914,163 @@ function chonRiderGhep(id, name, route, type, caFilter) {
   ['COT1', 'COT2'].forEach(ca => {
     window.capNhatTrangThaiCotPhai(ca);
     window.capNhatTrangThaiCotTrai(ca);
+    if (window.loaiBackupHienTai === 'DELI' && typeof window.capNhatGoiYBackupThongMinh === 'function') {
+      window.capNhatGoiYBackupThongMinh(ca);
+    }
   });
   capNhatGiaoDienGhepCap();
 }
+
+// ===== Ý TƯỞNG 4: GỢI Ý XẾP BACKUP THÔNG MINH (QUEN TUYẾN 14 NGÀY • CÙNG QUẬN • ĐANG RẢNH) =====
+window.tinhDiemGoiYBackup = function(bkRd, targetRoute, totalAssignedToday) {
+  let score = 0;
+  const tags = [];
+  const hist = (window.bkSmartHistory14d && window.bkSmartHistory14d[String(bkRd.id)]) || null;
+  const targetId = String(targetRoute?.id || '').trim();
+  const targetMeta = (ridersData || []).find(r => String(r.id) === targetId) || null;
+  const targetQuan = String(targetMeta?.quanDeli || targetRoute?.route || '').toLowerCase();
+  const targetPhuong = String(targetMeta?.phuongDeli || '').toLowerCase().trim();
+
+  // 1. Quen tuyến trong 14 ngày gần nhất (+50đ)
+  let familiarCount = 0;
+  if (hist) {
+    if (targetId && hist.byRiderId && hist.byRiderId[targetId]) {
+      familiarCount += hist.byRiderId[targetId];
+    }
+    if (familiarCount === 0 && targetPhuong && targetPhuong !== '-' && Array.isArray(hist.byRouteText)) {
+      const pClean = targetPhuong.replace(/^p\.\s*/i, '').trim();
+      if (pClean.length >= 2) {
+        familiarCount += hist.byRouteText.filter(t => t.includes(pClean)).length;
+      }
+    }
+  }
+  if (familiarCount > 0) {
+    score += 50 + Math.min(20, familiarCount * 4);
+    tags.push(`<span class="badge bg-primary text-white me-1" style="font-size:9.5px;">⭐ Quen tuyến (${familiarCount} lần/14ng)</span>`);
+  }
+
+  // 2. Cùng Quận hoạt động / Quận ở / Note BK (+30đ)
+  const bkQuanHay = `${bkRd.quanDeli || ''} ${bkRd.quanO || ''} ${bkRd.note || ''}`.toLowerCase();
+  const districtKeys = ['quận 2', 'quận 4', 'quận 7', 'quận 9', 'bình thạnh'];
+  const matchedQ = districtKeys.find(q => targetQuan.includes(q) && (bkQuanHay.includes(q) || (q === 'quận 2' && /\bq2\b/.test(bkQuanHay)) || (q === 'quận 4' && /\bq4\b/.test(bkQuanHay)) || (q === 'quận 7' && /\bq7\b/.test(bkQuanHay)) || (q === 'quận 9' && /\bq9\b/.test(bkQuanHay)) || (q === 'bình thạnh' && /\bbt\b/.test(bkQuanHay))));
+  if (matchedQ) {
+    score += 30;
+    const qShort = matchedQ.replace('quận ', 'Q.').replace('bình thạnh', 'B.Thạnh');
+    tags.push(`<span class="badge bg-info-subtle text-primary border border-info-subtle me-1" style="font-size:9.5px;">📍 Cùng ${qShort}</span>`);
+  }
+
+  // 3. Đang rảnh (0 tuyến) vs Đã nhận tuyến
+  if (totalAssignedToday === 0) {
+    score += 20;
+    tags.push(`<span class="badge bg-success-subtle text-success border border-success-subtle" style="font-size:9.5px;">✅ Đang rảnh</span>`);
+  } else {
+    score -= 40 * totalAssignedToday;
+  }
+
+  return { score, tags, familiarCount };
+};
+
+window.capNhatGoiYBackupThongMinh = function(caFilter) {
+  const tbody = document.getElementById(`tbody_${caFilter}_BK`);
+  if (!tbody) return;
+  const pendingForCa = (window.pendingLeftRoutes || []).filter(p => !p.caFilter || p.caFilter === caFilter);
+  const target = pendingForCa.length > 0 ? pendingForCa[pendingForCa.length - 1] : null;
+  const rows = Array.from(tbody.querySelectorAll('.tr-bk-item'));
+
+  const scored = rows.map((tr, origIdx) => {
+    const bkId = tr.id.replace('tr_bk_', '');
+    const tagBox = tr.querySelector('.bk-smart-score-tags');
+    if (!target) {
+      if (tagBox) tagBox.innerHTML = '';
+      return { tr, score: 0, origIdx };
+    }
+    const bkRd = (ridersData || []).find(r => String(r.id) === String(bkId));
+    if (!bkRd) return { tr, score: 0, origIdx };
+    const cartObj = window.cartGhepTuyen[bkId];
+    const lsObj = (window.lichSuGanGlobal || []).find(l => String(l.idBk) === String(bkId));
+    const totalGanh = ((cartObj && cartObj.routes) ? cartObj.routes.length : 0) + ((lsObj && lsObj.routes) ? lsObj.routes.length : 0);
+    const res = window.tinhDiemGoiYBackup(bkRd, target, totalGanh);
+    if (tagBox) {
+      tagBox.innerHTML = res.tags.length > 0 ? res.tags.join('') : '';
+    }
+    return { tr, score: res.score, origIdx };
+  });
+
+  if (target) {
+    scored.sort((a, b) => b.score - a.score || a.origIdx - b.origIdx);
+    scored.forEach(item => tbody.appendChild(item.tr));
+  }
+};
+
+window.tuDongGoiYBackupThongMinh = function(caFilter) {
+  const ngayXem = document.getElementById('selectNgayTongQuanOff')?.value || '';
+  const listOffCa = caFilter === 'COT1' ? (window.dataBackupDeliCot1 || []) : (window.dataBackupDeliCot2 || []);
+  const unassignedOff = listOffCa.filter(rd => {
+    const isInSheet = (window.danhSachTuyenDaGanGlobal || []).includes(String(rd.id));
+    const isInCart = Boolean(window.timNguoiDangGanhTuyen(rd.id));
+    return !isInSheet && !isInCart;
+  });
+  if (unassignedOff.length === 0) {
+    if (typeof kv2Notify === 'function') kv2Notify(`✅ Ca ${caFilter} không còn tuyến OFF trống cần gợi ý!`, 'info');
+    return;
+  }
+
+  const availableBks = (ridersData || []).filter(rd => {
+    if (!laRiderBackupBatKy(rd)) return false;
+    if (!rd.ca.includes(caFilter === 'COT1' ? '1' : '2')) return false;
+    const sched = (rd.dailySchedule && rd.dailySchedule[ngayXem]) ? rd.dailySchedule[ngayXem].toLowerCase() : '';
+    if (sched.includes('off')) return false;
+    const cartObj = window.cartGhepTuyen[rd.id];
+    const lsObj = (window.lichSuGanGlobal || []).find(l => String(l.idBk) === String(rd.id));
+    const totalGanh = ((cartObj && cartObj.routes) ? cartObj.routes.length : 0) + ((lsObj && lsObj.routes) ? lsObj.routes.length : 0);
+    return totalGanh === 0;
+  });
+
+  if (availableBks.length === 0) {
+    if (typeof kv2Notify === 'function') kv2Notify(`⚠️ Ca ${caFilter} hiện không còn Backup nào đang rảnh (0 tuyến)!`, 'warning');
+    return;
+  }
+
+  const usedBkIds = new Set();
+  let matchedCount = 0;
+
+  unassignedOff.forEach(offRd => {
+    const routeName = `${offRd.quanDeli || ''} ${offRd.phuongDeli ? '(' + offRd.phuongDeli + ')' : ''}`.trim() || offRd.name;
+    let bestBk = null;
+    let bestScore = -9999;
+
+    availableBks.forEach(bk => {
+      if (usedBkIds.has(String(bk.id))) return;
+      const ev = window.tinhDiemGoiYBackup(bk, { id: offRd.id, route: routeName }, 0);
+      if (ev.score > bestScore) {
+        bestScore = ev.score;
+        bestBk = bk;
+      }
+    });
+
+    if (bestBk) {
+      usedBkIds.add(String(bestBk.id));
+      window.cartGhepTuyen[bestBk.id] = {
+        bkId: bestBk.id,
+        bkName: bestBk.name,
+        routes: [{ id: offRd.id, name: offRd.name, route: routeName, type: 'OFF' }]
+      };
+      matchedCount++;
+    }
+  });
+
+  if (matchedCount > 0) {
+    luuSessionGioGanNgam();
+    ['COT1', 'COT2'].forEach(ca => {
+      window.capNhatTrangThaiCotPhai(ca);
+      window.capNhatTrangThaiCotTrai(ca);
+    });
+    capNhatGiaoDienGhepCap();
+    if (typeof kv2Notify === 'function') {
+      kv2Notify(`✨ Đã tự gợi ý ghép ${matchedCount} tuyến trống cho ${caFilter} (ưu tiên Quen tuyến 14 ngày → Cùng Quận → Đang rảnh). Kiểm tra lại rồi bấm Lưu!`, 'success', 5500);
+    }
+  }
+};
 
 // CẬP NHẬT CỘT PHẢI: HIỂN THỊ RÕ 1 NGƯỜI ĐANG GÁNH BAO NHIÊU TUYẾN & CHI TIẾT TUYẾN
 window.capNhatTrangThaiCotPhai = function(caFilter) {
@@ -3090,6 +3255,9 @@ window.xoaKhoiGioGhep = function(bkId, e) {
   ['COT1', 'COT2'].forEach(ca => {
     window.capNhatTrangThaiCotPhai(ca);
     window.capNhatTrangThaiCotTrai(ca);
+    if (window.loaiBackupHienTai === 'DELI' && typeof window.capNhatGoiYBackupThongMinh === 'function') {
+      window.capNhatGoiYBackupThongMinh(ca);
+    }
   });
   capNhatGiaoDienGhepCap();
 };

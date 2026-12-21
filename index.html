@@ -58,6 +58,7 @@
       color: var(--canvas-text);
       font-family: var(--kv2-font-sans);
       font-variant-numeric: tabular-nums;
+      line-height: 1.5;
       letter-spacing: -0.006em;
       -webkit-font-smoothing: antialiased;
       -moz-osx-font-smoothing: grayscale;
@@ -68,6 +69,16 @@
       font-family: var(--kv2-font-sans);
     }
 
+    /* CHỐNG CẮT DẤU TIẾNG VIỆT IN HOA (Ế, Ề, Ễ, Ắ, Ằ, Ổ, Ứ, Ữ...) khi kết hợp overflow:hidden / text-truncate */
+    .text-truncate {
+      line-height: 1.5 !important;
+      padding-top: 2px !important;
+      padding-bottom: 1px !important;
+    }
+    table th, table td {
+      line-height: 1.42;
+    }
+
     .font-monospace, code, pre, kbd, samp, .kv2-kbd {
       font-family: var(--kv2-font-sans) !important;
       font-variant-numeric: tabular-nums;
@@ -75,6 +86,7 @@
 
     h1, h2, h3, h4, h5, h6, .modal-title, .brand-title, .fw-bold {
       letter-spacing: -0.012em;
+      line-height: 1.38;
     }
 
     /* Chuẩn hóa khoảng thở, bo góc & độ rõ toàn app */
@@ -1697,6 +1709,11 @@
         <i class="bi bi-arrows-fullscreen"></i>
       </button>
 
+      <!-- Bảng Điều Hành TV 60s -->
+      <button type="button" class="kv2-nav-icon-btn" id="btnOpenTvModeTop" onclick="window.moCheDoManHinhTvKv2()" title="Bật Bảng Điều Hành TV / Màn hình lớn (Tự cập nhật 60s)">
+        <i class="bi bi-tv-fill text-warning"></i>
+      </button>
+
       <!-- Làm mới dữ liệu -->
       <button type="button" class="kv2-nav-icon-btn" onclick="lamMoiDuLieu()" title="Tải lại dữ liệu mới nhất">
         <i class="bi bi-arrow-clockwise"></i>
@@ -3169,6 +3186,16 @@
                 </button>
               </div>
 
+              <!-- NÚT ĐỔI NGÀY OFF / HỦY OFF ĐI LÀM BÙ NGAY TRÊN HỒ SƠ RIDER -->
+              <div class="border rounded-3 p-2 bg-white border-info d-flex align-items-center justify-content-between gap-2 shadow-sm"
+                   style="cursor:pointer; border-left: 4px solid #0284c7 !important;" onclick="window.moModalDoiNgayOffRider()">
+                <div class="small" style="line-height: 1.35;">
+                  <div class="fw-bold" style="font-size: 11.5px; color:#0369a1;"><i class="bi bi-arrow-left-right me-1"></i>Đổi ngày OFF / Hủy OFF đi làm bù</div>
+                  <div class="text-muted" style="font-size: 10px;">Đổi ngày đã chốt sang ngày khác (tự check slot) hoặc đăng ký đi làm bù</div>
+                </div>
+                <span class="badge bg-info text-dark px-2 py-2 flex-shrink-0 fw-bold" style="font-size: 10px;">Đổi / Làm bù →</span>
+              </div>
+
               <!-- DẢI XEM NHANH 7 SLOT LỊCH TUẦN SAU NGAY TẠI TRANG CHỦ RIDER -->
               <div class="border rounded-3 p-2 bg-light">
                 <div class="d-flex justify-content-between align-items-center flex-wrap gap-1 mb-2">
@@ -3407,6 +3434,11 @@
 
             <div class="small fw-bold text-secondary text-uppercase mb-2" style="font-size:11px;">Tiện ích hệ thống</div>
             <div class="row g-2">
+              <div class="col-12">
+                <button type="button" class="btn btn-sm btn-dark text-warning fw-bold w-100 py-2 shadow-sm" data-bs-dismiss="modal" onclick="window.moCheDoManHinhTvKv2()">
+                  <i class="bi bi-tv-fill me-1"></i>📺 Bảng Điều Hành TV / Màn hình lớn (Auto 60s)
+                </button>
+              </div>
               <div class="col-6">
                 <button type="button" class="btn btn-sm btn-success fw-bold w-100 py-2 shadow-sm" data-bs-dismiss="modal" onclick="lamMoiDuLieu()">
                   <i class="bi bi-arrow-clockwise me-1"></i>Làm mới dữ liệu
@@ -3463,6 +3495,45 @@
         <div class="text-center py-5 text-muted">Đang tải dữ liệu...</div>
       </div>
     </div>
+
+  <!-- MODAL ĐỔI NGÀY OFF / HỦY OFF ĐI LÀM BÙ CHO RIDER -->
+  <div class="modal fade" id="modalRiderDoiNgayOff" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content border-0 shadow-lg">
+        <div class="modal-header text-white py-2 px-3" style="background: linear-gradient(135deg, #0369a1 0%, #2563eb 100%);">
+          <h6 class="modal-title fw-bold mb-0"><i class="bi bi-arrow-left-right me-2"></i>ĐỔI NGÀY OFF / HỦY OFF ĐI LÀM BÙ</h6>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body p-3">
+          <div class="d-flex flex-wrap gap-2 mb-3">
+            <button type="button" class="kv2-chip chip-blue is-active flex-fill" id="chipSwapModeDoi" onclick="window.chonCheDoDoiNgayOffRider('DOI_NGAY')">
+              🔄 Đổi sang ngày OFF khác
+            </button>
+            <button type="button" class="kv2-chip chip-green flex-fill" id="chipSwapModeLamBu" onclick="window.chonCheDoDoiNgayOffRider('LAM_BU')">
+              💪 Hủy OFF đi làm bù
+            </button>
+          </div>
+          <div class="mb-2">
+            <label class="form-label small fw-bold text-dark mb-1">1. Chọn ngày OFF hiện tại cần đổi / hủy:</label>
+            <select id="selSwapOldOffDate" class="form-select form-select-sm fw-bold" onchange="window.onChonNgayCuSwapOff(this.value)"></select>
+            <input type="date" id="inpSwapOldOffManual" class="form-control form-control-sm mt-2 d-none">
+          </div>
+          <div class="mb-2" id="wrapSwapNewOffDate">
+            <label class="form-label small fw-bold text-primary mb-1">2. Chọn ngày OFF mới muốn đổi sang:</label>
+            <input type="date" id="inpSwapNewOffDate" class="form-control form-control-sm fw-bold">
+            <div class="form-text" style="font-size:11px;">Hệ thống tự kiểm tra trùng slot nhóm/phường &amp; khi FTE duyệt sẽ tự xóa ngày OFF cũ, điền ngày OFF mới trên cả 2 Sheet.</div>
+          </div>
+          <div class="mb-3">
+            <label class="form-label small fw-bold text-dark mb-1" id="lblSwapOffReason">Lý do xin đổi ngày OFF (Bắt buộc):</label>
+            <textarea id="txtSwapOffReason" class="form-control form-control-sm" rows="2" placeholder="VD: Bận việc gia đình đột xuất nên xin dời ngày nghỉ..."></textarea>
+          </div>
+          <button type="button" id="btnSubmitSwapOffRider" class="btn btn-primary fw-bold w-100 py-2" onclick="window.guiYeuCauDoiNgayOffRider()">
+            <i class="bi bi-arrow-left-right me-1"></i>Gửi yêu cầu Đổi ngày OFF
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <!-- MODAL ĐIỀN ĐƠN OFF CÁ NHÂN -->
   <div class="modal fade" id="modalRiderDangKyOff" tabindex="-1" aria-hidden="true">
@@ -3822,13 +3893,13 @@
             </div>
             <div class="d-flex flex-wrap align-items-center gap-3 small fw-semibold text-secondary px-1">
               <label class="form-check-label d-flex align-items-center gap-1" style="cursor:pointer;">
-                <input type="checkbox" class="form-check-input mt-0" id="chkImgShowPhuong" checked onchange="veKhungAnhBaoCaoPending()"> Chi tiết phường
+                <input type="checkbox" class="form-check-input mt-0" id="chkImgShowPhuong" onchange="veKhungAnhBaoCaoPending()"> Chi tiết phường
               </label>
               <label class="form-check-label d-flex align-items-center gap-1" style="cursor:pointer;">
-                <input type="checkbox" class="form-check-input mt-0" id="chkImgShowRider" checked onchange="veKhungAnhBaoCaoPending()"> RD phụ trách
+                <input type="checkbox" class="form-check-input mt-0" id="chkImgShowRider" onchange="veKhungAnhBaoCaoPending()"> RD phụ trách
               </label>
               <label class="form-check-label d-flex align-items-center gap-1" style="cursor:pointer;">
-                <input type="checkbox" class="form-check-input mt-0" id="chkImgShowHv" checked onchange="veKhungAnhBaoCaoPending()"> Kèm đơn HV
+                <input type="checkbox" class="form-check-input mt-0" id="chkImgShowHv" onchange="veKhungAnhBaoCaoPending()"> Kèm đơn HV
               </label>
             </div>
           </div>
@@ -4796,10 +4867,11 @@
       }
     };
   </script>
-  <script src="/js/lich-off.js?v=20261221m"></script>
+  <script src="/js/lich-off.js?v=20261221o"></script>
   <script src="/js/thong-tin-rider.js?v=20261221h"></script>
-  <script src="/js/profile_rider.js?v=20261221k"></script>
-  <script src="/js/performance_rider.js?v=20261110"></script>
+  <script src="/js/profile_rider.js?v=20261221o"></script>
+  <script src="/js/performance_rider.js?v=20261221o"></script>
+  <script src="/js/tv-dashboard.js?v=20261221o"></script>
   <script src="/js/doi-des.js?v=20261220"></script>
   <script src="/js/lich-xe.js?v=20261220"></script>
 
@@ -8689,6 +8761,11 @@ let currentUser = null;
 
     function moModalTaoAnhBaoCaoPending() {
       currentBaoCaoAnhScope = 'ALL';
+      // Mặc định bỏ toàn bộ dấu tick khi mở hộp Tạo Ảnh Báo Cáo (chỉ hiện tổng quan gọn sạch, cần mục nào mới tick thêm)
+      ['chkImgShowPhuong', 'chkImgShowRider', 'chkImgShowHv'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.checked = false;
+      });
       capNhatNutPhamViBaoCaoAnh();
       veKhungAnhBaoCaoPending();
 loadTodayBackupDeliAssignments().then(() => veKhungAnhBaoCaoPending());
@@ -8714,9 +8791,9 @@ loadTodayBackupDeliAssignments().then(() => veKhungAnhBaoCaoPending());
       const box = document.getElementById('khungChupAnhBaoCaoPending');
       if (!box) return;
 
-      const showPhuong = document.getElementById('chkImgShowPhuong')?.checked ?? true;
-      const showRider = document.getElementById('chkImgShowRider')?.checked ?? true;
-      const showHv = document.getElementById('chkImgShowHv')?.checked ?? true;
+      const showPhuong = document.getElementById('chkImgShowPhuong')?.checked ?? false;
+      const showRider = document.getElementById('chkImgShowRider')?.checked ?? false;
+      const showHv = document.getElementById('chkImgShowHv')?.checked ?? false;
 
       const uniqueOrders = [...new Map((cachedInboundOrders || []).map(item => [item.shipmentId, item])).values()];
       const nowStr = new Date().toLocaleString('vi-VN', { hour12: false });
