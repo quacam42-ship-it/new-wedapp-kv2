@@ -77,6 +77,68 @@ app.post('/api/auth/change-password', loginLimiter);
 app.post('/api/auth/register-fte', loginLimiter);
 app.post('/api/diem-danh', diemDanhLimiter);
 
+// ================= BỘ ĐỆM FILE TĨNH NÉN SẴN TRONG RAM (BROTLI + GZIP + ETAG 304) =================
+// Đặt TRƯỚC express.static để 300 người mở web cùng lúc KHÔNG tốn CPU nén lại index.html (563KB) & lich-off.js (533KB) -> < 15ms đồng đều!
+const staticAssetPackCache = new Map();
+function getStaticAssetPack(absPath, contentType) {
+  const stat = fs.statSync(absPath);
+  const cached = staticAssetPackCache.get(absPath);
+  if (cached && cached.mtimeMs === stat.mtimeMs && cached.size === stat.size) {
+    return cached;
+  }
+  const rawBuf = fs.readFileSync(absPath);
+  const etag = `W/"${crypto.createHash('md5').update(rawBuf).digest('hex')}"`;
+  const gzipBuf = rawBuf.length >= 1024 ? zlib.gzipSync(rawBuf, { level: 6 }) : null;
+  let brBuf = null;
+  if (rawBuf.length >= 1024 && typeof zlib.brotliCompressSync === 'function') {
+    try {
+      brBuf = zlib.brotliCompressSync(rawBuf, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 4 } });
+    } catch (e) { brBuf = null; }
+  }
+  const entry = { mtimeMs: stat.mtimeMs, size: stat.size, contentType, rawBuf, gzipBuf, brBuf, etag };
+  staticAssetPackCache.set(absPath, entry);
+  return entry;
+}
+
+function sendStaticAssetPack(req, res, absPath, contentType, cacheControlHeader) {
+  try {
+    const pack = getStaticAssetPack(absPath, contentType);
+    res.setHeader('Content-Type', pack.contentType);
+    res.setHeader('Cache-Control', cacheControlHeader);
+    res.setHeader('ETag', pack.etag);
+    res.setHeader('Vary', 'Accept-Encoding');
+    const inm = req.headers['if-none-match'];
+    if (inm && String(inm).replace(/W\//gi, '').includes(pack.etag.replace(/W\//gi, ''))) {
+      return res.status(304).end();
+    }
+    const ae = String(req.headers['accept-encoding'] || '');
+    if (pack.brBuf && ae.includes('br')) {
+      res.setHeader('Content-Encoding', 'br');
+      res.setHeader('Content-Length', String(pack.brBuf.length));
+      return res.status(200).end(pack.brBuf);
+    }
+    if (pack.gzipBuf && ae.includes('gzip')) {
+      res.setHeader('Content-Encoding', 'gzip');
+      res.setHeader('Content-Length', String(pack.gzipBuf.length));
+      return res.status(200).end(pack.gzipBuf);
+    }
+    res.setHeader('Content-Length', String(pack.rawBuf.length));
+    return res.status(200).end(pack.rawBuf);
+  } catch (e) {
+    return res.sendFile(absPath);
+  }
+}
+
+// Phục vụ toàn bộ /js/*.js bằng RAM nén sẵn Brotli/Gzip + immutable 1 năm khi có ?v=... (chạy TRƯỚC express.static!)
+app.get('/js/:filename', (req, res, next) => {
+  const safeName = path.basename(String(req.params.filename || ''));
+  if (!safeName.endsWith('.js') || safeName.includes('..')) return next();
+  const absPath = path.join(__dirname, 'public', 'js', safeName);
+  if (!fs.existsSync(absPath)) return next();
+  const cc = req.query.v ? 'public, max-age=31536000, immutable' : 'public, max-age=86400';
+  return sendStaticAssetPack(req, res, absPath, 'application/javascript; charset=utf-8', cc);
+});
+
 // 5. CHỈ công khai thư mục public/ (ĐÃ XÓA express.static(__dirname) để khóa lộ server.js & service_account.json)
 app.use(express.static(path.join(__dirname, 'public'), {
   maxAge: '1d',
@@ -109,6 +171,7 @@ const SPREADSHEET_TONG_QUAN_ID = process.env.SHEET_ID_TONG_QUAN || '1egevDkO38ji
 const SPREADSHEET_ANH_ID = '1p6zmz_WBqq7SBxrwonwRkrI01Ev-LdV7T1UQyWT9Pw4';
 const SPREADSHEET_ACCOUNT_ID = '11LnKW1wqrD9-jwoCLkgYc1OGGmSWb5vIj5GZGaBWfmw';
 const SPREADSHEET_INBOUND_COT_ID = '1GIbBPQ1Mp46CyT9T-AurNDCyCA52VZkrp4IBOnQAjow';
+const SPREADSHEET_VI_PHAM_ID = process.env.SHEET_ID_VI_PHAM || '1BCDLa-tnO2iFsaJXv5K5J63djVWPr89yPcLBQQjEP4Y';
 
 // ================= HỆ THỐNG XÁC THỰC JWT COOKIE + PHÂN QUYỀN RBAC + BCRYPT =================
 const AUTH_COOKIE_NAME = 'kv2_session';
@@ -753,18 +816,15 @@ sheets.spreadsheets.batchUpdate = async (params) => {
 
 
 app.get(['/', '/index.html'], (req, res) => {
-  res.setHeader('Cache-Control', 'no-cache');
-  res.sendFile(path.join(__dirname, 'index.html'));
+  return sendStaticAssetPack(req, res, path.join(__dirname, 'index.html'), 'text/html; charset=utf-8', 'no-cache');
 });
 
 app.get(['/diem-danh', '/diem-danh.html'], (req, res) => {
-  res.setHeader('Cache-Control', 'no-cache');
-  res.sendFile(path.join(__dirname, 'diem-danh.html'));
+  return sendStaticAssetPack(req, res, path.join(__dirname, 'diem-danh.html'), 'text/html; charset=utf-8', 'no-cache');
 });
 
 app.get(['/rd-dashboard', '/rd-dashboard.html'], (req, res) => {
-  res.setHeader('Cache-Control', 'no-cache');
-  res.sendFile(path.join(__dirname, 'rd-dashboard.html'));
+  return sendStaticAssetPack(req, res, path.join(__dirname, 'rd-dashboard.html'), 'text/html; charset=utf-8', 'no-cache');
 });
 
 // TRANG QUẢN LÝ TÀI KHOẢN & CẤP LẠI MẬT KHẨU — KHÓA CỨNG CHỈ SUPER_ADMIN MỚI TRUY CẬP ĐƯỢC
@@ -1113,9 +1173,14 @@ let lastRiderExtraFetchTime = 0;
 
 async function fetchRiderDataCached(force = false) {
   const now = Date.now();
-  if (!force && cachedRiderDataResponse && (now - lastRiderDataFetchTime < 45000)) {
+  const age = now - lastRiderDataFetchTime;
+  // STALE-WHILE-REVALIDATE (SWR): Nếu cache còn mới (<45s) trả ngay; nếu 45s..5 phút VẪN TRẢ NGAY <1ms từ RAM và tự nạp mới ngầm phía sau (300 user KHÔNG BAO GIỜ phải đợi!)
+  if (!force && cachedRiderDataResponse && age < 300000) {
     if (!cachedRiderDataPack || cachedRiderDataPack.data !== cachedRiderDataResponse) {
       cachedRiderDataPack = buildJsonPack(cachedRiderDataResponse);
+    }
+    if (age >= 45000 && !riderDataInFlight) {
+      fetchRiderDataCached(true).catch(() => {});
     }
     return cachedRiderDataPack;
   }
@@ -2074,15 +2139,42 @@ function laNgayHomNayVN(strDate, todayParts) {
 app.get('/api/performance-data', requireMenuView('performance'), async (req, res) => {
   try {
     const nowMs = Date.now();
-    if (!req.query.force && lastValidPerformancePack && (nowMs - lastPerfComputeTime < 25000)) {
+    const force = req.query.force === '1';
+    const ageMs = nowMs - lastPerfComputeTime;
+    // SWR: Trong 5 phút trả ngay bản Pre-Gzip từ RAM (<2ms) cho cả 300 user; quá 30s tự làm mới ngầm 1 luồng duy nhất!
+    if (!force && lastValidPerformancePack && ageMs < 300000) {
+      if (ageMs >= 30000 && !perfComputeInFlight) {
+        triggerPerformanceComputeBackground();
+      }
       return sendJsonPack(req, res, lastValidPerformancePack);
     }
-    if (!req.query.force && perfComputeInFlight) {
+    if (!force && perfComputeInFlight) {
       const sharedPack = await perfComputeInFlight;
       return sendJsonPack(req, res, sharedPack);
     }
 
-    const computeJob = (async () => {
+    const computeJob = runPerformanceDataComputeJob();
+    perfComputeInFlight = computeJob;
+    const finalPack = await computeJob;
+    return sendJsonPack(req, res, finalPack);
+  } catch (error) {
+    console.warn('Lỗi đọc Performance:', error.message);
+    if (lastValidPerformanceResponse) {
+      return res.json({ ...lastValidPerformanceResponse, restoredFromCache: true });
+    }
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+function triggerPerformanceComputeBackground() {
+  if (perfComputeInFlight) return perfComputeInFlight;
+  const p = runPerformanceDataComputeJob().catch(() => null);
+  perfComputeInFlight = p;
+  return p;
+}
+
+function runPerformanceDataComputeJob() {
+  return (async () => {
     const meta = await sheets.spreadsheets.get({
       spreadsheetId: SPREADSHEET_TONG_QUAN_ID,
       fields: 'sheets.properties(title,sheetId)'
@@ -2986,17 +3078,7 @@ app.get('/api/performance-data', requireMenuView('performance'), async (req, res
     })().finally(() => {
       perfComputeInFlight = null;
     });
-    perfComputeInFlight = computeJob;
-    const finalPack = await computeJob;
-    return sendJsonPack(req, res, finalPack);
-  } catch (error) {
-    console.warn('Lỗi đọc Performance:', error.message);
-    if (lastValidPerformanceResponse) {
-      return res.json({ ...lastValidPerformanceResponse, restoredFromCache: true });
-    }
-    res.status(500).json({ success: false, error: error.message });
-  }
-});
+}
 
 // 2.1 API: XEM CHI TIẾT MÃ ĐƠN CỦA TỪNG RIDER (HỖ TRỢ LỌC NGOÀI KHO / QUÉT CHÉO KV)
 app.get('/api/performance-rider-orders', requireMenuView('performance'), async (req, res) => {
@@ -3103,19 +3185,43 @@ async function sendHangHoaForRequest(req, res, pack) {
   return sendJsonPack(req, res, pack);
 }
 
-// 3. API: HÀNG HÓA - ĐỌC ĐỒNG THỜI "DATA INBOUND" & BẢNG "BÀN GIAO HV" TRÊN "PENDING ATTEMPT"
+// 3. API: HÀNG HÓA - ĐỌC ĐỒNG THỜI "DATA INBOUND" & BẢNG "BÀN GIAO HV" TRÊN "PENDING ATTEMPT" (SWR + PRE-GZIP)
 app.get('/api/hang-hoa-data', requireAuth, async (req, res) => {
   try {
     const nowMs = Date.now();
-    if (!req.query.force && lastValidHangHoaPack && (nowMs - lastHangHoaComputeTime < 20000)) {
+    const force = req.query.force === '1';
+    const ageMs = nowMs - lastHangHoaComputeTime;
+    if (!force && lastValidHangHoaPack && ageMs < 300000) {
+      if (ageMs >= 25000 && !hangHoaComputeInFlight) {
+        triggerHangHoaComputeBackground();
+      }
       return await sendHangHoaForRequest(req, res, lastValidHangHoaPack);
     }
-    if (!req.query.force && hangHoaComputeInFlight) {
+    if (!force && hangHoaComputeInFlight) {
       const sharedPack = await hangHoaComputeInFlight;
       return await sendHangHoaForRequest(req, res, sharedPack);
     }
 
-    const computeJob = (async () => {
+    const computeJob = runHangHoaComputeJob();
+    hangHoaComputeInFlight = computeJob;
+    const finalPack = await computeJob;
+    return await sendHangHoaForRequest(req, res, finalPack);
+  } catch (error) {
+    console.warn('Lỗi đọc Hàng Hóa:', error.message);
+    if (lastValidHangHoaPack) return await sendHangHoaForRequest(req, res, lastValidHangHoaPack);
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+function triggerHangHoaComputeBackground() {
+  if (hangHoaComputeInFlight) return hangHoaComputeInFlight;
+  const p = runHangHoaComputeJob().catch(() => null);
+  hangHoaComputeInFlight = p;
+  return p;
+}
+
+function runHangHoaComputeJob() {
+  return (async () => {
     const batchRes = await sheets.spreadsheets.values.batchGet({
       spreadsheetId: SPREADSHEET_TONG_QUAN_ID,
       ranges: [
@@ -3351,29 +3457,7 @@ app.get('/api/hang-hoa-data', requireAuth, async (req, res) => {
     })().finally(() => {
       hangHoaComputeInFlight = null;
     });
-    hangHoaComputeInFlight = computeJob;
-    const finalPack = await computeJob;
-    return await sendHangHoaForRequest(req, res, finalPack);
-  } catch (error) {
-    console.warn('Lỗi đọc DATA PENDING, trả về dữ liệu lưu ngầm:', error.message);
-    if (lastValidHangHoaResponse) {
-      return res.json({ ...lastValidHangHoaResponse, restoredFromCache: true });
-    }
-    res.json({
-      headers: ['Thông báo'],
-      rows: [['Đang cập nhật dữ liệu...']],
-      kpi: { tongDon: 0, q2: 0, q4: 0, q7: 0, q9: 0, bt: 0, donMp: 0, donWh: 0, donHv: 0, lastUpdate: new Date().toLocaleTimeString('vi-VN') },
-      top5Phuong: [],
-      phuongQuan2: [],
-      phuongQuan4: [],
-      phuongQuan7: [],
-      phuongQuan9: [],
-      phuongBinhThanh: [],
-      banGiaoHv: [],
-      allRowsCount: 0
-    });
-  }
-});
+}
 
 // 3.5 API: ĐỌC DỮ LIỆU HÀNG HÓA INBOUND (TỪNG NGÀY TỪ GID=744743139 & HÔM NAY TỪ GID=909229938)
 const SPREADSHEET_BAO_CAO_INBOUND_ID = '15zUl_3k3AEYL1Otl0pjSCAxoZiK-ND-sQU2MqsfGfAY';
@@ -6836,11 +6920,16 @@ let daDamBaoTabLogDuyetPhep = false;
 let cachedLogDuyetPhepRows = null;
 let lastLogDuyetPhepFetchTime = 0;
 
+let cachedXinOffListPack = null;
+let cachedXinOffAllPack = null;
+
 function xoaCacheXinOff() {
   xinOffMutationVersion++;
   cachedXinOffRows = null;
   lastXinOffFetchTime = 0;
   xinOffFetchInFlight = null;
+  cachedXinOffListPack = null;
+  cachedXinOffAllPack = null;
 }
 
 function xoaCacheLogDuyetPhep() {
@@ -7149,8 +7238,11 @@ function ganThongKeVaoItemXinOff(item, stats) {
 
 app.get('/api/xin-off/list', requireStaff, async (req, res) => {
   try {
-    res.setHeader('Cache-Control', 'no-cache');
-    const rows = await layDuLieuSheetXinOff(req.query.force === '1');
+    const force = req.query.force === '1';
+    if (!force && cachedXinOffListPack && cachedXinOffRows && (Date.now() - lastXinOffFetchTime < 25000) && pendingXinOffQueueRows.length === 0) {
+      return sendJsonPack(req, res, cachedXinOffListPack);
+    }
+    const rows = await layDuLieuSheetXinOff(force);
     const stats = tinhThongKeXinOffChoAllRows(rows);
     const list = rows.map((r, i) => ganThongKeVaoItemXinOff({
       rowIndex: i + 2, requestId: r[10] || '', timestamp: r[0] || '', riderId: r[1] || '', riderName: r[2] || '',
@@ -7167,15 +7259,20 @@ app.get('/api/xin-off/list', requireStaff, async (req, res) => {
     })
     .reverse();
 
-    res.json({ success: true, data: list });
+    const pack = buildJsonPack({ success: true, data: list });
+    if (pendingXinOffQueueRows.length === 0) cachedXinOffListPack = pack;
+    return sendJsonPack(req, res, pack);
   } catch (error) { res.status(500).json({ success: false, message: error.message }); }
 });
 
 // API TỔNG HỢP: Lấy TOÀN BỘ đơn xin nghỉ phép của Rider (Chờ duyệt + Yêu cầu bổ sung + Đã duyệt + Từ chối) để lọc & thống kê
 app.get('/api/xin-off/all', requireStaff, async (req, res) => {
   try {
-    res.setHeader('Cache-Control', 'no-cache');
-    const rows = await layDuLieuSheetXinOff(req.query.force === '1');
+    const force = req.query.force === '1';
+    if (!force && cachedXinOffAllPack && cachedXinOffRows && (Date.now() - lastXinOffFetchTime < 25000) && pendingXinOffQueueRows.length === 0) {
+      return sendJsonPack(req, res, cachedXinOffAllPack);
+    }
+    const rows = await layDuLieuSheetXinOff(force);
     const stats = tinhThongKeXinOffChoAllRows(rows);
     const list = rows.map((r, i) => ganThongKeVaoItemXinOff({
       rowIndex: i + 2,
@@ -7197,7 +7294,9 @@ app.get('/api/xin-off/all', requireStaff, async (req, res) => {
     .filter(item => item.riderId || item.riderName)
     .reverse();
 
-    res.json({ success: true, data: list });
+    const pack = buildJsonPack({ success: true, data: list });
+    if (pendingXinOffQueueRows.length === 0) cachedXinOffAllPack = pack;
+    return sendJsonPack(req, res, pack);
   } catch (error) { res.status(500).json({ success: false, message: error.message }); }
 });
 
@@ -8434,16 +8533,30 @@ app.post('/api/xin-off/update-status', requireMenuEdit('lichOff'), async (req, r
 
     let rowIndex = parseInt(rawRowIndex, 10) || -1;
     let preloadedRowData = null;
-    if (requestId) {
-      const allSheetNow = await sheets.spreadsheets.values.get({
+
+    // TỐI ƯU TỐC ĐỘ DUYỆT ĐƠN SIÊU NHANH:
+    // 1) Đọc trực tiếp 1 dòng duy nhất tại rowIndex (~1KB, ~110ms) thay vì tải cả bảng A2:N (2-3MB ảnh minh chứng)!
+    // 2) Chỉ quét cột K (K2:K ~3KB, không tải ảnh!) nếu dòng bị dịch chuyển hoặc thiếu rowIndex.
+    if (rowIndex >= 2) {
+      const fastRowRes = await sheets.spreadsheets.values.get({
         spreadsheetId: SPREADSHEET_XIN_OFF_ID,
-        range: "'Sheet1'!A2:N"
+        range: `'Sheet1'!A${rowIndex}:N${rowIndex}`
       });
-      const sheetRows = allSheetNow.data.values || [];
-      const foundByReq = sheetRows.findIndex(r => String(r[10] || '').trim() === String(requestId).trim());
+      const candRow = (fastRowRes.data.values && fastRowRes.data.values[0]) ? fastRowRes.data.values[0] : [];
+      if (!requestId || String(candRow[10] || '').trim() === String(requestId).trim()) {
+        preloadedRowData = candRow;
+      }
+    }
+
+    if (!preloadedRowData && requestId) {
+      const colKRes = await sheets.spreadsheets.values.get({
+        spreadsheetId: SPREADSHEET_XIN_OFF_ID,
+        range: "'Sheet1'!K2:K"
+      });
+      const colKRows = colKRes.data.values || [];
+      const foundByReq = colKRows.findIndex(r => String(r[0] || '').trim() === String(requestId).trim());
       if (foundByReq !== -1) {
         rowIndex = foundByReq + 2;
-        preloadedRowData = sheetRows[foundByReq] || [];
       } else {
         // Nếu đơn vẫn đang kẹt trong pendingXinOffQueueRows (RAM), tự động ghi bổ sung ngay lên Sheet1 thay vì duyệt nhầm dòng trống!
         const pIdx = pendingXinOffQueueRows.findIndex(p => p.requestId === String(requestId).trim());
@@ -8459,19 +8572,15 @@ app.post('/api/xin-off/update-status', requireMenuEdit('lichOff'), async (req, r
           });
           pendingXinOffQueueRows.splice(pIdx, 1);
           xoaCacheXinOff();
-          const reRead = await sheets.spreadsheets.values.get({ spreadsheetId: SPREADSHEET_XIN_OFF_ID, range: "'Sheet1'!A2:N" });
-          const rRows = reRead.data.values || [];
-          const hitNew = rRows.findIndex(r => String(r[10] || '').trim() === String(requestId).trim());
-          if (hitNew !== -1) {
-            rowIndex = hitNew + 2;
-            preloadedRowData = rRows[hitNew] || [];
-          }
+          const reReadK = await sheets.spreadsheets.values.get({ spreadsheetId: SPREADSHEET_XIN_OFF_ID, range: "'Sheet1'!K2:K" });
+          const rKRows = reReadK.data.values || [];
+          const hitNew = rKRows.findIndex(r => String(r[0] || '').trim() === String(requestId).trim());
+          if (hitNew !== -1) rowIndex = hitNew + 2;
         }
       }
     }
     if (rowIndex < 2) return { status: 400, body: { success: false, message: 'Thiếu vị trí dòng đơn cần xử lý!' } };
 
-    // Tái sử dụng dòng đã đọc theo requestId thay vì gọi thêm 1 lượt Google Sheets API thừa
     let rowData = preloadedRowData;
     if (!rowData) {
       const resRow = await sheets.spreadsheets.values.get({ spreadsheetId: SPREADSHEET_XIN_OFF_ID, range: `'Sheet1'!A${rowIndex}:N${rowIndex}` });
@@ -12372,11 +12481,326 @@ process.on('uncaughtException', (err) => {
   console.error('Uncaught Exception:', err?.message || err);
 });
 
-// Khởi chạy server + nạp cấu hình ca bền vững + xả sạch hàng đợi khi tắt server (Graceful Shutdown)
+// ================= 5. HỆ THỐNG AUTO LƯU & TRA CỨU LỊCH SỬ RIDER VI PHẠM (SHEET DATA LƯU BÁO CÁO) =================
+const VI_PHAM_SHEET_TAB = 'Sheet1';
+const VI_PHAM_HEADERS = [
+  'Ngày', 'Giờ chốt', 'Loại vi phạm', 'Mã Rider', 'Họ và tên',
+  'Ca (COT)', 'Quận giao', 'Số lượng vi phạm', 'Tổng đơn ngày',
+  'Tỷ lệ / Chi tiết', 'Mức độ cảnh báo', 'Nguồn lưu', 'DedupKey'
+];
+let daDamBaoHeaderViPham = false;
+let cachedViPhamHistoryPack = null;
+let lastViPhamHistoryTime = 0;
+let viPhamHistoryInFlight = null;
+
+async function damBaoSheetViPhamHeaders() {
+  if (daDamBaoHeaderViPham) return;
+  try {
+    const res = await sheets.spreadsheets.values.get({
+      spreadsheetId: SPREADSHEET_VI_PHAM_ID,
+      range: `'${VI_PHAM_SHEET_TAB}'!A1:M1`
+    });
+    const row1 = (res.data.values && res.data.values[0]) || [];
+    if (!row1[0] || !row1[12]) {
+      await sheets.spreadsheets.values.update({
+        spreadsheetId: SPREADSHEET_VI_PHAM_ID,
+        range: `'${VI_PHAM_SHEET_TAB}'!A1:M1`,
+        valueInputOption: 'RAW',
+        requestBody: { values: [VI_PHAM_HEADERS] }
+      });
+    }
+    daDamBaoHeaderViPham = true;
+  } catch (err) {
+    console.warn('Không thể khởi tạo header Sheet DATA LƯU BÁO CÁO:', err.message);
+  }
+}
+
+async function luuDuLieuViPhamLenSheet(nguonLuu = 'Auto') {
+  return withWriteLock('VI_PHAM_ARCHIVE', async () => {
+    await damBaoSheetViPhamHeaders();
+    // Bảo đảm đã có dữ liệu Performance Live & Đối soát bất thường mới nhất
+    if (!lastValidPerformanceResponse || (Date.now() - lastPerfComputeTime > 120000)) {
+      await runPerformanceDataComputeJob().catch(() => null);
+    }
+    const perf = lastValidPerformanceResponse;
+    if (!perf) {
+      return { success: false, message: 'Chưa có dữ liệu Performance Live hôm nay để lưu!' };
+    }
+    const anom = await computeOpsAnomaliesData(false).catch(() => null);
+
+    const nowVN = getTodayVNDateObj();
+    const ngayVN = `${String(nowVN.getDate()).padStart(2, '0')}/${String(nowVN.getMonth() + 1).padStart(2, '0')}/${nowVN.getFullYear()}`;
+    const isoDay = `${nowVN.getFullYear()}-${String(nowVN.getMonth() + 1).padStart(2, '0')}-${String(nowVN.getDate()).padStart(2, '0')}`;
+    const gioChot = `${String(nowVN.getHours()).padStart(2, '0')}:${String(nowVN.getMinutes()).padStart(2, '0')}:${String(nowVN.getSeconds()).padStart(2, '0')}`;
+
+    const cb = perf.canhBaoVanHanh || {};
+    const rowsToSave = [];
+    const seenKeys = new Set();
+    const pushItem = (loai, rId, rName, ca, quan, soLuong, tongDon, chiTiet, mucDo) => {
+      const idKey = String(rId || rName || '').trim();
+      if (!idKey || Number(soLuong || 0) <= 0) return;
+      const dedupKey = `${isoDay}|${loai}|${idKey}`;
+      if (seenKeys.has(dedupKey)) return;
+      seenKeys.add(dedupKey);
+      rowsToSave.push({
+        dedupKey,
+        values: [
+          ngayVN,
+          gioChot,
+          loai,
+          String(rId || '').trim(),
+          String(rName || '').normalize('NFC').trim(),
+          String(ca || '—').trim(),
+          String(quan || '—').trim(),
+          Number(soLuong || 0),
+          Number(tongDon || 0),
+          String(chiTiet || '—').trim(),
+          String(mucDo || '—').trim(),
+          String(nguonLuu || 'Auto').trim(),
+          dedupKey
+        ]
+      });
+    };
+
+    // 1. Quét ngoài kho (gộp toàn bộ danh sách allList + top20List)
+    const nkAll = (cb.ngoaiKho?.allList && cb.ngoaiKho.allList.length > 0) ? cb.ngoaiKho.allList : [];
+    const nkTop = cb.ngoaiKho?.top20List || [];
+    [...nkTop, ...nkAll].forEach(r => {
+      const detail = `${r.tyLeStr || '—'}${r.gioQuetMuonNhat ? ` • Muộn nhất ${r.gioQuetMuonNhat}` : ''}${r.cotRule ? ` (${r.cotRule})` : ''}`;
+      pushItem('Quét ngoài kho', r.id || r.name, r.name, r.ca, r.quanGiao, r.soDonNgoaiKho, r.tongDon, detail, r.mucDo || '⚠️ Cao');
+    });
+
+    // 2. Rider khác khu vực quét hàng
+    (cb.khacKhuVuc?.list || []).forEach(r => {
+      pushItem('Rider khác khu vực', r.id || r.name, r.name, 'Khác KV', 'Ngoài KV2', r.soDonQuet, r.soDonQuet, r.trangThai || 'Ngoài TỔNG QUAN RD KV2', '🚨 Rất cao');
+    });
+
+    // 3. On-Hold nhiều (lưu các Rider có >= 3 đơn OH hoặc mức Trung bình / Cao / Rất cao để giữ lịch sử tinh gọn & giá trị)
+    (cb.onHoldNhieu?.list || []).forEach(r => {
+      if ((r.onHold || 0) < 3 && r.levelKey === 'THAP') return;
+      const detail = `Đạt ${r.rateStr || '—'} (${r.delivered || 0}/${r.assigned || 0} đơn)`;
+      pushItem('On-Hold nhiều', r.id || r.name, r.name, r.ca, r.quanGiao, r.onHold, r.assigned, detail, r.mucDo || '🟡 Trung bình');
+    });
+
+    // 4. Đối soát OFF vẫn quét & BK quá giờ chưa quét
+    if (anom) {
+      (anom.offButScanned || []).forEach(r => {
+        pushItem('OFF vẫn quét', r.id, r.name, r.ca, r.quanGiao, r.assigned, r.assigned, `Lịch ${r.offType} nhưng quét ${r.assigned} đơn (OH: ${r.onHold})`, '🚨 Rất cao');
+      });
+      (anom.bkAssignedNoScan || []).filter(b => b.isPastThreshold).forEach(b => {
+        pushItem('BK chưa quét', b.id, b.name, b.ca, 'Backup (BK)', b.routeCount || 1, 0, `Tuyến: ${(b.routes || []).join(', ')} • ${b.thresholdLabel}`, '⚠️ Cao');
+      });
+    }
+
+    if (rowsToSave.length === 0) {
+      return { success: true, inserted: 0, updated: 0, totalSaved: 0, ngayVN, gioChot, message: 'Hôm nay chưa có bản ghi vi phạm nào cần lưu!' };
+    }
+
+    // Đọc cột M (DedupKey) hiện có để UPSERT trong ngày (không tạo dòng trùng khi lưu nhiều lần cùng ngày!)
+    const colMRes = await sheets.spreadsheets.values.get({
+      spreadsheetId: SPREADSHEET_VI_PHAM_ID,
+      range: `'${VI_PHAM_SHEET_TAB}'!M2:M`
+    }).catch(() => ({ data: { values: [] } }));
+    const existingKeys = colMRes.data.values || [];
+    const keyToRowNum = new Map();
+    existingKeys.forEach((r, idx) => {
+      const k = String(r[0] || '').trim();
+      if (k) keyToRowNum.set(k, idx + 2);
+    });
+
+    const updates = [];
+    const appends = [];
+    rowsToSave.forEach(item => {
+      const hitRow = keyToRowNum.get(item.dedupKey);
+      if (hitRow) {
+        updates.push({ range: `'${VI_PHAM_SHEET_TAB}'!A${hitRow}:M${hitRow}`, values: [item.values] });
+      } else {
+        appends.push(item.values);
+      }
+    });
+
+    const ops = [];
+    if (updates.length > 0) {
+      ops.push(sheets.spreadsheets.values.batchUpdate({
+        spreadsheetId: SPREADSHEET_VI_PHAM_ID,
+        requestBody: { valueInputOption: 'USER_ENTERED', data: updates }
+      }));
+    }
+    if (appends.length > 0) {
+      ops.push(sheets.spreadsheets.values.append({
+        spreadsheetId: SPREADSHEET_VI_PHAM_ID,
+        range: `'${VI_PHAM_SHEET_TAB}'!A:M`,
+        valueInputOption: 'USER_ENTERED',
+        requestBody: { values: appends }
+      }));
+    }
+    await Promise.all(ops);
+
+    cachedViPhamHistoryPack = null;
+    lastViPhamHistoryTime = 0;
+
+    return {
+      success: true,
+      inserted: appends.length,
+      updated: updates.length,
+      totalSaved: rowsToSave.length,
+      ngayVN,
+      gioChot,
+      message: `Đã lưu cố định ${rowsToSave.length} mục vi phạm ngày ${ngayVN} (thêm mới ${appends.length}, cập nhật ${updates.length}) vào Sheet DATA LƯU BÁO CÁO!`
+    };
+  });
+}
+
+app.post('/api/vi-pham-history/save', requireStaff, async (req, res) => {
+  try {
+    const fteName = layTenFteTuSession(req, req.body?.nguoiLuu);
+    const out = await luuDuLieuViPhamLenSheet(`Thủ công (${fteName})`);
+    res.json(out);
+  } catch (err) {
+    res.status(500).json({ success: false, message: 'Lỗi lưu Sheet vi phạm: ' + err.message });
+  }
+});
+
+function runViPhamHistoryFetchJob() {
+  return (async () => {
+    await damBaoSheetViPhamHeaders();
+    const resSheet = await sheets.spreadsheets.values.get({
+      spreadsheetId: SPREADSHEET_VI_PHAM_ID,
+      range: `'${VI_PHAM_SHEET_TAB}'!A2:M`
+    });
+    const rawRows = resSheet.data.values || [];
+    const items = [];
+    const dateSet = new Set();
+    const monthSet = new Set();
+
+    rawRows.forEach((r, idx) => {
+      const ngay = cleanZeroVal(r[0]);
+      const loai = cleanZeroVal(r[2]);
+      const rName = cleanZeroVal(r[4]);
+      const rId = cleanZeroVal(r[3]);
+      if (!ngay || !loai || (!rId && !rName)) return;
+      const iso = chuanHoaNgayIso(ngay);
+      const mParts = ngay.match(/(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})/);
+      const monthKey = mParts ? `${String(mParts[2]).padStart(2, '0')}/${mParts[3].length === 2 ? '20' + mParts[3] : mParts[3]}` : '';
+      if (iso) dateSet.add(iso);
+      if (monthKey) monthSet.add(monthKey);
+      const mucDo = cleanZeroVal(r[10]) || '—';
+      items.push({
+        rowNum: idx + 2,
+        ngay,
+        iso,
+        monthKey,
+        gioChot: cleanZeroVal(r[1]),
+        loai,
+        id: rId,
+        name: rName || rId,
+        ca: cleanZeroVal(r[5]) || '—',
+        quan: chuanHoaQuanPerf(r[6]),
+        soLuong: parseIntSheetNum(r[7]),
+        tongDon: parseIntSheetNum(r[8]),
+        chiTiet: cleanZeroVal(r[9]) || '—',
+        mucDo,
+        levelKey: phanLoaiMucDoCanhBaoKey(mucDo),
+        nguonLuu: cleanZeroVal(r[11]) || 'Auto'
+      });
+    });
+
+    items.sort((a, b) => (b.iso || '').localeCompare(a.iso || '') || b.soLuong - a.soLuong);
+    const payload = {
+      success: true,
+      sheetUrl: `https://docs.google.com/spreadsheets/d/${SPREADSHEET_VI_PHAM_ID}/edit?gid=0#gid=0`,
+      totalRecords: items.length,
+      availableDates: Array.from(dateSet).sort((a, b) => b.localeCompare(a)),
+      availableMonths: Array.from(monthSet).sort((a, b) => {
+        const [m1, y1] = a.split('/').map(Number);
+        const [m2, y2] = b.split('/').map(Number);
+        return (y2 - y1) || (m2 - m1);
+      }),
+      items
+    };
+    const pack = buildJsonPack(payload);
+    cachedViPhamHistoryPack = pack;
+    lastViPhamHistoryTime = Date.now();
+    return pack;
+  })().finally(() => {
+    viPhamHistoryInFlight = null;
+  });
+}
+
+app.get('/api/vi-pham-history', requireMenuView('performance'), async (req, res) => {
+  try {
+    const force = req.query.force === '1';
+    const age = Date.now() - lastViPhamHistoryTime;
+    if (!force && cachedViPhamHistoryPack && age < 300000) {
+      if (age >= 60000 && !viPhamHistoryInFlight) {
+        viPhamHistoryInFlight = runViPhamHistoryFetchJob().catch(() => null);
+      }
+      return sendJsonPack(req, res, cachedViPhamHistoryPack);
+    }
+    if (!force && viPhamHistoryInFlight) {
+      const p = await viPhamHistoryInFlight;
+      if (p) return sendJsonPack(req, res, p);
+    }
+    const job = runViPhamHistoryFetchJob();
+    viPhamHistoryInFlight = job;
+    const pack = await job;
+    return sendJsonPack(req, res, pack);
+  } catch (err) {
+    res.status(500).json({ success: false, message: 'Lỗi đọc lịch sử vi phạm: ' + err.message });
+  }
+});
+
+// Tự động chốt lưu cố định vi phạm lên Sheet DATA LƯU BÁO CÁO 3 mốc/ngày (14h00 COT1 • 18h30 COT2 • 22h45 Chốt ngày)
+let lastAutoArchiveViPhamSlot = '';
+const autoArchiveViPhamInterval = setInterval(async () => {
+  try {
+    if (process.env.SKIP_WARMUP === '1') return;
+    const nowVN = getTodayVNDateObj();
+    const h = nowVN.getHours();
+    const m = nowVN.getMinutes();
+    let slot = '';
+    let label = '';
+    if (h === 14 && m >= 0 && m <= 3) { slot = '1400'; label = 'Auto 14h00 (Chốt COT 1)'; }
+    else if (h === 18 && m >= 30 && m <= 33) { slot = '1830'; label = 'Auto 18h30 (Chốt COT 2)'; }
+    else if (h === 22 && m >= 45 && m <= 48) { slot = '2245'; label = 'Auto 22h45 (Chốt cuối ngày)'; }
+    if (!slot) return;
+    const dayKey = `${nowVN.getFullYear()}-${String(nowVN.getMonth() + 1).padStart(2, '0')}-${String(nowVN.getDate()).padStart(2, '0')}_${slot}`;
+    if (lastAutoArchiveViPhamSlot === dayKey) return;
+    lastAutoArchiveViPhamSlot = dayKey;
+    const result = await luuDuLieuViPhamLenSheet(label);
+    console.log(`[Auto-Lưu Vi Phạm] ${label}:`, result.message);
+  } catch (e) {
+    console.warn('[Auto-Lưu Vi Phạm] Lỗi:', e.message);
+  }
+}, 60000);
+autoArchiveViPhamInterval.unref();
+
+// Khởi chạy server + nạp cấu hình ca + WARMUP RAM TÀI NGUYÊN & CACHE NGẦM ĐỂ 300 USER MỞ NHANH NHƯ 1 USER
 const PORT = process.env.PORT || 5000;
 const server = app.listen(PORT, '0.0.0.0', () => {
   console.log(`Backend server đang chạy tại cổng: ${PORT}`);
-  setTimeout(() => { taiCauHinhHaiCaTuSheet(); }, 2000);
+  // Nén sẵn trước index.html & toàn bộ /js/*.js vào RAM ngay lúc boot -> 0ms CPU cho 300 người truy cập cùng lúc!
+  try {
+    getStaticAssetPack(path.join(__dirname, 'index.html'), 'text/html; charset=utf-8');
+    const jsDir = path.join(__dirname, 'public', 'js');
+    if (fs.existsSync(jsDir)) {
+      fs.readdirSync(jsDir).filter(f => f.endsWith('.js')).forEach(f => {
+        getStaticAssetPack(path.join(jsDir, f), 'application/javascript; charset=utf-8');
+      });
+    }
+  } catch (e) {}
+  if (process.env.SKIP_WARMUP !== '1') {
+    setTimeout(() => { taiCauHinhHaiCaTuSheet(); }, 1000);
+    setTimeout(() => {
+      Promise.allSettled([
+        fetchRiderDataCached(false),
+        layDuLieuSheetXinOff(false),
+        triggerHangHoaComputeBackground(),
+        triggerPerformanceComputeBackground(),
+        damBaoSheetViPhamHeaders()
+      ]).catch(() => {});
+    }, 1800);
+  }
 });
 
 let isShuttingDown = false;

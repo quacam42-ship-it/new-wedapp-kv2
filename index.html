@@ -1375,6 +1375,63 @@
       body:not(.role-rider) .top-navbar .canvas-nav-dropdown {
         width: 100% !important;
       }
+      /* Menu con Hàng Hóa xổ DỌC ngay bên dưới nút Hàng Hóa trong thanh Sidebar (KHÔNG bay ngang che bảng dữ liệu!) */
+      body:not(.role-rider) .top-navbar .canvas-nav-dropdown .canvas-dropdown-menu {
+        position: static !important;
+        top: auto !important;
+        left: auto !important;
+        display: none;
+        width: 100% !important;
+        min-width: 0 !important;
+        margin: 3px 0 4px 0 !important;
+        padding: 4px 0 4px 12px !important;
+        background: rgba(15, 23, 42, 0.45) !important;
+        border: 0 !important;
+        border-left: 2px solid rgba(59, 130, 246, 0.55) !important;
+        border-radius: 0 10px 10px 0 !important;
+        box-shadow: none !important;
+      }
+      body:not(.role-rider) .top-navbar .canvas-nav-dropdown.is-open .canvas-dropdown-menu {
+        display: block !important;
+      }
+      body:not(.role-rider) .top-navbar .canvas-nav-dropdown.is-open .kv2-sb-chevron {
+        transform: rotate(180deg);
+      }
+      body:not(.role-rider) .top-navbar .kv2-sb-chevron {
+        transition: transform 0.16s ease;
+      }
+      body:not(.role-rider) .top-navbar .canvas-dd-item {
+        padding: 7px 9px !important;
+        gap: 8px !important;
+        border-radius: 8px !important;
+        margin-bottom: 2px;
+        color: #cbd5e1 !important;
+      }
+      body:not(.role-rider) .top-navbar .canvas-dd-item:hover {
+        background: rgba(255, 255, 255, 0.1) !important;
+        color: #ffffff !important;
+      }
+      body:not(.role-rider) .top-navbar .canvas-dd-item.is-sub-active {
+        background: rgba(37, 99, 235, 0.35) !important;
+        color: #ffffff !important;
+      }
+      body:not(.role-rider) .top-navbar .canvas-dd-item .text-dark {
+        color: #f1f5f9 !important;
+        font-size: 0.77rem !important;
+      }
+      body:not(.role-rider) .top-navbar .canvas-dd-item .text-muted {
+        color: #94a3b8 !important;
+        font-size: 0.66rem !important;
+      }
+      body:not(.role-rider) .top-navbar .canvas-dd-icon {
+        width: 24px !important;
+        height: 24px !important;
+        font-size: 0.78rem !important;
+        border-radius: 7px !important;
+      }
+      body.kv2-sidebar-collapsed:not(.role-rider) .top-navbar .canvas-nav-dropdown .canvas-dropdown-menu {
+        display: none !important;
+      }
       body:not(.role-rider) .top-navbar .navbar-user-actions {
         margin-top: auto !important;
         padding-top: 10px !important;
@@ -1825,30 +1882,30 @@
         <button class="menu-btn" id="btn-performance" onclick="chuyenTab('performance')" title="Performance">
           <i class="bi bi-speedometer2"></i> <span class="kv2-sb-text">Performance</span>
         </button>
-        <div class="dropdown canvas-nav-dropdown" id="wrapHangHoaDropdown" onmouseenter="moDropdownHangHoa()" onmouseleave="dongDropdownHangHoaTre()">
-          <button class="menu-btn" id="btn-hangHoa" onclick="chuyenTab('hangHoa')" style="border:none;" title="Hàng Hóa (Inbound / Pending)">
-            <i class="bi bi-box-seam-fill"></i> <span class="kv2-sb-text">Hàng Hóa</span> <i class="bi bi-chevron-right ms-auto kv2-sb-chevron" style="font-size: 0.65rem;"></i>
+        <div class="dropdown canvas-nav-dropdown" id="wrapHangHoaDropdown">
+          <button class="menu-btn" id="btn-hangHoa" onclick="window.toggleSubmenuHangHoaSidebar(event)" style="border:none;" title="Hàng Hóa (Nhấn để mở Inbound / Pending Attempt)">
+            <i class="bi bi-box-seam-fill"></i> <span class="kv2-sb-text">Hàng Hóa</span> <i class="bi bi-chevron-down ms-auto kv2-sb-chevron" style="font-size: 0.68rem;"></i>
           </button>
-          <div class="dropdown-menu canvas-dropdown-menu shadow-lg" id="menuDropdownHangHoa" onmouseenter="huyDongDropdownHangHoa()" onmouseleave="dongDropdownHangHoaTre()">
+          <div class="dropdown-menu canvas-dropdown-menu" id="menuDropdownHangHoa">
             <div id="btnInboundDropdown">
-              <a class="canvas-dd-item" id="ddItemInbound" href="#" onclick="event.preventDefault(); dongDropdownHangHoaNgay(); chuyenSubTabHangHoa('INBOUND')">
+              <a class="canvas-dd-item" id="ddItemInbound" href="#" onclick="event.preventDefault(); chuyenSubTabHangHoa('INBOUND')">
                 <span class="canvas-dd-icon" style="background:#eff6ff; color:#1d4ed8; border:1px solid #bfdbfe;">
                   <i class="bi bi-box-arrow-in-down"></i>
                 </span>
                 <span class="d-flex flex-column">
-                  <span class="fw-bold text-dark" style="font-size:0.82rem; line-height:1.2;">INBOUND</span>
-                  <span class="text-muted" style="font-size:0.68rem;">Thống kê sản lượng ngày &amp; tuần</span>
+                  <span class="fw-bold text-dark" style="font-size:0.82rem; line-height:1.25;">INBOUND</span>
+                  <span class="text-muted" style="font-size:0.68rem;">Sản lượng ngày &amp; tuần</span>
                 </span>
               </a>
             </div>
             <div>
-              <a class="canvas-dd-item" id="ddItemPending" href="#" onclick="event.preventDefault(); dongDropdownHangHoaNgay(); chuyenSubTabHangHoa('PENDING')">
+              <a class="canvas-dd-item" id="ddItemPending" href="#" onclick="event.preventDefault(); chuyenSubTabHangHoa('PENDING')">
                 <span class="canvas-dd-icon" style="background:#fff1f2; color:#e11d48; border:1px solid #fecdd3;">
                   <i class="bi bi-exclamation-triangle"></i>
                 </span>
                 <span class="d-flex flex-column">
-                  <span class="fw-bold text-dark" style="font-size:0.82rem; line-height:1.2;">PENDING ATTEMPT</span>
-                  <span class="text-muted" style="font-size:0.68rem;">Tồn kho, điểm nóng &amp; bàn giao HV</span>
+                  <span class="fw-bold text-dark" style="font-size:0.82rem; line-height:1.25;">PENDING ATTEMPT</span>
+                  <span class="text-muted" style="font-size:0.68rem;">Tồn kho &amp; bàn giao HV</span>
                 </span>
               </a>
             </div>
@@ -1856,15 +1913,17 @@
           <style>
             .canvas-nav-dropdown { position: relative; flex-shrink: 0; }
             .canvas-nav-dropdown .canvas-dropdown-menu {
-              position: fixed !important;
               margin-top: 0;
               padding: 6px;
-              min-width: 245px;
+              min-width: 220px;
               background: #ffffff;
               border: 1px solid #e2e8f0;
               border-radius: 14px;
               z-index: 2050;
-              box-shadow: 0 14px 32px rgba(15, 23, 42, 0.18) !important;
+              box-shadow: 0 14px 32px rgba(15, 23, 42, 0.18);
+            }
+            @media (max-width: 768px) {
+              .canvas-nav-dropdown .canvas-dropdown-menu { position: fixed; }
             }
             .canvas-dd-item {
               display: flex;
@@ -5090,7 +5149,7 @@
   <script src="/js/lich-off.js?v=20261221o"></script>
   <script src="/js/thong-tin-rider.js?v=20261221h"></script>
   <script src="/js/profile_rider.js?v=20261221o"></script>
-  <script src="/js/performance_rider.js?v=20261221o"></script>
+  <script src="/js/performance_rider.js?v=20261221p"></script>
   <script src="/js/tv-dashboard.js?v=20261221o"></script>
   <script src="/js/doi-des.js?v=20261220"></script>
   <script src="/js/lich-xe.js?v=20261220"></script>
@@ -7602,21 +7661,41 @@ let currentUser = null;
 
         // ================= TỰ ĐỘNG QUÉT DANH SÁCH MENU & MŨI TÊN CUỘN MENU =================
     let _hangHoaDdTimer = null;
-    function moDropdownHangHoa() {
-      if (_hangHoaDdTimer) clearTimeout(_hangHoaDdTimer);
-      const btn = document.getElementById('btn-hangHoa');
-      const menu = document.getElementById('menuDropdownHangHoa');
-      if (!btn || !menu) return;
-      const rect = btn.getBoundingClientRect();
+    // Nhấn vào Hàng Hóa trên Sidebar dọc trái -> xổ dọc 2 mục con (INBOUND / PENDING ATTEMPT) ngay dưới menu, không che bảng!
+    window.toggleSubmenuHangHoaSidebar = function(ev) {
+      if (ev) ev.stopPropagation();
+      const wrap = document.getElementById('wrapHangHoaDropdown');
       if (window.innerWidth >= 769) {
-        // Sidebar dọc trái: bung submenu mượt sang bên phải của thanh menu
-        menu.style.top = `${Math.max(8, Math.min(rect.top, window.innerHeight - 150))}px`;
-        menu.style.left = `${rect.right + 6}px`;
-      } else {
-        menu.style.top = `${rect.bottom}px`;
-        menu.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - 260))}px`;
+        if (document.body.classList.contains('kv2-sidebar-collapsed')) {
+          document.body.classList.remove('kv2-sidebar-collapsed');
+          try { localStorage.setItem('KV2_SIDEBAR_COLLAPSED', '0'); } catch (e) {}
+          const btnCol = document.getElementById('btnToggleSidebarCollapse');
+          if (btnCol) btnCol.innerHTML = '<i class="bi bi-layout-sidebar-inset"></i>';
+          if (wrap) wrap.classList.add('is-open');
+          return;
+        }
+        if (wrap) wrap.classList.toggle('is-open');
+        return;
       }
-      menu.style.display = 'block';
+      chuyenTab('hangHoa');
+    };
+
+    function capNhatActiveSubmenuHangHoa() {
+      const elInb = document.getElementById('ddItemInbound');
+      const elPen = document.getElementById('ddItemPending');
+      const wrap = document.getElementById('wrapHangHoaDropdown');
+      const isHhTab = typeof currentTab !== 'undefined' && currentTab === 'hangHoa';
+      const isInb = typeof currentKieuHangHoa !== 'undefined' && currentKieuHangHoa === 'INBOUND';
+      if (elInb) elInb.classList.toggle('is-sub-active', isHhTab && isInb);
+      if (elPen) elPen.classList.toggle('is-sub-active', isHhTab && !isInb);
+      if (isHhTab && wrap && window.innerWidth >= 769 && !document.body.classList.contains('kv2-sidebar-collapsed')) {
+        wrap.classList.add('is-open');
+      }
+    }
+
+    function moDropdownHangHoa() {
+      const wrap = document.getElementById('wrapHangHoaDropdown');
+      if (wrap) wrap.classList.add('is-open');
     }
 
     // Thu gọn / Mở rộng thanh menu dọc trái trên PC/Laptop (nhớ lựa chọn của từng FTE)
@@ -7643,14 +7722,14 @@ let currentUser = null;
     }
     function dongDropdownHangHoaTre() {
       _hangHoaDdTimer = setTimeout(() => {
-        const menu = document.getElementById('menuDropdownHangHoa');
-        if (menu) menu.style.display = 'none';
+        const wrap = document.getElementById('wrapHangHoaDropdown');
+        if (wrap) wrap.classList.remove('is-open');
       }, 140);
     }
     function dongDropdownHangHoaNgay() {
       if (_hangHoaDdTimer) clearTimeout(_hangHoaDdTimer);
-      const menu = document.getElementById('menuDropdownHangHoa');
-      if (menu) menu.style.display = 'none';
+      const wrap = document.getElementById('wrapHangHoaDropdown');
+      if (wrap) wrap.classList.remove('is-open');
     }
 
     function cuonThanhMenu(deltaPx) {
@@ -8376,6 +8455,7 @@ let currentUser = null;
         chuyenTab('hangHoa');
         capNhatKpiPendingTuCache();
       }
+      if (typeof capNhatActiveSubmenuHangHoa === 'function') capNhatActiveSubmenuHangHoa();
     }
 
     async function fetchDataInboundThucTe() {

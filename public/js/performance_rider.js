@@ -15,6 +15,8 @@ let isPerfWarnPanelCollapsed = false;
 let globalOpsAnomaliesData = null;
 let globalMonthlyKpiData = null;
 let monthlyKpiFilter = { month: '', quan: 'ALL', rank: 'ALL', kw: '' };
+let globalViPhamHistData = null;
+let viPhamHistFilter = { fromDate: '', toDate: '', month: 'ALL', loai: 'ALL', quan: 'ALL', ca: 'ALL', level: 'ALL', kw: '' };
 
 // Trạng thái cho Bảng điều khiển hiệu suất (Lịch sử Tháng / Tuần / Ngày)
 let currentPerfMainMode = 'TODAY'; // 'TODAY' | 'HISTORY'
@@ -275,6 +277,9 @@ function khoiTaoGiaoDienPerformanceDOM() {
         <button type="button" class="canvas-pill-btn" id="btnPerfModeKpiMonth" onclick="window.switchPerfMainMode('KPI_MONTH')">
           <i class="bi bi-award-fill text-warning me-1"></i>Báo cáo KPI &amp; Vi phạm Tháng
         </button>
+        <button type="button" class="canvas-pill-btn" id="btnPerfModeViPhamHist" onclick="window.switchPerfMainMode('VI_PHAM_HIST')">
+          <i class="bi bi-archive-fill text-danger me-1"></i>Lịch sử Vi phạm (Lưu Sheet)
+        </button>
       </div>
       <div class="d-flex flex-wrap align-items-center gap-2">
         <button type="button" class="btn btn-sm btn-outline-warning text-dark fw-semibold py-1 px-3 d-inline-flex align-items-center gap-2" style="background:#fffbeb; border-color:#fde68a;" onclick="moModalPhanPhuongPick()">
@@ -366,6 +371,9 @@ function khoiTaoGiaoDienPerformanceDOM() {
           </div>
           <div class="d-flex align-items-center gap-2">
             <span class="small text-muted d-none d-lg-inline" id="perfRateInlineSummary">Hoàn thành: <b>0.0%</b></span>
+            <button type="button" class="btn btn-xs btn-success fw-bold py-0 px-2" style="font-size:0.74rem;" id="btnSaveViPhamLiveQuick" onclick="window.chotLuuViPhamHomNayLenSheet()" title="Lưu cố định toàn bộ danh sách vi phạm hôm nay vào Sheet DATA LƯU BÁO CÁO (tự động lưu 14h00 / 18h30 / 22h45)">
+              <i class="bi bi-cloud-arrow-up-fill me-1"></i>Lưu Sheet
+            </button>
             <button type="button" class="btn btn-xs btn-dark fw-bold py-0 px-2" style="font-size:0.74rem;" onclick="window.copyCanhBaoPerfZalo()" title="Sao chép danh sách nhắc nhở chuẩn format gửi thẳng Group Zalo">
               <i class="bi bi-clipboard-check me-1"></i>Copy nhắc Zalo
             </button>
@@ -629,6 +637,108 @@ function khoiTaoGiaoDienPerformanceDOM() {
       </div>
     </div>
 
+    <!-- ========================================================================= -->
+    <!-- CHẾ ĐỘ 4: LỊCH SỬ RIDER VI PHẠM ĐÃ LƯU CỐ ĐỊNH TRÊN GOOGLE SHEET         -->
+    <!-- ========================================================================= -->
+    <div id="vungPerfModeViPhamHist" style="display:none;">
+      <div class="card border-0 shadow-sm mb-2">
+        <div class="card-body py-2 px-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+          <div class="d-flex flex-wrap align-items-center gap-2">
+            <span class="badge bg-danger py-1 px-2"><i class="bi bi-archive-fill me-1"></i>KHO LƯU VI PHẠM CỐ ĐỊNH</span>
+            <span class="badge bg-light text-dark border" style="font-size:11px;">⏰ Tự động chốt <b>14h00</b> • <b>18h30</b> • <b>22h45</b> mỗi ngày</span>
+          </div>
+          <div class="d-flex flex-wrap align-items-center gap-2">
+            <button type="button" class="btn btn-sm btn-success fw-bold py-1 px-2" id="btnSaveViPhamHistNow" onclick="window.chotLuuViPhamHomNayLenSheet()">
+              <i class="bi bi-cloud-arrow-up-fill me-1"></i>Chốt lưu hôm nay ngay
+            </button>
+            <button type="button" class="btn btn-sm btn-outline-success fw-bold py-1 px-2" onclick="window.xuatExcelLichSuViPham()">
+              <i class="bi bi-file-earmark-spreadsheet me-1"></i>Xuất Excel
+            </button>
+            <button type="button" class="btn btn-sm btn-dark fw-bold py-1 px-2" onclick="window.copyLichSuViPhamZalo()">
+              <i class="bi bi-clipboard-check me-1"></i>Copy Zalo
+            </button>
+            <a id="linkOpenViPhamSheet" href="https://docs.google.com/spreadsheets/d/1BCDLa-tnO2iFsaJXv5K5J63djVWPr89yPcLBQQjEP4Y/edit?gid=0#gid=0" target="_blank" rel="noopener" class="btn btn-sm btn-outline-primary fw-bold py-1 px-2 text-decoration-none">
+              <i class="bi bi-box-arrow-up-right me-1"></i>Mở Sheet Lưu
+            </a>
+            <button type="button" class="btn btn-sm btn-outline-secondary fw-bold py-1 px-2" onclick="window.taiLichSuViPhamTuSheet(true)">
+              <i class="bi bi-arrow-repeat"></i>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- BỘ LỌC ĐA CHIỀU: NGÀY / THÁNG / LOẠI VI PHẠM / QUẬN / CA / MỨC ĐỘ / TÌM KIẾM -->
+      <div class="card border-0 shadow-sm mb-2">
+        <div class="card-body py-2 px-3 d-flex flex-column gap-2">
+          <div class="row g-2 align-items-center">
+            <div class="col-6 col-md-2">
+              <label class="small text-muted fw-bold mb-0" style="font-size:10.5px;">Từ ngày</label>
+              <input type="date" id="inpVpFromDate" class="form-control form-control-sm" onchange="window.locVaVeLichSuViPham()">
+            </div>
+            <div class="col-6 col-md-2">
+              <label class="small text-muted fw-bold mb-0" style="font-size:10.5px;">Đến ngày</label>
+              <input type="date" id="inpVpToDate" class="form-control form-control-sm" onchange="window.locVaVeLichSuViPham()">
+            </div>
+            <div class="col-6 col-md-2">
+              <label class="small text-muted fw-bold mb-0" style="font-size:10.5px;">Tháng</label>
+              <select id="selVpMonth" class="form-select form-select-sm fw-semibold" onchange="window.chonThangLichSuViPham(this.value)">
+                <option value="ALL">Tất cả tháng</option>
+              </select>
+            </div>
+            <div class="col-6 col-md-2">
+              <label class="small text-muted fw-bold mb-0" style="font-size:10.5px;">Ca (COT)</label>
+              <select id="selVpCa" class="form-select form-select-sm fw-semibold" onchange="window.locVaVeLichSuViPham()">
+                <option value="ALL">Tất cả Ca</option>
+                <option value="COT 1">COT 1</option>
+                <option value="COT 2">COT 2</option>
+              </select>
+            </div>
+            <div class="col-12 col-md-4">
+              <label class="small text-muted fw-bold mb-0" style="font-size:10.5px;">Tìm nhanh Rider / Chi tiết</label>
+              <div class="input-group input-group-sm">
+                <input type="text" id="txtSearchVpHist" class="form-control" placeholder="Mã ID, Họ tên, chi tiết..." oninput="window.locVaVeLichSuViPham()">
+                <button type="button" class="btn btn-outline-secondary" onclick="window.resetBoLocLichSuViPham()" title="Xóa bộ lọc">Xóa lọc</button>
+              </div>
+            </div>
+          </div>
+          <div class="d-flex flex-wrap gap-1 align-items-center" id="vpHistLoaiChips"></div>
+          <div class="d-flex flex-wrap justify-content-between gap-2 align-items-center">
+            <div class="d-flex flex-wrap gap-1" id="vpHistQuanChips"></div>
+            <div class="d-flex flex-wrap gap-1" id="vpHistLevelChips"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- KPI TÓM TẮT & TOP RIDER TÁI PHẠM NHIỀU NGÀY -->
+      <div id="vpHistSummaryWrap" class="row g-2 mb-2"></div>
+
+      <!-- BẢNG LỊCH SỬ CHI TIẾT -->
+      <div class="card border-0 shadow-sm overflow-hidden">
+        <div class="table-responsive" style="max-height: 580px;">
+          <table class="table table-sm table-hover align-middle text-center mb-0" style="font-size: 0.78rem;">
+            <thead class="table-dark sticky-top">
+              <tr>
+                <th style="width:40px;">#</th>
+                <th>Ngày</th>
+                <th>Loại vi phạm</th>
+                <th class="text-start">Rider (ID - Họ và tên)</th>
+                <th>Ca</th>
+                <th>Quận</th>
+                <th>SL Vi phạm</th>
+                <th>Tổng đơn</th>
+                <th class="text-start">Tỷ lệ / Chi tiết</th>
+                <th>Mức độ</th>
+                <th>Nguồn chốt</th>
+              </tr>
+            </thead>
+            <tbody id="tbodyViPhamHistList">
+              <tr><td colspan="11" class="py-4 text-muted">Đang tải lịch sử vi phạm từ Sheet...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
     <!-- MODAL XEM CHI TIẾT MÃ ĐƠN CỦA TỪNG RIDER TRONG PERFORMANCE TODAY -->
     <div class="modal fade" id="modalChiTietDonPerformance" tabindex="-1" aria-hidden="true">
       <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
@@ -787,21 +897,27 @@ window.switchPerfMainMode = function(mode) {
   const vToday = document.getElementById('vungPerfModeToday');
   const vHist = document.getElementById('vungPerfModeHistory');
   const vKpi = document.getElementById('vungPerfModeKpiMonth');
+  const vVp = document.getElementById('vungPerfModeViPhamHist');
   const bToday = document.getElementById('btnPerfModeToday');
   const bHist = document.getElementById('btnPerfModeHistory');
   const bKpi = document.getElementById('btnPerfModeKpiMonth');
+  const bVp = document.getElementById('btnPerfModeViPhamHist');
 
   if (vToday) vToday.style.display = mode === 'TODAY' ? 'block' : 'none';
   if (vHist) vHist.style.display = mode === 'HISTORY' ? 'block' : 'none';
   if (vKpi) vKpi.style.display = mode === 'KPI_MONTH' ? 'block' : 'none';
+  if (vVp) vVp.style.display = mode === 'VI_PHAM_HIST' ? 'block' : 'none';
   if (bToday) bToday.classList.toggle('active', mode === 'TODAY');
   if (bHist) bHist.classList.toggle('active', mode === 'HISTORY');
   if (bKpi) bKpi.classList.toggle('active', mode === 'KPI_MONTH');
+  if (bVp) bVp.classList.toggle('active', mode === 'VI_PHAM_HIST');
 
   if (mode === 'HISTORY' && !globalPerfHistoryData) {
     window.loadPerformanceHistoryData(false);
   } else if (mode === 'KPI_MONTH') {
     window.taiBaoCaoKpiThang(false, monthlyKpiFilter.month || '');
+  } else if (mode === 'VI_PHAM_HIST') {
+    window.taiLichSuViPhamTuSheet(false);
   }
 };
 
@@ -2204,6 +2320,207 @@ window.copyTopViPhamKpiZalo = function() {
     `👉 Đề nghị anh/em cải thiện tỷ lệ giao & hạn chế OFF đột xuất trong tháng!`
   ];
   saoChepTextAnToanPerf(lines.join('\n'), `✅ Đã sao chép ${Math.min(list.length, 25)} Rider cần nhắc/vi phạm tháng ${monthlyKpiFilter.month} — Dán Zalo!`);
+};
+
+// ===== KHO LỊCH SỬ RIDER VI PHẠM LƯU CỐ ĐỊNH TRÊN SHEET DATA LƯU BÁO CÁO (CÓ BỘ LỌC ĐA CHIỀU) =====
+window.chotLuuViPhamHomNayLenSheet = async function() {
+  const btns = [document.getElementById('btnSaveViPhamLiveQuick'), document.getElementById('btnSaveViPhamHistNow')].filter(Boolean);
+  const oldHtmls = btns.map(b => ({ b, h: b.innerHTML }));
+  btns.forEach(b => { b.disabled = true; b.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Đang lưu Sheet...'; });
+  try {
+    const nguoiLuu = typeof layTenNguoiThaoTac === 'function' ? layTenNguoiThaoTac() : '';
+    const res = await fetch(`${window.API_BASE}/vi-pham-history/save`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ nguoiLuu })
+    });
+    const data = await res.json();
+    if (res.ok && data.success) {
+      if (typeof kv2Notify === 'function') kv2Notify('✅ ' + data.message, 'success', 5500);
+      else alert('✅ ' + data.message);
+      if (currentPerfMainMode === 'VI_PHAM_HIST' || globalViPhamHistData) {
+        window.taiLichSuViPhamTuSheet(true);
+      }
+    } else {
+      if (typeof kv2Notify === 'function') kv2Notify('❌ ' + (data.message || 'Không thể lưu dữ liệu vi phạm!'), 'danger');
+    }
+  } catch (e) {
+    if (typeof kv2Notify === 'function') kv2Notify('❌ Lỗi kết nối máy chủ: ' + e.message, 'danger');
+  } finally {
+    oldHtmls.forEach(x => { x.b.disabled = false; x.b.innerHTML = x.h; });
+  }
+};
+
+window.taiLichSuViPhamTuSheet = async function(force = false) {
+  khoiTaoGiaoDienPerformanceDOM();
+  const tbody = document.getElementById('tbodyViPhamHistList');
+  if (tbody && (!globalViPhamHistData || force)) {
+    tbody.innerHTML = '<tr><td colspan="11" class="py-4 text-muted"><span class="spinner-border spinner-border-sm text-danger me-2"></span>Đang tải kho lịch sử vi phạm từ Sheet DATA LƯU BÁO CÁO...</td></tr>';
+  }
+  try {
+    const res = await fetch(`${window.API_BASE}/vi-pham-history?${force ? 'force=1&' : ''}_t=${Date.now()}`, { cache: 'no-store' });
+    const data = await res.json();
+    if (!data || !data.success) {
+      if (tbody) tbody.innerHTML = `<tr><td colspan="11" class="py-4 text-danger">Lỗi tải dữ liệu: ${escPerfHtml(data?.message || '')}</td></tr>`;
+      return;
+    }
+    globalViPhamHistData = data;
+    const linkEl = document.getElementById('linkOpenViPhamSheet');
+    if (linkEl && data.sheetUrl) linkEl.href = data.sheetUrl;
+    const selM = document.getElementById('selVpMonth');
+    if (selM) {
+      const curM = viPhamHistFilter.month || 'ALL';
+      selM.innerHTML = '<option value="ALL">Tất cả tháng</option>' +
+        (data.availableMonths || []).map(m => `<option value="${escPerfHtml(m)}" ${curM === m ? 'selected' : ''}>Tháng ${escPerfHtml(m)}</option>`).join('');
+    }
+    window.locVaVeLichSuViPham();
+  } catch (e) {
+    if (tbody) tbody.innerHTML = `<tr><td colspan="11" class="py-4 text-danger">Lỗi kết nối máy chủ: ${escPerfHtml(e.message)}</td></tr>`;
+  }
+};
+
+window.chonLoaiViPhamHist = function(loai) { viPhamHistFilter.loai = loai; window.locVaVeLichSuViPham(); };
+window.chonQuanViPhamHist = function(q) { viPhamHistFilter.quan = q; window.locVaVeLichSuViPham(); };
+window.chonLevelViPhamHist = function(lv) { viPhamHistFilter.level = lv; window.locVaVeLichSuViPham(); };
+window.chonThangLichSuViPham = function(m) { viPhamHistFilter.month = m; window.locVaVeLichSuViPham(); };
+window.resetBoLocLichSuViPham = function() {
+  viPhamHistFilter = { fromDate: '', toDate: '', month: 'ALL', loai: 'ALL', quan: 'ALL', ca: 'ALL', level: 'ALL', kw: '' };
+  if (document.getElementById('inpVpFromDate')) document.getElementById('inpVpFromDate').value = '';
+  if (document.getElementById('inpVpToDate')) document.getElementById('inpVpToDate').value = '';
+  if (document.getElementById('selVpMonth')) document.getElementById('selVpMonth').value = 'ALL';
+  if (document.getElementById('selVpCa')) document.getElementById('selVpCa').value = 'ALL';
+  if (document.getElementById('txtSearchVpHist')) document.getElementById('txtSearchVpHist').value = '';
+  window.locVaVeLichSuViPham();
+};
+
+function layDanhSachViPhamHistDaLoc() {
+  const all = globalViPhamHistData?.items || [];
+  const fromD = document.getElementById('inpVpFromDate')?.value || '';
+  const toD = document.getElementById('inpVpToDate')?.value || '';
+  const caVal = document.getElementById('selVpCa')?.value || 'ALL';
+  const kw = (document.getElementById('txtSearchVpHist')?.value || '').trim().toLowerCase();
+
+  return all.filter(it => {
+    if (fromD && it.iso && it.iso < fromD) return false;
+    if (toD && it.iso && it.iso > toD) return false;
+    if (viPhamHistFilter.month !== 'ALL' && it.monthKey !== viPhamHistFilter.month) return false;
+    if (viPhamHistFilter.loai !== 'ALL' && it.loai !== viPhamHistFilter.loai) return false;
+    if (viPhamHistFilter.quan !== 'ALL' && it.quan !== viPhamHistFilter.quan) return false;
+    if (caVal !== 'ALL' && !(it.ca || '').includes(caVal)) return false;
+    if (viPhamHistFilter.level !== 'ALL' && it.levelKey !== viPhamHistFilter.level) return false;
+    if (kw && !`${it.id} ${it.name} ${it.ngay} ${it.loai} ${it.quan} ${it.chiTiet} ${it.nguonLuu}`.toLowerCase().includes(kw)) return false;
+    return true;
+  });
+}
+
+window.locVaVeLichSuViPham = function() {
+  if (!globalViPhamHistData) return;
+  const all = globalViPhamHistData.items || [];
+  const loaiWrap = document.getElementById('vpHistLoaiChips');
+  if (loaiWrap) {
+    const loais = [
+      { k: 'ALL', l: `Tất cả (${all.length})`, t: '' },
+      { k: 'Quét ngoài kho', l: '⚠️ Quét ngoài kho', t: 'chip-amber' },
+      { k: 'On-Hold nhiều', l: '⏸️ On-Hold nhiều', t: 'chip-red' },
+      { k: 'Rider khác khu vực', l: '🚨 Khác khu vực', t: 'chip-red' },
+      { k: 'OFF vẫn quét', l: '🚫 OFF vẫn quét', t: 'chip-red' },
+      { k: 'BK chưa quét', l: '🛡️ BK chưa quét', t: 'chip-blue' }
+    ];
+    loaiWrap.innerHTML = '<span class="small fw-bold text-secondary me-1">Loại:</span>' + loais.map(x => `<button type="button" class="kv2-chip ${x.t} ${viPhamHistFilter.loai === x.k ? 'is-active' : ''}" style="font-size:11px; padding:3px 10px;" onclick="window.chonLoaiViPhamHist('${x.k}')">${x.l}</button>`).join('');
+  }
+  const qWrap = document.getElementById('vpHistQuanChips');
+  if (qWrap) {
+    const quans = ['ALL', 'Quận 2', 'Quận 4', 'Quận 7', 'Quận 9', 'Bình Thạnh', 'Backup (BK)'];
+    qWrap.innerHTML = quans.map(q => `<button type="button" class="kv2-chip chip-blue ${viPhamHistFilter.quan === q ? 'is-active' : ''}" style="font-size:11px; padding:3px 9px;" onclick="window.chonQuanViPhamHist('${q}')">${q === 'ALL' ? 'Toàn KV2' : rutGonTenQuanPerf(q)}</button>`).join('');
+  }
+  const lvWrap = document.getElementById('vpHistLevelChips');
+  if (lvWrap) {
+    const lvs = [
+      { k: 'ALL', l: 'Mọi mức độ', t: '' },
+      { k: 'RAT_CAO', l: '🚨 Rất cao', t: 'chip-red' },
+      { k: 'CAO', l: '⚠️ Cao', t: 'chip-amber' },
+      { k: 'TRUNG_BINH', l: '🟡 Trung bình', t: 'chip-amber' }
+    ];
+    lvWrap.innerHTML = lvs.map(lv => `<button type="button" class="kv2-chip ${lv.t} ${viPhamHistFilter.level === lv.k ? 'is-active' : ''}" style="font-size:11px; padding:3px 9px;" onclick="window.chonLevelViPhamHist('${lv.k}')">${lv.l}</button>`).join('');
+  }
+
+  const list = layDanhSachViPhamHistDaLoc();
+  const sumWrap = document.getElementById('vpHistSummaryWrap');
+  if (sumWrap) {
+    const uniqueDates = new Set(list.map(x => x.ngay)).size;
+    const uniqueRiders = new Set(list.map(x => x.id || x.name)).size;
+    const totalSl = list.reduce((s, x) => s + (x.soLuong || 0), 0);
+    // Tính Top Rider tái phạm nhiều lần nhất trong tập đang lọc
+    const repeatMap = {};
+    list.forEach(x => {
+      const k = x.id || x.name;
+      if (!repeatMap[k]) repeatMap[k] = { id: x.id, name: x.name, quan: x.quan, count: 0, totalSl: 0 };
+      repeatMap[k].count++;
+      repeatMap[k].totalSl += (x.soLuong || 0);
+    });
+    const topRepeat = Object.values(repeatMap).sort((a, b) => b.count - a.count || b.totalSl - a.totalSl).slice(0, 5);
+    const topRepeatHtml = topRepeat.length > 0
+      ? topRepeat.map((r, i) => `<span class="badge bg-danger-subtle text-danger border border-danger-subtle py-1 px-2" style="cursor:pointer;" onclick="document.getElementById('txtSearchVpHist').value='${escPerfHtml(r.id || r.name)}'; window.locVaVeLichSuViPham();">#${i + 1} <b>${escPerfHtml(r.name)}</b>: ${r.count} lượt (${r.totalSl} đơn)</span>`).join('')
+      : '<span class="text-muted">Chưa có dữ liệu tái phạm</span>';
+
+    sumWrap.innerHTML = `
+      <div class="col-6 col-md-3"><div class="sheet-kpi-card sheet-kpi-total"><div class="sheet-kpi-title text-danger">BẢN GHI VI PHẠM</div><div class="sheet-kpi-val text-danger">${list.length.toLocaleString('vi-VN')}</div><div class="sheet-kpi-sub">Trên ${uniqueDates} ngày đã lưu</div></div></div>
+      <div class="col-6 col-md-3"><div class="sheet-kpi-card perf-kpi-warn-amber"><div class="sheet-kpi-title text-warning-emphasis">SỐ RIDER LIÊN QUAN</div><div class="sheet-kpi-val" style="color:#d97706;">${uniqueRiders}</div><div class="sheet-kpi-sub">Tổng SL đơn: ${totalSl.toLocaleString('vi-VN')}</div></div></div>
+      <div class="col-12 col-md-6"><div class="bg-white rounded-3 border p-2 h-100 d-flex flex-column justify-content-center"><div class="small fw-bold text-danger mb-1"><i class="bi bi-fire me-1"></i>Top Rider tái phạm nhiều nhất (bấm tên để lọc):</div><div class="d-flex flex-wrap gap-1">${topRepeatHtml}</div></div></div>`;
+  }
+
+  const tbody = document.getElementById('tbodyViPhamHistList');
+  if (!tbody) return;
+  if (list.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="11" class="py-4 text-muted">Chưa có bản ghi vi phạm nào khớp bộ lọc. Bấm <b>"Chốt lưu hôm nay ngay"</b> ở góc trên để lưu đợt đầu tiên lên Sheet!</td></tr>`;
+    return;
+  }
+  tbody.innerHTML = list.slice(0, 500).map((it, idx) => {
+    const caBadge = (it.ca || '').includes('2') ? 'badge-cot2' : 'badge-cot1';
+    const loaiCls = it.loai === 'Quét ngoài kho' ? 'bg-warning text-dark' : (it.loai === 'BK chưa quét' ? 'bg-info text-dark' : 'bg-danger text-white');
+    return `
+      <tr>
+        <td class="text-muted">${idx + 1}</td>
+        <td class="fw-bold text-dark">${escPerfHtml(it.ngay)}<div class="text-muted" style="font-size:10px;">${escPerfHtml(it.gioChot)}</div></td>
+        <td><span class="badge ${loaiCls}">${escPerfHtml(it.loai)}</span></td>
+        <td class="text-start">
+          <div class="fw-bold text-dark perf-rider-name-safe">${escPerfHtml(it.name)}</div>
+          <div class="text-primary fw-semibold" style="font-size:0.68rem;">${escPerfHtml(it.id)}</div>
+        </td>
+        <td><span class="badge ${caBadge}">${escPerfHtml(it.ca)}</span></td>
+        <td class="small fw-semibold text-secondary">${escPerfHtml(rutGonTenQuanPerf(it.quan))}</td>
+        <td><span class="badge bg-danger px-2">${it.soLuong}</span></td>
+        <td class="fw-semibold">${it.tongDon || '—'}</td>
+        <td class="text-start small">${escPerfHtml(it.chiTiet)}</td>
+        <td>${renderBadgeMucDoPerf(it.mucDo, it.levelKey)}</td>
+        <td class="small text-muted">${escPerfHtml(it.nguonLuu)}</td>
+      </tr>`;
+  }).join('');
+};
+
+window.xuatExcelLichSuViPham = function() {
+  const list = layDanhSachViPhamHistDaLoc();
+  if (list.length === 0) return (typeof kv2Notify === 'function' ? kv2Notify('Không có dữ liệu vi phạm để xuất Excel!', 'warning') : null);
+  const hdrs = ['STT', 'Ngày', 'Giờ chốt', 'Loại vi phạm', 'Mã Rider', 'Họ và tên', 'Ca', 'Quận', 'Số lượng vi phạm', 'Tổng đơn', 'Tỷ lệ / Chi tiết', 'Mức độ', 'Nguồn lưu'];
+  const escCsv = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const csv = [hdrs.map(escCsv).join(','), ...list.map((r, i) => [i + 1, r.ngay, r.gioChot, r.loai, r.id, r.name, r.ca, r.quan, r.soLuong, r.tongDon, r.chiTiet, r.mucDo, r.nguonLuu].map(escCsv).join(','))].join('\r\n');
+  const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `LichSu_ViPham_KV2_${new Date().toISOString().slice(0, 10)}.csv`;
+  a.click();
+  if (typeof kv2Notify === 'function') kv2Notify(`✅ Đã xuất Excel (.csv) gồm ${list.length} bản ghi vi phạm!`, 'success');
+};
+
+window.copyLichSuViPhamZalo = function() {
+  const list = layDanhSachViPhamHistDaLoc();
+  if (list.length === 0) return (typeof kv2Notify === 'function' ? kv2Notify('Không có dữ liệu vi phạm để sao chép!', 'info') : null);
+  const lines = [
+    `🗄️ BÁO CÁO LỊCH SỬ VI PHẠM KV2 (${list.length} bản ghi${viPhamHistFilter.loai !== 'ALL' ? ' • ' + viPhamHistFilter.loai : ''})`,
+    ...list.slice(0, 25).map((r, i) => `${i + 1}. [${r.ngay}] ${r.name} (${r.id} • ${r.ca} • ${rutGonTenQuanPerf(r.quan)}) — ${r.loai}: ${r.soLuong} đơn (${r.chiTiet})`),
+    `🔗 Xem chi tiết Sheet: ${globalViPhamHistData?.sheetUrl || ''}`
+  ];
+  saoChepTextAnToanPerf(lines.join('\n'), `✅ Đã sao chép ${Math.min(list.length, 25)} dòng Lịch sử Vi phạm — Dán Zalo!`);
 };
 
 function locDanhSachRiderPerf(list) {
