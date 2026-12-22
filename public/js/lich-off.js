@@ -2519,9 +2519,13 @@ function renderNoiDungCaAccordion(containerId, listOff, loaiBackup, caFilter) {
                    (rd.quanPick && rd.quanPick.trim() !== '') || 
                    (rd.quanDeli || '').toLowerCase().includes('pick') || 
                    (rd.ca || '').toLowerCase().includes('pick');
-    const isCa = rd.ca.includes(caFilter === 'COT1' ? '1' : '2');
+    // Chuẩn hóa khớp 100% với DANH SÁCH ĐI LÀM & RD OFF: Rider vừa chạy Pick vừa có Quận/Phường Deli VẪN tính là RD Deli đi làm!
+    const isDeli = (rd.quanDeli && rd.quanDeli.trim() !== '' && !rd.quanDeli.toLowerCase().includes('pick')) || 
+                   (rd.phuongDeli && rd.phuongDeli.trim() !== '') || 
+                   (!isPick);
+    const isCa = (rd.ca || '').includes(caFilter === 'COT1' ? '1' : '2');
     const sched = (rd.dailySchedule && rd.dailySchedule[ngayXem]) ? rd.dailySchedule[ngayXem].toLowerCase() : '';
-    return !isBK && !isPick && isCa && !sched.includes('off');
+    return !isBK && isDeli && isCa && !sched.includes('off');
   });
 
   const predefinedWards = {
@@ -2789,8 +2793,20 @@ window.toggleRightBkGroup = function(groupType, caFilter) {
   window.capNhatTrangThaiCotPhai(caFilter);
 };
 
+function chuanHoaTimKiemKhongDauBk(str) {
+  return String(str || '')
+    .normalize('NFC')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 window.filterRightList = function(val, caFilter) {
-  const kw = (val || '').toLowerCase().trim();
+  const kwRaw = (val || '').normalize('NFC').toLowerCase().trim();
+  const kwNoAcc = chuanHoaTimKiemKhongDauBk(val);
   const activeGrp = window.activeBkGroupFilter?.[caFilter] || 'ALL';
   document.querySelectorAll(`#tbody_${caFilter}_BK .tr-bk-item`).forEach(tr => {
     const rdId = tr.id.replace('tr_bk_', '');
@@ -2803,8 +2819,9 @@ window.filterRightList = function(val, caFilter) {
       return;
     }
 
-    const txt = tr.getAttribute('data-search') || '';
-    if (kw === '' || txt.includes(kw)) tr.classList.remove('d-none');
+    const txtRaw = (tr.getAttribute('data-search') || '').normalize('NFC').toLowerCase();
+    const matchKw = kwRaw === '' || txtRaw.includes(kwRaw) || (kwNoAcc !== '' && chuanHoaTimKiemKhongDauBk(txtRaw).includes(kwNoAcc));
+    if (matchKw) tr.classList.remove('d-none');
     else tr.classList.add('d-none');
   });
 };
@@ -2837,11 +2854,12 @@ window.apDungBoLocCotTrai = function(ca) {
     wrapQuan.classList.toggle('d-none', activeType === 'WARD');
   }
 
-  const kw = (document.getElementById(`searchLeft_${ca}`)?.value || '').toLowerCase().trim();
+  const kwRaw = (document.getElementById(`searchLeft_${ca}`)?.value || '').normalize('NFC').toLowerCase().trim();
+  const kwNoAcc = chuanHoaTimKiemKhongDauBk(kwRaw);
   const selectedQuan = window.activeLeftQuanFilter?.[ca] || 'ALL';
 
   if (activeType === 'WARD') {
-    if (kw === '') {
+    if (kwRaw === '') {
       document.querySelectorAll(`.tr-left-WARD-${ca}:not(.locked-route):not(.temp-hidden)`).forEach(tr => {
         tr.classList.remove('d-none');
         if (!tr.hasAttribute('data-bs-toggle')) tr.classList.remove('show');
@@ -2849,8 +2867,8 @@ window.apDungBoLocCotTrai = function(ca) {
     } else {
       document.querySelectorAll(`.tr-left-WARD-${ca}:not(.locked-route):not(.temp-hidden)`).forEach(tr => {
         if (tr.hasAttribute('data-bs-toggle')) { tr.classList.add('d-none'); return; }
-        const txt = tr.getAttribute('data-search') || '';
-        if (txt.includes(kw)) { tr.classList.remove('d-none'); tr.classList.add('show'); }
+        const txt = (tr.getAttribute('data-search') || '').normalize('NFC').toLowerCase();
+        if (txt.includes(kwRaw) || (kwNoAcc !== '' && chuanHoaTimKiemKhongDauBk(txt).includes(kwNoAcc))) { tr.classList.remove('d-none'); tr.classList.add('show'); }
         else tr.classList.add('d-none');
       });
     }
@@ -2867,9 +2885,9 @@ window.apDungBoLocCotTrai = function(ca) {
       if (counts[qRow] !== undefined) counts[qRow]++;
     }
 
-    const matchQuan = !isRealRider ? (selectedQuan === 'ALL' && kw === '') : (selectedQuan === 'ALL' || qRow === selectedQuan);
-    const txt = tr.getAttribute('data-search') || '';
-    const matchKw = kw === '' || txt.includes(kw);
+    const matchQuan = !isRealRider ? (selectedQuan === 'ALL' && kwRaw === '') : (selectedQuan === 'ALL' || qRow === selectedQuan);
+    const txt = (tr.getAttribute('data-search') || '').normalize('NFC').toLowerCase();
+    const matchKw = kwRaw === '' || txt.includes(kwRaw) || (kwNoAcc !== '' && chuanHoaTimKiemKhongDauBk(txt).includes(kwNoAcc));
 
     if (matchQuan && matchKw) tr.classList.remove('d-none');
     else tr.classList.add('d-none');
