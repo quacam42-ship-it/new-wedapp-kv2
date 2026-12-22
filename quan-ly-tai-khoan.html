@@ -180,6 +180,17 @@
       </div>
     </div>
 
+    <!-- CẢNH BÁO NỔI KHI CÓ RIDER GỬI YÊU CẦU QUÊN MẬT KHẨU CHỜ XỬ LÝ -->
+    <div id="bannerForgotPassAlert" class="alert alert-danger border-danger shadow-sm py-2 px-3 mb-3 d-none d-flex flex-wrap align-items-center justify-content-between gap-2" style="border-radius: 12px;">
+      <div class="small fw-bold text-danger">
+        <i class="bi bi-key-fill me-1"></i>
+        <span id="txtBannerForgotAlert">Đang có yêu cầu Quên mật khẩu chờ bạn cấp lại!</span>
+      </div>
+      <button type="button" class="btn btn-sm btn-danger fw-bold py-1 px-3" onclick="switchAccTab('FORGOT')">
+        <i class="bi bi-arrow-right-circle-fill me-1"></i>Mở hàng chờ cấp lại MK
+      </button>
+    </div>
+
     <!-- 4 Ô THỐNG KÊ NHANH -->
     <div class="row g-2 mb-3">
       <div class="col-6 col-md-3">
@@ -212,17 +223,20 @@
       </div>
     </div>
 
-    <!-- THANH CHUYỂN TAB RIDER / FTE / GÓP Ý WEB -->
+    <!-- THANH CHUYỂN TAB RIDER / YÊU CẦU QUÊN MK / FTE / GÓP Ý WEB -->
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
       <div class="d-flex flex-wrap gap-1" role="group">
         <button type="button" id="btnTabRider" class="kv2-chip chip-blue is-active" onclick="switchAccTab('RIDER')">
           <i class="bi bi-bicycle"></i>Tài khoản Rider (<span id="cntTabRider">0</span>)
         </button>
+        <button type="button" id="btnTabForgot" class="kv2-chip chip-red" onclick="switchAccTab('FORGOT')">
+          <i class="bi bi-key-fill"></i>Yêu cầu Quên MK (<span id="cntTabForgot">0</span>)
+        </button>
         <button type="button" id="btnTabFte" class="kv2-chip chip-blue" onclick="switchAccTab('FTE')">
           <i class="bi bi-person-badge-fill"></i>Tài khoản FTE (<span id="cntTabFte">0</span>)
         </button>
         <button type="button" id="btnTabFeedback" class="kv2-chip chip-amber" onclick="switchAccTab('FEEDBACK')">
-          <i class="bi bi-lightbulb-fill"></i>Hộp Góp Ý Web (<span id="cntTabFeedback">0</span>)
+          <i class="bi bi-lightbulb-fill"></i>Hộp Góp Ý (<span id="cntTabFeedback">0</span>)
         </button>
       </div>
       <div class="input-group input-group-sm acc-search-wrap" style="max-width: 380px;">
@@ -240,14 +254,23 @@
       <button type="button" data-f="NO_PHONE" onclick="setRiderFilter('NO_PHONE')" class="kv2-chip chip-red filter-chip">📞 Thiếu SĐT</button>
     </div>
 
-    <!-- BỘ LỌC NHANH HỘP GÓP Ý WEB -->
+    <!-- BỘ LỌC NHANH YÊU CẦU QUÊN MẬT KHẨU -->
+    <div id="barForgotFilters" class="d-flex flex-wrap gap-2 mb-2 d-none">
+      <button type="button" data-fp="PENDING" onclick="setForgotFilter('PENDING')" class="kv2-chip chip-red is-active fp-chip">🔔 Đang chờ cấp lại</button>
+      <button type="button" data-fp="RESOLVED" onclick="setForgotFilter('RESOLVED')" class="kv2-chip chip-green fp-chip">✅ Đã xử lý</button>
+      <button type="button" data-fp="ALL" onclick="setForgotFilter('ALL')" class="kv2-chip fp-chip">Tất cả yêu cầu</button>
+    </div>
+
+    <!-- BỘ LỌC NHANH HỘP GÓP Ý WEB & VẬN HÀNH -->
     <div id="barFeedbackFilters" class="d-flex flex-wrap gap-2 mb-2 d-none">
       <button type="button" data-ff="ALL" onclick="setFeedbackFilter('ALL')" class="kv2-chip is-active fb-chip">Tất cả góp ý</button>
       <button type="button" data-ff="Chưa xem" onclick="setFeedbackFilter('Chưa xem')" class="kv2-chip chip-red fb-chip">🔔 Chưa xem</button>
+      <button type="button" data-ff="Vận hành / Chia tuyến" onclick="setFeedbackFilter('Vận hành / Chia tuyến')" class="kv2-chip chip-blue fb-chip">🚚 Vận hành / Chia tuyến</button>
+      <button type="button" data-ff="Lịch OFF / Duyệt phép" onclick="setFeedbackFilter('Lịch OFF / Duyệt phép')" class="kv2-chip chip-amber fb-chip">📅 Lịch OFF</button>
+      <button type="button" data-ff="Đề xuất tính năng" onclick="setFeedbackFilter('Đề xuất tính năng')" class="kv2-chip chip-blue fb-chip">✨ Đề xuất Web</button>
+      <button type="button" data-ff="Báo lỗi" onclick="setFeedbackFilter('Báo lỗi')" class="kv2-chip chip-red fb-chip">🐛 Báo lỗi</button>
       <button type="button" data-ff="Đang xử lý" onclick="setFeedbackFilter('Đang xử lý')" class="kv2-chip chip-amber fb-chip">🛠️ Đang xử lý</button>
       <button type="button" data-ff="Đã xong" onclick="setFeedbackFilter('Đã xong')" class="kv2-chip chip-green fb-chip">✅ Đã xong</button>
-      <button type="button" data-ff="Báo lỗi" onclick="setFeedbackFilter('Báo lỗi')" class="kv2-chip chip-red fb-chip">🐛 Báo lỗi</button>
-      <button type="button" data-ff="Đề xuất tính năng" onclick="setFeedbackFilter('Đề xuất tính năng')" class="kv2-chip chip-blue fb-chip">✨ Đề xuất</button>
     </div>
 
     <!-- DANH SÁCH RIDER -->
@@ -296,6 +319,13 @@
             <tbody id="tbodyFtes"></tbody>
           </table>
         </div>
+      </div>
+    </div>
+
+    <!-- DANH SÁCH YÊU CẦU QUÊN MẬT KHẨU TỪ RIDER -->
+    <div id="panelForgotList" class="d-none">
+      <div id="forgotListWrap" class="d-flex flex-column gap-2">
+        <div class="card border-0 shadow-sm p-4 text-center text-muted">Đang tải danh sách yêu cầu Quên mật khẩu...</div>
       </div>
     </div>
 
@@ -403,10 +433,12 @@
     let allRiders = [];
     let allFtes = [];
     let allFeedbacks = [];
+    let allForgotReqs = [];
     let currentAccTab = 'RIDER';
     let currentRiderFilter = 'ALL';
     let currentFeedbackFilter = 'ALL';
-    let issueTarget = null; // { type: 'RIDER' | 'FTE', id, name }
+    let currentForgotFilter = 'PENDING';
+    let issueTarget = null; // { type: 'RIDER' | 'FTE' | 'FORGOT', id, name, forgotId, forgotRowIndex }
     let editInfoRiderId = '';
 
     function esc(s) {
@@ -440,10 +472,78 @@
         document.getElementById('cntTabFte').innerText = allFtes.length;
 
         loadFeedbacksData();
+        loadForgotPassData();
         renderActiveTab();
       } catch (err) {
         document.getElementById('tbodyRiders').innerHTML = `<tr><td colspan="8" class="text-danger py-4">Lỗi tải dữ liệu: ${esc(err.message)}</td></tr>`;
       }
+    }
+
+    async function loadForgotPassData() {
+      try {
+        const res = await fetch('/api/admin/forgot-password/list', { credentials: 'same-origin', cache: 'no-store' });
+        const data = await res.json();
+        if (res.ok && data.success) {
+          allForgotReqs = data.data || [];
+          const pending = data.stats?.pending || 0;
+          document.getElementById('cntTabForgot').innerText = pending > 0 ? `${pending} chờ • ${allForgotReqs.length}` : `${allForgotReqs.length}`;
+          const bn = document.getElementById('bannerForgotPassAlert');
+          const txt = document.getElementById('txtBannerForgotAlert');
+          if (bn && txt) {
+            if (pending > 0) {
+              txt.innerText = `Đang có ${pending} Rider gửi yêu cầu Quên mật khẩu chờ bạn xác minh SĐT & cấp lại!`;
+              bn.classList.remove('d-none');
+            } else {
+              bn.classList.add('d-none');
+            }
+          }
+          if (currentAccTab === 'FORGOT') renderActiveTab();
+        }
+      } catch (e) {}
+    }
+
+    function setForgotFilter(f) {
+      currentForgotFilter = f;
+      document.querySelectorAll('#barForgotFilters .fp-chip').forEach(btn => {
+        btn.classList.toggle('is-active', btn.getAttribute('data-fp') === f);
+      });
+      renderActiveTab();
+    }
+
+    async function resolveForgotQuick(id, rowIndex, riderId, riderName, action) {
+      if (action === 'RESET_DEFAULT') {
+        if (!confirm(`🔄 Xác nhận Reset mật khẩu của ${riderName} (${riderId}) về mặc định = ${riderId} và hoàn tất yêu cầu Quên MK này?`)) return;
+      } else if (action === 'DISMISS') {
+        if (!confirm(`Xác nhận đánh dấu HỦY yêu cầu Quên MK của ${riderName} (${riderId})?`)) return;
+      }
+      try {
+        const res = await fetch('/api/admin/forgot-password/resolve', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'same-origin',
+          body: JSON.stringify({ id, rowIndex, riderId, action })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) return alert('❌ ' + (data.message || 'Lỗi xử lý yêu cầu Quên MK!'));
+        if (data.issuedPassword) {
+          showResultModal(`${data.riderName} (ID: ${data.riderId})`, data.issuedPassword, 'Đã đặt về mặc định = Mã ID & đóng yêu cầu Quên MK', data.zaloMessage);
+        } else {
+          alert('✅ ' + data.message);
+        }
+        loadForgotPassData();
+        loadAccountsData(false);
+      } catch (e) {
+        alert('❌ Lỗi kết nối máy chủ!');
+      }
+    }
+
+    function openIssueForForgot(id, rowIndex, riderId, riderName) {
+      issueTarget = { type: 'FORGOT', id: riderId, name: riderName, forgotId: id, forgotRowIndex: rowIndex };
+      document.getElementById('issueTargetSummary').innerHTML = `🔑 Xử lý yêu cầu Quên MK • 🛵 Rider: <b>${esc(riderName)}</b> (<code>${esc(riderId)}</code>)`;
+      document.getElementById('txtIssueNewPass').value = '';
+      generateRandom6Digits();
+      bootstrap.Modal.getOrCreateInstance(document.getElementById('modalIssuePass')).show();
+      setTimeout(() => document.getElementById('txtIssueNewPass')?.select(), 180);
     }
 
     async function loadFeedbacksData() {
@@ -462,15 +562,19 @@
     function switchAccTab(tab) {
       currentAccTab = tab;
       const isR = tab === 'RIDER';
+      const isFp = tab === 'FORGOT';
       const isF = tab === 'FTE';
       const isFb = tab === 'FEEDBACK';
       document.getElementById('panelRiderList').classList.toggle('d-none', !isR);
       document.getElementById('barRiderFilters').classList.toggle('d-none', !isR);
+      document.getElementById('panelForgotList').classList.toggle('d-none', !isFp);
+      document.getElementById('barForgotFilters').classList.toggle('d-none', !isFp);
       document.getElementById('panelFteList').classList.toggle('d-none', !isF);
       document.getElementById('panelFeedbackList').classList.toggle('d-none', !isFb);
       document.getElementById('barFeedbackFilters').classList.toggle('d-none', !isFb);
 
       document.getElementById('btnTabRider').classList.toggle('is-active', isR);
+      document.getElementById('btnTabForgot').classList.toggle('is-active', isFp);
       document.getElementById('btnTabFte').classList.toggle('is-active', isF);
       document.getElementById('btnTabFeedback').classList.toggle('is-active', isFb);
       renderActiveTab();
@@ -650,6 +754,64 @@
               </div>`;
           }).join('');
         }
+      } else if (currentAccTab === 'FORGOT') {
+        const wrap = document.getElementById('forgotListWrap');
+        const filteredFp = allForgotReqs.filter(it => {
+          const isPending = it.status === 'Chờ xử lý';
+          if (currentForgotFilter === 'PENDING' && !isPending) return false;
+          if (currentForgotFilter === 'RESOLVED' && isPending) return false;
+          if (kwTokens.length === 0) return true;
+          const hay = norm(`${it.id} ${it.riderId} ${it.riderName} ${it.phone} ${it.phoneMatch} ${it.note} ${it.status}`);
+          return kwTokens.every(tk => hay.includes(tk));
+        });
+        if (filteredFp.length === 0) {
+          wrap.innerHTML = `<div class="card border-0 shadow-sm p-4 text-center text-muted">${currentForgotFilter === 'PENDING' ? '🎉 Hiện không có yêu cầu Quên mật khẩu nào đang chờ xử lý!' : 'Không có yêu cầu Quên mật khẩu nào khớp bộ lọc.'}</div>`;
+          return;
+        }
+        wrap.innerHTML = filteredFp.map(it => {
+          const isPending = it.status === 'Chờ xử lý';
+          const stCls = isPending ? 'bg-danger' : (it.status.includes('hủy') ? 'bg-secondary' : 'bg-success');
+          const matchCls = it.phoneMatch.includes('✅')
+            ? 'bg-success-subtle text-success border-success'
+            : (it.phoneMatch.includes('⚠️') ? 'bg-warning-subtle text-dark border-warning' : 'bg-light text-secondary border');
+          const safeId = esc(it.id).replace(/'/g, "\\'");
+          const safeRid = esc(it.riderId).replace(/'/g, "\\'");
+          const safeName = esc(it.riderName).replace(/'/g, "\\'");
+          return `
+            <div class="card border-0 shadow-sm rounded-4 p-3 bg-white" style="border-left: 4px solid ${isPending ? '#dc2626' : '#16a34a'} !important;">
+              <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                  <span class="badge ${stCls}">${esc(it.status)}</span>
+                  ${it.isDemo ? '<span class="badge text-white" style="background:#7c3aed;">🧪 ACC DEMO</span>' : ''}
+                  <span class="font-monospace fw-bold text-primary">ID: ${esc(it.riderId)}</span>
+                  <span class="rider-name-clean">${esc(it.riderName)}</span>
+                </div>
+                <span class="small text-muted font-monospace">${esc(it.timestamp)}</span>
+              </div>
+              <div class="d-flex flex-wrap align-items-center gap-2 mb-2 small">
+                <span>SĐT Rider nhập: <b class="font-monospace text-dark">${esc(it.phone || '—')}</b></span>
+                <span class="badge border ${matchCls}">${esc(it.phoneMatch || 'Chưa đối chiếu')}</span>
+              </div>
+              ${it.note ? `<div class="p-2 rounded bg-light border small text-dark mb-2"><i class="bi bi-chat-left-text text-primary me-1"></i><b>Ghi chú Rider:</b> ${esc(it.note)}</div>` : ''}
+              ${isPending ? `
+                <div class="d-flex flex-wrap justify-content-end gap-1 pt-2 border-top">
+                  <button type="button" class="btn btn-sm btn-outline-warning text-dark fw-bold py-1 px-2" style="font-size:0.76rem;" onclick="resolveForgotQuick('${safeId}', ${it.rowIndex}, '${safeRid}', '${safeName}', 'RESET_DEFAULT')">
+                    <i class="bi bi-arrow-counterclockwise me-1"></i>Reset = ID &amp; Copy Zalo
+                  </button>
+                  <button type="button" class="btn btn-sm btn-primary fw-bold py-1 px-3" style="font-size:0.76rem;" onclick="openIssueForForgot('${safeId}', ${it.rowIndex}, '${safeRid}', '${safeName}')">
+                    <i class="bi bi-key-fill me-1"></i>Cấp MK 6 số &amp; Copy Zalo
+                  </button>
+                  <button type="button" class="btn btn-sm btn-outline-success fw-bold py-1 px-2" style="font-size:0.76rem;" onclick="resolveForgotQuick('${safeId}', ${it.rowIndex}, '${safeRid}', '${safeName}', 'MARK_DONE')">
+                    <i class="bi bi-check2-circle me-1"></i>Đã xử lý
+                  </button>
+                </div>
+              ` : `
+                <div class="small text-muted pt-1 border-top">
+                  <i class="bi bi-person-check-fill text-success me-1"></i>Xử lý bởi <b>${esc(it.resolvedBy || 'Admin')}</b> lúc <span class="font-monospace">${esc(it.resolvedAt || '—')}</span>
+                </div>
+              `}
+            </div>`;
+        }).join('');
       } else {
         const wrap = document.getElementById('feedbackListWrap');
         const filteredFb = allFeedbacks.filter(it => {
@@ -659,13 +821,19 @@
           return kwTokens.every(tk => hay.includes(tk));
         });
         if (filteredFb.length === 0) {
-          wrap.innerHTML = '<div class="card border-0 shadow-sm p-4 text-center text-muted">Chưa có góp ý cải tiến web nào khớp bộ lọc đang chọn.</div>';
+          wrap.innerHTML = '<div class="card border-0 shadow-sm p-4 text-center text-muted">Chưa có góp ý nào khớp bộ lọc đang chọn.</div>';
           return;
         }
         wrap.innerHTML = filteredFb.map(it => {
           const stars = '★'.repeat(it.rating) + '☆'.repeat(Math.max(0, 5 - it.rating));
           const stCls = it.status === 'Đã xong' ? 'bg-success' : (it.status === 'Đang xử lý' ? 'bg-warning text-dark' : 'bg-danger');
-          const catCls = it.category === 'Báo lỗi' ? 'bg-danger-subtle text-danger border-danger-subtle' : (it.category === 'Giao diện' ? 'bg-warning-subtle text-dark border-warning' : 'bg-primary-subtle text-primary border-primary-subtle');
+          const catCls = it.category === 'Báo lỗi'
+            ? 'bg-danger-subtle text-danger border-danger-subtle'
+            : (it.category === 'Vận hành / Chia tuyến'
+              ? 'bg-success-subtle text-success border-success-subtle'
+              : (it.category === 'Lịch OFF / Duyệt phép' || it.category === 'Giao diện'
+                ? 'bg-warning-subtle text-dark border-warning'
+                : 'bg-primary-subtle text-primary border-primary-subtle'));
           const safeFbId = esc(it.id).replace(/'/g, "\\'");
           return `
             <div class="card border-0 shadow-sm rounded-4 p-3 bg-white">
@@ -747,11 +915,16 @@
       btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Đang lưu...';
 
       try {
-        const isR = issueTarget.type === 'RIDER';
-        const url = isR ? '/api/admin/reset-rider-password' : '/api/admin/reset-fte-password';
-        const payload = isR
-          ? { riderId: issueTarget.id, mode: 'CUSTOM', newPassword: newPass }
-          : { username: issueTarget.id, mode: 'CUSTOM', newPassword: newPass };
+        const isForgot = issueTarget.type === 'FORGOT';
+        const isR = issueTarget.type === 'RIDER' || isForgot;
+        const url = isForgot
+          ? '/api/admin/forgot-password/resolve'
+          : (isR ? '/api/admin/reset-rider-password' : '/api/admin/reset-fte-password');
+        const payload = isForgot
+          ? { id: issueTarget.forgotId, rowIndex: issueTarget.forgotRowIndex, riderId: issueTarget.id, action: 'ISSUE_CUSTOM', newPassword: newPass }
+          : (isR
+            ? { riderId: issueTarget.id, mode: 'CUSTOM', newPassword: newPass }
+            : { username: issueTarget.id, mode: 'CUSTOM', newPassword: newPass });
         const res = await fetch(url, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -765,7 +938,7 @@
         showResultModal(
           `${isR ? 'Rider' : 'FTE'} ${issueTarget.name} (${issueTarget.id})`,
           data.issuedPassword,
-          'Đã mã hóa bcrypt & lưu chuẩn RAW (giữ nguyên số 0 đầu)',
+          isForgot ? 'Đã cấp MK mới, mã hóa bcrypt & hoàn tất yêu cầu Quên MK!' : 'Đã mã hóa bcrypt & lưu chuẩn RAW (giữ nguyên số 0 đầu)',
           data.zaloMessage
         );
         loadAccountsData(false);
@@ -832,6 +1005,11 @@
       }
     }
 
+    const _urlTab = new URLSearchParams(window.location.search).get('tab');
+    if (_urlTab === 'forgot') currentAccTab = 'FORGOT';
+    else if (_urlTab === 'feedback') currentAccTab = 'FEEDBACK';
+    else if (_urlTab === 'fte') currentAccTab = 'FTE';
+    switchAccTab(currentAccTab);
     loadAccountsData(false);
   </script>
 </body>

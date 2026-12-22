@@ -1611,6 +1611,7 @@ const demoRiderSandbox = {
   requests: createDefaultDemoRequests(),
   activityLog: [],
   feedbacks: [],
+  forgotRequests: [],
   approvedDates: {} // dd/mm -> 'OFF' | 'OFF đột xuất' | ''
 };
 
@@ -2127,7 +2128,7 @@ app.post('/api/demo-rider/mode', requireAuth, (req, res) => {
 });
 
 // ================= HỘP KIỂM THỬ ACC DEMO (CHỈ SUPER ADMIN ĐƯỢC XEM & TƯƠNG TÁC 2 CHIỀU) =================
-app.get('/api/admin/demo-sandbox/events', requireSuperAdmin, (req, res) => {
+app.get('/api/admin/demo-sandbox/events', requireSuperAdmin, async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   const logs = demoRiderSandbox.activityLog || [];
   const unreadCount = logs.filter(e => !e.readByAdmin).length;
@@ -2140,6 +2141,7 @@ app.get('/api/admin/demo-sandbox/events', requireSuperAdmin, (req, res) => {
     const st = String(r.trangThai || '').toLowerCase();
     return st.includes('chờ') || st.includes('bổ sung');
   }).length;
+  const pendingForgotPassCount = await getPendingForgotPassCountCached(false).catch(() => 0);
 
   return res.json({
     success: true,
@@ -2154,10 +2156,12 @@ app.get('/api/admin/demo-sandbox/events', requireSuperAdmin, (req, res) => {
     },
     unreadCount,
     pendingReqCount,
+    pendingForgotPassCount,
     featureHits: byCat,
     activityLog: logs,
     requests: [...(demoRiderSandbox.requests || [])].reverse(),
-    feedbacks: [...(demoRiderSandbox.feedbacks || [])]
+    feedbacks: [...(demoRiderSandbox.feedbacks || [])],
+    forgotRequests: [...(demoRiderSandbox.forgotRequests || [])]
   });
 });
 
@@ -2170,6 +2174,7 @@ app.post('/api/admin/demo-sandbox/clear', requireSuperAdmin, (req, res) => {
   const { resetAll } = req.body || {};
   demoRiderSandbox.activityLog = [];
   demoRiderSandbox.feedbacks = [];
+  demoRiderSandbox.forgotRequests = [];
   if (resetAll) {
     setDemoRiderMode('RIDER_THUONG', true);
   }
@@ -6626,6 +6631,10 @@ app.post('/api/auth/update-phone', requireAuth, async (req, res) => {
       cachedRiderExtraMap = null;
       cachedRiderDataResponse = null;
       cachedRiderDetailPack = null;
+
+      // Nếu Rider này đang có yêu cầu Quên MK ở trạng thái "Chờ xử lý", tự động đánh dấu đã xử lý ngầm
+      const adminActorName = req.authAccess?.name || req.authAccess?.username || 'Super Admin';
+      autoResolvePendingForgotPassForRider(cleanId, storedValue === cleanId ? 'Đã cấp lại (Reset = ID)' : 'Đã cấp MK mới', adminActorName).catch(() => {});
       res.json({ success: true, phone: cleanPhone, message: 'Đã lưu số điện thoại thành công!' });
     } else {
       res.status(404).json({ success: false, message: 'Không tìm thấy tài khoản!' });
@@ -6672,6 +6681,10 @@ app.post('/api/auth/update-profile', requireAuth, async (req, res) => {
       cachedRiderExtraMap = null;
       cachedRiderDataResponse = null;
       cachedRiderDetailPack = null;
+
+      // Nếu Rider này đang có yêu cầu Quên MK ở trạng thái "Chờ xử lý", tự động đánh dấu đã xử lý ngầm
+      const adminActorName = req.authAccess?.name || req.authAccess?.username || 'Super Admin';
+      autoResolvePendingForgotPassForRider(cleanId, storedValue === cleanId ? 'Đã cấp lại (Reset = ID)' : 'Đã cấp MK mới', adminActorName).catch(() => {});
       return res.json({ success: true, phone: cleanPhone, message: 'Đã lưu SĐT, Quận ở & Biển số xe thành công!' });
     }
     res.status(404).json({ success: false, message: 'Không tìm thấy tài khoản Rider!' });
@@ -7112,6 +7125,10 @@ app.post('/api/admin/reset-rider-password', requireSuperAdmin, async (req, res) 
       cachedRiderDataResponse = null;
       cachedRiderDetailPack = null;
 
+      // Nếu Rider này đang có yêu cầu Quên MK ở trạng thái "Chờ xử lý", tự động đánh dấu đã xử lý ngầm
+      const adminActorName = req.authAccess?.name || req.authAccess?.username || 'Super Admin';
+      autoResolvePendingForgotPassForRider(cleanId, storedValue === cleanId ? 'Đã cấp lại (Reset = ID)' : 'Đã cấp MK mới', adminActorName).catch(() => {});
+
       const isDefaultReset = storedValue === cleanId;
       const origin = `${req.protocol}://${req.get('host')}`;
       const zaloMessage = isDefaultReset
@@ -7255,6 +7272,10 @@ app.post('/api/admin/update-rider-info', requireSuperAdmin, async (req, res) => 
       cachedRiderExtraMap = null;
       cachedRiderDataResponse = null;
       cachedRiderDetailPack = null;
+
+      // Nếu Rider này đang có yêu cầu Quên MK ở trạng thái "Chờ xử lý", tự động đánh dấu đã xử lý ngầm
+      const adminActorName = req.authAccess?.name || req.authAccess?.username || 'Super Admin';
+      autoResolvePendingForgotPassForRider(cleanId, storedValue === cleanId ? 'Đã cấp lại (Reset = ID)' : 'Đã cấp MK mới', adminActorName).catch(() => {});
 
       return {
         status: 200,
@@ -12858,9 +12879,11 @@ async function guiThongBaoPushHaiChieu(targetType, targetRiderId, payloadObj) {
       const role = String(r[1] || '').trim().toUpperCase();
       const subRaw = r[3];
       if (!subRaw) continue;
-      const isMatch = targetType === 'ADMINS'
-        ? (role === 'FTE' || role === 'SUPER_ADMIN')
-        : (uid === String(targetRiderId).trim());
+      const isMatch = targetType === 'SUPER_ADMIN'
+        ? (role === 'SUPER_ADMIN')
+        : (targetType === 'ADMINS'
+          ? (role === 'FTE' || role === 'SUPER_ADMIN')
+          : (uid === String(targetRiderId).trim()));
       if (!isMatch) continue;
       try {
         tasks.push({ subObj: JSON.parse(subRaw), payloadStr });
@@ -12936,8 +12959,8 @@ app.post('/api/gop-y/create', requireAuth, feedbackLimiter, async (req, res) => 
     if (cleanContent.length > 1500) {
       return res.status(400).json({ success: false, message: 'Nội dung góp ý tối đa 1.500 ký tự!' });
     }
-    const allowedCats = ['Báo lỗi', 'Đề xuất tính năng', 'Giao diện', 'Tốc độ / Khác'];
-    const cleanCat = allowedCats.includes(String(category || '').trim()) ? String(category).trim() : 'Đề xuất tính năng';
+    const allowedCats = ['Vận hành / Chia tuyến', 'Lịch OFF / Duyệt phép', 'Đề xuất tính năng', 'Báo lỗi', 'Giao diện', 'Tốc độ / Khác'];
+    const cleanCat = allowedCats.includes(String(category || '').trim()) ? String(category).trim() : 'Vận hành / Chia tuyến';
     const numRating = Math.min(5, Math.max(1, parseInt(rating, 10) || 5));
     const isAnon = Boolean(anonymous);
     const fbId = `GY_${Date.now().toString(36).toUpperCase()}_${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
@@ -13085,6 +13108,434 @@ app.post('/api/admin/gop-y/update-status', requireSuperAdmin, async (req, res) =
     return res.status(out.status).json(out.body);
   } catch (err) {
     return res.status(500).json({ success: false, message: 'Lỗi cập nhật trạng thái góp ý: ' + err.message });
+  }
+});
+
+// ================= HỆ THỐNG YÊU CẦU QUÊN MẬT KHẨU RIDER (RIDER GỬI -> CHỈ SUPER ADMIN XỬ LÝ) =================
+const FORGOT_PASS_TAB_NAME = 'YEU_CAU_QUEN_MK';
+let forgotPassTabChecked = false;
+let cachedPendingForgotPassReal = 0;
+let lastForgotPassCountTime = 0;
+
+const forgotPassLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 6,
+  keyGenerator: (req) => {
+    const rid = String(req.body?.riderId || '').trim().toLowerCase();
+    return rid ? `fp:${rid}:${ipKeyGenerator(req.ip || '')}` : `fp-ip:${ipKeyGenerator(req.ip || '')}`;
+  },
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { success: false, message: 'Bạn gửi yêu cầu quên mật khẩu quá nhiều lần, vui lòng đợi 15 phút hoặc nhắn Zalo trực tiếp cho Phúc Anh!' }
+});
+
+async function damBaoTabQuenMatKhau() {
+  if (forgotPassTabChecked) return;
+  const meta = await sheets.spreadsheets.get({
+    spreadsheetId: SPREADSHEET_ACCOUNT_ID,
+    fields: 'sheets.properties.title'
+  });
+  const titles = (meta.data.sheets || []).map(s => s.properties.title);
+  if (!titles.includes(FORGOT_PASS_TAB_NAME)) {
+    await sheets.spreadsheets.batchUpdate({
+      spreadsheetId: SPREADSHEET_ACCOUNT_ID,
+      requestBody: { requests: [{ addSheet: { properties: { title: FORGOT_PASS_TAB_NAME } } }] }
+    });
+    await sheets.spreadsheets.values.update({
+      spreadsheetId: SPREADSHEET_ACCOUNT_ID,
+      range: `'${FORGOT_PASS_TAB_NAME}'!A1:J1`,
+      valueInputOption: 'RAW',
+      requestBody: {
+        values: [['Mã Yêu Cầu', 'Thời Gian', 'Mã Rider', 'Họ và Tên', 'SĐT Liên Hệ', 'Đối Chiếu SĐT', 'Ghi Chú', 'Trạng Thái', 'Người Xử Lý', 'Thời Gian Xử Lý']]
+      }
+    });
+  }
+  forgotPassTabChecked = true;
+}
+
+async function getPendingForgotPassCountCached(force = false) {
+  const demoPending = (demoRiderSandbox.forgotRequests || []).filter(r => r.status === 'Chờ xử lý').length;
+  if (!force && lastForgotPassCountTime > 0 && (Date.now() - lastForgotPassCountTime < 45000)) {
+    return cachedPendingForgotPassReal + demoPending;
+  }
+  try {
+    await damBaoTabQuenMatKhau();
+    const r = await sheets.spreadsheets.values.get({
+      spreadsheetId: SPREADSHEET_ACCOUNT_ID,
+      range: `'${FORGOT_PASS_TAB_NAME}'!H2:H`
+    });
+    const rows = r.data.values || [];
+    cachedPendingForgotPassReal = rows.filter(row => String(row[0] || '').trim() === 'Chờ xử lý').length;
+    lastForgotPassCountTime = Date.now();
+  } catch (e) {
+    lastForgotPassCountTime = Date.now();
+  }
+  return cachedPendingForgotPassReal + demoPending;
+}
+
+async function autoResolvePendingForgotPassForRider(riderId, statusLabel, adminName) {
+  const cleanId = String(riderId || '').trim().toLowerCase();
+  if (!cleanId) return;
+  const tsVN = new Date().toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' });
+  await withWriteLock('YEU_CAU_QUEN_MK', async () => {
+    await damBaoTabQuenMatKhau();
+    const r = await sheets.spreadsheets.values.get({
+      spreadsheetId: SPREADSHEET_ACCOUNT_ID,
+      range: `'${FORGOT_PASS_TAB_NAME}'!A2:J`
+    });
+    const rows = r.data.values || [];
+    const dataUpdates = [];
+    rows.forEach((row, idx) => {
+      if (String(row[2] || '').trim().toLowerCase() === cleanId && String(row[7] || '').trim() === 'Chờ xử lý') {
+        dataUpdates.push({
+          range: `'${FORGOT_PASS_TAB_NAME}'!H${idx + 2}:J${idx + 2}`,
+          values: [[statusLabel || 'Đã cấp lại MK', adminName || 'Super Admin', tsVN]]
+        });
+      }
+    });
+    if (dataUpdates.length > 0) {
+      await sheets.spreadsheets.values.batchUpdate({
+        spreadsheetId: SPREADSHEET_ACCOUNT_ID,
+        requestBody: { valueInputOption: 'RAW', data: dataUpdates }
+      });
+      lastForgotPassCountTime = 0;
+    }
+  });
+}
+
+// Rider gửi yêu cầu Quên mật khẩu ngay từ màn hình đăng nhập (Không cần đăng nhập, có rate-limit & chống rò rỉ PII)
+app.post('/api/auth/forgot-password-request', forgotPassLimiter, async (req, res) => {
+  try {
+    const cleanId = String(req.body?.riderId || '').trim();
+    const cleanPhone = chuanHoaSdtVN(req.body?.phone || '');
+    const cleanNote = String(req.body?.note || '').trim().slice(0, 300);
+
+    if (!cleanId || cleanId.length < 3 || cleanId.length > 20) {
+      return res.status(400).json({ success: false, message: 'Vui lòng nhập đúng Mã ID Rider của bạn (VD: 143231)!' });
+    }
+    if (!cleanPhone || !/^0\d{8,10}$/.test(cleanPhone)) {
+      return res.status(400).json({ success: false, message: 'Vui lòng nhập đúng Số điện thoại (9–11 chữ số, bắt đầu bằng số 0) để Admin đối chiếu & gửi lại MK!' });
+    }
+
+    const tsVN = new Date().toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' });
+    const fpId = `FP_${Date.now().toString(36).toUpperCase()}_${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
+
+    // Nếu test bằng Acc Demo 999999 -> đổ về Sandbox cho Super Admin kiểm tra (KHÔNG ghi Sheet thật)
+    if (isDemoRiderId(cleanId)) {
+      const savedDemoPhone = chuanHoaSdtVN(demoRiderSandbox.phone || '0909999999');
+      const phoneMatch = savedDemoPhone && savedDemoPhone === cleanPhone
+        ? '✅ Khớp SĐT hồ sơ'
+        : `⚠️ Khác SĐT hồ sơ (HS: ${savedDemoPhone || 'trống'})`;
+      const demoFp = {
+        rowIndex: 99700 + ((demoRiderSandbox.forgotRequests || []).length + 1),
+        id: `DEMO_${fpId}`,
+        timestamp: tsVN,
+        riderId: DEMO_RIDER_ID,
+        riderName: `🧪 ${DEMO_RIDER_NAME}`,
+        phone: cleanPhone,
+        phoneMatch,
+        note: cleanNote || 'Test quên mật khẩu từ màn hình đăng nhập',
+        status: 'Chờ xử lý',
+        resolvedBy: '',
+        resolvedAt: '',
+        isDemo: true
+      };
+      if (!Array.isArray(demoRiderSandbox.forgotRequests)) demoRiderSandbox.forgotRequests = [];
+      demoRiderSandbox.forgotRequests.unshift(demoFp);
+      if (demoRiderSandbox.forgotRequests.length > 30) demoRiderSandbox.forgotRequests.length = 30;
+      recordDemoSandboxEvent({
+        category: 'MAT_KHAU',
+        title: `Yêu cầu Quên mật khẩu (${phoneMatch.startsWith('✅') ? 'Khớp SĐT' : 'Khác SĐT'})`,
+        summary: `ID: ${DEMO_RIDER_ID} • SĐT: ${cleanPhone}${cleanNote ? ' • Ghi chú: ' + cleanNote : ''}`,
+        payload: { id: demoFp.id, phone: cleanPhone, phoneMatch, note: demoFp.note }
+      });
+      return res.json({
+        success: true,
+        isDemo: true,
+        requestId: demoFp.id,
+        message: '🧪 [CHẾ ĐỘ TEST DEMO] Đã gửi yêu cầu Quên mật khẩu! Super Admin sẽ thấy chấm đỏ ngay trên Sidebar & tab Yêu cầu Quên MK (KHÔNG ghi rác lên Google Sheet thật).'
+      });
+    }
+
+    // Kiểm tra Rider có trong danh sách KV2 (ACCOUNT_RIDER hoặc TỔNG QUAN RD) — tuyệt đối không tiết lộ SĐT/tên thật ra response public
+    const [resAcc, riderPack] = await Promise.all([
+      sheets.spreadsheets.values.get({ spreadsheetId: SPREADSHEET_ACCOUNT_ID, range: "'ACCOUNT_RIDER'!A2:F" }),
+      fetchRiderDataCached(false).catch(() => null)
+    ]);
+    const accRows = resAcc.data.values || [];
+    const accRow = accRows.find(r => String(r[0] || '').trim().toLowerCase() === cleanId.toLowerCase());
+    const rosterRd = (riderPack?.data?.riders || []).find(r => String(r.id || '').trim().toLowerCase() === cleanId.toLowerCase());
+
+    if (!accRow && !rosterRd) {
+      return res.status(404).json({
+        success: false,
+        message: 'Không tìm thấy Mã ID Rider này trong danh sách KV2! Vui lòng kiểm tra lại Mã ID (chỉ nhập phần số, không khoảng trắng).'
+      });
+    }
+
+    const riderName = String((accRow ? accRow[2] : '') || rosterRd?.name || cleanId).normalize('NFC').trim();
+    const savedPhone = chuanHoaSdtVN((accRow ? accRow[3] : '') || rosterRd?.phone || '');
+    const isMatched = Boolean(savedPhone && savedPhone === cleanPhone);
+    const phoneMatch = savedPhone
+      ? (isMatched ? '✅ Khớp SĐT hồ sơ' : `⚠️ Khác SĐT hồ sơ (HS: ${savedPhone})`)
+      : '⚪ Hồ sơ chưa lưu SĐT';
+
+    const saveOut = await withWriteLock('YEU_CAU_QUEN_MK', async () => {
+      await damBaoTabQuenMatKhau();
+      const existingRes = await sheets.spreadsheets.values.get({
+        spreadsheetId: SPREADSHEET_ACCOUNT_ID,
+        range: `'${FORGOT_PASS_TAB_NAME}'!A2:J`
+      });
+      const existingRows = existingRes.data.values || [];
+      const pendingIdx = existingRows.findIndex(r =>
+        String(r[2] || '').trim().toLowerCase() === cleanId.toLowerCase() &&
+        String(r[7] || '').trim() === 'Chờ xử lý'
+      );
+
+      if (pendingIdx !== -1) {
+        const rowNum = pendingIdx + 2;
+        const existId = String(existingRows[pendingIdx][0] || fpId).trim();
+        await sheets.spreadsheets.values.update({
+          spreadsheetId: SPREADSHEET_ACCOUNT_ID,
+          range: `'${FORGOT_PASS_TAB_NAME}'!B${rowNum}:G${rowNum}`,
+          valueInputOption: 'RAW',
+          requestBody: {
+            values: [[tsVN, cleanId, riderName, cleanPhone, phoneMatch, cleanNote || existingRows[pendingIdx][6] || '']]
+          }
+        });
+        lastForgotPassCountTime = 0;
+        return { alreadyPending: true, requestId: existId };
+      }
+
+      await sheets.spreadsheets.values.append({
+        spreadsheetId: SPREADSHEET_ACCOUNT_ID,
+        range: `'${FORGOT_PASS_TAB_NAME}'!A:J`,
+        valueInputOption: 'RAW',
+        requestBody: {
+          values: [[fpId, tsVN, cleanId, riderName, cleanPhone, phoneMatch, cleanNote, 'Chờ xử lý', '', '']]
+        }
+      });
+      lastForgotPassCountTime = 0;
+      return { alreadyPending: false, requestId: fpId };
+    });
+
+    // Bắn thông báo Web Push CHỈ RIÊNG tới Super Admin (tuyệt đối không gửi cho FTE thường)
+    guiThongBaoPushHaiChieu('SUPER_ADMIN', '', {
+      title: `🔑 Rider ${riderName} (${cleanId}) báo Quên MK!`,
+      body: `SĐT: ${cleanPhone} • ${isMatched ? '✅ Khớp SĐT hồ sơ' : '⚠️ Kiểm tra SĐT'}${cleanNote ? ' • ' + cleanNote : ''}`,
+      url: '/quan-ly-tai-khoan?tab=forgot',
+      tag: `kv2-forgot-${cleanId}`
+    });
+
+    return res.json({
+      success: true,
+      alreadyPending: saveOut.alreadyPending,
+      requestId: saveOut.requestId,
+      message: saveOut.alreadyPending
+        ? 'Yêu cầu cấp lại mật khẩu của bạn đã có trong hàng chờ và hệ thống vừa nhắc lại Admin KV2! Nếu đang cần gấp đầu ca, bạn có thể nhắn thêm Zalo cho Phúc Anh nhé.'
+        : 'Đã gửi yêu cầu cấp lại mật khẩu tới Super Admin KV2! Admin sẽ cấp lại MK và gửi qua Zalo/SĐT của bạn sớm nhất. Nếu đang cần gấp đầu ca, bạn có thể nhắn thêm cho Phúc Anh.'
+    });
+  } catch (err) {
+    console.error('Lỗi gửi yêu cầu quên mật khẩu:', err.message);
+    return res.status(500).json({ success: false, message: 'Lỗi gửi yêu cầu: ' + err.message });
+  }
+});
+
+// Chỉ Super Admin: Lấy danh sách yêu cầu Quên mật khẩu
+app.get('/api/admin/forgot-password/list', requireSuperAdmin, async (req, res) => {
+  try {
+    res.setHeader('Cache-Control', 'no-store');
+    await damBaoTabQuenMatKhau();
+    const r = await sheets.spreadsheets.values.get({
+      spreadsheetId: SPREADSHEET_ACCOUNT_ID,
+      range: `'${FORGOT_PASS_TAB_NAME}'!A2:J`
+    });
+    const rows = r.data.values || [];
+    const realList = rows
+      .map((row, idx) => ({
+        rowIndex: idx + 2,
+        id: String(row[0] || '').trim(),
+        timestamp: String(row[1] || '').trim(),
+        riderId: String(row[2] || '').trim(),
+        riderName: String(row[3] || '').trim(),
+        phone: chuanHoaSdtVN(row[4] || ''),
+        phoneMatch: String(row[5] || '').trim(),
+        note: String(row[6] || '').trim(),
+        status: String(row[7] || 'Chờ xử lý').trim(),
+        resolvedBy: String(row[8] || '').trim(),
+        resolvedAt: String(row[9] || '').trim(),
+        isDemo: false
+      }))
+      .filter(it => it.riderId || it.id)
+      .reverse();
+
+    cachedPendingForgotPassReal = realList.filter(i => i.status === 'Chờ xử lý').length;
+    lastForgotPassCountTime = Date.now();
+
+    const combined = [...(demoRiderSandbox.forgotRequests || []), ...realList];
+    // Ưu tiên đẩy các yêu cầu "Chờ xử lý" lên đầu danh sách
+    combined.sort((a, b) => {
+      const pa = a.status === 'Chờ xử lý' ? 0 : 1;
+      const pb = b.status === 'Chờ xử lý' ? 0 : 1;
+      return pa - pb;
+    });
+
+    const stats = {
+      total: combined.length,
+      pending: combined.filter(i => i.status === 'Chờ xử lý').length,
+      resolved: combined.filter(i => i.status !== 'Chờ xử lý').length
+    };
+    return res.json({ success: true, stats, data: combined });
+  } catch (err) {
+    console.error('Lỗi tải danh sách yêu cầu quên MK:', err.message);
+    return res.status(500).json({ success: false, message: 'Lỗi tải danh sách yêu cầu quên MK: ' + err.message });
+  }
+});
+
+// Chỉ Super Admin: Xử lý 1 chạm yêu cầu Quên MK (Reset = ID / Cấp MK mới / Đánh dấu đã xong)
+app.post('/api/admin/forgot-password/resolve', requireSuperAdmin, async (req, res) => {
+  try {
+    const { id, rowIndex, riderId, action, newPassword } = req.body || {};
+    const cleanAction = String(action || 'MARK_DONE').trim().toUpperCase();
+    const adminName = req.authAccess?.name || req.authAccess?.username || 'Super Admin';
+    const tsVN = new Date().toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' });
+    const origin = `${req.protocol}://${req.get('host')}`;
+
+    // Xử lý yêu cầu của Acc Demo trong RAM (không ghi Sheet thật)
+    if (String(id || '').startsWith('DEMO_') || Number(rowIndex) >= 99700 || isDemoRiderId(riderId)) {
+      const hit = (demoRiderSandbox.forgotRequests || []).find(f => (id && f.id === id) || Number(f.rowIndex) === Number(rowIndex));
+      if (!hit) return res.status(404).json({ success: false, message: 'Không tìm thấy yêu cầu Quên MK của Acc Demo!' });
+
+      let issuedPass = '';
+      let zaloMessage = '';
+      let statusLabel = 'Đã xử lý';
+      if (cleanAction === 'RESET_DEFAULT') {
+        issuedPass = DEMO_RIDER_ID;
+        statusLabel = 'Đã cấp lại (Reset = ID)';
+        zaloMessage = `🧪 [TIN NHẮN MẪU DEMO] Chào ${DEMO_RIDER_NAME} (ID: ${DEMO_RIDER_ID}), Admin KV2 đã đặt lại mật khẩu về mặc định trùng Mã ID: ${DEMO_RIDER_ID}. Bạn vào ${origin} → chọn mục RIDER để đăng nhập nhé!`;
+      } else if (cleanAction === 'ISSUE_CUSTOM') {
+        const cleanPass = String(newPassword || '').trim();
+        if (cleanPass.length < 4) return res.status(400).json({ success: false, message: 'Mật khẩu mới cần tối thiểu 4 ký tự!' });
+        issuedPass = cleanPass;
+        statusLabel = 'Đã cấp MK mới';
+        zaloMessage = `🧪 [TIN NHẮN MẪU DEMO] Chào ${DEMO_RIDER_NAME} (ID: ${DEMO_RIDER_ID}), Admin KV2 đã cấp lại mật khẩu mới là: ${cleanPass}. Bạn vào ${origin} → chọn mục RIDER để đăng nhập nhé!`;
+      } else if (cleanAction === 'DISMISS') {
+        statusLabel = 'Đã hủy';
+      }
+      hit.status = statusLabel;
+      hit.resolvedBy = adminName;
+      hit.resolvedAt = tsVN;
+      recordDemoSandboxEvent({
+        category: 'MAT_KHAU',
+        actor: 'SUPER_ADMIN',
+        title: `Super Admin xử lý yêu cầu Quên MK (${statusLabel})`,
+        summary: `Admin ${adminName} đã xử lý yêu cầu ${hit.id}${issuedPass ? ` • MK test: ${issuedPass}` : ''}`
+      });
+      return res.json({
+        success: true,
+        isDemo: true,
+        riderId: DEMO_RIDER_ID,
+        riderName: hit.riderName,
+        issuedPassword: issuedPass,
+        zaloMessage,
+        statusLabel,
+        message: `🧪 [TEST DEMO] Đã xử lý yêu cầu Quên MK Acc Demo (${statusLabel})!`
+      });
+    }
+
+    const cleanRiderId = String(riderId || '').trim();
+    let issuedPassword = '';
+    let zaloMessage = '';
+    let riderName = cleanRiderId;
+    let statusLabel = cleanAction === 'DISMISS' ? 'Đã hủy' : 'Đã xử lý';
+
+    if (cleanAction === 'RESET_DEFAULT' || cleanAction === 'ISSUE_CUSTOM') {
+      if (!cleanRiderId) return res.status(400).json({ success: false, message: 'Thiếu Mã Rider để cấp lại mật khẩu!' });
+      const isCustom = cleanAction === 'ISSUE_CUSTOM';
+      let plainPass = cleanRiderId;
+      let storedVal = cleanRiderId;
+      if (isCustom) {
+        const cleanPass = String(newPassword || '').trim();
+        if (cleanPass.length < 4) return res.status(400).json({ success: false, message: 'Mật khẩu mới cần tối thiểu 4 ký tự!' });
+        plainPass = cleanPass;
+        storedVal = cleanPass.toLowerCase() === cleanRiderId.toLowerCase() ? cleanRiderId : await bcrypt.hash(cleanPass, 10);
+      }
+
+      await withWriteLock('ACCOUNT_SHEET', async () => {
+        const [resAcc, riderPack] = await Promise.all([
+          sheets.spreadsheets.values.get({ spreadsheetId: SPREADSHEET_ACCOUNT_ID, range: "'ACCOUNT_RIDER'!A2:F" }),
+          fetchRiderDataCached(false).catch(() => null)
+        ]);
+        const accRows = resAcc.data.values || [];
+        const foundIdx = accRows.findIndex(r => String(r[0] || '').trim().toLowerCase() === cleanRiderId.toLowerCase());
+        const rosterRd = (riderPack?.data?.riders || []).find(r => String(r.id || '').trim().toLowerCase() === cleanRiderId.toLowerCase());
+        riderName = String((foundIdx !== -1 ? accRows[foundIdx][2] : '') || rosterRd?.name || cleanRiderId).normalize('NFC').trim();
+
+        if (foundIdx !== -1) {
+          await sheets.spreadsheets.values.update({
+            spreadsheetId: SPREADSHEET_ACCOUNT_ID,
+            range: `'ACCOUNT_RIDER'!B${foundIdx + 2}`,
+            valueInputOption: 'RAW',
+            requestBody: { values: [[storedVal]] }
+          });
+        } else {
+          await sheets.spreadsheets.values.append({
+            spreadsheetId: SPREADSHEET_ACCOUNT_ID,
+            range: "'ACCOUNT_RIDER'!A:C",
+            valueInputOption: 'RAW',
+            requestBody: { values: [[cleanRiderId, storedVal, riderName]] }
+          });
+        }
+        cachedRiderExtraMap = null;
+        cachedRiderDataResponse = null;
+        cachedRiderDetailPack = null;
+      });
+
+      const isDefaultReset = storedVal === cleanRiderId;
+      issuedPassword = plainPass;
+      statusLabel = isDefaultReset ? 'Đã cấp lại (Reset = ID)' : 'Đã cấp MK mới';
+      zaloMessage = isDefaultReset
+        ? `Chào ${riderName} (ID: ${cleanRiderId}), Admin KV2 đã đặt lại mật khẩu App Điều Phối KV2 về mặc định trùng Mã ID: ${cleanRiderId}. Bạn vào ${origin} → chọn mục RIDER, nhập ID & MK đều là ${cleanRiderId}, sau đó hệ thống sẽ yêu cầu bạn đặt lại mật khẩu mới nhé!`
+        : `Chào ${riderName} (ID: ${cleanRiderId}), Admin KV2 đã cấp lại mật khẩu mới App Điều Phối KV2 của bạn là: ${plainPass}. Bạn vào ${origin} → chọn mục RIDER để đăng nhập nhé!`;
+    }
+
+    // Cập nhật trạng thái yêu cầu trên sheet YEU_CAU_QUEN_MK
+    await withWriteLock('YEU_CAU_QUEN_MK', async () => {
+      await damBaoTabQuenMatKhau();
+      let targetRow = parseInt(rowIndex, 10) || -1;
+      if (id) {
+        const r = await sheets.spreadsheets.values.get({
+          spreadsheetId: SPREADSHEET_ACCOUNT_ID,
+          range: `'${FORGOT_PASS_TAB_NAME}'!A2:A`
+        });
+        const idx = (r.data.values || []).findIndex(row => String(row[0] || '').trim() === String(id).trim());
+        if (idx !== -1) targetRow = idx + 2;
+      }
+      if (targetRow >= 2) {
+        await sheets.spreadsheets.values.update({
+          spreadsheetId: SPREADSHEET_ACCOUNT_ID,
+          range: `'${FORGOT_PASS_TAB_NAME}'!H${targetRow}:J${targetRow}`,
+          valueInputOption: 'RAW',
+          requestBody: { values: [[statusLabel, adminName, tsVN]] }
+        });
+      }
+      lastForgotPassCountTime = 0;
+    });
+
+    return res.json({
+      success: true,
+      riderId: cleanRiderId,
+      riderName,
+      issuedPassword,
+      zaloMessage,
+      statusLabel,
+      message: issuedPassword
+        ? `Đã cấp lại mật khẩu cho ${riderName} (${cleanRiderId}) và hoàn tất yêu cầu!`
+        : `Đã cập nhật yêu cầu thành "${statusLabel}"!`
+    });
+  } catch (err) {
+    console.error('Lỗi xử lý yêu cầu quên MK:', err.message);
+    return res.status(500).json({ success: false, message: 'Lỗi xử lý yêu cầu: ' + err.message });
   }
 });
 
