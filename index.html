@@ -3565,7 +3565,8 @@
             </div>
             <div class="p-2 rounded bg-danger-subtle border border-danger-subtle mb-2">
               <b class="text-danger"><i class="bi bi-4-circle-fill me-1"></i>Đăng ký OFF / OFF Phép:</b><br>
-              Dùng nút <b>Đăng ký OFF</b>. Nếu chọn ngày rơi vào <b>tuần sau</b>: từ <b>T5 → T7</b> hệ thống tự chuyển sang bảng <b>ĐK lịch tuần sau</b>; từ <b>T2 → T4</b> vui lòng đợi tới ngày mở cổng; riêng <b>Chủ nhật</b> lịch tuần sau đã chốt, bạn vẫn điền được nhưng vui lòng <b>liên hệ Phúc Anh</b> để duyệt. Nghỉ gấp hoặc <b>OFF Phép</b> bắt buộc ảnh minh chứng.
+              Dùng nút <b>Đăng ký OFF</b>. Nếu chọn ngày rơi vào <b>tuần sau</b>: từ <b>T5 → T7</b> hệ thống tự chuyển sang bảng <b>ĐK lịch tuần sau</b>; từ <b>T2 → T4</b> vui lòng đợi tới ngày mở cổng; riêng <b>Chủ nhật</b> lịch tuần sau đã chốt, bạn vẫn điền được nhưng vui lòng <b>liên hệ Phúc Anh</b> để duyệt.<br>
+              <span class="text-primary fw-bold">📋 Lưu ý OFF PHÉP (Phép năm):</span> Nếu bạn <b>đã đăng ký nghỉ trên App Rider</b>, hãy chọn loại hình là <b>OFF PHÉP (Phép năm)</b> — <b>gửi tự do bất kỳ ngày nào (kể cả tuần sau / tháng sau), KHÔNG liên quan tới ngày mở cổng đăng ký tuần</b> (bắt buộc đính kèm ảnh chụp màn hình App Rider đã đăng ký phép).
             </div>
             <div class="p-2 rounded bg-light border">
               <b class="text-dark"><i class="bi bi-5-circle-fill me-1"></i>Bật thông báo &amp; Cài App:</b><br>
@@ -4545,8 +4546,11 @@
           <button type="button" class="btn-close btn-close-white m-0" data-bs-dismiss="modal"></button>
         </div>
         <div class="modal-body p-3">
-          <div class="alert alert-info py-2 small mb-3 border-info shadow-sm" style="font-size: 12.5px; line-height: 1.4;">
-            💡 Đơn trong <b>tuần hiện tại (T2 → CN)</b> tính là <b class="text-danger">OFF đột xuất</b>. Nếu chọn ngày <b>tuần sau</b>: từ <b>T5 → T7</b> tự chuyển sang bảng <b>ĐK lịch tuần sau</b>; <b>T2 → T4</b> đợi ngày mở cổng; riêng <b>Chủ nhật</b> vẫn gửi được nhưng cần <b>liên hệ Phúc Anh</b> để duyệt.
+          <div class="alert alert-info py-2 small mb-3 border-info shadow-sm" style="font-size: 12.2px; line-height: 1.45;">
+            <div>💡 Đơn thường trong <b>tuần hiện tại (T2 → CN)</b> tính là <b class="text-danger">OFF đột xuất</b>. Nếu chọn ngày <b>tuần sau</b>: từ <b>T5 → T7</b> tự chuyển sang bảng <b>ĐK lịch tuần sau</b>; <b>T2 → T4</b> đợi ngày mở cổng; riêng <b>Chủ nhật</b> vẫn gửi được nhưng cần <b>liên hệ Phúc Anh</b> để duyệt.</div>
+            <div class="mt-1 pt-1 border-top border-info-subtle text-dark">
+              📋 <b class="text-primary">Đã đăng ký nghỉ phép trên App Rider?</b> Hãy chọn loại hình là <b class="text-success">OFF PHÉP (Phép năm)</b> bên dưới — <b>gửi tự do mọi ngày (kể cả tuần sau / tháng sau), KHÔNG phụ thuộc lịch mở cổng</b> (chỉ cần đính kèm ảnh chụp App đã ĐK phép).
+            </div>
           </div>
           
                <!-- THANH CHỌN LOẠI NGHỈ -->
@@ -4589,9 +4593,11 @@
               <option value="OFF">OFF (Nghỉ cả ngày)</option>
               <option value="OFF PICK">OFF PICK (Chỉ nghỉ đi lấy hàng)</option>
               <option value="OFF DELI">OFF DELI (Chỉ nghỉ đi giao hàng)</option>
-              <option value="OFF PHÉP">OFF PHÉP (Phép năm)</option>
-
+              <option value="OFF PHÉP">OFF PHÉP (Phép năm — Đã ĐK trên App Rider)</option>
             </select>
+            <div class="mt-1 text-primary fw-semibold" style="font-size: 11px; line-height: 1.35;">
+              👉 <b>Hướng dẫn:</b> Nếu bạn đã đăng ký nghỉ trên <b>App Rider</b>, hãy chọn loại hình là <b>OFF PHÉP (Phép năm)</b> để gửi trước bất kỳ ngày nào mà không cần chờ mở cổng T5 → T7.
+            </div>
           </div>
             <label class="form-label small fw-bold text-dark">Lý do nghỉ:</label>
             <textarea id="txtLyDoXinOff" class="form-control form-control-sm" rows="2" placeholder="Ghi rõ lý do xin nghỉ..."></textarea>
@@ -5172,7 +5178,7 @@
       }
     };
   </script>
-  <script src="/js/lich-off.js?v=20261222c"></script>
+  <script src="/js/lich-off.js?v=20261222d"></script>
   <script src="/js/thong-tin-rider.js?v=20261221h"></script>
   <script src="/js/profile_rider.js?v=20261221o"></script>
   <script src="/js/performance_rider.js?v=20261222a"></script>

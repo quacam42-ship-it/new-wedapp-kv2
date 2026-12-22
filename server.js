@@ -8432,13 +8432,21 @@ app.post('/api/xin-off/update', requireAuth, async (req, res) => {
     const keptRequestId = String(existingRow[10] || requestId || `REQ_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`).trim();
 
     // Chống lách cổng đăng ký tuần sau bằng cách tạo đơn tuần này rồi sửa sang ngày tuần sau (T2–T4)
-    if (req.authAccess.role === 'RIDER' && !isDemoRiderId(riderId) && !isFullWeek) {
+    // RIÊNG ĐƠN OFF PHÉP (Phép năm — đã ĐK trên App Rider): MIỄN HOÀN TOÀN cổng đăng ký tuần!
+    const isOffPhepUpd = Boolean(req.body?.isOffPhep || tachLoaiOffVaLyDoSach(lyDo).isOffPhep);
+    if (req.authAccess.role === 'RIDER' && !isDemoRiderId(riderId) && !isFullWeek && !isOffPhepUpd) {
       const scopeUpd = kiemTraNgayCoThuocTuanSauHoacXaHonVN(ngayBatDau, ngayKetThuc, selectedDates);
       if (scopeUpd.hasBeyondNextWeek) {
-        return { status: 400, body: { success: false, message: '⏳ Ngày bạn chọn vượt quá tuần sau. Bạn vui lòng đợi tới ngày mở cổng đăng ký!' } };
+        return { status: 400, body: { success: false, message: '⏳ Ngày bạn chọn vượt quá tuần sau. Bạn vui lòng đợi tới ngày mở cổng đăng ký (hoặc chọn OFF PHÉP nếu đã ĐK trên App Rider)!' } };
       }
       if (scopeUpd.hasNextWeek && scopeUpd.isMonToWed) {
         return { status: 403, body: { success: false, message: '🔒 Cổng đăng ký lịch OFF tuần sau chỉ mở từ Thứ 5 đến hết Thứ 7 hằng tuần. Bạn vui lòng đợi tới ngày mở cổng đăng ký!' } };
+      }
+    }
+    if (req.authAccess.role === 'RIDER' && !isDemoRiderId(riderId) && isOffPhepUpd) {
+      const hasAnyProof = Boolean(String(hinhAnhBase64 || existingRow[8] || '').trim().length > 200);
+      if (!hasAnyProof) {
+        return { status: 400, body: { success: false, message: '⚠️ Đơn OFF PHÉP (Phép năm) bắt buộc phải có ảnh chụp màn hình App Rider đã đăng ký phép!' } };
       }
     }
 
@@ -8586,8 +8594,20 @@ app.post('/api/xin-off/create', requireAuth, async (req, res) => {
     if (!riderId) return res.status(400).json({ success: false, message: 'Thiếu mã Rider!' });
 
     const isDemoAcc = isDemoRiderId(riderId);
-    // Cổng đăng ký lịch tuần sau: Acc giả Sandbox (999999) được phép mở để test, Rider thật BẮT BUỘC khóa đúng khung giờ Thứ 5 -> Thứ 7
-    if (isWeeklyNextWeek && !isDemoAcc && !kiemTraTrongKhungDangKyTuanSauVN()) {
+    const isOffPhepReq = Boolean(req.body?.isOffPhep || tachLoaiOffVaLyDoSach(lyDo).isOffPhep);
+
+    // Chống lợi dụng chọn bừa OFF PHÉP để né cổng đăng ký tuần: Rider thật bắt buộc đính kèm ảnh chụp App Rider đã đăng ký phép!
+    if (isOffPhepReq && !isDemoAcc && req.authAccess.role === 'RIDER') {
+      if (String(hinhAnhBase64 || '').trim().length < 200) {
+        return res.status(400).json({
+          success: false,
+          message: '⚠️ Đơn OFF PHÉP (Phép năm) bắt buộc đính kèm ảnh chụp màn hình App Rider đã đăng ký phép!'
+        });
+      }
+    }
+
+    // Cổng đăng ký lịch tuần sau: Acc giả Sandbox (999999) và đơn OFF PHÉP (đã ĐK trên App Rider) KHÔNG bị khóa bởi cổng tuần!
+    if (isWeeklyNextWeek && !isDemoAcc && !isOffPhepReq && !kiemTraTrongKhungDangKyTuanSauVN()) {
       return res.status(403).json({
         success: false,
         message: '🔒 Cổng đăng ký lịch OFF tuần sau chỉ mở từ Thứ 5 đến hết Thứ 7 hằng tuần! Bạn vui lòng đợi tới ngày mở cổng đăng ký.'
@@ -8595,20 +8615,20 @@ app.post('/api/xin-off/create', requireAuth, async (req, res) => {
     }
 
     let sundayLateNotice = false;
-    if (!isWeeklyNextWeek && !isFullWeek && req.authAccess.role === 'RIDER') {
+    if (!isWeeklyNextWeek && !isFullWeek && !isOffPhepReq && req.authAccess.role === 'RIDER') {
       const dateScope = kiemTraNgayCoThuocTuanSauHoacXaHonVN(ngayBatDau, ngayKetThuc, selectedDates);
       if (!isDemoAcc) {
         if (dateScope.hasBeyondNextWeek) {
           return res.status(400).json({
             success: false,
-            message: '⏳ Ngày bạn chọn vượt quá tuần sau. Bạn vui lòng đợi tới khung Thứ 5 → Thứ 7 trước tuần đó khi mở cổng đăng ký!'
+            message: '⏳ Ngày bạn chọn vượt quá tuần sau. Bạn vui lòng đợi tới khung Thứ 5 → Thứ 7 trước tuần đó khi mở cổng đăng ký (hoặc chọn loại OFF PHÉP nếu đã ĐK trên App Rider)!'
           });
         }
         if (dateScope.hasNextWeek) {
           if (dateScope.isMonToWed) {
             return res.status(403).json({
               success: false,
-              message: '🔒 Chưa tới ngày mở cổng đăng ký lịch OFF tuần sau (Thứ 5 → Thứ 7 hằng tuần). Bạn vui lòng đợi tới ngày mở cổng đăng ký!'
+              message: '🔒 Chưa tới ngày mở cổng đăng ký lịch OFF tuần sau (Thứ 5 → Thứ 7 hằng tuần). Bạn vui lòng đợi tới ngày mở cổng đăng ký (hoặc chọn OFF PHÉP nếu đã ĐK trên App Rider)!'
             });
           }
           if (dateScope.isThuToSat) {
@@ -8630,7 +8650,9 @@ app.post('/api/xin-off/create', requireAuth, async (req, res) => {
     const { ngayNghiHienThi, totalDaysFinal, tongNgayText, hopLe: rawHopLe } = buildXinOffDateInfo(
       ngayBatDau, ngayKetThuc, selectedDates, tongNgay, Boolean(isFullWeek)
     );
-    const hopLe = sundayLateNotice ? 'Sau chốt CN (Liên hệ Phúc Anh)' : rawHopLe;
+    const hopLe = isOffPhepReq
+      ? 'OFF Phép (Đã ĐK App)'
+      : (sundayLateNotice ? 'Sau chốt CN (Liên hệ Phúc Anh)' : rawHopLe);
 
     // Xác thực chống tách đơn 1 ngày & kiểm tra trùng slot phía Server (từ RAM cache < 1ms)
     const [allOffRows, riderPack] = await Promise.all([

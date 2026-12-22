@@ -494,8 +494,8 @@ window.xuLyChonLoaiOffRider = function(showAlert = false) {
     if (!noteBox) {
       noteBox = document.createElement('div');
       noteBox.id = 'alertOffPhepRider';
-      noteBox.className = 'alert alert-danger py-2 px-2 mt-2 mb-0 small fw-semibold d-none';
-      noteBox.innerHTML = '⚠️ <b>OFF PHÉP (Phép năm):</b> Bắt buộc chụp ảnh màn hình App đã đăng ký phép tải lên và ghi rõ lí do!';
+      noteBox.className = 'alert alert-success py-2 px-2 mt-2 mb-0 small fw-semibold d-none';
+      noteBox.innerHTML = '✅ <b>OFF PHÉP (Phép năm — Đã ĐK App Rider):</b> Được gửi tự do <b>bất kỳ ngày nào</b> (kể cả tuần sau / tháng sau), <b>KHÔNG liên quan tới mở cổng đăng ký tuần</b>!<br><span class="text-danger">⚠️ Bắt buộc chụp ảnh màn hình App Rider đã đăng ký phép tải lên và ghi rõ lí do.</span>';
       sel.insertAdjacentElement('afterend', noteBox);
     }
     noteBox.classList.toggle('d-none', !isOffPhep);
@@ -521,7 +521,9 @@ window.xuLyChonLoaiOffRider = function(showAlert = false) {
   kiemTraNgayXinOff();
 
   if (isOffPhep && showAlert) {
-    alert('⚠️ Nghỉ OFF PHÉP (Phép năm):\nBắt buộc chụp ảnh màn hình App đã đăng ký phép tải lên và ghi rõ lí do!');
+    if (typeof kv2Notify === 'function') {
+      kv2Notify('✅ Đã chọn OFF PHÉP (Phép năm): Bạn có thể chọn bất kỳ ngày nào (không cần chờ mở cổng T5 → T7). Nhớ tải ảnh chụp App Rider đã đăng ký phép & ghi rõ lý do!', 'info', 5500);
+    }
   }
 };
 
@@ -713,15 +715,27 @@ function kiemTraNgayXinOff() {
       }
     }
 
-    // KIỂM TRA NẾU RIDER CHỌN NGÀY RƠI VÀO TUẦN SAU (DỰA THEO TUẦN HIỆN TẠI)
+    // KIỂM TRA NẾU RIDER CHỌN NGÀY RƠI VÀO TUẦN SAU / XA HƠN
+    // RIÊNG "OFF PHÉP" (đã ĐK trên App Rider): KHÔNG liên quan cổng đăng ký tuần — gửi tự do bất kỳ ngày nào!
     const scope = phanTichPhamViNgayTuanSauClient(startDateVal, isNhieuNgay ? endDateVal : startDateVal);
     const portalSt = kiemTraTrongKhungMoTuanSauVN();
 
-    if (scope.hasBeyondNextWeek) {
-      blockReason = `⏳ Ngày bạn chọn vượt quá tuần sau (${scope.nextWeekLabel}). Bạn vui lòng đợi tới khung Thứ 5 → Thứ 7 trước tuần đó khi mở cổng đăng ký!`;
+    if (isOffPhep) {
+      if (scope.hasNextWeek || scope.hasBeyondNextWeek) {
+        if (alertTuanSau) {
+          alertTuanSau.className = 'alert alert-success border-success py-2 px-2 mb-2 small fw-semibold';
+          alertTuanSau.innerHTML = `<i class="bi bi-check-circle-fill me-1"></i><b>Đơn OFF PHÉP (Phép năm) được mở tự do!</b> Không phụ thuộc lịch mở cổng đăng ký tuần — bạn cứ đính kèm ảnh chụp App Rider đã đăng ký phép và bấm <b>Gửi Đơn</b>.`;
+        }
+      }
+      if (btnGui) {
+        btnGui.disabled = false;
+        btnGui.innerHTML = '<i class="bi bi-send-fill me-1"></i> Gửi Đơn OFF PHÉP';
+      }
+    } else if (scope.hasBeyondNextWeek) {
+      blockReason = `⏳ Ngày bạn chọn vượt quá tuần sau (${scope.nextWeekLabel}). Bạn vui lòng đợi tới khung Thứ 5 → Thứ 7 trước tuần đó khi mở cổng đăng ký! (Nếu đã ĐK nghỉ trên App Rider, hãy chọn loại "OFF PHÉP" bên dưới để gửi ngay)`;
       if (alertTuanSau) {
         alertTuanSau.className = 'alert alert-danger border-danger py-2 px-2 mb-2 small fw-semibold';
-        alertTuanSau.innerHTML = `<i class="bi bi-lock-fill me-1"></i><b>Chưa tới đợt mở cổng đăng ký!</b><br>Ngày bạn chọn vượt quá tuần sau (${scope.nextWeekLabel}). Bạn vui lòng đợi tới ngày mở cổng đăng ký.`;
+        alertTuanSau.innerHTML = `<i class="bi bi-lock-fill me-1"></i><b>Chưa tới đợt mở cổng đăng ký!</b><br>Ngày bạn chọn vượt quá tuần sau (${scope.nextWeekLabel}). Bạn vui lòng đợi tới ngày mở cổng đăng ký.<br><span class="text-primary">💡 Nếu bạn đã đăng ký nghỉ trên <b>App Rider</b>, hãy chọn loại hình <b>OFF PHÉP (Phép năm)</b> bên dưới để gửi ngay!</span>`;
       }
       if (btnGui) {
         btnGui.disabled = true;
@@ -760,10 +774,10 @@ function kiemTraNgayXinOff() {
         }
       } else {
         // THỨ 2 -> THỨ 4 (ngoài khung Thứ 5 -> Thứ 7): Cảnh báo + chặn gửi
-        blockReason = `🔒 Cổng đăng ký lịch OFF tuần sau chỉ mở từ Thứ 5 đến hết Thứ 7 hằng tuần (hôm nay ${portalSt.tenThu}). Bạn vui lòng đợi tới ngày mở cổng đăng ký!`;
+        blockReason = `🔒 Cổng đăng ký lịch OFF tuần sau chỉ mở từ Thứ 5 đến hết Thứ 7 hằng tuần (hôm nay ${portalSt.tenThu}). Bạn vui lòng đợi tới ngày mở cổng đăng ký! (Nếu đã ĐK nghỉ trên App Rider, hãy chọn loại "OFF PHÉP" bên dưới để gửi ngay)`;
         if (alertTuanSau) {
           alertTuanSau.className = 'alert alert-danger border-danger py-2 px-2 mb-2 small fw-semibold';
-          alertTuanSau.innerHTML = `🔒 <b>Chưa tới ngày mở cổng đăng ký lịch tuần sau!</b><br>Hôm nay là <b>${escapeHtmlOffTip(portalSt.tenThu)}</b> — Cổng đăng ký lịch tuần sau (${scope.nextWeekLabel}) chỉ mở từ <b>Thứ 5 đến hết Thứ 7</b> hằng tuần.<br>👉 <b>Bạn vui lòng đợi tới ngày mở cổng đăng ký!</b>`;
+          alertTuanSau.innerHTML = `🔒 <b>Chưa tới ngày mở cổng đăng ký lịch tuần sau!</b><br>Hôm nay là <b>${escapeHtmlOffTip(portalSt.tenThu)}</b> — Cổng đăng ký lịch tuần sau (${scope.nextWeekLabel}) chỉ mở từ <b>Thứ 5 đến hết Thứ 7</b> hằng tuần.<br>👉 <b>Bạn vui lòng đợi tới ngày mở cổng</b> — hoặc chọn loại <b class="text-primary">OFF PHÉP (Phép năm)</b> nếu đã đăng ký nghỉ trên App Rider!`;
         }
         if (btnGui) {
           btnGui.disabled = true;
@@ -777,7 +791,7 @@ function kiemTraNgayXinOff() {
   window._xinOffFormSundayAfterLock = isSundayAfterLock;
 
   if (alertTrongTuan) {
-    if (isInCurrentWeek) {
+    if (isInCurrentWeek && !isOffPhep) {
       const wkInfo = layKhungTuanMonSunClient(layNgayHomNayVNClient());
       alertTrongTuan.classList.remove('d-none');
       alertTrongTuan.innerHTML = `⚠️ <b>OFF đột xuất (Trong tuần ${wkInfo.label}):</b> Các ngày xin nghỉ thuộc tuần hiện tại sẽ tự động tính &amp; ghi log lên Sheet là <b>OFF đột xuất</b>!`;
@@ -983,26 +997,28 @@ async function guiDonXinOff() {
   const isOffPhep = loaiOffRider === 'OFF PHÉP';
   if (!ngayBatDau || !lydo) { kv2Notify("Vui lòng nhập Ngày và Lý do!", 'warning'); return; }
 
-  // Kiểm tra lại luật chọn ngày tuần sau trước khi chốt gửi
+  // Kiểm tra lại luật chọn ngày tuần sau trước khi chốt gửi (RIÊNG OFF PHÉP miễn hoàn toàn cổng đăng ký tuần!)
   const scopeSubmit = phanTichPhamViNgayTuanSauClient(ngayBatDau, isNhieuNgay ? ngayKetThuc : ngayBatDau);
   const portalSubmit = kiemTraTrongKhungMoTuanSauVN();
-  if (scopeSubmit.hasBeyondNextWeek) {
-    kv2Notify(`⏳ Ngày bạn chọn vượt quá tuần sau (${scopeSubmit.nextWeekLabel}). Bạn vui lòng đợi tới ngày mở cổng đăng ký!`, 'warning', 5000);
-    return;
-  }
-  if (scopeSubmit.hasNextWeek) {
-    if (portalSubmit.isOpen && !window.editingOffRowIndex) {
-      kv2Notify(`📅 Ngày bạn chọn thuộc tuần sau (${scopeSubmit.nextWeekLabel}) — Cổng đang MỞ (${portalSubmit.tenThu}). Đang chuyển sang bảng Đăng ký lịch tuần sau!`, 'info', 5200);
-      bootstrap.Modal.getInstance(document.getElementById('modalRiderXinOff'))?.hide();
-      setTimeout(() => window.moModalDangKyLichTuanSauRider(scopeSubmit.nextWeekPickedIsos, `📅 Đã chuyển sang bảng Đăng ký lịch tuần sau (${scopeSubmit.nextWeekLabel}).`), 200);
+  if (!isOffPhep) {
+    if (scopeSubmit.hasBeyondNextWeek) {
+      kv2Notify(`⏳ Ngày bạn chọn vượt quá tuần sau (${scopeSubmit.nextWeekLabel}). Bạn vui lòng đợi tới ngày mở cổng đăng ký! (Hoặc chọn OFF PHÉP nếu đã ĐK trên App Rider)`, 'warning', 5200);
       return;
     }
-    if (portalSubmit.mode === 'LOCKED_EARLY') {
-      kv2Notify(`🔒 Chưa tới ngày mở cổng đăng ký lịch OFF tuần sau (chỉ mở Thứ 5 → Thứ 7 hằng tuần). Bạn vui lòng đợi tới ngày mở cổng đăng ký!`, 'danger', 5200);
-      return;
+    if (scopeSubmit.hasNextWeek) {
+      if (portalSubmit.isOpen && !window.editingOffRowIndex) {
+        kv2Notify(`📅 Ngày bạn chọn thuộc tuần sau (${scopeSubmit.nextWeekLabel}) — Cổng đang MỞ (${portalSubmit.tenThu}). Đang chuyển sang bảng Đăng ký lịch tuần sau!`, 'info', 5200);
+        bootstrap.Modal.getInstance(document.getElementById('modalRiderXinOff'))?.hide();
+        setTimeout(() => window.moModalDangKyLichTuanSauRider(scopeSubmit.nextWeekPickedIsos, `📅 Đã chuyển sang bảng Đăng ký lịch tuần sau (${scopeSubmit.nextWeekLabel}).`), 200);
+        return;
+      }
+      if (portalSubmit.mode === 'LOCKED_EARLY') {
+        kv2Notify(`🔒 Chưa tới ngày mở cổng đăng ký lịch OFF tuần sau (chỉ mở Thứ 5 → Thứ 7 hằng tuần). Bạn vui lòng đợi tới ngày mở cổng đăng ký — hoặc chọn OFF PHÉP nếu đã ĐK trên App Rider!`, 'danger', 5200);
+        return;
+      }
     }
   }
-  const isSundayLateSubmit = Boolean(scopeSubmit.hasNextWeek && portalSubmit.mode === 'SUNDAY_CLOSED');
+  const isSundayLateSubmit = Boolean(!isOffPhep && scopeSubmit.hasNextWeek && portalSubmit.mode === 'SUNDAY_CLOSED');
 
   if (isOffPhep && lydo.length < 3) {
     kv2Notify("⚠️ Nghỉ OFF PHÉP (Phép năm): Bắt buộc ghi rõ lí do trước khi gửi!", 'warning');
@@ -1052,11 +1068,12 @@ async function guiDonXinOff() {
       tongNgay: soNgayChot,
       lyDo: `[${loaiOffRider}] ${lydo}`,
       hinhAnhBase64: base64Img,
+      isOffPhep: isOffPhep,
       isSundayAfterLock: isSundayLateSubmit
     }
   };
 
-  const isDonTrongTuanHienTai = kiemTraKhoangIsoGiaoTuanHienTaiClient(ngayBatDau, isNhieuNgay ? ngayKetThuc : ngayBatDau);
+  const isDonTrongTuanHienTai = !isOffPhep && kiemTraKhoangIsoGiaoTuanHienTaiClient(ngayBatDau, isNhieuNgay ? ngayKetThuc : ngayBatDau);
   const bodyConfirm = document.getElementById('bodyXacNhanGuiXinOff');
   if (bodyConfirm) {
     bodyConfirm.innerHTML = `
@@ -1064,7 +1081,7 @@ async function guiDonXinOff() {
       <table class="table table-sm table-bordered mb-0" style="font-size:13px;">
         <tbody>
           <tr><th class="bg-light text-start" style="width:36%;">Mã Rider / Họ Tên:</th><td class="text-start fw-bold text-primary">${user.id} — ${user.name}</td></tr>
-          <tr><th class="bg-light text-start">Loại hình nghỉ:</th><td class="text-start"><span class="badge bg-danger">${loaiOffRider}</span>${isDonTrongTuanHienTai ? ' <span class="badge bg-warning text-dark border border-danger ms-1">⚠️ Tính OFF đột xuất (Trong tuần)</span>' : ''}${isSundayLateSubmit ? ' <span class="badge bg-warning text-dark border border-danger ms-1">⚠️ Sau chốt CN</span>' : ''}</td></tr>
+          <tr><th class="bg-light text-start">Loại hình nghỉ:</th><td class="text-start"><span class="badge ${isOffPhep ? 'bg-info text-dark' : 'bg-danger'}">${loaiOffRider}</span>${isOffPhep ? ' <span class="badge bg-success-subtle text-success border border-success-subtle ms-1">✅ Miễn cổng đăng ký tuần</span>' : ''}${isDonTrongTuanHienTai ? ' <span class="badge bg-warning text-dark border border-danger ms-1">⚠️ Tính OFF đột xuất (Trong tuần)</span>' : ''}${isSundayLateSubmit ? ' <span class="badge bg-warning text-dark border border-danger ms-1">⚠️ Sau chốt CN</span>' : ''}</td></tr>
           <tr><th class="bg-light text-start">Thời gian xin nghỉ:</th><td class="text-start fw-bold text-dark">${ngayHienThi} <span class="text-primary">• ${soNgayChot} ngày</span></td></tr>
           <tr><th class="bg-light text-start">Lý do nghỉ:</th><td class="text-start">${escapeHtmlOffTip(lydo)}</td></tr>
           <tr><th class="bg-light text-start">Ảnh minh chứng:</th><td class="text-start">${base64Img ? '<span class="text-success fw-bold">✅ Đã đính kèm ảnh</span>' : '<span class="text-muted">Không có</span>'}</td></tr>
