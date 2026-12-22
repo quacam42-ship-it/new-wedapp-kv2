@@ -2053,6 +2053,10 @@
             <button type="button" class="dropdown-item" id="btnAdminManageUsers" style="display:none;" onclick="moModalQuanLyFTE()">
               <i class="bi bi-person-gear text-primary"></i><span>Phân Quyền FTE</span>
             </button>
+            <button type="button" class="dropdown-item" id="btnAdminDemoSandbox" style="display:none;" onclick="window.moModalKiemThuAccDemo()">
+              <i class="bi bi-flask-fill" style="color:#7c3aed;"></i><span>Hộp Kiểm Thử Acc Demo</span>
+              <span class="badge rounded-pill bg-danger ms-auto d-none" id="badgeDemoSandboxUnread" style="font-size:10px;">0</span>
+            </button>
           </li>
           <li><hr class="dropdown-divider my-1"></li>
           <li>
@@ -2075,6 +2079,16 @@
       <span class="fw-bold text-dark" id="globalTabLoadingText">Đang tải dữ liệu...</span>
       <span class="badge bg-primary font-monospace" id="globalTabLoadingPct">0%</span>
     </div>
+  </div>
+  <!-- BANNER THÔNG BÁO THAO TÁC MỚI TỪ ACC DEMO (CHỈ HIỆN VỚI SUPER ADMIN ĐỂ KIỂM CHỨNG TÍNH NĂNG) -->
+  <div id="bannerDemoSandboxSuperAdmin" class="alert shadow-sm mx-2 mx-md-3 mb-2 py-2 px-3 align-items-center justify-content-between gap-2" style="display:none; border-radius:12px; background:#f5f3ff; border:1.5px solid #8b5cf6; color:#4c1d95;">
+    <div class="d-flex align-items-center gap-2 small fw-semibold" style="min-width:0;">
+      <span class="badge text-white flex-shrink-0" style="background:#7c3aed;">🧪 ACC DEMO 999999</span>
+      <span id="txtDemoSandboxBannerMsg" class="text-truncate">Có thao tác kiểm thử mới vừa gửi lên hệ thống.</span>
+    </div>
+    <button type="button" class="btn btn-sm fw-bold text-white flex-shrink-0 px-3" style="background:#7c3aed; border-radius:9px;" onclick="window.moModalKiemThuAccDemo()">
+      <i class="bi bi-eye-fill me-1"></i>Xem ngay →
+    </button>
   </div>
   <!-- BANNER THÔNG BÁO ĐƠN XIN OFF CHỜ DUYỆT TỰ ĐỘNG HIỆN NGAY KHI MỞ TRANG -->
   <div id="bannerDuyetOffDauTrang" class="alert alert-warning border-warning shadow-sm mx-2 mx-md-3 mb-2 py-2 px-3 align-items-center justify-content-between gap-2" style="display:none; border-radius:12px;">
@@ -3713,6 +3727,12 @@
                     <i class="bi bi-shield-lock-fill d-block fs-5"></i>Phân Quyền FTE
                   </button>
                 </div>
+                <div class="col-12">
+                  <button type="button" class="btn btn-sm text-white fw-bold w-100 py-2 shadow-sm d-flex align-items-center justify-content-center gap-2" style="background:#7c3aed;" data-bs-dismiss="modal" onclick="window.moModalKiemThuAccDemo()">
+                    <i class="bi bi-flask-fill"></i><span>Hộp Kiểm Thử Acc Demo (999999)</span>
+                    <span class="badge rounded-pill bg-danger d-none" id="badgeDemoSandboxUnreadMobile">0</span>
+                  </button>
+                </div>
               </div>
             </div>
 
@@ -5152,7 +5172,7 @@
       }
     };
   </script>
-  <script src="/js/lich-off.js?v=20261222a"></script>
+  <script src="/js/lich-off.js?v=20261222b"></script>
   <script src="/js/thong-tin-rider.js?v=20261221h"></script>
   <script src="/js/profile_rider.js?v=20261221o"></script>
   <script src="/js/performance_rider.js?v=20261221p"></script>
@@ -8033,6 +8053,9 @@ let currentUser = null;
         }
         if (btnAdmin) btnAdmin.style.display = 'flex';
         if (btnAccAdmin) btnAccAdmin.style.display = 'flex';
+        const btnDemoSb = document.getElementById('btnAdminDemoSandbox');
+        if (btnDemoSb) btnDemoSb.style.display = 'flex';
+        if (typeof window.khoiDongTheoDoiAccDemoSuperAdmin === 'function') window.khoiDongTheoDoiAccDemoSuperAdmin();
         const subBarHH = document.getElementById('barSubTabHangHoaMobile');
         if (subBarHH) subBarHH.classList.remove('d-none');
         capNhatThanhDayStaffMobileTheoQuyen(user);
@@ -8049,6 +8072,10 @@ let currentUser = null;
 
       if (btnAdmin) btnAdmin.style.display = 'none';
       if (btnAccAdmin) btnAccAdmin.style.display = 'none';
+      const btnDemoSbHide = document.getElementById('btnAdminDemoSandbox');
+      if (btnDemoSbHide) btnDemoSbHide.style.display = 'none';
+      const bnDemoHide = document.getElementById('bannerDemoSandboxSuperAdmin');
+      if (bnDemoHide) bnDemoHide.style.display = 'none';
       const badgeMob = document.getElementById('userDisplayBadgeMobile');
       if (badge) {
         const kvTxt = user.coverage ? user.coverage : (roleUpper === 'FTE' ? 'KV 2' : 'Khác KV2');
@@ -10406,6 +10433,358 @@ loadTodayBackupDeliAssignments().then(() => veKhungAnhBaoCaoPending());
           }
         });
       });
+
+      // ================= TRUNG TÂM KIỂM THỬ ACC DEMO 999999 (CHỈ DÀNH CHO SUPER ADMIN) =================
+      window._demoSandboxData = null;
+      window._demoSandboxCatFilter = 'ALL';
+      window._demoSandboxActiveTab = 'LIVE';
+      window._demoSandboxPollTimer = null;
+
+      function damBaoModalKiemThuAccDemoDOM() {
+        if (document.getElementById('modalAdminDemoSandbox')) return;
+        const wrap = document.createElement('div');
+        wrap.innerHTML = `
+          <div class="modal fade" id="modalAdminDemoSandbox" tabindex="-1" aria-hidden="true">
+            <div class="modal-dialog modal-xl modal-fullscreen-md-down modal-dialog-centered modal-dialog-scrollable" style="max-width: 1220px;">
+              <div class="modal-content border-0 shadow-lg">
+                <div class="modal-header text-white py-2 px-3 d-flex align-items-center justify-content-between gap-2" style="background: linear-gradient(135deg, #4c1d95 0%, #7c3aed 100%);">
+                  <div style="min-width:0;">
+                    <h6 class="modal-title fw-bold mb-0"><i class="bi bi-flask-fill me-2 text-warning"></i>HỘP KIỂM THỬ ACC DEMO (999999) — CHỈ SUPER ADMIN</h6>
+                    <div class="small opacity-75" style="font-size:11px;">Mọi tính năng Acc giả 999999 gửi lên đều đổ trực tiếp vào đây để bạn kiểm chứng (KHÔNG ghi lên Sheet thật, FTE thường không thấy).</div>
+                  </div>
+                  <div class="d-flex align-items-center gap-1 flex-shrink-0">
+                    <button type="button" class="btn btn-sm btn-light fw-bold py-1 px-2" style="font-size:11.5px;" onclick="window.taiDuLieuKiemThuAccDemo(true)">
+                      <i class="bi bi-arrow-clockwise me-1"></i>Làm mới
+                    </button>
+                    <button type="button" class="btn btn-sm btn-outline-light fw-bold py-1 px-2" style="font-size:11.5px;" onclick="window.xoaNhatKyAccDemo(false)">
+                      <i class="bi bi-trash3 me-1"></i>Xóa log
+                    </button>
+                    <button type="button" class="btn btn-sm btn-warning text-dark fw-bold py-1 px-2" style="font-size:11.5px;" onclick="window.xoaNhatKyAccDemo(true)">
+                      <i class="bi bi-arrow-counterclockwise me-1"></i>Reset Acc Demo
+                    </button>
+                    <button type="button" class="btn-close btn-close-white ms-1" data-bs-dismiss="modal"></button>
+                  </div>
+                </div>
+                <div class="modal-body p-3 bg-light">
+                  <!-- Trạng thái hồ sơ Acc Demo hiện tại -->
+                  <div id="demoSbStatusStrip" class="bg-white rounded-3 border p-2 mb-2 d-flex flex-wrap align-items-center justify-content-between gap-2 small"></div>
+
+                  <!-- Checklist 8 tính năng để Super Admin nhìn 1 cái biết ngay tính năng nào đã chạy thông suốt -->
+                  <div class="bg-white rounded-3 border p-2 mb-2">
+                    <div class="small fw-bold text-dark mb-2"><i class="bi bi-check2-all text-success me-1"></i>Tình trạng kiểm chứng từng tính năng của Acc Demo (bấm để lọc):</div>
+                    <div id="demoSbFeatureChecklist" class="d-flex flex-wrap gap-1"></div>
+                  </div>
+
+                  <!-- Chuyển đổi 2 Tab: Nhật ký thao tác Live & Đơn OFF tương tác 2 chiều -->
+                  <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                    <div class="d-flex gap-1">
+                      <button type="button" class="kv2-chip chip-blue is-active" id="btnDemoSbTabLive" onclick="window.chonTabDemoSandbox('LIVE')">📡 Nhật ký thao tác Live (<span id="cntDemoSbLive">0</span>)</button>
+                      <button type="button" class="kv2-chip chip-amber" id="btnDemoSbTabReqs" onclick="window.chonTabDemoSandbox('REQUESTS')">📋 Đơn OFF Acc Demo — Duyệt 2 chiều (<span id="cntDemoSbReqs">0</span>)</button>
+                    </div>
+                    <div id="demoSbCatFilterWrap" class="d-flex flex-wrap gap-1"></div>
+                  </div>
+
+                  <!-- Nội dung Tab Live -->
+                  <div id="panelDemoSbLive"></div>
+                  <!-- Nội dung Tab Đơn OFF 2 chiều -->
+                  <div id="panelDemoSbReqs" style="display:none;"></div>
+                </div>
+              </div>
+            </div>
+          </div>`;
+        document.body.appendChild(wrap.firstElementChild);
+      }
+
+      window.capNhatBadgeDemoSandboxUI = function(data) {
+        const unread = Number(data?.unreadCount || 0);
+        const b1 = document.getElementById('badgeDemoSandboxUnread');
+        const b2 = document.getElementById('badgeDemoSandboxUnreadMobile');
+        [b1, b2].forEach(b => {
+          if (!b) return;
+          b.innerText = unread > 99 ? '99+' : String(unread);
+          b.classList.toggle('d-none', unread <= 0);
+        });
+        const banner = document.getElementById('bannerDemoSandboxSuperAdmin');
+        const txt = document.getElementById('txtDemoSandboxBannerMsg');
+        if (banner && txt) {
+          const isSuper = String((window.currentUser || currentUser)?.role || '').toUpperCase() === 'SUPER_ADMIN';
+          if (isSuper && unread > 0) {
+            const latest = (data.activityLog || []).find(e => !e.readByAdmin) || (data.activityLog || [])[0];
+            txt.innerText = `Acc Demo vừa gửi ${unread} thao tác mới — Mới nhất: ${latest ? `${latest.title} (${latest.timestamp})` : ''}`;
+            banner.style.display = 'flex';
+          } else {
+            banner.style.display = 'none';
+          }
+        }
+      };
+
+      window.taiDuLieuKiemThuAccDemo = async function(markReadIfOpen = false) {
+        const u = window.currentUser || currentUser;
+        if (!u || String(u.role || '').toUpperCase() !== 'SUPER_ADMIN') return null;
+        try {
+          const res = await fetch(`${API_BASE}/admin/demo-sandbox/events?_t=${Date.now()}`, { cache: 'no-store' });
+          if (!res.ok) return null;
+          const data = await res.json();
+          if (!data || !data.success) return null;
+          window._demoSandboxData = data;
+          const isModalOpen = document.getElementById('modalAdminDemoSandbox')?.classList.contains('show');
+          if (markReadIfOpen && isModalOpen && data.unreadCount > 0) {
+            fetch(`${API_BASE}/admin/demo-sandbox/mark-read`, { method: 'POST' }).catch(() => {});
+            data.unreadCount = 0;
+            (data.activityLog || []).forEach(e => { e.readByAdmin = true; });
+          }
+          window.capNhatBadgeDemoSandboxUI(data);
+          if (isModalOpen) window.renderNoiDungModalDemoSandbox();
+          return data;
+        } catch (e) { return null; }
+      };
+
+      window.khoiDongTheoDoiAccDemoSuperAdmin = function() {
+        const u = window.currentUser || currentUser;
+        if (!u || String(u.role || '').toUpperCase() !== 'SUPER_ADMIN') return;
+        window.taiDuLieuKiemThuAccDemo(false);
+        if (window._demoSandboxPollTimer) clearInterval(window._demoSandboxPollTimer);
+        window._demoSandboxPollTimer = setInterval(() => {
+          const cur = window.currentUser || currentUser;
+          if (!cur || String(cur.role || '').toUpperCase() !== 'SUPER_ADMIN') {
+            clearInterval(window._demoSandboxPollTimer);
+            window._demoSandboxPollTimer = null;
+            return;
+          }
+          if (document.visibilityState === 'visible') {
+            window.taiDuLieuKiemThuAccDemo(false);
+          }
+        }, 15000);
+      };
+
+      window.moModalKiemThuAccDemo = async function() {
+        const u = window.currentUser || currentUser;
+        if (!u || String(u.role || '').toUpperCase() !== 'SUPER_ADMIN') {
+          if (typeof kv2Notify === 'function') kv2Notify('⛔ Chỉ Super Admin mới có quyền mở Hộp Kiểm Thử Acc Demo!', 'danger');
+          return;
+        }
+        damBaoModalKiemThuAccDemoDOM();
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('modalAdminDemoSandbox')).show();
+        await window.taiDuLieuKiemThuAccDemo(true);
+        window.renderNoiDungModalDemoSandbox();
+      };
+
+      window.chonTabDemoSandbox = function(tabKey) {
+        window._demoSandboxActiveTab = tabKey || 'LIVE';
+        document.getElementById('btnDemoSbTabLive')?.classList.toggle('is-active', window._demoSandboxActiveTab === 'LIVE');
+        document.getElementById('btnDemoSbTabReqs')?.classList.toggle('is-active', window._demoSandboxActiveTab === 'REQUESTS');
+        const p1 = document.getElementById('panelDemoSbLive');
+        const p2 = document.getElementById('panelDemoSbReqs');
+        if (p1) p1.style.display = window._demoSandboxActiveTab === 'LIVE' ? 'block' : 'none';
+        if (p2) p2.style.display = window._demoSandboxActiveTab === 'REQUESTS' ? 'block' : 'none';
+        window.renderNoiDungModalDemoSandbox();
+      };
+
+      window.chonLocLoaiDemoSandbox = function(cat) {
+        window._demoSandboxCatFilter = cat || 'ALL';
+        window._demoSandboxActiveTab = 'LIVE';
+        window.chonTabDemoSandbox('LIVE');
+      };
+
+      window.xuLyDonAccDemoTuSuperAdmin = async function(rowIndex, requestId, newStatus) {
+        let lyDoTuChoi = '';
+        let yeuCauBoSung = '';
+        if (newStatus === 'Từ chối') {
+          lyDoTuChoi = prompt('Nhập lí do từ chối thử nghiệm (sẽ hiện trên màn hình Acc Demo 999999):', 'Test từ chối đơn thành công!') || '';
+          if (!lyDoTuChoi.trim()) return;
+        } else if (newStatus === 'Yêu cầu bổ sung') {
+          yeuCauBoSung = prompt('Nhập nội dung yêu cầu Acc Demo bổ sung:', 'Vui lòng test gửi ảnh minh chứng & ghi rõ lý do nhé!') || '';
+          if (!yeuCauBoSung.trim()) return;
+        }
+        try {
+          const nguoiDuyet = typeof layTenNguoiThaoTac === 'function' ? layTenNguoiThaoTac() : 'Super Admin';
+          const res = await fetch(`${API_BASE}/admin/demo-sandbox/action-request`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ rowIndex, requestId, newStatus, nguoiDuyet, lyDoTuChoi, yeuCauBoSung })
+          });
+          const data = await res.json();
+          if (res.ok && data.success) {
+            if (typeof kv2Notify === 'function') kv2Notify(data.message, 'success', 5000);
+            await window.taiDuLieuKiemThuAccDemo(true);
+            if (typeof window.checkDonChuaDuyet === 'function') window.checkDonChuaDuyet(true);
+          } else {
+            if (typeof kv2Notify === 'function') kv2Notify('❌ ' + (data.message || 'Lỗi xử lý đơn Acc Demo!'), 'danger');
+          }
+        } catch (e) {
+          if (typeof kv2Notify === 'function') kv2Notify('❌ Lỗi kết nối: ' + e.message, 'danger');
+        }
+      };
+
+      window.xoaNhatKyAccDemo = async function(resetAll) {
+        const msg = resetAll
+          ? 'Reset toàn bộ Acc Demo (999999) về mặc định ban đầu và xóa sạch nhật ký test?'
+          : 'Xóa danh sách nhật ký thao tác test của Acc Demo?';
+        if (!confirm(msg)) return;
+        try {
+          const res = await fetch(`${API_BASE}/admin/demo-sandbox/clear`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ resetAll: Boolean(resetAll) })
+          });
+          const data = await res.json();
+          if (res.ok && data.success) {
+            if (typeof kv2Notify === 'function') kv2Notify('✅ ' + data.message, 'success');
+            await window.taiDuLieuKiemThuAccDemo(true);
+          }
+        } catch (e) {}
+      };
+
+      window.renderNoiDungModalDemoSandbox = function() {
+        const d = window._demoSandboxData;
+        if (!d) return;
+        const esc = (s) => (typeof window.escapeHtmlSafe === 'function' ? window.escapeHtmlSafe(s) : String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])));
+        const logs = d.activityLog || [];
+        const reqs = d.requests || [];
+        const hits = d.featureHits || {};
+
+        const stEl = document.getElementById('demoSbStatusStrip');
+        if (stEl) {
+          stEl.innerHTML = `
+            <div class="d-flex flex-wrap align-items-center gap-2">
+              <span class="badge text-white" style="background:#7c3aed;">ID: ${esc(d.demoRiderId)} • MK: test1234</span>
+              <span>Chế độ đang bật: <b class="text-primary">${esc(d.modeInfo?.label || d.mode)}</b></span>
+              <span class="text-muted">|</span>
+              <span>SĐT: <b class="font-monospace">${esc(d.profile?.phone || '(trống)')}</b></span>
+              <span>• Quận ở: <b>${esc(d.profile?.quanO || '(trống)')}</b></span>
+              <span>• BSX: <b class="font-monospace">${esc(d.profile?.bienSoXe || '(trống)')}</b></span>
+            </div>
+            <span class="badge bg-success-subtle text-success border border-success-subtle">🛡️ Cách ly 100% — Không chạm Google Sheets thật</span>`;
+        }
+
+        const features = [
+          { key: 'ALL', label: `Tất cả (${logs.length})`, icon: '📋' },
+          { key: 'XIN_OFF', label: 'Xin OFF / FULL', icon: '📅' },
+          { key: 'DOI_NGAY', label: 'Đổi ngày / Làm bù', icon: '🔄' },
+          { key: 'BO_SUNG', label: 'Bổ sung minh chứng', icon: '📎' },
+          { key: 'HO_SO', label: 'Hồ sơ / SĐT', icon: '👤' },
+          { key: 'MAT_KHAU', label: 'Đổi mật khẩu', icon: '🔑' },
+          { key: 'GOP_Y', label: 'Góp ý Web', icon: '💡' },
+          { key: 'DIEM_DANH', label: 'Điểm danh QR', icon: '📷' },
+          { key: 'CHE_DO', label: 'Đổi chế độ Demo', icon: '🎛️' }
+        ];
+        const chkEl = document.getElementById('demoSbFeatureChecklist');
+        if (chkEl) {
+          chkEl.innerHTML = features.map(f => {
+            const cnt = f.key === 'ALL' ? logs.length : (hits[f.key] || 0);
+            const activeCls = window._demoSandboxCatFilter === f.key ? 'is-active' : '';
+            const toneCls = f.key === 'ALL' ? 'chip-blue' : (cnt > 0 ? 'chip-green' : '');
+            const tagTxt = f.key === 'ALL' ? f.label : `${f.icon} ${f.label}: ${cnt > 0 ? `✅ ${cnt}` : 'Chưa test'}`;
+            return `<button type="button" class="kv2-chip ${toneCls} ${activeCls}" style="font-size:11px; padding:4px 10px;" onclick="window.chonLocLoaiDemoSandbox('${f.key}')">${tagTxt}</button>`;
+          }).join('');
+        }
+
+        const cntLive = document.getElementById('cntDemoSbLive');
+        const cntReqs = document.getElementById('cntDemoSbReqs');
+        if (cntLive) cntLive.innerText = logs.length;
+        if (cntReqs) cntReqs.innerText = reqs.length;
+
+        // Render Tab 1: Live Feed
+        const liveWrap = document.getElementById('panelDemoSbLive');
+        if (liveWrap) {
+          const filtered = window._demoSandboxCatFilter === 'ALL'
+            ? logs
+            : logs.filter(e => e.category === window._demoSandboxCatFilter);
+          if (filtered.length === 0) {
+            liveWrap.innerHTML = `
+              <div class="bg-white rounded-3 border p-4 text-center text-muted">
+                <i class="bi bi-flask fs-1 d-block mb-2" style="color:#7c3aed;"></i>
+                <div class="fw-bold text-dark mb-1">Chưa có thao tác test nào${window._demoSandboxCatFilter !== 'ALL' ? ' trong mục này' : ''}!</div>
+                <div class="small">Hãy đăng nhập tài khoản giả <b>999999</b> (MK: <b>test1234</b>) trên điện thoại/tab ẩn danh rồi thử gửi đơn OFF, sửa hồ sơ, gửi góp ý, đổi MK... — kết quả sẽ hiện ngay tại đây!</div>
+              </div>`;
+          } else {
+            liveWrap.innerHTML = `<div class="d-flex flex-column gap-2">${filtered.map(ev => {
+              const isAdminEv = ev.actor === 'SUPER_ADMIN';
+              const badgeStyle = isAdminEv ? 'background:#0f172a;' : 'background:#7c3aed;';
+              const linkedReq = ev.linkedRequestId ? reqs.find(r => r.requestId === ev.linkedRequestId) : null;
+              const canAct = linkedReq && (String(linkedReq.trangThai || '').toLowerCase().includes('chờ') || String(linkedReq.trangThai || '').toLowerCase().includes('bổ sung'));
+              const safeReqId = esc(ev.linkedRequestId || '').replace(/'/g, "\\'");
+              const actBtns = canAct
+                ? `<div class="d-flex flex-wrap gap-1 mt-2">
+                     <button type="button" class="btn btn-xs btn-success fw-bold py-1 px-2" style="font-size:11px;" onclick="window.xuLyDonAccDemoTuSuperAdmin(${linkedReq.rowIndex}, '${safeReqId}', 'Đã duyệt')">✓ Duyệt Test</button>
+                     <button type="button" class="btn btn-xs btn-warning text-dark fw-bold py-1 px-2" style="font-size:11px;" onclick="window.xuLyDonAccDemoTuSuperAdmin(${linkedReq.rowIndex}, '${safeReqId}', 'Yêu cầu bổ sung')">💬 Yêu cầu bổ sung</button>
+                     <button type="button" class="btn btn-xs btn-danger fw-bold py-1 px-2" style="font-size:11px;" onclick="window.xuLyDonAccDemoTuSuperAdmin(${linkedReq.rowIndex}, '${safeReqId}', 'Từ chối')">✕ Từ chối</button>
+                   </div>`
+                : (linkedReq ? `<div class="mt-1 small"><span class="badge bg-light text-dark border">Trạng thái đơn hiện tại: <b>${esc(linkedReq.trangThai)}</b></span></div>` : '');
+              const imgHtml = ev.hasImage && ev.imageBase64
+                ? `<div class="mt-2"><img src="${ev.imageBase64}" alt="Ảnh minh chứng Demo" style="max-height:110px; border-radius:8px; border:1px solid #cbd5e1; cursor:pointer;" onclick="if(typeof window.xemAnhMinhChung==='function'){window.xemAnhMinhChung(this.src);}else{window.open(this.src);}"></div>`
+                : '';
+              return `
+                <div class="bg-white rounded-3 border p-2 px-3 shadow-sm" style="border-left:4px solid ${isAdminEv ? '#0f172a' : '#7c3aed'} !important;">
+                  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <div class="d-flex align-items-center gap-2 flex-wrap">
+                      <span class="badge text-white" style="${badgeStyle} font-size:10.5px;">${esc(ev.category)}</span>
+                      <span class="fw-bold text-dark" style="font-size:13px;">${esc(ev.title)}</span>
+                      <span class="badge bg-success-subtle text-success border border-success-subtle" style="font-size:10px;">✅ Đã nhận</span>
+                    </div>
+                    <span class="small text-muted font-monospace" style="font-size:11px;">${esc(ev.timestamp)} • Mode: ${esc(ev.mode)}</span>
+                  </div>
+                  <div class="small text-secondary mt-1" style="line-height:1.45;">${esc(ev.summary)}</div>
+                  ${imgHtml}
+                  ${actBtns}
+                </div>`;
+            }).join('')}</div>`;
+          }
+        }
+
+        // Render Tab 2: All Demo OFF Requests for 2-way interactive testing
+        const reqWrap = document.getElementById('panelDemoSbReqs');
+        if (reqWrap) {
+          reqWrap.innerHTML = `
+            <div class="table-responsive bg-white rounded-3 border shadow-sm">
+              <table class="table table-hover table-sm align-middle text-center mb-0" style="font-size:12.5px;">
+                <thead>
+                  <tr>
+                    <th>Thời gian</th>
+                    <th>Loại / Nguồn</th>
+                    <th>Ngày nghỉ</th>
+                    <th class="text-start">Lý do &amp; Bổ sung</th>
+                    <th>Trạng thái</th>
+                    <th>Thao tác duyệt thử (2 chiều)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${reqs.map(r => {
+                    const st = String(r.trangThai || 'Chờ duyệt');
+                    const stCls = st.includes('Đã duyệt') ? 'bg-success' : (st.includes('Từ chối') ? 'bg-danger' : (st.includes('bổ sung') ? 'bg-warning text-dark' : 'bg-primary'));
+                    const safeRid = esc(r.requestId || '').replace(/'/g, "\\'");
+                    const srcBadge = r.fromUserSubmit
+                      ? '<span class="badge text-white" style="background:#7c3aed;">🧪 Mới gửi</span>'
+                      : '<span class="badge bg-secondary-subtle text-secondary border">Mẫu có sẵn</span>';
+                    const imgBtn = r.hinhAnh
+                      ? `<button type="button" class="btn btn-xs btn-outline-primary py-0 px-2 mt-1" style="font-size:10.5px;" onclick="if(typeof window.xemAnhMinhChung==='function'){window.xemAnhMinhChung('${esc(r.hinhAnh).replace(/'/g, "\\'")}');}">Xem ảnh</button>`
+                      : '';
+                    return `
+                      <tr>
+                        <td class="small text-muted font-monospace">${esc(r.timestamp)}</td>
+                        <td>${srcBadge}</td>
+                        <td class="fw-bold text-danger">${esc(r.ngayNghi)}<div class="small text-primary fw-normal">${esc(r.tongNgay)}</div></td>
+                        <td class="text-start small">
+                          <div>${esc(r.lyDo)}</div>
+                          ${r.yeuCauBoSung ? `<div class="text-warning-emphasis mt-1" style="font-size:11px;"><b>Bổ sung:</b> ${esc(r.yeuCauBoSung)}</div>` : ''}
+                          ${r.lyDoTuChoi ? `<div class="text-danger mt-1" style="font-size:11px;"><b>Lí do từ chối:</b> ${esc(r.lyDoTuChoi)}</div>` : ''}
+                          ${imgBtn}
+                        </td>
+                        <td><span class="badge ${stCls}">${esc(st)}</span>${r.nguoiDuyet ? `<div class="small text-muted mt-1" style="font-size:10.5px;">${esc(r.nguoiDuyet)}</div>` : ''}</td>
+                        <td>
+                          <div class="btn-group btn-group-sm">
+                            <button type="button" class="btn btn-success fw-bold" title="Duyệt thử -> cập nhật lịch OFF Acc Demo" onclick="window.xuLyDonAccDemoTuSuperAdmin(${r.rowIndex}, '${safeRid}', 'Đã duyệt')"><i class="bi bi-check-lg"></i></button>
+                            <button type="button" class="btn btn-warning text-dark fw-bold" title="Yêu cầu Acc Demo bổ sung" onclick="window.xuLyDonAccDemoTuSuperAdmin(${r.rowIndex}, '${safeRid}', 'Yêu cầu bổ sung')"><i class="bi bi-chat-dots-fill"></i></button>
+                            <button type="button" class="btn btn-danger fw-bold" title="Từ chối thử" onclick="window.xuLyDonAccDemoTuSuperAdmin(${r.rowIndex}, '${safeRid}', 'Từ chối')"><i class="bi bi-x-lg"></i></button>
+                          </div>
+                        </td>
+                      </tr>`;
+                  }).join('')}
+                </tbody>
+              </table>
+            </div>`;
+        }
+      };
 
     
   </script>

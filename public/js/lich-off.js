@@ -1280,12 +1280,17 @@ window.renderBangDuyetOffDaLoc = function() {
       ${needInfo ? `<div class="text-warning-emphasis fw-bold mt-1" style="font-size:10px;">⏳ Chờ Rider bổ sung</div>` : ''}
     `;
 
-    const rowHighlight = needInfo ? 'table-info' : (isItemConflict(item) ? 'table-danger' : (isItemOverLimit(item) ? 'table-warning' : ''));
+    const isDemoItem = Boolean(item.isDemo || String(item.riderId || '').trim() === '999999' || Number(item.rowIndex) >= 99000 || String(item.requestId || '').startsWith('DEMO_'));
+    const demoBadgeHtml = isDemoItem
+      ? `<div class="mt-1"><span class="badge text-white fw-bold" style="background:#7c3aed; font-size:10px;">🧪 TEST DEMO (Không ghi Sheet)</span></div>`
+      : '';
+    const rowHighlight = isDemoItem ? '' : (needInfo ? 'table-info' : (isItemConflict(item) ? 'table-danger' : (isItemOverLimit(item) ? 'table-warning' : '')));
+    const rowDemoStyle = isDemoItem ? ' style="background:#f5f3ff;"' : '';
     html += `
-      <tr class="${rowHighlight}" data-off-row="${item.rowIndex}" data-off-req="${escapeHtmlOffTip(item.requestId || '')}">
+      <tr class="${rowHighlight}"${rowDemoStyle} data-off-row="${item.rowIndex}" data-off-req="${escapeHtmlOffTip(item.requestId || '')}">
         <td class="small text-muted">${escapeHtmlOffTip(item.timestamp)}</td>
         <td class="fw-bold font-monospace">${escapeHtmlOffTip(item.riderId)}</td>
-        <td class="text-start fw-bold text-dark">${escapeHtmlOffTip(item.riderName)}${alertRowHtml}</td>
+        <td class="text-start fw-bold text-dark">${escapeHtmlOffTip(item.riderName)}${demoBadgeHtml}${alertRowHtml}</td>
         <td>${caHtml}</td>
         <td class="small">${quanHtml}</td>
         <td class="text-start small text-secondary fw-semibold">${escapeHtmlOffTip(phuongDeliStr)}</td>
@@ -1307,18 +1312,23 @@ window.renderBangDuyetOffDaLoc = function() {
         <td>${anhHtml}</td>
       </tr>`;
 
-    const cardBorderCls = needInfo
-      ? 'border-warning border-2'
-      : (isItemConflict(item) ? 'border-danger border-2' : (isItemOverLimit(item) ? 'border-warning border-2' : 'border-secondary-subtle'));
-    const cardBgStyle = needInfo
-      ? 'background:#fffbeb;'
-      : (isItemConflict(item) ? 'background:#fff5f5;' : (isItemOverLimit(item) ? 'background:#fffbeb;' : 'background:#ffffff;'));
+    const cardBorderCls = isDemoItem
+      ? 'border-2'
+      : (needInfo
+          ? 'border-warning border-2'
+          : (isItemConflict(item) ? 'border-danger border-2' : (isItemOverLimit(item) ? 'border-warning border-2' : 'border-secondary-subtle')));
+    const cardBgStyle = isDemoItem
+      ? 'background:#f5f3ff; border-color:#8b5cf6 !important;'
+      : (needInfo
+          ? 'background:#fffbeb;'
+          : (isItemConflict(item) ? 'background:#fff5f5;' : (isItemOverLimit(item) ? 'background:#fffbeb;' : 'background:#ffffff;')));
 
     mobileHtml += `
       <div class="rounded-3 border ${cardBorderCls} shadow-sm p-2" style="${cardBgStyle}" data-off-row="${item.rowIndex}" data-off-req="${escapeHtmlOffTip(item.requestId || '')}">
         <div class="d-flex justify-content-between align-items-start gap-2">
           <div style="min-width:0;">
             <div class="fw-bold text-dark" style="font-size:0.9rem; line-height:1.3;">${escapeHtmlOffTip(item.riderName)}</div>
+            ${demoBadgeHtml}
             <div class="small text-muted d-flex flex-wrap align-items-center gap-1 mt-0" style="font-size:11px;">
               <span class="font-monospace fw-bold text-dark">${escapeHtmlOffTip(item.riderId)}</span>
               <span>•</span>
