@@ -1091,26 +1091,46 @@ async function guiDonXinOff() {
   bootstrap.Modal.getOrCreateInstance(document.getElementById('modalXacNhanGuiXinOff')).show();
 }
 
-window.xacNhanChotGuiDonXinOff = async function() {
+window.xacNhanChotGuiDonXinOff = async function(forceConfirmDuplicate = false) {
   if (!pendingXinOffSubmission) return;
   const btn = document.getElementById('btnChotGuiDonXinOffModal');
   if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Đang gửi...'; }
 
   try {
+    const payloadToSend = forceConfirmDuplicate
+      ? { ...pendingXinOffSubmission.bodyData, confirmDuplicate: true }
+      : { ...pendingXinOffSubmission.bodyData };
+
     const res = await fetch(pendingXinOffSubmission.endpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(pendingXinOffSubmission.bodyData)
+      body: JSON.stringify(payloadToSend)
     });
     const data = await res.json();
     if (data.success) {
       kv2Notify("✅ " + data.message, 'success', 4800);
-            bootstrap.Modal.getInstance(document.getElementById('modalXacNhanGuiXinOff'))?.hide();
+      bootstrap.Modal.getInstance(document.getElementById('modalXacNhanGuiXinOff'))?.hide();
       bootstrap.Modal.getInstance(document.getElementById('modalRiderXinOff'))?.hide();
       bootstrap.Modal.getInstance(document.getElementById('modalDangKyLichTuanSauRider'))?.hide();
 
       window.editingOffRowIndex = null;
       if (typeof loadLichSuCuaRider === 'function') loadLichSuCuaRider(pendingXinOffSubmission.userId);
+    } else if (data.needDuplicateConfirm && !forceConfirmDuplicate) {
+      // Cảnh báo trùng ngày + hiện bảng xác nhận "Vẫn gửi đơn chứ?" -> Rider đồng ý thì vẫn cho gửi & ghi nhận!
+      const dupList = Array.isArray(data.duplicateDetails) && data.duplicateDetails.length > 0
+        ? data.duplicateDetails.map(d => `• Ngày ${d.ddmm} (${d.trangThai || 'Chờ duyệt'})`).join('\n')
+        : (Array.isArray(data.duplicateDates) && data.duplicateDates.length > 0 ? `• Ngày ${data.duplicateDates.join(', ')}` : '');
+      const okStillSend = await kv2AskConfirm({
+        title: '⚠️ Cảnh báo đăng ký trùng ngày!',
+        message: `Bạn đã có đơn xin nghỉ trùng ngày trước đó:\n${dupList}\n\nBạn có chắc chắn VẪN MUỐN GỬI tiếp đơn này không?\n(Nếu gửi tiếp, hệ thống vẫn ghi nhận và gắn nhãn trùng ngày để Điều phối đối soát!)`,
+        confirmText: 'Vẫn gửi đơn',
+        cancelText: 'Quay lại kiểm tra',
+        tone: 'warning'
+      });
+      if (okStillSend) {
+        if (btn) { btn.disabled = false; btn.innerHTML = '<i class="bi bi-check-circle-fill me-1"></i> Xác nhận gửi đơn'; }
+        return await window.xacNhanChotGuiDonXinOff(true);
+      }
     } else {
       kv2Notify("❌ Lỗi: " + data.message, 'danger');
     }

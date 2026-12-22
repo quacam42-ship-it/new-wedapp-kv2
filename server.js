@@ -8195,10 +8195,10 @@ function buildXinOffDateInfo(ngayBatDau, ngayKetThuc, selectedDates, tongNgay, i
 
 
 // HÀM CHỐNG LÁCH LUẬT OFF PHÍA SERVER:
-// 1. Chặn gửi trùng ngày đang Chờ duyệt / Đã duyệt
+// 1. Cảnh báo gửi trùng ngày đang Chờ duyệt / Đã duyệt (hỏi xác nhận "Vẫn gửi chứ?" -> xác nhận vẫn cho gửi & gắn tag đối soát!)
 // 2. Cộng dồn tổng số ngày OFF trong cùng tuần (chặn tách 2 đơn 1 ngày né luật 1 ngày/tuần)
 // 3. Kiểm tra trùng slot cùng phạm vi (Phường Deli cho Q2/Q7, Nhóm cho quận khác) theo thứ tự thời gian nộp
-function kiemTraHopLeVaChongLachLuatOff({ allOffRows, allRiders, riderId, ngayNghiHienThi, lyDo, isFullWeek, excludeRowIndex = -1 }) {
+function kiemTraHopLeVaChongLachLuatOff({ allOffRows, allRiders, riderId, ngayNghiHienThi, lyDo, isFullWeek, excludeRowIndex = -1, confirmDuplicate = false }) {
   const cleanId = String(riderId || '').trim();
   let finalLyDo = String(lyDo || '').trim();
   if (isFullWeek) return { ok: true, finalLyDo };
@@ -8211,12 +8211,13 @@ function kiemTraHopLeVaChongLachLuatOff({ allOffRows, allRiders, riderId, ngayNg
 
   // Gom các ngày OFF đã có (Chờ duyệt / Đã duyệt) của chính Rider theo từng tuần
   const existingByWeek = new Map(); // weekKey -> Set<dd/mm>
-  const existingAllDates = new Set();
+  const existingDateInfoMap = new Map(); // `${wkKey}|${ddmm}` -> { ddmm, trangThai, ngayNghi }
   (allOffRows || []).forEach((r, idx) => {
     const rowIdx = idx + 2;
     if (excludeRowIndex >= 2 && rowIdx === excludeRowIndex) return;
     if (String(r[1] || '').trim() !== cleanId) return;
-    const st = String(r[7] || 'Chờ duyệt').trim().toLowerCase();
+    const rawSt = String(r[7] || 'Chờ duyệt').trim();
+    const st = rawSt.toLowerCase();
     if (st.includes('từ chối')) return;
     const nn = String(r[3] || '').trim();
     const ld = String(r[5] || '').trim();
@@ -8228,7 +8229,10 @@ function kiemTraHopLeVaChongLachLuatOff({ allOffRows, allRiders, riderId, ngayNg
       const wkKey = getWeekKeyFromDateObj(dt);
       if (!existingByWeek.has(wkKey)) existingByWeek.set(wkKey, new Set());
       existingByWeek.get(wkKey).add(ddmm);
-      existingAllDates.add(`${wkKey}|${ddmm}`);
+      const dk = `${wkKey}|${ddmm}`;
+      if (!existingDateInfoMap.has(dk)) {
+        existingDateInfoMap.set(dk, { ddmm, trangThai: rawSt || 'Chờ duyệt', ngayNghi: nn });
+      }
     });
   });
 
@@ -8236,19 +8240,37 @@ function kiemTraHopLeVaChongLachLuatOff({ allOffRows, allRiders, riderId, ngayNg
   let maxCumulativeInWeek = reqDates.length;
   let existingCountInMaxWeek = 0;
   const reqByWeek = new Map();
+  const duplicateHits = [];
+  const seenDup = new Set();
   for (const ddmm of reqDates) {
     const dt = ddmmToDateWithRef(ddmm, todayVN);
     if (!dt) continue;
     const wkKey = getWeekKeyFromDateObj(dt);
-    if (existingAllDates.has(`${wkKey}|${ddmm}`)) {
-      return {
-        ok: false,
-        status: 400,
-        message: `Bạn đã có đơn xin nghỉ ngày ${ddmm} đang Chờ duyệt hoặc Đã duyệt rồi, không thể gửi trùng!`
-      };
+    const dk = `${wkKey}|${ddmm}`;
+    if (existingDateInfoMap.has(dk) && !seenDup.has(ddmm)) {
+      seenDup.add(ddmm);
+      duplicateHits.push(existingDateInfoMap.get(dk));
     }
     if (!reqByWeek.has(wkKey)) reqByWeek.set(wkKey, new Set());
     reqByWeek.get(wkKey).add(ddmm);
+  }
+
+  // Nếu có ngày trùng: chỉ hiện cảnh báo + bật bảng xác nhận "Vẫn gửi chứ?" (xác nhận confirmDuplicate=true thì VẪN GHI NHẬN!)
+  if (duplicateHits.length > 0) {
+    const dupDates = duplicateHits.map(x => x.ddmm);
+    if (!confirmDuplicate) {
+      return {
+        ok: false,
+        status: 409,
+        needDuplicateConfirm: true,
+        duplicateDates: dupDates,
+        duplicateDetails: duplicateHits,
+        message: `Bạn đã có đơn xin nghỉ trùng ngày (${duplicateHits.map(x => `${x.ddmm} • ${x.trangThai}`).join(', ')})!\nBạn có chắc chắn vẫn muốn gửi tiếp đơn này không?`
+      };
+    }
+    if (!finalLyDo.toUpperCase().includes('TRÙNG NGÀY ĐÃ ĐK')) {
+      finalLyDo = `[TRÙNG NGÀY ĐÃ ĐK: ${dupDates.join(', ')}] ${finalLyDo}`;
+    }
   }
 
   reqByWeek.forEach((newSet, wkKey) => {
@@ -8454,7 +8476,7 @@ app.post('/api/xin-off/update', requireAuth, async (req, res) => {
       ngayBatDau, ngayKetThuc, selectedDates, tongNgay, Boolean(isFullWeek)
     );
 
-    // Xác thực chống tách đơn + chống trùng slot phía Server
+    // Xác thực chống tách đơn + chống trùng slot phía Server (trùng ngày chỉ cảnh báo + xác nhận vẫn gửi)
     const checkRule = kiemTraHopLeVaChongLachLuatOff({
       allOffRows: existingRows,
       allRiders: riderPack?.data?.riders || [],
@@ -8462,10 +8484,20 @@ app.post('/api/xin-off/update', requireAuth, async (req, res) => {
       ngayNghiHienThi,
       lyDo,
       isFullWeek: Boolean(isFullWeek),
-      excludeRowIndex: parsedRowIdx
+      excludeRowIndex: parsedRowIdx,
+      confirmDuplicate: Boolean(req.body?.confirmDuplicate)
     });
     if (!checkRule.ok) {
-      return { status: checkRule.status || 400, body: { success: false, message: checkRule.message } };
+      return {
+        status: checkRule.status || 400,
+        body: {
+          success: false,
+          needDuplicateConfirm: Boolean(checkRule.needDuplicateConfirm),
+          duplicateDates: checkRule.duplicateDates || [],
+          duplicateDetails: checkRule.duplicateDetails || [],
+          message: checkRule.message
+        }
+      };
     }
 
     // CHỐNG LÁCH "GIỮ CHỖ SỚM RỒI SỬA NGÀY": Nếu đổi ngày nghỉ -> reset mốc thời gian về hiện tại (đẩy xuống cuối hàng đợi!)
@@ -8654,21 +8686,34 @@ app.post('/api/xin-off/create', requireAuth, async (req, res) => {
       ? 'OFF Phép (Đã ĐK App)'
       : (sundayLateNotice ? 'Sau chốt CN (Liên hệ Phúc Anh)' : rawHopLe);
 
-    // Xác thực chống tách đơn 1 ngày & kiểm tra trùng slot phía Server (từ RAM cache < 1ms)
+    // Xác thực chống tách đơn 1 ngày & kiểm tra trùng ngày/trùng slot phía Server (trùng ngày chỉ cảnh báo + xác nhận vẫn cho gửi!)
     const [allOffRows, riderPack] = await Promise.all([
       layDuLieuSheetXinOff(false).catch(() => []),
       fetchRiderDataCached(false).catch(() => null)
     ]);
+    const rowsForRule = isDemoAcc
+      ? [
+          ...(allOffRows || []),
+          ...(demoRiderSandbox.requests || []).map(r => [r.timestamp, r.riderId, r.riderName, r.ngayNghi, r.tongNgay, r.lyDo, r.hopLe, r.trangThai])
+        ]
+      : allOffRows;
     const checkRule = kiemTraHopLeVaChongLachLuatOff({
-      allOffRows,
+      allOffRows: rowsForRule,
       allRiders: riderPack?.data?.riders || [],
       riderId,
       ngayNghiHienThi,
       lyDo,
-      isFullWeek: Boolean(isFullWeek)
+      isFullWeek: Boolean(isFullWeek),
+      confirmDuplicate: Boolean(req.body?.confirmDuplicate)
     });
     if (!checkRule.ok) {
-      return res.status(checkRule.status || 400).json({ success: false, message: checkRule.message });
+      return res.status(checkRule.status || 400).json({
+        success: false,
+        needDuplicateConfirm: Boolean(checkRule.needDuplicateConfirm),
+        duplicateDates: checkRule.duplicateDates || [],
+        duplicateDetails: checkRule.duplicateDetails || [],
+        message: checkRule.message
+      });
     }
 
     if (isDemoAcc) {
