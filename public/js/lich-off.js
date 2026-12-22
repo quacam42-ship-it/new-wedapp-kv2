@@ -2780,6 +2780,7 @@ function renderNoiDungCaAccordion(containerId, listOff, loaiBackup, caFilter) {
                <input type="text" id="searchRight_${caFilter}" class="form-control form-control-sm border-success shadow-sm" placeholder="🔍 Tìm ID, Tên, Note người đi gánh..." oninput="filterRightList(this.value, '${caFilter}')" style="font-size:11px; height:26px;">
             </div>
           </div>
+          <div id="bkTop3QuickBar_${caFilter}" class="px-2 py-1 border-bottom bg-primary-subtle d-none" style="font-size:11.5px;"></div>
           <div class="table-responsive" style="max-height: 55vh;">
             <table class="table table-hover align-middle mb-0" style="font-size:12px;">
               <tbody id="tbody_${caFilter}_BK">`;
@@ -3052,7 +3053,15 @@ function chonRiderGhep(id, name, route, type, caFilter) {
   capNhatGiaoDienGhepCap();
 }
 
-// ===== Ý TƯỞNG 4: GỢI Ý XẾP BACKUP THÔNG MINH (QUEN TUYẾN 14 NGÀY • CÙNG QUẬN • ĐANG RẢNH) =====
+// ===== Ý TƯỞNG 1: GỢI Ý XẾP BACKUP THÔNG MINH (QUẬN Ở / LÂN CẬN • QUEN TUYẾN 14 NGÀY • CHỐNG GÁNH >2 NGÀY LIÊN TIẾP • ĐANG RẢNH) =====
+const KV2_ADJACENT_DISTRICTS = {
+  'quận 2': ['quận 9', 'bình thạnh', 'quận 4'],
+  'quận 4': ['quận 7', 'quận 2'],
+  'quận 7': ['quận 4'],
+  'quận 9': ['quận 2'],
+  'bình thạnh': ['quận 2']
+};
+
 window.tinhDiemGoiYBackup = function(bkRd, targetRoute, totalAssignedToday) {
   let score = 0;
   const tags = [];
@@ -3062,7 +3071,18 @@ window.tinhDiemGoiYBackup = function(bkRd, targetRoute, totalAssignedToday) {
   const targetQuan = String(targetMeta?.quanDeli || targetRoute?.route || '').toLowerCase();
   const targetPhuong = String(targetMeta?.phuongDeli || '').toLowerCase().trim();
 
-  // 1. Quen tuyến trong 14 ngày gần nhất (+50đ)
+  const detectDistrictKey = (txt) => {
+    const s = String(txt || '').toLowerCase();
+    if (s.includes('quận 2') || /\bq\.?\s*2\b/.test(s)) return 'quận 2';
+    if (s.includes('quận 4') || /\bq\.?\s*4\b/.test(s)) return 'quận 4';
+    if (s.includes('quận 7') || /\bq\.?\s*7\b/.test(s)) return 'quận 7';
+    if (s.includes('quận 9') || /\bq\.?\s*9\b/.test(s)) return 'quận 9';
+    if (s.includes('bình thạnh') || /\bbt\b/.test(s)) return 'bình thạnh';
+    return '';
+  };
+  const shortQ = (q) => q.replace('quận ', 'Q.').replace('bình thạnh', 'B.Thạnh');
+
+  // 1. Quen tuyến trong 14 ngày gần nhất (+50đ + 4đ/lần, tối đa +70đ)
   let familiarCount = 0;
   if (hist) {
     if (targetId && hist.byRiderId && hist.byRiderId[targetId]) {
@@ -3080,17 +3100,37 @@ window.tinhDiemGoiYBackup = function(bkRd, targetRoute, totalAssignedToday) {
     tags.push(`<span class="badge bg-primary text-white me-1" style="font-size:9.5px;">⭐ Quen tuyến (${familiarCount} lần/14ng)</span>`);
   }
 
-  // 2. Cùng Quận hoạt động / Quận ở / Note BK (+30đ)
-  const bkQuanHay = `${bkRd.quanDeli || ''} ${bkRd.quanO || ''} ${bkRd.note || ''}`.toLowerCase();
-  const districtKeys = ['quận 2', 'quận 4', 'quận 7', 'quận 9', 'bình thạnh'];
-  const matchedQ = districtKeys.find(q => targetQuan.includes(q) && (bkQuanHay.includes(q) || (q === 'quận 2' && /\bq2\b/.test(bkQuanHay)) || (q === 'quận 4' && /\bq4\b/.test(bkQuanHay)) || (q === 'quận 7' && /\bq7\b/.test(bkQuanHay)) || (q === 'quận 9' && /\bq9\b/.test(bkQuanHay)) || (q === 'bình thạnh' && /\bbt\b/.test(bkQuanHay))));
-  if (matchedQ) {
-    score += 30;
-    const qShort = matchedQ.replace('quận ', 'Q.').replace('bình thạnh', 'B.Thạnh');
-    tags.push(`<span class="badge bg-info-subtle text-primary border border-info-subtle me-1" style="font-size:9.5px;">📍 Cùng ${qShort}</span>`);
+  // 2. Cùng Quận ở (nhà gần tuyến: +35đ) / Cùng Quận BK (+28đ) / Quận lân cận (+15đ)
+  const targetQKey = detectDistrictKey(targetQuan);
+  const bkHomeQKey = detectDistrictKey(bkRd.quanO || '');
+  const bkWorkQKey = detectDistrictKey(`${bkRd.quanDeli || ''} ${bkRd.note || ''}`);
+  if (targetQKey) {
+    if (bkHomeQKey && bkHomeQKey === targetQKey) {
+      score += 35;
+      tags.push(`<span class="badge bg-info text-dark me-1" style="font-size:9.5px;">🏠 Nhà ở ${shortQ(targetQKey)}</span>`);
+    } else if (bkWorkQKey && bkWorkQKey === targetQKey) {
+      score += 28;
+      tags.push(`<span class="badge bg-info-subtle text-primary border border-info-subtle me-1" style="font-size:9.5px;">📍 Cùng ${shortQ(targetQKey)}</span>`);
+    } else {
+      const adj = KV2_ADJACENT_DISTRICTS[targetQKey] || [];
+      const nearQ = (bkHomeQKey && adj.includes(bkHomeQKey)) ? bkHomeQKey : ((bkWorkQKey && adj.includes(bkWorkQKey)) ? bkWorkQKey : '');
+      if (nearQ) {
+        score += 15;
+        tags.push(`<span class="badge bg-light text-primary border me-1" style="font-size:9.5px;">🧭 Gần (${shortQ(nearQ)})</span>`);
+      }
+    }
   }
 
-  // 3. Đang rảnh (0 tuyến) vs Đã nhận tuyến
+  // 3. Chống quá tải chuỗi ngày gánh liên tiếp (>2 ngày liên tiếp bị trừ điểm xoay tua)
+  const consecDays = Number(hist?.consecutiveDays || 0);
+  if (consecDays >= 2) {
+    score -= 16;
+    tags.push(`<span class="badge bg-warning-subtle text-dark border border-warning me-1" style="font-size:9.5px;">🔥 Gánh ${consecDays} ngày liền</span>`);
+  } else if (consecDays === 0) {
+    score += 10;
+  }
+
+  // 4. Đang rảnh hôm nay (0 tuyến) vs Đã nhận tuyến
   if (totalAssignedToday === 0) {
     score += 20;
     tags.push(`<span class="badge bg-success-subtle text-success border border-success-subtle" style="font-size:9.5px;">✅ Đang rảnh</span>`);
@@ -3098,11 +3138,12 @@ window.tinhDiemGoiYBackup = function(bkRd, targetRoute, totalAssignedToday) {
     score -= 40 * totalAssignedToday;
   }
 
-  return { score, tags, familiarCount };
+  return { score, tags, familiarCount, consecDays };
 };
 
 window.capNhatGoiYBackupThongMinh = function(caFilter) {
   const tbody = document.getElementById(`tbody_${caFilter}_BK`);
+  const top3Bar = document.getElementById(`bkTop3QuickBar_${caFilter}`);
   if (!tbody) return;
   const pendingForCa = (window.pendingLeftRoutes || []).filter(p => !p.caFilter || p.caFilter === caFilter);
   const target = pendingForCa.length > 0 ? pendingForCa[pendingForCa.length - 1] : null;
@@ -3113,10 +3154,10 @@ window.capNhatGoiYBackupThongMinh = function(caFilter) {
     const tagBox = tr.querySelector('.bk-smart-score-tags');
     if (!target) {
       if (tagBox) tagBox.innerHTML = '';
-      return { tr, score: 0, origIdx };
+      return { tr, bkRd: null, score: 0, tags: [], totalGanh: 0, origIdx };
     }
     const bkRd = (ridersData || []).find(r => String(r.id) === String(bkId));
-    if (!bkRd) return { tr, score: 0, origIdx };
+    if (!bkRd) return { tr, bkRd: null, score: 0, tags: [], totalGanh: 0, origIdx };
     const cartObj = window.cartGhepTuyen[bkId];
     const lsObj = (window.lichSuGanGlobal || []).find(l => String(l.idBk) === String(bkId));
     const totalGanh = ((cartObj && cartObj.routes) ? cartObj.routes.length : 0) + ((lsObj && lsObj.routes) ? lsObj.routes.length : 0);
@@ -3124,12 +3165,35 @@ window.capNhatGoiYBackupThongMinh = function(caFilter) {
     if (tagBox) {
       tagBox.innerHTML = res.tags.length > 0 ? res.tags.join('') : '';
     }
-    return { tr, score: res.score, origIdx };
+    return { tr, bkRd, score: res.score, tags: res.tags, totalGanh, origIdx };
   });
 
   if (target) {
     scored.sort((a, b) => b.score - a.score || a.origIdx - b.origIdx);
     scored.forEach(item => tbody.appendChild(item.tr));
+    if (top3Bar) {
+      const top3 = scored.filter(x => x.bkRd && x.totalGanh === 0).slice(0, 3);
+      if (top3.length > 0) {
+        top3Bar.classList.remove('d-none');
+        top3Bar.innerHTML = `
+          <div class="d-flex align-items-center justify-content-between mb-1">
+            <span class="fw-bold text-primary"><i class="bi bi-stars text-warning me-1"></i>Top ${top3.length} Backup đề xuất cho <b>${escapeHtmlOffTip(target.name || target.route || '')}</b>:</span>
+            <span class="text-muted" style="font-size:10px;">Bấm chọn 1 chạm</span>
+          </div>
+          <div class="d-flex flex-wrap gap-1">
+            ${top3.map((item, idx) => {
+              const safeN = String(item.bkRd.name || '').replace(/'/g, "\\'");
+              return `<button type="button" class="btn btn-xs ${idx === 0 ? 'btn-primary' : 'btn-outline-primary bg-white'} fw-bold py-1 px-2 shadow-sm" style="font-size:10.5px;" onclick="chonRiderGhep('${item.bkRd.id}', '${safeN}', '', 'BK', '${caFilter}')">
+                #${idx + 1} ${escapeHtmlOffTip(item.bkRd.name)} <span class="badge bg-light text-dark ms-1">${item.score}đ</span>
+              </button>`;
+            }).join('')}
+          </div>`;
+      } else {
+        top3Bar.classList.add('d-none');
+      }
+    }
+  } else if (top3Bar) {
+    top3Bar.classList.add('d-none');
   }
 };
 

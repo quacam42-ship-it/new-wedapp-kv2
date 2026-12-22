@@ -180,6 +180,17 @@
       </div>
     </div>
 
+    <!-- THANH GIÁM SÁT TẦNG DỮ LIỆU NÓNG HOT-STORE (Ý TƯỞNG 6 — CHỈ SUPER ADMIN) -->
+    <div id="barHotStoreMonitor" class="card border-0 shadow-sm rounded-4 px-3 py-2 mb-3 bg-white d-flex flex-wrap flex-row align-items-center justify-content-between gap-2 small">
+      <div class="d-flex flex-wrap align-items-center gap-2">
+        <span class="badge bg-success"><i class="bi bi-lightning-charge-fill me-1"></i>Hot-Store RAM + WAL</span>
+        <span id="txtHotStoreMetrics" class="text-dark fw-semibold">Đang tải trạng thái tầng dữ liệu nóng...</span>
+      </div>
+      <button type="button" class="btn btn-xs btn-outline-primary fw-bold py-1 px-2" style="font-size:0.74rem;" id="btnSyncHotStoreNow" onclick="syncHotStoreNow()">
+        <i class="bi bi-cloud-arrow-up-fill me-1"></i>Đồng bộ Google Sheets ngay
+      </button>
+    </div>
+
     <!-- CẢNH BÁO NỔI KHI CÓ RIDER GỬI YÊU CẦU QUÊN MẬT KHẨU CHỜ XỬ LÝ -->
     <div id="bannerForgotPassAlert" class="alert alert-danger border-danger shadow-sm py-2 px-3 mb-3 d-none d-flex flex-wrap align-items-center justify-content-between gap-2" style="border-radius: 12px;">
       <div class="small fw-bold text-danger">
@@ -473,9 +484,41 @@
 
         loadFeedbacksData();
         loadForgotPassData();
+        loadHotStoreStatus();
         renderActiveTab();
       } catch (err) {
         document.getElementById('tbodyRiders').innerHTML = `<tr><td colspan="8" class="text-danger py-4">Lỗi tải dữ liệu: ${esc(err.message)}</td></tr>`;
+      }
+    }
+
+    async function loadHotStoreStatus() {
+      const el = document.getElementById('txtHotStoreMetrics');
+      if (!el) return;
+      try {
+        const res = await fetch('/api/admin/hot-store/status', { credentials: 'same-origin', cache: 'no-store' });
+        const data = await res.json();
+        if (!res.ok || !data.success) return;
+        const h = data.hotStore || {};
+        const o = data.offSync || {};
+        const pend = Number(h.pendingSyncCount || 0) + Number(o.pendingCount || 0);
+        el.innerHTML = `Đọc RAM: <b class="text-primary">${h.ramReads || 0}</b> • Ghi Sheet thành công: <b class="text-success">${h.sheetSyncSuccess || 0}</b> • Hàng đợi đẩy nền: <b class="${pend > 0 ? 'text-danger' : 'text-success'}">${pend}</b> • Đồng bộ gần nhất: <span class="font-monospace text-muted">${esc(h.lastSyncAt || '—')}</span>`;
+      } catch (e) {}
+    }
+
+    async function syncHotStoreNow() {
+      const btn = document.getElementById('btnSyncHotStoreNow');
+      if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Đang đẩy Sheet...'; }
+      try {
+        const res = await fetch('/api/admin/hot-store/sync', { method: 'POST', credentials: 'same-origin' });
+        const data = await res.json();
+        if (res.ok && data.success) {
+          alert(data.message);
+          loadHotStoreStatus();
+          loadForgotPassData();
+        } else alert('❌ ' + (data.message || 'Lỗi đồng bộ!'));
+      } catch (e) { alert('❌ Lỗi kết nối!'); }
+      finally {
+        if (btn) { btn.disabled = false; btn.innerHTML = '<i class="bi bi-cloud-arrow-up-fill me-1"></i>Đồng bộ Google Sheets ngay'; }
       }
     }
 

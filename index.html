@@ -2163,20 +2163,44 @@
       <span class="cc-ticker-item" onclick="chuyenTab('performance')">
         <i class="bi bi-speedometer2 text-primary"></i>Nhân sự: <b class="font-monospace text-primary" id="tkKpiNhanSu">—</b>
       </span>
-      <button type="button" class="btn btn-xs btn-outline-secondary ms-auto py-0 px-2 fw-bold" style="font-size:0.7rem;" onclick="toggleAdminControlCenter(false)">
-        <i class="bi bi-chevron-down me-1"></i>Mở 4 thẻ KPI
-      </button>
+      <div class="d-flex align-items-center gap-1 ms-auto flex-wrap">
+        <button type="button" class="btn btn-xs btn-outline-primary bg-white py-0 px-2 fw-bold position-relative" style="font-size:0.7rem;" onclick="window.moModalQuanLyBangTin()" title="Ghim bản tin đầu ca &amp; theo dõi Rider đã đọc">
+          <i class="bi bi-megaphone-fill me-1"></i>Bảng tin
+          <span class="badge rounded-pill bg-primary ms-1 d-none" id="badgeBroadcastActiveCount" style="font-size:9px;">0</span>
+        </button>
+        <button type="button" class="btn btn-xs btn-outline-info text-dark bg-white py-0 px-2 fw-bold position-relative" style="font-size:0.7rem;" onclick="window.moModalAdminDuyetDoiOffHaiBen()" title="Duyệt đơn đổi ngày OFF 2 bên giữa 2 Rider cùng phường">
+          <i class="bi bi-arrow-left-right me-1"></i>Đổi OFF 2 bên
+          <span class="badge rounded-pill bg-danger ms-1 d-none" id="badgeSwapOffCc" style="font-size:9px;">0</span>
+        </button>
+        <button type="button" class="btn btn-xs btn-success py-0 px-2 fw-bold" style="font-size:0.7rem;" onclick="window.moModalBaoCaoGiaoCaZalo()" title="Tạo Báo cáo Giao ca chuẩn Zalo 1 chạm">
+          <i class="bi bi-clipboard2-data-fill me-1"></i>BC Zalo
+        </button>
+        <button type="button" class="btn btn-xs btn-outline-secondary py-0 px-2 fw-bold" style="font-size:0.7rem;" onclick="toggleAdminControlCenter(false)">
+          <i class="bi bi-chevron-down me-1"></i>Mở 4 thẻ KPI
+        </button>
+      </div>
     </div>
 
     <!-- CHẾ ĐỘ MỞ RỘNG 4 THẺ KPI -->
     <div id="adminCcExpandedWrap">
-      <div class="d-flex justify-content-between align-items-center mb-1">
+      <div class="d-flex flex-wrap justify-content-between align-items-center gap-1 mb-1">
         <span class="small fw-bold text-secondary" style="font-size:0.74rem;">
           <i class="bi bi-grid-1x2-fill text-primary me-1"></i>TRUNG TÂM ĐIỀU HÀNH NHANH KV2
         </span>
-        <button type="button" class="btn btn-xs btn-outline-secondary py-0 px-2 fw-semibold" style="font-size:0.7rem;" id="btnToggleAdminCc" onclick="toggleAdminControlCenter(true)">
-          <i class="bi bi-chevron-up me-1"></i>Thu gọn 1 dòng
-        </button>
+        <div class="d-flex flex-wrap align-items-center gap-1">
+          <button type="button" class="btn btn-xs btn-outline-primary bg-white py-0 px-2 fw-bold" style="font-size:0.7rem;" onclick="window.moModalQuanLyBangTin()">
+            <i class="bi bi-megaphone-fill me-1"></i>Bảng tin Đã đọc
+          </button>
+          <button type="button" class="btn btn-xs btn-outline-info text-dark bg-white py-0 px-2 fw-bold" style="font-size:0.7rem;" onclick="window.moModalAdminDuyetDoiOffHaiBen()">
+            <i class="bi bi-arrow-left-right me-1"></i>Đổi OFF 2 bên
+          </button>
+          <button type="button" class="btn btn-xs btn-success py-0 px-2 fw-bold" style="font-size:0.7rem;" onclick="window.moModalBaoCaoGiaoCaZalo()">
+            <i class="bi bi-clipboard2-data-fill me-1"></i>Báo cáo Zalo 1 chạm
+          </button>
+          <button type="button" class="btn btn-xs btn-outline-secondary py-0 px-2 fw-semibold" style="font-size:0.7rem;" id="btnToggleAdminCc" onclick="toggleAdminControlCenter(true)">
+            <i class="bi bi-chevron-up me-1"></i>Thu gọn 1 dòng
+          </button>
+        </div>
       </div>
       <div id="adminCcCardsRow" class="row g-2">
         <div class="col-6 col-lg-3">
@@ -2256,6 +2280,13 @@
               </button>
             </div>
           </div>
+          <!-- BỘ LỌC SỨC KHỎE RIDER — CẢNH BÁO SỚM 14 NGÀY -->
+          <div id="barRiderHealthFilterChips" class="d-none d-flex flex-wrap align-items-center gap-1 mt-2 pt-2 border-top">
+            <span class="small fw-bold text-secondary me-1" style="font-size:11px;"><i class="bi bi-heart-pulse-fill text-danger me-1"></i>Sức khỏe 14 ngày:</span>
+            <button type="button" class="kv2-chip chip-blue is-active" style="font-size:11px; padding:3px 10px;" data-health="ALL" onclick="window.setRiderHealthFilter('ALL')">Tất cả</button>
+            <button type="button" class="kv2-chip chip-red" style="font-size:11px; padding:3px 10px;" data-health="CRITICAL" onclick="window.setRiderHealthFilter('CRITICAL')">🔴 Cảnh báo sớm (<span id="cntHealthCritical">0</span>)</button>
+            <button type="button" class="kv2-chip chip-amber" style="font-size:11px; padding:3px 10px;" data-health="WATCH" onclick="window.setRiderHealthFilter('WATCH')">🟡 Cần theo dõi (<span id="cntHealthWatch">0</span>)</button>
+          </div>
         </div>
       </div>
 
@@ -2304,6 +2335,10 @@
             <button class="btn btn-warning text-dark fw-bold shadow-sm position-relative" onclick="moBangDuyetOff()" id="btnDuyetOffFTE">
               <i class="bi bi-ui-checks me-1"></i> Duyệt Đơn OFF
               <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger border border-light" id="badgePendingOff" style="display:none; font-size:10px;">0</span>
+            </button>
+            <button class="btn btn-info text-dark fw-bold shadow-sm position-relative" onclick="window.moModalAdminDuyetDoiOffHaiBen()" id="btnAdminSwapOffRibbon">
+              <i class="bi bi-arrow-left-right me-1"></i> Đổi OFF 2 Bên
+              <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger border border-light d-none" id="badgeSwapOffAdminRibbon" style="font-size:10px;">0</span>
             </button>
             <button class="btn btn-outline-primary bg-white fw-bold shadow-sm position-relative" onclick="moModalPreviewOffTuanSau()" id="btnPreviewOffTuanSau">
               <i class="bi bi-calendar2-range-fill me-1"></i> Preview Tuần Sau
@@ -3427,6 +3462,9 @@
             </div>
 
             <div class="p-3 d-flex flex-column gap-2 flex-grow-1">
+              <!-- BẢNG TIN ĐIỀU PHỐI ĐẦU CA GHIM CHO RIDER (CÓ NÚT XÁC NHẬN ĐÃ ĐỌC) -->
+              <div id="riderBroadcastContainer" class="d-none"></div>
+
               <!-- CẢNH BÁO NHANH CHÓNG ĐIỀN ĐẦY ĐỦ THÔNG TIN CÁ NHÂN -->
               <div id="alertThieuThongTinRider" class="rider-missing-alert d-none">
                 <div class="d-flex align-items-start justify-content-between gap-2">
@@ -3534,6 +3572,21 @@
                   <div class="text-muted" style="font-size: 10px;">Đổi ngày đã chốt sang ngày khác (tự check slot) hoặc đăng ký đi làm bù</div>
                 </div>
                 <span class="badge bg-info text-dark px-2 py-2 flex-shrink-0 fw-bold" style="font-size: 10px;">Đổi / Làm bù →</span>
+              </div>
+
+              <!-- ĐỔI NGÀY OFF 2 BÊN VỚI ĐỒNG ĐỘI CÙNG PHƯỜNG (CÓ XÁC NHẬN 2 BÊN) -->
+              <div id="boxDoiOffHaiBenRider" class="border rounded-3 p-2 bg-white shadow-sm" style="border-left: 4px solid #0d9488 !important;">
+                <div class="d-flex align-items-center justify-content-between gap-2" style="cursor:pointer;" onclick="window.moModalDoiOffHaiBenRider()">
+                  <div class="small" style="line-height: 1.35;">
+                    <div class="fw-bold" style="font-size: 11.5px; color:#0f766e;">
+                      <i class="bi bi-people-fill me-1"></i>Đổi ngày OFF với đồng đội (2 bên)
+                      <span class="badge rounded-pill bg-danger ms-1 d-none" id="badgeRiderSwapIncoming" style="font-size:9.5px;">0</span>
+                    </div>
+                    <div class="text-muted" id="riderSwapOffSummaryText" style="font-size: 10px;">Thỏa thuận đổi ngày OFF cùng phường → Admin duyệt 1 chạm</div>
+                  </div>
+                  <span class="badge bg-success-subtle text-success border border-success px-2 py-2 flex-shrink-0 fw-bold" style="font-size: 10px;">Đổi 2 bên →</span>
+                </div>
+                <div id="riderSwapIncomingWrap" class="d-none"></div>
               </div>
 
               <!-- DẢI XEM NHANH 7 SLOT LỊCH TUẦN SAU NGAY TẠI TRANG CHỦ RIDER -->
@@ -3794,6 +3847,21 @@
               <div class="col-12">
                 <button type="button" class="btn btn-sm btn-dark text-warning fw-bold w-100 py-2 shadow-sm" data-bs-dismiss="modal" onclick="window.moCheDoManHinhTvKv2()">
                   <i class="bi bi-tv-fill me-1"></i>📺 Bảng Điều Hành TV / Màn hình lớn (Auto 60s)
+                </button>
+              </div>
+              <div class="col-6">
+                <button type="button" class="btn btn-sm btn-primary fw-bold w-100 py-2 shadow-sm" data-bs-dismiss="modal" onclick="window.moModalQuanLyBangTin()">
+                  <i class="bi bi-megaphone-fill text-warning me-1"></i>Bảng tin Đã đọc
+                </button>
+              </div>
+              <div class="col-6">
+                <button type="button" class="btn btn-sm btn-success fw-bold w-100 py-2 shadow-sm" data-bs-dismiss="modal" onclick="window.moModalBaoCaoGiaoCaZalo()">
+                  <i class="bi bi-clipboard2-data-fill me-1"></i>Báo cáo Zalo
+                </button>
+              </div>
+              <div class="col-12">
+                <button type="button" class="btn btn-sm btn-info text-dark fw-bold w-100 py-2 shadow-sm" data-bs-dismiss="modal" onclick="window.moModalAdminDuyetDoiOffHaiBen()">
+                  <i class="bi bi-arrow-left-right me-1"></i>🔁 Duyệt Đổi ngày OFF 2 bên (Cùng phường)
                 </button>
               </div>
               <div class="col-6">
@@ -4848,40 +4916,90 @@
     </div>
   </div>
 
-  <!-- MODAL RIDER BÁO QUÊN MẬT KHẨU (KHÔNG CẦN ĐĂNG NHẬP -> BẮN THẲNG TỚI SUPER ADMIN + ĐỐI CHIẾU SĐT) -->
+  <!-- MODAL RIDER QUÊN MẬT KHẨU (2 CHẾ ĐỘ: ① GỬI ADMIN CẤP LẠI • ② TỰ ĐẶT LẠI NGAY BẰNG 3 YẾU TỐ ID + SĐT + BSX) -->
   <div class="modal fade" id="modalQuenMatKhauRider" tabindex="-1" data-bs-backdrop="static">
     <div class="modal-dialog modal-dialog-centered">
       <div class="modal-content border-0 shadow-lg" style="border-radius: 16px;">
         <div class="modal-header bg-danger text-white py-2 px-3">
-          <h6 class="modal-title fw-bold mb-0"><i class="bi bi-key-fill text-warning me-2"></i>YÊU CẦU CẤP LẠI MẬT KHẨU RIDER</h6>
+          <h6 class="modal-title fw-bold mb-0"><i class="bi bi-key-fill text-warning me-2"></i>KHÔI PHỤC MẬT KHẨU RIDER KV2</h6>
           <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
         </div>
         <div class="modal-body p-3">
-          <div class="alert alert-info py-2 px-3 mb-3 small" style="border-radius: 10px; line-height: 1.45;">
-            <i class="bi bi-shield-check text-primary me-1"></i>
-            Nhập <b>Mã ID Rider</b> và <b>Số điện thoại đang dùng</b> bên dưới. Hệ thống sẽ đối chiếu hồ sơ và gửi thông báo ngay tới <b>Super Admin KV2</b> để cấp lại mật khẩu mới gửi qua Zalo cho bạn!
+          <!-- 2 TAB CHỌN CÁCH KHÔI PHỤC -->
+          <div class="d-flex gap-2 mb-3">
+            <button type="button" class="btn btn-sm btn-danger fw-bold flex-fill py-2" id="btnTabFpAdmin" onclick="chonCheDoQuenMkRider('ADMIN')">
+              📨 Gửi Admin cấp lại
+            </button>
+            <button type="button" class="btn btn-sm btn-outline-primary fw-bold flex-fill py-2" id="btnTabFpSelf" onclick="chonCheDoQuenMkRider('SELF_3F')">
+              ⚡ Tự đặt lại (3 yếu tố)
+            </button>
           </div>
-          <div id="forgotPassFormBody">
-            <div class="mb-2">
-              <label class="form-label fw-bold small text-dark mb-1">1. Mã ID Rider của bạn <span class="text-danger">*</span></label>
-              <input type="text" id="fpRiderId" class="form-control font-monospace fw-bold" placeholder="VD: 143231, 113711..." autocomplete="username">
+
+          <!-- TAB 1: GỬI SUPER ADMIN CẤP LẠI -->
+          <div id="paneFpAdmin">
+            <div class="alert alert-info py-2 px-3 mb-3 small" style="border-radius: 10px; line-height: 1.45;">
+              <i class="bi bi-shield-check text-primary me-1"></i>
+              Nhập <b>Mã ID Rider</b> và <b>Số điện thoại đang dùng</b>. Hệ thống đối chiếu hồ sơ và báo ngay tới <b>Super Admin KV2</b> để cấp lại mật khẩu gửi qua Zalo!
             </div>
-            <div class="mb-2">
-              <label class="form-label fw-bold small text-dark mb-1">2. Số điện thoại Zalo đang dùng (giữ số 0 đầu) <span class="text-danger">*</span></label>
-              <input type="tel" id="fpRiderPhone" class="form-control font-monospace fw-bold text-success" placeholder="VD: 0901234567" autocomplete="tel">
-              <div class="form-text" style="font-size: 11px;">Dùng SĐT đã đăng ký trong hồ sơ để Admin xác minh nhanh trong 1 chạm!</div>
-            </div>
-            <div class="mb-2">
-              <label class="form-label fw-bold small text-dark mb-1">3. Ghi chú thêm (tùy chọn)</label>
-              <input type="text" id="fpRiderNote" class="form-control form-control-sm" maxlength="250" placeholder="VD: Em mới đổi máy nên quên mật khẩu, nhờ anh cấp lại gấp đầu ca...">
+            <div id="forgotPassFormBody">
+              <div class="mb-2">
+                <label class="form-label fw-bold small text-dark mb-1">1. Mã ID Rider của bạn <span class="text-danger">*</span></label>
+                <input type="text" id="fpRiderId" class="form-control font-monospace fw-bold" placeholder="VD: 143231, 113711..." autocomplete="username">
+              </div>
+              <div class="mb-2">
+                <label class="form-label fw-bold small text-dark mb-1">2. Số điện thoại Zalo đang dùng (giữ số 0 đầu) <span class="text-danger">*</span></label>
+                <input type="tel" id="fpRiderPhone" class="form-control font-monospace fw-bold text-success" placeholder="VD: 0901234567" autocomplete="tel">
+              </div>
+              <div class="mb-2">
+                <label class="form-label fw-bold small text-dark mb-1">3. Ghi chú thêm (tùy chọn)</label>
+                <input type="text" id="fpRiderNote" class="form-control form-control-sm" maxlength="250" placeholder="VD: Em mới đổi máy nên quên mật khẩu, nhờ anh cấp lại gấp...">
+              </div>
             </div>
           </div>
+
+          <!-- TAB 2: TỰ ĐẶT LẠI NGAY BẰNG 3 YẾU TỐ (ID + SĐT HỒ SƠ + BIỂN SỐ XE) -->
+          <div id="paneFpSelf" class="d-none">
+            <div class="alert alert-success py-2 px-3 mb-3 small" style="border-radius: 10px; line-height: 1.45;">
+              <i class="bi bi-lightning-charge-fill text-success me-1"></i>
+              <b>Tự mở khóa ngay lập tức (24/7):</b> Nếu hồ sơ của bạn đã điền đủ <b>SĐT + Biển số xe</b>, chỉ cần nhập đúng cả 3 thông tin bên dưới để tự đặt mật khẩu mới ngay!
+            </div>
+            <div id="selfResetFormBody">
+              <div class="mb-2">
+                <label class="form-label fw-bold small text-dark mb-1">1. Mã ID Rider <span class="text-danger">*</span></label>
+                <input type="text" id="srRiderId" class="form-control form-control-sm font-monospace fw-bold" placeholder="VD: 143231">
+              </div>
+              <div class="row g-2 mb-2">
+                <div class="col-6">
+                  <label class="form-label fw-bold small text-dark mb-1">2. SĐT trên hồ sơ <span class="text-danger">*</span></label>
+                  <input type="tel" id="srRiderPhone" class="form-control form-control-sm font-monospace fw-bold text-success" placeholder="090xxxxxxx">
+                </div>
+                <div class="col-6">
+                  <label class="form-label fw-bold small text-dark mb-1">3. Biển số xe hồ sơ <span class="text-danger">*</span></label>
+                  <input type="text" id="srRiderBsx" class="form-control form-control-sm font-monospace fw-bold text-uppercase text-primary" placeholder="59X3-123.45">
+                </div>
+              </div>
+              <div class="row g-2 mb-2">
+                <div class="col-6">
+                  <label class="form-label fw-bold small text-primary mb-1">4. Mật khẩu mới (≥4 ký tự) <span class="text-danger">*</span></label>
+                  <input type="password" id="srNewPass" class="form-control form-control-sm font-monospace border-primary" placeholder="Nhập MK mới...">
+                </div>
+                <div class="col-6">
+                  <label class="form-label fw-bold small text-primary mb-1">5. Nhập lại MK mới <span class="text-danger">*</span></label>
+                  <input type="password" id="srConfirmPass" class="form-control form-control-sm font-monospace border-primary" placeholder="Nhập lại MK...">
+                </div>
+              </div>
+            </div>
+          </div>
+
           <div id="forgotPassResultBox" class="d-none"></div>
         </div>
         <div class="modal-footer bg-light py-2 px-3 d-flex justify-content-between">
           <button type="button" class="btn btn-sm btn-secondary fw-bold" data-bs-dismiss="modal">Quay lại đăng nhập</button>
           <button type="button" class="btn btn-sm btn-danger fw-bold px-4" id="btnSubmitForgotPassRider" onclick="guiYeuCauQuenMatKhauRider()">
             <i class="bi bi-send-fill me-1"></i>Gửi yêu cầu cấp lại MK
+          </button>
+          <button type="button" class="btn btn-sm btn-success fw-bold px-4 d-none" id="btnSubmitSelfReset3F" onclick="guiTuDatLaiMatKhau3YeuTo()">
+            <i class="bi bi-lightning-charge-fill me-1"></i>Xác minh &amp; Đặt lại MK ngay
           </button>
         </div>
       </div>
@@ -5278,13 +5396,14 @@
       }
     };
   </script>
-  <script src="/js/lich-off.js?v=20261222e"></script>
+  <script src="/js/lich-off.js?v=20261223a"></script>
   <script src="/js/thong-tin-rider.js?v=20261221h"></script>
   <script src="/js/profile_rider.js?v=20261221o"></script>
   <script src="/js/performance_rider.js?v=20261222a"></script>
   <script src="/js/tv-dashboard.js?v=20261221o"></script>
   <script src="/js/doi-des.js?v=20261220"></script>
   <script src="/js/lich-xe.js?v=20261220"></script>
+  <script src="/js/kv2-smart-ops.js?v=20261223a"></script>
 
 
   <script>
@@ -5750,7 +5869,10 @@
         const matchKw = !kw || rd.id.toLowerCase().includes(kw) || rd.name.toLowerCase().includes(kw) || (rd.quanPick || '').toLowerCase().includes(kw) || (rd.tuyenPick || '').toLowerCase().includes(kw) || (rd.phuongDeli || '').toLowerCase().includes(kw);
         const matchCa = !ca || rd.ca.includes(ca);
         const matchQuan = !quan || rd.quanDeli.trim() === quan;
-        return matchKw && matchCa && matchQuan;
+        const hFilter = window.riderHealthFilter || 'ALL';
+        const hObj = (window.riderHealthMap || {})[String(rd.id || '').trim()];
+        const matchHealth = hFilter === 'ALL' || (hObj && hObj.level === hFilter);
+        return matchKw && matchCa && matchQuan && matchHealth;
       });
 
       const lblCount = document.getElementById('riderCountLabel');
@@ -5773,6 +5895,7 @@
       filtered.forEach((rd, idx) => {
         const caBadge = rd.ca.includes('1') ? 'badge-cot1' : (rd.ca.includes('2') ? 'badge-cot2' : 'bg-secondary');
         const bkBadge = rd.isBackup ? '<span class="badge bg-dark ms-1">BK</span>' : '';
+        const healthBadge = typeof window.getRiderHealthBadgeHtml === 'function' ? window.getRiderHealthBadgeHtml(rd.id) : '';
 
         // Nếu RD không có tuyến Pick -> để ô trắng hoàn toàn
         const qPick = (rd.quanPick || '').toString().trim();
@@ -5799,7 +5922,7 @@
 
             <td class="text-center text-muted small">${idx + 1}</td>
             <td class="text-center fw-bold text-dark font-monospace">${rd.id}</td>
-            <td class="fw-bold text-start">${rd.name}${bkBadge}</td>
+            <td class="fw-bold text-start">${rd.name}${bkBadge}${healthBadge}</td>
             <td class="text-center"><span class="badge ${caBadge}">${rd.ca || '—'}</span></td>
             <td class="text-start">${pickHtml}</td>
             <td class="text-start">${deliHtml}</td>
@@ -5814,7 +5937,7 @@
             <div class="rider-main-mobile-card" onclick="moChiTietTuyenRider('${rd.id}')">
               <div class="d-flex justify-content-between align-items-start gap-2">
                 <div style="min-width:0;">
-                  <div class="fw-bold text-dark" style="font-size:0.9rem; line-height:1.35;">${rd.name}${bkBadge}</div>
+                  <div class="fw-bold text-dark" style="font-size:0.9rem; line-height:1.35;">${rd.name}${bkBadge}${healthBadge}</div>
                   <div class="small font-monospace text-muted">ID: <b class="text-dark">${rd.id}</b>${isValidVal(rd.nhom) ? ` • <span class="text-primary">${rd.nhom}</span>` : ''}</div>
                 </div>
                 <span class="badge ${caBadge} flex-shrink-0">${rd.ca || '—'}</span>
@@ -8258,6 +8381,8 @@ let currentUser = null;
         setTimeout(capNhatMuiTenMenu, 100);
         if (typeof window.checkDonChuaDuyet === 'function') window.checkDonChuaDuyet(true);
         if (typeof window.taiVaCapNhatTheOffDotXuat === 'function') window.taiVaCapNhatTheOffDotXuat();
+        if (typeof window.taiSucKhoeRiderSom === 'function') window.taiSucKhoeRiderSom(false);
+        if (typeof window.capNhatBadgeSmartOpsStaff === 'function') window.capNhatBadgeSmartOpsStaff();
         khoiTaoAdminControlCenter(true);
         tuDongDongBoPushNeuDaCapQuyen(user);
         setTimeout(() => { if (typeof window.moTourHuongDanLanDau === 'function') window.moTourHuongDanLanDau('FTE', false); }, 750);
@@ -8303,6 +8428,8 @@ let currentUser = null;
         if (btnRiderProfile) btnRiderProfile.style.display = 'inline-block';
         if (btnRiderXinOff) btnRiderXinOff.style.display = 'inline-block';
         if (btnDuyetOffFTE) btnDuyetOffFTE.style.display = 'none';
+        const btnSwapOffRib = document.getElementById('btnAdminSwapOffRibbon');
+        if (btnSwapOffRib) btnSwapOffRib.style.display = 'none';
         if (btnTongHopDonXinPhep) btnTongHopDonXinPhep.style.display = 'none';
         if (btnTaoAnhBC) btnTaoAnhBC.style.display = 'none';
         if (btnCapNhatNgay) btnCapNhatNgay.style.display = 'none';
@@ -8314,6 +8441,8 @@ let currentUser = null;
 
         if (typeof window.checkThongBaoRider === 'function') window.checkThongBaoRider(user.id);
         if (typeof window.khoiTaoThanhDemoRider === 'function') window.khoiTaoThanhDemoRider(user);
+        if (typeof window.taiBangTinChoRider === 'function') window.taiBangTinChoRider(false);
+        if (typeof window.taiDoiOffHaiBenChoRider === 'function') window.taiDoiOffHaiBenChoRider(false);
         khoiTaoAdminControlCenter(false);
         setTimeout(() => { if (typeof window.moTourHuongDanLanDau === 'function') window.moTourHuongDanLanDau('RIDER', false); }, 750);
         setTimeout(() => { if (typeof window.kiemTraVaMoGopYCuoiTuanRider === 'function') window.kiemTraVaMoGopYCuoiTuanRider(false); }, 2800);
@@ -8332,6 +8461,8 @@ let currentUser = null;
 
         if (typeof window.checkDonChuaDuyet === 'function') window.checkDonChuaDuyet(true);
         if (typeof window.taiVaCapNhatTheOffDotXuat === 'function') window.taiVaCapNhatTheOffDotXuat();
+        if (typeof window.taiSucKhoeRiderSom === 'function') window.taiSucKhoeRiderSom(false);
+        if (typeof window.capNhatBadgeSmartOpsStaff === 'function') window.capNhatBadgeSmartOpsStaff();
         khoiTaoAdminControlCenter(true);
         setTimeout(() => { if (typeof window.moTourHuongDanLanDau === 'function') window.moTourHuongDanLanDau('FTE', false); }, 750);
       }
@@ -8431,31 +8562,106 @@ let currentUser = null;
       }, 220);
     };
 
+    window._fpMode = 'ADMIN';
+    window.chonCheDoQuenMkRider = function(mode) {
+      window._fpMode = mode === 'SELF_3F' ? 'SELF_3F' : 'ADMIN';
+      const isSelf = window._fpMode === 'SELF_3F';
+      document.getElementById('paneFpAdmin')?.classList.toggle('d-none', isSelf);
+      document.getElementById('paneFpSelf')?.classList.toggle('d-none', !isSelf);
+      document.getElementById('btnSubmitForgotPassRider')?.classList.toggle('d-none', isSelf);
+      document.getElementById('btnSubmitSelfReset3F')?.classList.toggle('d-none', !isSelf);
+      const bAdm = document.getElementById('btnTabFpAdmin');
+      const bSlf = document.getElementById('btnTabFpSelf');
+      if (bAdm) bAdm.className = !isSelf ? 'btn btn-sm btn-danger fw-bold flex-fill py-2' : 'btn btn-sm btn-outline-danger fw-bold flex-fill py-2';
+      if (bSlf) bSlf.className = isSelf ? 'btn btn-sm btn-primary fw-bold flex-fill py-2' : 'btn btn-sm btn-outline-primary fw-bold flex-fill py-2';
+      const resBox = document.getElementById('forgotPassResultBox');
+      if (resBox) { resBox.classList.add('d-none'); resBox.innerHTML = ''; }
+      document.getElementById('forgotPassFormBody')?.classList.remove('d-none');
+      document.getElementById('selfResetFormBody')?.classList.remove('d-none');
+    };
+
     window.moModalQuenMatKhauRider = function() {
       const typedId = (document.getElementById('loginRiderId')?.value || document.getElementById('chgPassUsername')?.value || '').trim();
       const idEl = document.getElementById('fpRiderId');
+      const srIdEl = document.getElementById('srRiderId');
       const phEl = document.getElementById('fpRiderPhone');
       const noteEl = document.getElementById('fpRiderNote');
-      const formBody = document.getElementById('forgotPassFormBody');
-      const resBox = document.getElementById('forgotPassResultBox');
-      const btnSubmit = document.getElementById('btnSubmitForgotPassRider');
 
       if (idEl) idEl.value = typedId;
+      if (srIdEl) srIdEl.value = typedId;
       if (phEl) phEl.value = '';
       if (noteEl) noteEl.value = '';
-      if (formBody) formBody.classList.remove('d-none');
-      if (resBox) { resBox.classList.add('d-none'); resBox.innerHTML = ''; }
-      if (btnSubmit) {
-        btnSubmit.classList.remove('d-none');
-        btnSubmit.disabled = false;
-        btnSubmit.innerHTML = '<i class="bi bi-send-fill me-1"></i>Gửi yêu cầu cấp lại MK';
-      }
+      ['srRiderPhone', 'srRiderBsx', 'srNewPass', 'srConfirmPass'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.value = '';
+      });
+      window.chonCheDoQuenMkRider('ADMIN');
+      const btnA = document.getElementById('btnSubmitForgotPassRider');
+      const btnS = document.getElementById('btnSubmitSelfReset3F');
+      if (btnA) { btnA.disabled = false; btnA.innerHTML = '<i class="bi bi-send-fill me-1"></i>Gửi yêu cầu cấp lại MK'; }
+      if (btnS) { btnS.disabled = false; btnS.innerHTML = '<i class="bi bi-lightning-charge-fill me-1"></i>Xác minh &amp; Đặt lại MK ngay'; }
 
       hienThiModalDangNhap(false);
       setTimeout(() => {
         bootstrap.Modal.getOrCreateInstance(document.getElementById('modalQuenMatKhauRider')).show();
         setTimeout(() => { (typedId ? phEl : idEl)?.focus(); }, 180);
       }, 180);
+    };
+
+    window.guiTuDatLaiMatKhau3YeuTo = async function() {
+      const riderId = (document.getElementById('srRiderId')?.value || '').trim();
+      const phone = (document.getElementById('srRiderPhone')?.value || '').trim();
+      const bienSoXe = (document.getElementById('srRiderBsx')?.value || '').trim();
+      const newPassword = (document.getElementById('srNewPass')?.value || '').trim();
+      const confirmPass = (document.getElementById('srConfirmPass')?.value || '').trim();
+
+      if (!riderId || !phone || !bienSoXe || !newPassword) {
+        window.kv2Toast('⚠️ Vui lòng nhập đầy đủ Mã ID, SĐT hồ sơ, Biển số xe và Mật khẩu mới!', 'warning');
+        return;
+      }
+      if (newPassword.length < 4) {
+        window.kv2Toast('⚠️ Mật khẩu mới cần tối thiểu 4 ký tự!', 'warning');
+        return;
+      }
+      if (newPassword !== confirmPass) {
+        window.kv2Toast('⚠️ Mật khẩu mới và Nhập lại không khớp nhau!', 'warning');
+        return;
+      }
+
+      const btn = document.getElementById('btnSubmitSelfReset3F');
+      if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Đang xác minh 3 yếu tố...'; }
+      try {
+        const res = await fetch(`${API_BASE}/auth/self-reset-password`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ riderId, phone, bienSoXe, newPassword })
+        });
+        const data = await res.json();
+        if (res.ok && data.success) {
+          const esc = window.escapeHtmlSafe || (s => String(s ?? ''));
+          document.getElementById('selfResetFormBody')?.classList.add('d-none');
+          const resBox = document.getElementById('forgotPassResultBox');
+          if (resBox) {
+            resBox.classList.remove('d-none');
+            resBox.innerHTML = `
+              <div class="alert alert-success border-success mb-0 p-3" style="border-radius:12px;">
+                <div class="fw-bold text-success mb-1"><i class="bi bi-check-circle-fill me-1"></i>ĐẶT LẠI MẬT KHẨU THÀNH CÔNG!</div>
+                <div class="small text-dark">${esc(data.message)}</div>
+              </div>`;
+          }
+          if (btn) btn.classList.add('d-none');
+          const inpLoginId = document.getElementById('loginRiderId');
+          if (inpLoginId) inpLoginId.value = riderId;
+          window.kv2Toast('✅ Đã đặt lại mật khẩu mới thành công!', 'success');
+        } else {
+          window.kv2Toast('❌ ' + (data.message || 'Xác minh 3 yếu tố không thành công!'), 'danger');
+          if (data.needAdminRequest) window.chonCheDoQuenMkRider('ADMIN');
+          if (btn) { btn.disabled = false; btn.innerHTML = '<i class="bi bi-lightning-charge-fill me-1"></i>Xác minh &amp; Đặt lại MK ngay'; }
+        }
+      } catch (e) {
+        window.kv2Toast('❌ Lỗi kết nối máy chủ!', 'danger');
+        if (btn) { btn.disabled = false; btn.innerHTML = '<i class="bi bi-lightning-charge-fill me-1"></i>Xác minh &amp; Đặt lại MK ngay'; }
+      }
     };
 
     document.getElementById('modalQuenMatKhauRider')?.addEventListener('hidden.bs.modal', function () {
@@ -10317,7 +10523,11 @@ loadTodayBackupDeliAssignments().then(() => veKhungAnhBaoCaoPending());
             }).join('')
           : '<tr><td colspan="5" class="text-center py-3 text-muted">Chưa có dữ liệu Performance trong tháng</td></tr>';
 
+        const healthBannerHtml = typeof window.renderBannerSucKhoeTrongChiTietRider === 'function'
+          ? window.renderBannerSucKhoeTrongChiTietRider(st.id)
+          : '';
         bodyEl.innerHTML = `
+          ${healthBannerHtml}
           <div class="row g-2 mb-3">
             <div class="col-12 col-md-4">
               <div class="card p-2 h-100">
@@ -10965,6 +11175,7 @@ loadTodayBackupDeliAssignments().then(() => veKhungAnhBaoCaoPending());
           { key: 'HO_SO', label: 'Hồ sơ / SĐT', icon: '👤' },
           { key: 'MAT_KHAU', label: 'Đổi mật khẩu', icon: '🔑' },
           { key: 'GOP_Y', label: 'Góp ý Web', icon: '💡' },
+          { key: 'BANG_TIN', label: 'Đọc Bảng tin', icon: '📢' },
           { key: 'DIEM_DANH', label: 'Điểm danh QR', icon: '📷' },
           { key: 'CHE_DO', label: 'Đổi chế độ Demo', icon: '🎛️' }
         ];
