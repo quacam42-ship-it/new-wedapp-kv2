@@ -1371,8 +1371,20 @@
       }
       body:not(.role-rider) .top-navbar #badgeMenuLichOff,
       body:not(.role-rider) .top-navbar #badgeSbForgotPassPending,
-      body:not(.role-rider) .top-navbar #badgeDemoSandboxUnreadSb {
+      body:not(.role-rider) .top-navbar #badgeDemoSandboxUnreadSb,
+      body:not(.role-rider) .top-navbar #badgeSbHotStorePending {
         margin-left: auto !important;
+      }
+      body:not(.role-rider) .top-navbar .kv2-sb-hotstore-btn {
+        background: linear-gradient(135deg, #15803d 0%, #16a34a 100%) !important;
+        border: 1px solid #22c55e !important;
+        color: #ffffff !important;
+        box-shadow: 0 3px 10px rgba(22, 163, 74, 0.28);
+      }
+      body:not(.role-rider) .top-navbar .kv2-sb-hotstore-btn:hover {
+        background: linear-gradient(135deg, #166534 0%, #15803d 100%) !important;
+        border-color: #4ade80 !important;
+        color: #ffffff !important;
       }
       body:not(.role-rider) .top-navbar #sidebarSuperAdminSection {
         flex-direction: column !important;
@@ -1518,7 +1530,8 @@
       }
       body.kv2-sidebar-collapsed:not(.role-rider) .top-navbar #badgeMenuLichOff,
       body.kv2-sidebar-collapsed:not(.role-rider) .top-navbar #badgeSbForgotPassPending,
-      body.kv2-sidebar-collapsed:not(.role-rider) .top-navbar #badgeDemoSandboxUnreadSb {
+      body.kv2-sidebar-collapsed:not(.role-rider) .top-navbar #badgeDemoSandboxUnreadSb,
+      body.kv2-sidebar-collapsed:not(.role-rider) .top-navbar #badgeSbHotStorePending {
         position: absolute !important;
         top: 2px !important;
         right: 3px !important;
@@ -2003,6 +2016,11 @@
             <i class="bi bi-terminal-fill" style="color:#c084fc;"></i>
             <span class="kv2-sb-text">Kiểm Thử Acc Demo</span>
             <span class="badge rounded-pill bg-danger ms-auto d-none" id="badgeDemoSandboxUnreadSb" style="font-size:10px;">0</span>
+          </button>
+          <button type="button" class="menu-btn kv2-sb-admin-btn kv2-sb-hotstore-btn" id="sbBtnAdminHotStore" onclick="window.moModalHotStoreSuperAdmin()" title="Giám sát Hot-Store RAM + WAL &amp; Đồng bộ Google Sheets ngay">
+            <i class="bi bi-lightning-charge-fill text-warning"></i>
+            <span class="kv2-sb-text">Hot-Store RAM &lt; 5ms</span>
+            <span class="badge rounded-pill bg-warning text-dark ms-auto d-none" id="badgeSbHotStorePending" style="font-size:10px;" title="Tác vụ đang chờ đồng bộ Google Sheets">0</span>
           </button>
         </div>
 
@@ -3839,6 +3857,11 @@
                     <span class="badge rounded-pill bg-danger d-none" id="badgeDemoSandboxUnreadMobile">0</span>
                   </button>
                 </div>
+                <div class="col-12">
+                  <button type="button" class="btn btn-sm btn-success fw-bold w-100 py-2 shadow-sm d-flex align-items-center justify-content-center gap-2" data-bs-dismiss="modal" onclick="window.moModalHotStoreSuperAdmin()">
+                    <i class="bi bi-lightning-charge-fill text-warning"></i><span>Hot-Store RAM + WAL &amp; Đồng bộ Sheet</span>
+                  </button>
+                </div>
               </div>
             </div>
 
@@ -5403,7 +5426,7 @@
   <script src="/js/tv-dashboard.js?v=20261221o"></script>
   <script src="/js/doi-des.js?v=20261220"></script>
   <script src="/js/lich-xe.js?v=20261220"></script>
-  <script src="/js/kv2-smart-ops.js?v=20261223a"></script>
+  <script src="/js/kv2-smart-ops.js?v=20261223b"></script>
 
 
   <script>

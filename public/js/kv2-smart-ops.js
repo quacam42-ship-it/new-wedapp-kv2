@@ -778,6 +778,161 @@
         elBc.innerText = String(bc);
         elBc.classList.toggle('d-none', bc <= 0);
       }
+      if (String(u.role || '').toUpperCase() === 'SUPER_ADMIN') {
+        window.capNhatBadgeHotStoreSidebar();
+      }
     } catch (e) {}
+  };
+
+  // =========================================================================
+  // 6. GIÁM SÁT & ĐỒNG BỘ HOT-STORE RAM + WAL NGAY TỪ SIDEBAR (CHỈ SUPER ADMIN)
+  // =========================================================================
+  window.capNhatBadgeHotStoreSidebar = async function () {
+    const u = window.currentUser || {};
+    if (!u || String(u.role || '').toUpperCase() !== 'SUPER_ADMIN') return;
+    try {
+      const res = await fetch(`${api()}/admin/hot-store/status?_t=${Date.now()}`, { credentials: 'same-origin', cache: 'no-store' });
+      const data = await res.json();
+      if (!res.ok || !data.success) return;
+      const pend = Number(data.hotStore?.pendingSyncCount || 0) + Number(data.offSync?.pendingCount || 0);
+      const b = document.getElementById('badgeSbHotStorePending');
+      if (b) {
+        b.innerText = pend > 99 ? '99+' : String(pend);
+        b.classList.toggle('d-none', pend <= 0);
+      }
+    } catch (e) {}
+  };
+
+  function ensureModalHotStoreDOM() {
+    if (document.getElementById('modalHotStoreSuperAdmin')) return;
+    const div = document.createElement('div');
+    div.innerHTML = `
+      <div class="modal fade" id="modalHotStoreSuperAdmin" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+          <div class="modal-content border-0 shadow-lg" style="border-radius:16px;">
+            <div class="modal-header text-white py-2 px-3" style="background:linear-gradient(135deg,#0f172a,#15803d);">
+              <div>
+                <h6 class="modal-title fw-bold mb-0"><i class="bi bi-lightning-charge-fill text-warning me-2"></i>HOT-STORE RAM + WAL &amp; ĐỒNG BỘ GOOGLE SHEETS</h6>
+                <div class="small opacity-75" style="font-size:11px;">Tầng dữ liệu nóng giúp đọc/ghi &lt; 5ms &amp; tự đẩy đồng bộ nền an toàn lên Google Sheets (Chỉ Super Admin)</div>
+              </div>
+              <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body p-3 bg-light" id="bodyModalHotStoreSuperAdmin">
+              <div class="text-center py-4 text-muted"><span class="spinner-border spinner-border-sm text-success me-2"></span>Đang kiểm tra trạng thái Hot-Store...</div>
+            </div>
+            <div class="modal-footer bg-white py-2 px-3 d-flex flex-wrap justify-content-between gap-2">
+              <button type="button" class="btn btn-sm btn-outline-secondary fw-bold" onclick="window.taiTrangThaiHotStoreModal()">
+                <i class="bi bi-arrow-clockwise me-1"></i>Tải lại thông số
+              </button>
+              <button type="button" class="btn btn-sm btn-success fw-bold px-4" id="btnModalSyncHotStoreNow" onclick="window.dongBoHotStoreTuMainModal()">
+                <i class="bi bi-cloud-arrow-up-fill me-1"></i>Đồng bộ Google Sheets ngay
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>`;
+    document.body.appendChild(div.firstElementChild);
+  }
+
+  window.moModalHotStoreSuperAdmin = function () {
+    const u = window.currentUser || {};
+    if (!u || String(u.role || '').toUpperCase() !== 'SUPER_ADMIN') {
+      toast('⛔ Chỉ Super Admin mới có quyền xem bảng Hot-Store!', 'danger');
+      return;
+    }
+    ensureModalHotStoreDOM();
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('modalHotStoreSuperAdmin')).show();
+    window.taiTrangThaiHotStoreModal();
+  };
+
+  window.taiTrangThaiHotStoreModal = async function () {
+    const body = document.getElementById('bodyModalHotStoreSuperAdmin');
+    if (!body) return;
+    try {
+      const res = await fetch(`${api()}/admin/hot-store/status?_t=${Date.now()}`, { credentials: 'same-origin', cache: 'no-store' });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.message || 'Không thể tải trạng thái Hot-Store!');
+      const h = data.hotStore || {};
+      const o = data.offSync || {};
+      const c = h.collections || {};
+      const pendTotal = Number(h.pendingSyncCount || 0) + Number(o.pendingCount || 0);
+      const upMin = Math.floor((Number(h.uptimeSec || 0)) / 60);
+      const upStr = upMin >= 60 ? `${Math.floor(upMin / 60)}g ${upMin % 60}p` : `${upMin} phút`;
+
+      body.innerHTML = `
+        <div class="alert alert-success border-success py-2 px-3 mb-3 small d-flex flex-wrap justify-content-between align-items-center gap-2" style="border-radius:12px;">
+          <div><i class="bi bi-cpu-fill me-1"></i><b>Động cơ:</b> ${esc(h.engine || 'RAM + WAL')}</div>
+          <span class="badge bg-success">Uptime: ${esc(upStr)}</span>
+        </div>
+
+        <div class="row g-2 mb-3">
+          <div class="col-6 col-md-3">
+            <div class="bg-white rounded-3 border p-2 text-center h-100">
+              <div class="small text-muted fw-bold">Lượt đọc RAM (&lt;5ms)</div>
+              <div class="fs-4 fw-bold text-primary font-monospace">${Number(h.ramReads || 0).toLocaleString('vi-VN')}</div>
+            </div>
+          </div>
+          <div class="col-6 col-md-3">
+            <div class="bg-white rounded-3 border p-2 text-center h-100">
+              <div class="small text-muted fw-bold">Ghi Sheet nền OK</div>
+              <div class="fs-4 fw-bold text-success font-monospace">${Number(h.sheetSyncSuccess || 0).toLocaleString('vi-VN')}</div>
+            </div>
+          </div>
+          <div class="col-6 col-md-3">
+            <div class="bg-white rounded-3 border p-2 text-center h-100">
+              <div class="small text-muted fw-bold">Đang chờ đẩy Sheet</div>
+              <div class="fs-4 fw-bold ${pendTotal > 0 ? 'text-danger' : 'text-success'} font-monospace">${pendTotal}</div>
+              <div class="text-muted" style="font-size:10px;">Hot: ${h.pendingSyncCount || 0} • OFF: ${o.pendingCount || 0}</div>
+            </div>
+          </div>
+          <div class="col-6 col-md-3">
+            <div class="bg-white rounded-3 border p-2 text-center h-100">
+              <div class="small text-muted fw-bold">Lỗi đồng bộ</div>
+              <div class="fs-4 fw-bold ${Number(h.sheetSyncErrors || 0) > 0 ? 'text-warning' : 'text-secondary'} font-monospace">${Number(h.sheetSyncErrors || 0)}</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card border-0 shadow-sm rounded-3 p-3 bg-white mb-2 small">
+          <div class="fw-bold text-dark mb-2"><i class="bi bi-database-fill-check text-success me-1"></i>Dữ liệu đang giữ nóng trong RAM:</div>
+          <div class="d-flex flex-wrap gap-2">
+            <span class="badge bg-primary-subtle text-primary border border-primary-subtle py-2 px-2">📢 Bảng tin: <b>${c.broadcasts || 0}</b></span>
+            <span class="badge bg-success-subtle text-success border border-success-subtle py-2 px-2">✅ Xác nhận đã đọc: <b>${c.broadcastReads || 0}</b></span>
+            <span class="badge bg-info-subtle text-dark border border-info-subtle py-2 px-2">🔁 Đổi OFF 2 bên: <b>${c.swapRequests || 0}</b></span>
+          </div>
+          <div class="mt-2 pt-2 border-top text-muted d-flex flex-wrap justify-content-between gap-2" style="font-size:11.5px;">
+            <span>🕒 Đồng bộ Sheet gần nhất: <b class="text-dark font-monospace">${esc(h.lastSyncAt || '—')}</b></span>
+            <span>📥 Tải từ Sheet gần nhất: <b class="text-dark font-monospace">${esc(h.lastHydrateAt || '—')}</b></span>
+          </div>
+          ${h.lastSyncError ? `<div class="alert alert-warning py-1 px-2 mt-2 mb-0 small">⚠️ Lỗi gần nhất: ${esc(h.lastSyncError)}</div>` : ''}
+        </div>`;
+
+      const b = document.getElementById('badgeSbHotStorePending');
+      if (b) {
+        b.innerText = pendTotal > 99 ? '99+' : String(pendTotal);
+        b.classList.toggle('d-none', pendTotal <= 0);
+      }
+    } catch (e) {
+      body.innerHTML = `<div class="alert alert-danger">${esc(e.message)}</div>`;
+    }
+  };
+
+  window.dongBoHotStoreTuMainModal = async function () {
+    const btn = document.getElementById('btnModalSyncHotStoreNow');
+    if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Đang đồng bộ lên Google Sheets...'; }
+    try {
+      const res = await fetch(`${api()}/admin/hot-store/sync`, { method: 'POST', credentials: 'same-origin' });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        toast(data.message || '✅ Đã đồng bộ Google Sheets xong!', 'success');
+        window.taiTrangThaiHotStoreModal();
+      } else {
+        toast('❌ ' + (data.message || 'Lỗi đồng bộ Google Sheets!'), 'danger');
+      }
+    } catch (e) {
+      toast('❌ Lỗi kết nối máy chủ!', 'danger');
+    } finally {
+      if (btn) { btn.disabled = false; btn.innerHTML = '<i class="bi bi-cloud-arrow-up-fill me-1"></i>Đồng bộ Google Sheets ngay'; }
+    }
   };
 })();
