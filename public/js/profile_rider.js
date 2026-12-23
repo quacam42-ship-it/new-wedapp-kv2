@@ -200,8 +200,9 @@ async function loadLichSuCuaRider(riderId) {
                         ? `<div class="text-dark fw-semibold mt-1" style="font-size:11px;"><i class="bi bi-person-fill text-warning-emphasis me-1"></i>Yêu cầu bởi: <b>${escProfileHtml(fteClean)}</b></div>`
                         : '';
                     const reqNote = String(item.yeuCauBoSung || '').trim();
+                    const isChangeDateReq = /(\[YÊU CẦU ĐỔI NGÀY OFF\]|đổi ngày off|đổi sang ngày)/i.test(reqNote);
                     const noteBox = `<div class="kv2-supplement-box text-dark mt-1 text-start bg-warning-subtle border border-warning rounded px-2 py-1" style="font-size:11px; line-height:1.3;"><i class="bi bi-chat-dots-fill text-warning-emphasis me-1"></i><b>Yêu cầu bổ sung:</b> ${escProfileHtml(reqNote || 'Vui lòng bổ sung thêm thông tin / ảnh minh chứng')}</div>`;
-                    const supplementBtn = `<button type="button" class="btn btn-xs btn-warning text-dark fw-bold mt-1 py-1 px-2 shadow-sm w-100" style="font-size:11px;" onclick="window.moBoSungThongTinDonOff(${rowIdxNum})"><i class="bi bi-pencil-square me-1"></i>Bổ sung thông tin</button>`;
+                    const supplementBtn = `<button type="button" class="btn btn-xs ${isChangeDateReq ? 'btn-primary text-white' : 'btn-warning text-dark'} fw-bold mt-1 py-1 px-2 shadow-sm w-100" style="font-size:11px;" onclick="window.moBoSungThongTinDonOff(${rowIdxNum})"><i class="bi ${isChangeDateReq ? 'bi-calendar2-week-fill' : 'bi-pencil-square'} me-1"></i>${isChangeDateReq ? '🔁 Đổi ngày OFF / Bổ sung' : 'Bổ sung thông tin'}</button>`;
                     statusHtml = `<span class="badge bg-warning text-dark border border-dark"><i class="bi bi-exclamation-circle-fill me-1"></i>Yêu cầu bổ sung</span>${fteHtml}${noteBox}${supplementBtn}`;
                 } else if (stLower.includes('duyệt') && !stLower.includes('chờ')) {
                     const fteHtml = fteClean

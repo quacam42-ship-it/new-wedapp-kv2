@@ -9035,12 +9035,14 @@ app.post('/api/xin-off/supplement', requireAuth, async (req, res) => {
   try {
     const out = await withWriteLock('XIN_OFF', async () => {
       if (xinOffCreateQueue.size() > 0) await xinOffCreateQueue.flushAll();
-      const { rowIndex, requestId, noiDungBoSung, hinhAnhBase64 } = req.body || {};
+      const { rowIndex, requestId, noiDungBoSung, hinhAnhBase64, newNgayNghi, newTongNgay } = req.body || {};
       const noiDungClean = String(noiDungBoSung || '').trim();
       const safeImgBase64 = String(hinhAnhBase64 || '').trim();
+      const cleanNewNgay = String(newNgayNghi || '').trim().slice(0, 80);
+      const cleanNewTong = String(newTongNgay || '').trim().slice(0, 30);
 
-      if (!noiDungClean && !safeImgBase64) {
-        return { status: 400, body: { success: false, message: 'Vui lòng nhập nội dung bổ sung hoặc tải lên ảnh minh chứng!' } };
+      if (!noiDungClean && !safeImgBase64 && !cleanNewNgay) {
+        return { status: 400, body: { success: false, message: 'Vui lòng nhập nội dung bổ sung, chọn ngày OFF mới hoặc tải lên ảnh minh chứng!' } };
       }
       if (safeImgBase64.length > 49000) {
         return { status: 400, body: { success: false, message: 'Ảnh minh chứng quá dung lượng cho phép của Google Sheets (> 49KB sau nén). Vui lòng chọn ảnh nhẹ hơn!' } };
@@ -9056,6 +9058,14 @@ app.post('/api/xin-off/supplement', requireAuth, async (req, res) => {
         if (!targetDemo) return { status: 404, body: { success: false, message: '[DEMO] Không tìm thấy đơn mẫu cần bổ sung!' } };
         const prevReq = String(targetDemo.yeuCauBoSung || '').trim();
         const prevFte = chuanHoaChuoiTenFte(targetDemo.nguoiDuyet || '');
+        const oldDemoNgay = String(targetDemo.ngayNghi || '').trim();
+        let dateChangeTag = '';
+        if (cleanNewNgay && cleanNewNgay !== oldDemoNgay) {
+          targetDemo.ngayNghi = cleanNewNgay;
+          if (cleanNewTong) targetDemo.tongNgay = cleanNewTong;
+          dateChangeTag = `[Đổi ngày OFF: ${oldDemoNgay} ➔ ${cleanNewNgay}]`;
+          targetDemo.lyDo = `${targetDemo.lyDo || ''} | ${dateChangeTag}`.trim();
+        }
         if (noiDungClean) {
           targetDemo.lyDo = `${targetDemo.lyDo || ''} | [Bổ sung]: ${noiDungClean}`.trim();
         }
@@ -9063,16 +9073,33 @@ app.post('/api/xin-off/supplement', requireAuth, async (req, res) => {
         targetDemo.trangThai = 'Chờ duyệt';
         targetDemo.isDemo = true;
         targetDemo.fromUserSubmit = true;
-        targetDemo.yeuCauBoSung = `[ĐÃ BỔ SUNG ${nowTs}] ${prevReq ? `YC(${prevFte || 'FTE'}): ${prevReq} ➔ ` : ''}Rider bổ sung: ${noiDungClean || '(Đã tải ảnh minh chứng)'}${safeImgBase64 ? ' [Có ảnh mới]' : ''}`;
+        const riderSummaryParts = [];
+        if (dateChangeTag) riderSummaryParts.push(dateChangeTag);
+        if (noiDungClean) riderSummaryParts.push(noiDungClean);
+        if (safeImgBase64) riderSummaryParts.push('[Có ảnh mới]');
+        targetDemo.yeuCauBoSung = `[ĐÃ BỔ SUNG ${nowTs}] ${prevReq ? `YC(${prevFte || 'FTE'}): ${prevReq} ➔ ` : ''}Rider bổ sung: ${riderSummaryParts.join(' ') || '(Đã cập nhật)'}`;
         recordDemoSandboxEvent({
           category: 'BO_SUNG',
-          title: `Bổ sung thông tin / minh chứng (${targetDemo.ngayNghi})`,
-          summary: `${noiDungClean || '(Gửi ảnh minh chứng)'}${safeImgBase64 ? ' • Đính kèm ảnh mới' : ''}`,
-          payload: { requestId: targetDemo.requestId, rowIndex: targetDemo.rowIndex, ngayNghi: targetDemo.ngayNghi, noiDungBoSung: noiDungClean },
+          title: dateChangeTag
+            ? `Đổi ngày OFF theo yêu cầu bổ sung (${oldDemoNgay} ➔ ${cleanNewNgay})`
+            : `Bổ sung thông tin / minh chứng (${targetDemo.ngayNghi})`,
+          summary: `${riderSummaryParts.join(' • ') || '(Gửi ảnh minh chứng)'}`,
+          payload: { requestId: targetDemo.requestId, rowIndex: targetDemo.rowIndex, oldNgayNghi: oldDemoNgay, ngayNghi: targetDemo.ngayNghi, noiDungBoSung: noiDungClean },
           imageBase64: safeImgBase64,
           linkedRequestId: targetDemo.requestId
         });
-        return { status: 200, body: { success: true, requestId: targetDemo.requestId, message: '[CHẾ ĐỘ TEST DEMO] Đã gửi thông tin bổ sung! Super Admin đã thấy cập nhật trong Bảng Duyệt & Hộp Kiểm Thử.' } };
+        return {
+          status: 200,
+          body: {
+            success: true,
+            isDemo: true,
+            requestId: targetDemo.requestId,
+            ngayNghi: targetDemo.ngayNghi,
+            message: dateChangeTag
+              ? `[CHẾ ĐỘ TEST DEMO] Đã đổi ngày OFF (${oldDemoNgay} ➔ ${cleanNewNgay}) & gửi bổ sung! Super Admin đã thấy ngay trong Bảng Duyệt & Hộp Kiểm Thử.`
+              : '[CHẾ ĐỘ TEST DEMO] Đã gửi thông tin bổ sung! Super Admin đã thấy cập nhật trong Bảng Duyệt & Hộp Kiểm Thử.'
+          }
+        };
       }
 
       await damBaoSheetXinOffDuCot();
@@ -9109,23 +9136,46 @@ app.post('/api/xin-off/supplement', requireAuth, async (req, res) => {
         }
       }
 
-      const updatedLyDo = noiDungClean
-        ? (oldLyDo ? `${oldLyDo} | [Bổ sung]: ${noiDungClean}` : `[Bổ sung]: ${noiDungClean}`)
-        : oldLyDo;
+      const isDateChanged = Boolean(cleanNewNgay && cleanNewNgay !== ngayNghiStr);
+      const finalNgayNghi = isDateChanged ? cleanNewNgay : ngayNghiStr;
+      const finalTongNgay = isDateChanged
+        ? (cleanNewTong || `${Math.max(1, tachChuoiNgayNghi(cleanNewNgay).length)} ngày`)
+        : String(existingRow[4] || '').trim();
+      const dateChangeNote = isDateChanged ? `[Đổi ngày OFF: ${ngayNghiStr} ➔ ${cleanNewNgay}]` : '';
+
+      let updatedLyDo = oldLyDo;
+      if (dateChangeNote) {
+        updatedLyDo = updatedLyDo ? `${updatedLyDo} | ${dateChangeNote}` : dateChangeNote;
+      }
+      if (noiDungClean) {
+        updatedLyDo = updatedLyDo ? `${updatedLyDo} | [Bổ sung]: ${noiDungClean}` : `[Bổ sung]: ${noiDungClean}`;
+      }
       const updatedImg = safeImgBase64 || existingRow[8] || '';
-      const updatedYeuCauNote = `[ĐÃ BỔ SUNG ${nowTs}] ${prevYeuCau ? `YC(${prevFte || 'FTE'}): ${prevYeuCau} ➔ ` : ''}Rider bổ sung: ${noiDungClean || '(Đã tải lên ảnh minh chứng mới)'}${safeImgBase64 ? ' [Có ảnh mới]' : ''}`;
+      const riderReplyParts = [];
+      if (dateChangeNote) riderReplyParts.push(dateChangeNote);
+      if (noiDungClean) riderReplyParts.push(noiDungClean);
+      if (safeImgBase64) riderReplyParts.push('[Có ảnh mới]');
+      const updatedYeuCauNote = `[ĐÃ BỔ SUNG ${nowTs}] ${prevYeuCau ? `YC(${prevFte || 'FTE'}): ${prevYeuCau} ➔ ` : ''}Rider bổ sung: ${riderReplyParts.join(' ') || '(Đã tải lên ảnh minh chứng mới)'}`;
+
+      const batchUpdates = [
+        { range: `'Sheet1'!F${parsedRowIdx}`, values: [[updatedLyDo]] },
+        { range: `'Sheet1'!H${parsedRowIdx}`, values: [['Chờ duyệt']] },
+        { range: `'Sheet1'!I${parsedRowIdx}`, values: [[updatedImg]] },
+        { range: `'Sheet1'!K${parsedRowIdx}`, values: [[keptReqId]] },
+        { range: `'Sheet1'!N${parsedRowIdx}`, values: [[updatedYeuCauNote]] }
+      ];
+      if (isDateChanged) {
+        batchUpdates.unshift(
+          { range: `'Sheet1'!D${parsedRowIdx}`, values: [[finalNgayNghi]] },
+          { range: `'Sheet1'!E${parsedRowIdx}`, values: [[finalTongNgay]] }
+        );
+      }
 
       await sheets.spreadsheets.values.batchUpdate({
         spreadsheetId: SPREADSHEET_XIN_OFF_ID,
         requestBody: {
           valueInputOption: 'RAW',
-          data: [
-            { range: `'Sheet1'!F${parsedRowIdx}`, values: [[updatedLyDo]] },
-            { range: `'Sheet1'!H${parsedRowIdx}`, values: [['Chờ duyệt']] },
-            { range: `'Sheet1'!I${parsedRowIdx}`, values: [[updatedImg]] },
-            { range: `'Sheet1'!K${parsedRowIdx}`, values: [[keptReqId]] },
-            { range: `'Sheet1'!N${parsedRowIdx}`, values: [[updatedYeuCauNote]] }
-          ]
+          data: batchUpdates
         }
       });
 
@@ -9137,7 +9187,7 @@ app.post('/api/xin-off/supplement', requireAuth, async (req, res) => {
         keptReqId,
         ownerId,
         riderName,
-        ngayNghiStr,
+        finalNgayNghi,
         'Rider đã bổ sung',
         riderName,
         `${noiDungClean || '(Đã tải lên ảnh minh chứng mới)'}${safeImgBase64 ? ' [Có ảnh mới]' : ''}`,
@@ -9146,8 +9196,10 @@ app.post('/api/xin-off/supplement', requireAuth, async (req, res) => {
 
       scheduleCoalescedAdminXinOffPush({
         riderLabel: `${riderName} (${ownerId})`,
-        title: '📝 Rider đã bổ sung thông tin đơn OFF',
-        body: `${riderName} (${ownerId}) vừa bổ sung thông tin cho đơn nghỉ ngày ${ngayNghiStr}${noiDungClean ? `: ${noiDungClean}` : ' (đã đính kèm ảnh mới)'}.`,
+        title: isDateChanged ? '🔁 Rider đã đổi ngày OFF theo yêu cầu bổ sung' : '📝 Rider đã bổ sung thông tin đơn OFF',
+        body: isDateChanged
+          ? `${riderName} (${ownerId}) vừa đổi ngày OFF từ ${ngayNghiStr} ➔ ${finalNgayNghi}${noiDungClean ? `: ${noiDungClean}` : ''} (chờ duyệt lại).`
+          : `${riderName} (${ownerId}) vừa bổ sung thông tin cho đơn nghỉ ngày ${ngayNghiStr}${noiDungClean ? `: ${noiDungClean}` : ' (đã đính kèm ảnh mới)'}.`,
         url: '/'
       });
 
@@ -9156,7 +9208,11 @@ app.post('/api/xin-off/supplement', requireAuth, async (req, res) => {
         body: {
           success: true,
           requestId: keptReqId,
-          message: 'Đã gửi bổ sung thông tin thành công! Đơn đã chuyển lại trạng thái Chờ duyệt cho Điều phối.'
+          ngayNghi: finalNgayNghi,
+          tongNgay: finalTongNgay,
+          message: isDateChanged
+            ? `✅ Đã đổi ngày xin nghỉ từ ${ngayNghiStr} ➔ ${finalNgayNghi} và gửi lại trạng thái Chờ duyệt cho Điều phối!`
+            : 'Đã gửi bổ sung thông tin thành công! Đơn đã chuyển lại trạng thái Chờ duyệt cho Điều phối.'
         }
       };
     });
@@ -9177,10 +9233,19 @@ app.post('/api/xin-off/update-status', requireMenuEdit('lichOff'), async (req, r
     const out = await withWriteLock('XIN_OFF', async () => {
     if (xinOffCreateQueue.size() > 0) await xinOffCreateQueue.flushAll();
     await damBaoSheetXinOffDuCot();
-    const { rowIndex: rawRowIndex, requestId, newStatus, nguoiDuyet, lyDoTuChoi, yeuCauBoSung, noiDungBoSung, yeuCauAnh } = req.body;
+    const { rowIndex: rawRowIndex, requestId, newStatus, nguoiDuyet, lyDoTuChoi, yeuCauBoSung, noiDungBoSung, yeuCauAnh, yeuCauDoiNgay, ngayGoiYDoi } = req.body;
     const fteName = layTenFteTuSession(req, nguoiDuyet);
     const lyDoTuChoiClean = (lyDoTuChoi || '').toString().trim();
-    const rawBoSung = (yeuCauBoSung || noiDungBoSung || '').toString().trim();
+    let rawBoSung = (yeuCauBoSung || noiDungBoSung || '').toString().trim();
+    const cleanGoiYDoi = String(ngayGoiYDoi || '').trim().slice(0, 120);
+    if (yeuCauDoiNgay && rawBoSung) {
+      if (!rawBoSung.includes('[YÊU CẦU ĐỔI NGÀY OFF]')) {
+        rawBoSung = `[YÊU CẦU ĐỔI NGÀY OFF] ${rawBoSung}`;
+      }
+      if (cleanGoiYDoi && !rawBoSung.includes(cleanGoiYDoi)) {
+        rawBoSung = `${rawBoSung} (Ngày gợi ý còn trống: ${cleanGoiYDoi})`;
+      }
+    }
     const yeuCauBoSungClean = (yeuCauAnh && rawBoSung && !/(ảnh|hình|minh chứng|chụp)/i.test(rawBoSung))
       ? `${rawBoSung} (Cần đính kèm ảnh minh chứng)`
       : rawBoSung;
