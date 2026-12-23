@@ -4951,18 +4951,18 @@
           <!-- 2 TAB CHỌN CÁCH KHÔI PHỤC -->
           <div class="d-flex gap-2 mb-3">
             <button type="button" class="btn btn-sm btn-danger fw-bold flex-fill py-2" id="btnTabFpAdmin" onclick="chonCheDoQuenMkRider('ADMIN')">
-              📨 Gửi Admin cấp lại
+              📨 Gửi Admin cấp mã 6 số
             </button>
             <button type="button" class="btn btn-sm btn-outline-primary fw-bold flex-fill py-2" id="btnTabFpSelf" onclick="chonCheDoQuenMkRider('SELF_3F')">
-              ⚡ Tự đặt lại (3 yếu tố)
+              🎟️ Tự nhận mã 6 số (3 yếu tố)
             </button>
           </div>
 
-          <!-- TAB 1: GỬI SUPER ADMIN CẤP LẠI -->
+          <!-- TAB 1: GỬI SUPER ADMIN CẤP MÃ 6 SỐ TỪ KHO -->
           <div id="paneFpAdmin">
             <div class="alert alert-info py-2 px-3 mb-3 small" style="border-radius: 10px; line-height: 1.45;">
               <i class="bi bi-shield-check text-primary me-1"></i>
-              Nhập <b>Mã ID Rider</b> và <b>Số điện thoại đang dùng</b>. Hệ thống đối chiếu hồ sơ và báo ngay tới <b>Super Admin KV2</b> để cấp lại mật khẩu gửi qua Zalo!
+              Nhập <b>Mã ID Rider</b> và <b>Số điện thoại đang dùng</b>. Hệ thống đối chiếu hồ sơ và báo ngay tới <b>Super Admin KV2</b> để cấp <b>mã mật khẩu 6 số duy nhất</b> gửi qua Zalo!
             </div>
             <div id="forgotPassFormBody">
               <div class="mb-2">
@@ -4980,11 +4980,11 @@
             </div>
           </div>
 
-          <!-- TAB 2: TỰ ĐẶT LẠI NGAY BẰNG 3 YẾU TỐ (ID + SĐT HỒ SƠ + BIỂN SỐ XE) -->
+          <!-- TAB 2: TỰ NHẬN MÃ 6 SỐ DUY NHẤT TỪ KHO BẰNG 3 YẾU TỐ (ID + SĐT HỒ SƠ + BIỂN SỐ XE) -->
           <div id="paneFpSelf" class="d-none">
             <div class="alert alert-success py-2 px-3 mb-3 small" style="border-radius: 10px; line-height: 1.45;">
-              <i class="bi bi-lightning-charge-fill text-success me-1"></i>
-              <b>Tự mở khóa ngay lập tức (24/7):</b> Nếu hồ sơ của bạn đã điền đủ <b>SĐT + Biển số xe</b>, chỉ cần nhập đúng cả 3 thông tin bên dưới để tự đặt mật khẩu mới ngay!
+              <i class="bi bi-ticket-perforated-fill text-success me-1"></i>
+              <b>Tự nhận mã 6 số mới ngay (24/7):</b> Nhập khớp cả 3 thông tin trên hồ sơ (<b>Mã ID + SĐT + Biển số xe</b>) — hệ thống sẽ cấp ngay <b>1 mã mật khẩu 6 số riêng duy nhất (không trùng ai)</b> để bạn đăng nhập tức thì!
             </div>
             <div id="selfResetFormBody">
               <div class="mb-2">
@@ -5001,16 +5001,6 @@
                   <input type="text" id="srRiderBsx" class="form-control form-control-sm font-monospace fw-bold text-uppercase text-primary" placeholder="59X3-123.45">
                 </div>
               </div>
-              <div class="row g-2 mb-2">
-                <div class="col-6">
-                  <label class="form-label fw-bold small text-primary mb-1">4. Mật khẩu mới (≥4 ký tự) <span class="text-danger">*</span></label>
-                  <input type="password" id="srNewPass" class="form-control form-control-sm font-monospace border-primary" placeholder="Nhập MK mới...">
-                </div>
-                <div class="col-6">
-                  <label class="form-label fw-bold small text-primary mb-1">5. Nhập lại MK mới <span class="text-danger">*</span></label>
-                  <input type="password" id="srConfirmPass" class="form-control form-control-sm font-monospace border-primary" placeholder="Nhập lại MK...">
-                </div>
-              </div>
             </div>
           </div>
 
@@ -5019,10 +5009,10 @@
         <div class="modal-footer bg-light py-2 px-3 d-flex justify-content-between">
           <button type="button" class="btn btn-sm btn-secondary fw-bold" data-bs-dismiss="modal">Quay lại đăng nhập</button>
           <button type="button" class="btn btn-sm btn-danger fw-bold px-4" id="btnSubmitForgotPassRider" onclick="guiYeuCauQuenMatKhauRider()">
-            <i class="bi bi-send-fill me-1"></i>Gửi yêu cầu cấp lại MK
+            <i class="bi bi-send-fill me-1"></i>Gửi yêu cầu cấp mã 6 số
           </button>
           <button type="button" class="btn btn-sm btn-success fw-bold px-4 d-none" id="btnSubmitSelfReset3F" onclick="guiTuDatLaiMatKhau3YeuTo()">
-            <i class="bi bi-lightning-charge-fill me-1"></i>Xác minh &amp; Đặt lại MK ngay
+            <i class="bi bi-ticket-perforated-fill me-1"></i>Xác minh &amp; Nhận mã 6 số ngay
           </button>
         </div>
       </div>
@@ -8621,8 +8611,8 @@ let currentUser = null;
       window.chonCheDoQuenMkRider('ADMIN');
       const btnA = document.getElementById('btnSubmitForgotPassRider');
       const btnS = document.getElementById('btnSubmitSelfReset3F');
-      if (btnA) { btnA.disabled = false; btnA.innerHTML = '<i class="bi bi-send-fill me-1"></i>Gửi yêu cầu cấp lại MK'; }
-      if (btnS) { btnS.disabled = false; btnS.innerHTML = '<i class="bi bi-lightning-charge-fill me-1"></i>Xác minh &amp; Đặt lại MK ngay'; }
+      if (btnA) { btnA.disabled = false; btnA.innerHTML = '<i class="bi bi-send-fill me-1"></i>Gửi yêu cầu cấp mã 6 số'; }
+      if (btnS) { btnS.disabled = false; btnS.innerHTML = '<i class="bi bi-ticket-perforated-fill me-1"></i>Xác minh &amp; Nhận mã 6 số ngay'; }
 
       hienThiModalDangNhap(false);
       setTimeout(() => {
@@ -8631,59 +8621,70 @@ let currentUser = null;
       }, 180);
     };
 
+    window.dienMa6SoVaoDangNhap = function(rid, code6) {
+      const iId = document.getElementById('loginRiderId');
+      const iPw = document.getElementById('loginRiderPassword');
+      if (iId && rid) iId.value = rid;
+      if (iPw && code6) iPw.value = code6;
+      bootstrap.Modal.getInstance(document.getElementById('modalQuenMatKhauRider'))?.hide();
+      window.kv2Toast('✅ Đã điền sẵn Mã ID và Mã 6 số — bấm VÀO HỆ THỐNG ngay nhé!', 'success');
+    };
+
     window.guiTuDatLaiMatKhau3YeuTo = async function() {
       const riderId = (document.getElementById('srRiderId')?.value || '').trim();
       const phone = (document.getElementById('srRiderPhone')?.value || '').trim();
       const bienSoXe = (document.getElementById('srRiderBsx')?.value || '').trim();
-      const newPassword = (document.getElementById('srNewPass')?.value || '').trim();
-      const confirmPass = (document.getElementById('srConfirmPass')?.value || '').trim();
 
-      if (!riderId || !phone || !bienSoXe || !newPassword) {
-        window.kv2Toast('⚠️ Vui lòng nhập đầy đủ Mã ID, SĐT hồ sơ, Biển số xe và Mật khẩu mới!', 'warning');
-        return;
-      }
-      if (newPassword.length < 4) {
-        window.kv2Toast('⚠️ Mật khẩu mới cần tối thiểu 4 ký tự!', 'warning');
-        return;
-      }
-      if (newPassword !== confirmPass) {
-        window.kv2Toast('⚠️ Mật khẩu mới và Nhập lại không khớp nhau!', 'warning');
+      if (!riderId || !phone || !bienSoXe) {
+        window.kv2Toast('⚠️ Vui lòng nhập đầy đủ Mã ID, SĐT hồ sơ và Biển số xe!', 'warning');
         return;
       }
 
       const btn = document.getElementById('btnSubmitSelfReset3F');
-      if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Đang xác minh 3 yếu tố...'; }
+      if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Đang xác minh &amp; rút mã 6 số...'; }
       try {
         const res = await fetch(`${API_BASE}/auth/self-reset-password`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ riderId, phone, bienSoXe, newPassword })
+          body: JSON.stringify({ riderId, phone, bienSoXe, usePoolCode: true })
         });
         const data = await res.json();
         if (res.ok && data.success) {
           const esc = window.escapeHtmlSafe || (s => String(s ?? ''));
+          const code6 = String(data.issuedPassword || '').trim();
+          const safeRid = esc(riderId).replace(/'/g, "\\'");
+          const safeCode = esc(code6).replace(/'/g, "\\'");
           document.getElementById('selfResetFormBody')?.classList.add('d-none');
           const resBox = document.getElementById('forgotPassResultBox');
           if (resBox) {
             resBox.classList.remove('d-none');
             resBox.innerHTML = `
-              <div class="alert alert-success border-success mb-0 p-3" style="border-radius:12px;">
-                <div class="fw-bold text-success mb-1"><i class="bi bi-check-circle-fill me-1"></i>ĐẶT LẠI MẬT KHẨU THÀNH CÔNG!</div>
-                <div class="small text-dark">${esc(data.message)}</div>
+              <div class="alert alert-success border-success mb-0 p-3 text-center" style="border-radius:12px;">
+                <div class="fw-bold text-success mb-1"><i class="bi bi-ticket-perforated-fill me-1"></i>ĐÃ CẤP MÃ MẬT KHẨU 6 SỐ DUY NHẤT!</div>
+                <div class="fs-1 fw-bold font-monospace text-primary bg-white rounded-3 border border-success py-2 my-2" style="letter-spacing:6px;">${esc(code6)}</div>
+                <div class="small text-dark mb-3">${esc(data.message)}</div>
+                <div class="d-flex gap-2 justify-content-center">
+                  <button type="button" class="btn btn-sm btn-outline-success fw-bold" onclick="navigator.clipboard?.writeText('${safeCode}'); window.kv2Toast('📋 Đã copy mã 6 số: ${safeCode}', 'success');">
+                    <i class="bi bi-clipboard me-1"></i>Copy mã 6 số
+                  </button>
+                  <button type="button" class="btn btn-sm btn-primary fw-bold" onclick="window.dienMa6SoVaoDangNhap('${safeRid}', '${safeCode}')">
+                    <i class="bi bi-box-arrow-in-right me-1"></i>Điền vào ô Đăng nhập
+                  </button>
+                </div>
               </div>`;
           }
           if (btn) btn.classList.add('d-none');
           const inpLoginId = document.getElementById('loginRiderId');
           if (inpLoginId) inpLoginId.value = riderId;
-          window.kv2Toast('✅ Đã đặt lại mật khẩu mới thành công!', 'success');
+          window.kv2Toast(`✅ Đã cấp mã 6 số duy nhất [${code6}] thành công!`, 'success');
         } else {
           window.kv2Toast('❌ ' + (data.message || 'Xác minh 3 yếu tố không thành công!'), 'danger');
           if (data.needAdminRequest) window.chonCheDoQuenMkRider('ADMIN');
-          if (btn) { btn.disabled = false; btn.innerHTML = '<i class="bi bi-lightning-charge-fill me-1"></i>Xác minh &amp; Đặt lại MK ngay'; }
+          if (btn) { btn.disabled = false; btn.innerHTML = '<i class="bi bi-ticket-perforated-fill me-1"></i>Xác minh &amp; Nhận mã 6 số ngay'; }
         }
       } catch (e) {
         window.kv2Toast('❌ Lỗi kết nối máy chủ!', 'danger');
-        if (btn) { btn.disabled = false; btn.innerHTML = '<i class="bi bi-lightning-charge-fill me-1"></i>Xác minh &amp; Đặt lại MK ngay'; }
+        if (btn) { btn.disabled = false; btn.innerHTML = '<i class="bi bi-ticket-perforated-fill me-1"></i>Xác minh &amp; Nhận mã 6 số ngay'; }
       }
     };
 

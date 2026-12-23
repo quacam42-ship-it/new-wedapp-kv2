@@ -1615,6 +1615,7 @@ const demoRiderSandbox = {
   forgotRequests: [],
   broadcastReads: {},
   swapRequests: [],
+  issuedDemoCodes: [],
   approvedDates: {} // dd/mm -> 'OFF' | 'OFF đột xuất' | ''
 };
 
@@ -7102,21 +7103,10 @@ app.post('/api/admin/reset-rider-password', requireSuperAdmin, async (req, res) 
       const cleanId = String(riderId || '').trim();
       if (!cleanId) return { status: 400, body: { success: false, message: 'Thiếu mã Rider!' } };
 
-      const resetMode = mode === 'CUSTOM' ? 'CUSTOM' : 'DEFAULT_ID';
+      const resetMode = mode === 'POOL_6_DIGITS' ? 'POOL_6_DIGITS' : (mode === 'CUSTOM' ? 'CUSTOM' : 'DEFAULT_ID');
       let plainPassToTellRider = cleanId;
       let storedValue = cleanId;
-
-      if (resetMode === 'CUSTOM') {
-        const cleanPass = String(newPassword || '').trim();
-        if (cleanPass.length < 4) {
-          return { status: 400, body: { success: false, message: 'Mật khẩu mới cần tối thiểu 4 ký tự!' } };
-        }
-        plainPassToTellRider = cleanPass;
-        // Nếu Admin nhập mật khẩu trùng đúng Mã ID -> coi như reset mặc định để ép đổi MK lần sau; ngược lại mã hóa bcrypt
-        storedValue = cleanPass.toLowerCase() === cleanId.toLowerCase()
-          ? cleanId
-          : await bcrypt.hash(cleanPass, 10);
-      }
+      let remainingPoolCodes = null;
 
       const [resAcc, riderPack] = await Promise.all([
         sheets.spreadsheets.values.get({
@@ -7130,6 +7120,29 @@ app.post('/api/admin/reset-rider-password', requireSuperAdmin, async (req, res) 
       const foundIdx = accRows.findIndex(r => String(r[0] || '').trim().toLowerCase() === cleanId.toLowerCase());
       const rosterRd = (riderPack?.data?.riders || []).find(r => String(r.id || '').trim().toLowerCase() === cleanId.toLowerCase());
       const riderName = String((foundIdx !== -1 ? accRows[foundIdx][2] : '') || rosterRd?.name || cleanId).normalize('NFC').trim();
+      const adminActorName = req.authAccess?.name || req.authAccess?.username || 'Super Admin';
+
+      if (resetMode === 'POOL_6_DIGITS') {
+        const drawn = await rutMotMa6SoTuKho({
+          riderId: cleanId,
+          riderName,
+          actorName: adminActorName,
+          methodLabel: 'Admin cấp từ Kho 6 số'
+        });
+        plainPassToTellRider = drawn.code;
+        remainingPoolCodes = drawn.remainingAvailable;
+        storedValue = await bcrypt.hash(plainPassToTellRider, 10);
+      } else if (resetMode === 'CUSTOM') {
+        const cleanPass = String(newPassword || '').trim();
+        if (cleanPass.length < 4) {
+          return { status: 400, body: { success: false, message: 'Mật khẩu mới cần tối thiểu 4 ký tự!' } };
+        }
+        plainPassToTellRider = cleanPass;
+        // Nếu Admin nhập mật khẩu trùng đúng Mã ID -> coi như reset mặc định để ép đổi MK lần sau; ngược lại mã hóa bcrypt
+        storedValue = cleanPass.toLowerCase() === cleanId.toLowerCase()
+          ? cleanId
+          : await bcrypt.hash(cleanPass, 10);
+      }
 
       if (foundIdx !== -1) {
         const rowNum = foundIdx + 2;
@@ -7153,14 +7166,16 @@ app.post('/api/admin/reset-rider-password', requireSuperAdmin, async (req, res) 
       cachedRiderDetailPack = null;
 
       // Nếu Rider này đang có yêu cầu Quên MK ở trạng thái "Chờ xử lý", tự động đánh dấu đã xử lý ngầm
-      const adminActorName = req.authAccess?.name || req.authAccess?.username || 'Super Admin';
-      autoResolvePendingForgotPassForRider(cleanId, storedValue === cleanId ? 'Đã cấp lại (Reset = ID)' : 'Đã cấp MK mới', adminActorName).catch(() => {});
+      const resolveLabel = resetMode === 'POOL_6_DIGITS'
+        ? 'Đã cấp mã 6 số từ Kho'
+        : (storedValue === cleanId ? 'Đã cấp lại (Reset = ID)' : 'Đã cấp MK mới');
+      autoResolvePendingForgotPassForRider(cleanId, resolveLabel, adminActorName).catch(() => {});
 
       const isDefaultReset = storedValue === cleanId;
       const origin = `${req.protocol}://${req.get('host')}`;
       const zaloMessage = isDefaultReset
         ? `Chào ${riderName} (ID: ${cleanId}), Admin KV2 đã đặt lại mật khẩu App Điều Phối KV2 về mặc định trùng Mã ID: ${cleanId}. Bạn vào ${origin} → chọn mục RIDER, nhập ID & MK đều là ${cleanId}, sau đó hệ thống sẽ yêu cầu bạn đặt lại mật khẩu mới nhé!`
-        : `Chào ${riderName} (ID: ${cleanId}), Admin KV2 đã cấp lại mật khẩu mới App Điều Phối KV2 của bạn là: ${plainPassToTellRider}. Bạn vào ${origin} → chọn mục RIDER để đăng nhập nhé!`;
+        : `Chào ${riderName} (ID: ${cleanId}), Admin KV2 đã cấp lại mật khẩu mới (mã 6 số riêng duy nhất) App Điều Phối KV2 của bạn là: ${plainPassToTellRider}. Bạn vào ${origin} → chọn mục RIDER để đăng nhập (giữ nguyên số 0 đầu nếu có) nhé!`;
 
       return {
         status: 200,
@@ -7168,13 +7183,16 @@ app.post('/api/admin/reset-rider-password', requireSuperAdmin, async (req, res) 
           success: true,
           riderId: cleanId,
           riderName,
-          mode: isDefaultReset ? 'DEFAULT_ID' : 'CUSTOM',
+          mode: resetMode,
           issuedPassword: plainPassToTellRider,
+          remainingPoolCodes,
           requireChangeOnLogin: isDefaultReset,
           zaloMessage,
-          message: isDefaultReset
-            ? `Đã reset mật khẩu của ${riderName} (${cleanId}) về mặc định = Mã ID (${cleanId})!`
-            : `Đã cấp mật khẩu mới [${plainPassToTellRider}] cho ${riderName} (${cleanId}) thành công!`
+          message: resetMode === 'POOL_6_DIGITS'
+            ? `🎟️ Đã rút mã 6 số duy nhất [${plainPassToTellRider}] từ Kho & cấp cho ${riderName} (${cleanId})! (Kho còn ${remainingPoolCodes} mã)`
+            : (isDefaultReset
+              ? `Đã reset mật khẩu của ${riderName} (${cleanId}) về mặc định = Mã ID (${cleanId})!`
+              : `Đã cấp mật khẩu mới [${plainPassToTellRider}] cho ${riderName} (${cleanId}) thành công!`)
         }
       };
     });
@@ -13501,7 +13519,11 @@ app.post('/api/admin/forgot-password/resolve', requireSuperAdmin, async (req, re
       let issuedPass = '';
       let zaloMessage = '';
       let statusLabel = 'Đã xử lý';
-      if (cleanAction === 'RESET_DEFAULT') {
+      if (cleanAction === 'ISSUE_POOL_6') {
+        issuedPass = rutMa6SoDemoSandbox();
+        statusLabel = 'Đã cấp mã 6 số từ Kho';
+        zaloMessage = `🧪 [TIN NHẮN MẪU DEMO] Chào ${DEMO_RIDER_NAME} (ID: ${DEMO_RIDER_ID}), Admin KV2 đã cấp mã 6 số duy nhất từ Kho mật khẩu: ${issuedPass}. Bạn vào ${origin} → chọn mục RIDER để đăng nhập nhé!`;
+      } else if (cleanAction === 'RESET_DEFAULT') {
         issuedPass = DEMO_RIDER_ID;
         statusLabel = 'Đã cấp lại (Reset = ID)';
         zaloMessage = `🧪 [TIN NHẮN MẪU DEMO] Chào ${DEMO_RIDER_NAME} (ID: ${DEMO_RIDER_ID}), Admin KV2 đã đặt lại mật khẩu về mặc định trùng Mã ID: ${DEMO_RIDER_ID}. Bạn vào ${origin} → chọn mục RIDER để đăng nhập nhé!`;
@@ -13539,13 +13561,16 @@ app.post('/api/admin/forgot-password/resolve', requireSuperAdmin, async (req, re
     let issuedPassword = '';
     let zaloMessage = '';
     let riderName = cleanRiderId;
+    let remainingPoolCodes = null;
     let statusLabel = cleanAction === 'DISMISS' ? 'Đã hủy' : 'Đã xử lý';
 
-    if (cleanAction === 'RESET_DEFAULT' || cleanAction === 'ISSUE_CUSTOM') {
+    if (cleanAction === 'ISSUE_POOL_6' || cleanAction === 'RESET_DEFAULT' || cleanAction === 'ISSUE_CUSTOM') {
       if (!cleanRiderId) return res.status(400).json({ success: false, message: 'Thiếu Mã Rider để cấp lại mật khẩu!' });
+      const isPool6 = cleanAction === 'ISSUE_POOL_6';
       const isCustom = cleanAction === 'ISSUE_CUSTOM';
       let plainPass = cleanRiderId;
       let storedVal = cleanRiderId;
+
       if (isCustom) {
         const cleanPass = String(newPassword || '').trim();
         if (cleanPass.length < 4) return res.status(400).json({ success: false, message: 'Mật khẩu mới cần tối thiểu 4 ký tự!' });
@@ -13562,6 +13587,18 @@ app.post('/api/admin/forgot-password/resolve', requireSuperAdmin, async (req, re
         const foundIdx = accRows.findIndex(r => String(r[0] || '').trim().toLowerCase() === cleanRiderId.toLowerCase());
         const rosterRd = (riderPack?.data?.riders || []).find(r => String(r.id || '').trim().toLowerCase() === cleanRiderId.toLowerCase());
         riderName = String((foundIdx !== -1 ? accRows[foundIdx][2] : '') || rosterRd?.name || cleanRiderId).normalize('NFC').trim();
+
+        if (isPool6) {
+          const drawn = await rutMotMa6SoTuKho({
+            riderId: cleanRiderId,
+            riderName,
+            actorName: adminName,
+            methodLabel: 'Admin duyệt Quên MK (Kho 6 số)'
+          });
+          plainPass = drawn.code;
+          remainingPoolCodes = drawn.remainingAvailable;
+          storedVal = await bcrypt.hash(plainPass, 10);
+        }
 
         if (foundIdx !== -1) {
           await sheets.spreadsheets.values.update({
@@ -13585,10 +13622,10 @@ app.post('/api/admin/forgot-password/resolve', requireSuperAdmin, async (req, re
 
       const isDefaultReset = storedVal === cleanRiderId;
       issuedPassword = plainPass;
-      statusLabel = isDefaultReset ? 'Đã cấp lại (Reset = ID)' : 'Đã cấp MK mới';
+      statusLabel = isPool6 ? 'Đã cấp mã 6 số từ Kho' : (isDefaultReset ? 'Đã cấp lại (Reset = ID)' : 'Đã cấp MK mới');
       zaloMessage = isDefaultReset
         ? `Chào ${riderName} (ID: ${cleanRiderId}), Admin KV2 đã đặt lại mật khẩu App Điều Phối KV2 về mặc định trùng Mã ID: ${cleanRiderId}. Bạn vào ${origin} → chọn mục RIDER, nhập ID & MK đều là ${cleanRiderId}, sau đó hệ thống sẽ yêu cầu bạn đặt lại mật khẩu mới nhé!`
-        : `Chào ${riderName} (ID: ${cleanRiderId}), Admin KV2 đã cấp lại mật khẩu mới App Điều Phối KV2 của bạn là: ${plainPass}. Bạn vào ${origin} → chọn mục RIDER để đăng nhập nhé!`;
+        : `Chào ${riderName} (ID: ${cleanRiderId}), Admin KV2 đã cấp lại mật khẩu mới (mã 6 số riêng duy nhất) App Điều Phối KV2 của bạn là: ${plainPass}. Bạn vào ${origin} → chọn mục RIDER để đăng nhập (giữ nguyên số 0 đầu nếu có) nhé!`;
     }
 
     // Cập nhật trạng thái yêu cầu trên sheet YEU_CAU_QUEN_MK
@@ -13619,10 +13656,11 @@ app.post('/api/admin/forgot-password/resolve', requireSuperAdmin, async (req, re
       riderId: cleanRiderId,
       riderName,
       issuedPassword,
+      remainingPoolCodes,
       zaloMessage,
       statusLabel,
       message: issuedPassword
-        ? `Đã cấp lại mật khẩu cho ${riderName} (${cleanRiderId}) và hoàn tất yêu cầu!`
+        ? `Đã cấp mã mật khẩu [${issuedPassword}] cho ${riderName} (${cleanRiderId}) và hoàn tất yêu cầu!`
         : `Đã cập nhật yêu cầu thành "${statusLabel}"!`
     });
   } catch (err) {
@@ -13631,7 +13669,242 @@ app.post('/api/admin/forgot-password/resolve', requireSuperAdmin, async (req, re
   }
 });
 
-// ================= PHƯƠNG ÁN B: TỰ ĐẶT LẠI MẬT KHẨU 3 YẾU TỐ (ID + SĐT HỒ SƠ + BIỂN SỐ XE) =================
+// ================= KHO MÃ 6 SỐ CẤP LẠI MẬT KHẨU DUY NHẤT (SHEET KHO_MA_CAP_LAI_MK — KHÔNG BAO GIỜ CẤP TRÙNG) =================
+const CODE_POOL_TAB_NAME = 'KHO_MA_CAP_LAI_MK';
+let codePoolSheetIdCache = null;
+
+function laMa6SoHopLe(code) {
+  if (!/^\d{6}$/.test(code)) return false;
+  if (/^(\d)\1{5}$/.test(code)) return false; // Tránh 000000, 111111...
+  if (['123456', '654321', '012345', '543210', '123123', '112233', '666888', '888666'].includes(code)) return false;
+  return true;
+}
+
+function taoDayMa6SoKhongTrung(count, existingSet) {
+  const created = [];
+  const used = existingSet || new Set();
+  let guard = 0;
+  const maxGuard = count * 30 + 2000;
+  while (created.length < count && guard < maxGuard) {
+    guard++;
+    const raw = String(crypto.randomInt(0, 1000000)).padStart(6, '0');
+    if (!laMa6SoHopLe(raw) || used.has(raw)) continue;
+    used.add(raw);
+    created.push(raw);
+  }
+  return created;
+}
+
+function rutMa6SoDemoSandbox() {
+  if (!Array.isArray(demoRiderSandbox.issuedDemoCodes)) demoRiderSandbox.issuedDemoCodes = [];
+  const usedSet = new Set(demoRiderSandbox.issuedDemoCodes);
+  const [code] = taoDayMa6SoKhongTrung(1, usedSet);
+  demoRiderSandbox.issuedDemoCodes.unshift(code);
+  if (demoRiderSandbox.issuedDemoCodes.length > 200) demoRiderSandbox.issuedDemoCodes.length = 200;
+  return code;
+}
+
+async function damBaoTabKhoMa6SoUnlocked(minAvailable = 50, initialSeed = 500) {
+  const meta = await sheets.spreadsheets.get({
+    spreadsheetId: SPREADSHEET_ACCOUNT_ID,
+    fields: 'sheets.properties(sheetId,title)'
+  });
+  const allSheets = meta.data.sheets || [];
+  let targetSheet = allSheets.find(s => s.properties.title === CODE_POOL_TAB_NAME);
+  let justCreated = false;
+
+  if (!targetSheet) {
+    const addRes = await sheets.spreadsheets.batchUpdate({
+      spreadsheetId: SPREADSHEET_ACCOUNT_ID,
+      requestBody: {
+        requests: [{
+          addSheet: {
+            properties: {
+              title: CODE_POOL_TAB_NAME,
+              gridProperties: { rowCount: 1500, columnCount: 8, frozenRowCount: 1 }
+            }
+          }
+        }]
+      }
+    });
+    const newId = addRes.data.replies?.[0]?.addSheet?.properties?.sheetId;
+    targetSheet = { properties: { sheetId: newId, title: CODE_POOL_TAB_NAME } };
+    justCreated = true;
+  }
+
+  codePoolSheetIdCache = targetSheet.properties.sheetId;
+
+  if (justCreated) {
+    await sheets.spreadsheets.values.update({
+      spreadsheetId: SPREADSHEET_ACCOUNT_ID,
+      range: `'${CODE_POOL_TAB_NAME}'!A1:G1`,
+      valueInputOption: 'RAW',
+      requestBody: {
+        values: [['Mã 6 Số', 'Trạng Thái', 'Mã Rider', 'Họ và Tên', 'Thời Gian Cấp', 'Người Cấp', 'Hình Thức']]
+      }
+    });
+    // Ép cột A định dạng TEXT thuần để giữ tuyệt đối số 0 ở đầu (VD: 048291) + tô đậm tiêu đề
+    await sheets.spreadsheets.batchUpdate({
+      spreadsheetId: SPREADSHEET_ACCOUNT_ID,
+      requestBody: {
+        requests: [
+          {
+            repeatCell: {
+              range: { sheetId: codePoolSheetIdCache, startRowIndex: 0, endRowIndex: 1, startColumnIndex: 0, endColumnIndex: 7 },
+              cell: {
+                userEnteredFormat: {
+                  backgroundColor: { red: 0.06, green: 0.09, blue: 0.16 },
+                  textFormat: { bold: true, foregroundColor: { red: 1, green: 1, blue: 1 } }
+                }
+              },
+              fields: 'userEnteredFormat(backgroundColor,textFormat)'
+            }
+          },
+          {
+            repeatCell: {
+              range: { sheetId: codePoolSheetIdCache, startRowIndex: 1, endRowIndex: 1500, startColumnIndex: 0, endColumnIndex: 1 },
+              cell: { userEnteredFormat: { numberFormat: { type: 'TEXT' } } },
+              fields: 'userEnteredFormat.numberFormat'
+            }
+          }
+        ]
+      }
+    }).catch(() => {});
+  }
+
+  const r = await sheets.spreadsheets.values.get({
+    spreadsheetId: SPREADSHEET_ACCOUNT_ID,
+    range: `'${CODE_POOL_TAB_NAME}'!A2:G`
+  });
+  let rows = r.data.values || [];
+  const existingSet = new Set();
+  let availableCount = 0;
+  rows.forEach(row => {
+    const code = String(row[0] || '').trim();
+    const st = String(row[1] || '').trim();
+    if (code) existingSet.add(code);
+    if (/^\d{6}$/.test(code) && st === 'Chưa cấp') availableCount++;
+  });
+
+  if (rows.length === 0 || availableCount < minAvailable) {
+    const needCount = rows.length === 0 ? initialSeed : Math.max(200, minAvailable - availableCount + 150);
+    const freshCodes = taoDayMa6SoKhongTrung(needCount, existingSet);
+    if (freshCodes.length > 0) {
+      const appendRows = freshCodes.map(c => [c, 'Chưa cấp', '', '', '', '', '']);
+      await sheets.spreadsheets.values.append({
+        spreadsheetId: SPREADSHEET_ACCOUNT_ID,
+        range: `'${CODE_POOL_TAB_NAME}'!A:G`,
+        valueInputOption: 'RAW',
+        requestBody: { values: appendRows }
+      });
+      rows = rows.concat(appendRows);
+    }
+  }
+  return rows;
+}
+
+async function rutMotMa6SoTuKho({ riderId, riderName, actorName, methodLabel }) {
+  return withWriteLock('KHO_MA_6_SO', async () => {
+    const rows = await damBaoTabKhoMa6SoUnlocked(30, 500);
+    let pickIdx = -1;
+    let remainingAfter = 0;
+    for (let i = 0; i < rows.length; i++) {
+      const code = String(rows[i][0] || '').trim();
+      const st = String(rows[i][1] || '').trim();
+      if (/^\d{6}$/.test(code) && st === 'Chưa cấp') {
+        if (pickIdx === -1) pickIdx = i;
+        else remainingAfter++;
+      }
+    }
+    if (pickIdx === -1) {
+      throw new Error('Kho mã 6 số tạm thời hết mã khả dụng, vui lòng bấm Nạp thêm mã!');
+    }
+
+    const pickedCode = String(rows[pickIdx][0] || '').trim();
+    const rowNum = pickIdx + 2;
+    const tsVN = new Date().toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' });
+
+    await sheets.spreadsheets.values.update({
+      spreadsheetId: SPREADSHEET_ACCOUNT_ID,
+      range: `'${CODE_POOL_TAB_NAME}'!B${rowNum}:G${rowNum}`,
+      valueInputOption: 'RAW',
+      requestBody: {
+        values: [['Đã cấp', String(riderId || ''), String(riderName || ''), tsVN, String(actorName || 'Hệ thống'), String(methodLabel || 'Cấp từ Kho 6 số')]]
+      }
+    });
+
+    return { code: pickedCode, rowNum, remainingAvailable: remainingAfter };
+  });
+}
+
+// API CHỈ SUPER ADMIN: Xem kho mã 6 số (còn lại / đã cấp cho ai / không trùng)
+app.get('/api/admin/code-pool/list', requireSuperAdmin, async (req, res) => {
+  try {
+    res.setHeader('Cache-Control', 'no-store');
+    const rows = await withWriteLock('KHO_MA_6_SO', async () => damBaoTabKhoMa6SoUnlocked(30, 500));
+    const list = rows
+      .map((r, idx) => ({
+        rowNum: idx + 2,
+        code: String(r[0] || '').trim(),
+        status: String(r[1] || 'Chưa cấp').trim(),
+        riderId: String(r[2] || '').trim(),
+        riderName: String(r[3] || '').trim(),
+        issuedAt: String(r[4] || '').trim(),
+        issuedBy: String(r[5] || '').trim(),
+        method: String(r[6] || '').trim()
+      }))
+      .filter(it => /^\d{6}$/.test(it.code));
+
+    const available = list.filter(x => x.status === 'Chưa cấp');
+    const used = list.filter(x => x.status !== 'Chưa cấp').reverse();
+
+    return res.json({
+      success: true,
+      sheetUrl: `https://docs.google.com/spreadsheets/d/${SPREADSHEET_ACCOUNT_ID}/edit`,
+      tabName: CODE_POOL_TAB_NAME,
+      stats: {
+        total: list.length,
+        available: available.length,
+        used: used.length
+      },
+      data: [...used.slice(0, 150), ...available.slice(0, 150)]
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: 'Lỗi tải Kho mã 6 số: ' + err.message });
+  }
+});
+
+// API CHỈ SUPER ADMIN: Nạp thêm dãy mã 6 số mới hoàn toàn không trùng vào Sheet KHO_MA_CAP_LAI_MK
+app.post('/api/admin/code-pool/topup', requireSuperAdmin, async (req, res) => {
+  try {
+    const count = Math.min(500, Math.max(50, parseInt(req.body?.count, 10) || 200));
+    const out = await withWriteLock('KHO_MA_6_SO', async () => {
+      const rows = await damBaoTabKhoMa6SoUnlocked(0, 500);
+      const existingSet = new Set(rows.map(r => String(r[0] || '').trim()).filter(Boolean));
+      const freshCodes = taoDayMa6SoKhongTrung(count, existingSet);
+      if (freshCodes.length > 0) {
+        const appendRows = freshCodes.map(c => [c, 'Chưa cấp', '', '', '', '', '']);
+        await sheets.spreadsheets.values.append({
+          spreadsheetId: SPREADSHEET_ACCOUNT_ID,
+          range: `'${CODE_POOL_TAB_NAME}'!A:G`,
+          valueInputOption: 'RAW',
+          requestBody: { values: appendRows }
+        });
+      }
+      const totalAvailable = rows.filter(r => String(r[1] || '').trim() === 'Chưa cấp').length + freshCodes.length;
+      return { added: freshCodes.length, totalAvailable, totalAll: rows.length + freshCodes.length };
+    });
+    return res.json({
+      success: true,
+      ...out,
+      message: `✅ Đã nạp thêm ${out.added} mã 6 số mới hoàn toàn không trùng vào sheet ${CODE_POOL_TAB_NAME}! (Tổng kho sẵn dùng: ${out.totalAvailable} mã)`
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: 'Lỗi nạp thêm mã 6 số: ' + err.message });
+  }
+});
+
+// ================= PHƯƠNG ÁN B: TỰ NHẬN MÃ 6 SỐ TỪ KHO KHI XÁC MINH 3 YẾU TỐ (ID + SĐT HỒ SƠ + BIỂN SỐ XE) =================
 function chuanHoaBienSoXeServer(raw) {
   return String(raw || '').normalize('NFC').toUpperCase().replace(/[^A-Z0-9]/g, '').trim();
 }
@@ -13641,7 +13914,8 @@ app.post('/api/auth/self-reset-password', forgotPassLimiter, async (req, res) =>
     const cleanId = String(req.body?.riderId || '').trim();
     const cleanPhone = chuanHoaSdtVN(req.body?.phone || '');
     const cleanBsx = chuanHoaBienSoXeServer(req.body?.bienSoXe || '');
-    const newPass = String(req.body?.newPassword || '').trim();
+    const usePoolCode = req.body?.usePoolCode !== false && !String(req.body?.newPassword || '').trim();
+    const customPass = String(req.body?.newPassword || '').trim();
 
     if (!cleanId || cleanId.length < 3 || cleanId.length > 20) {
       return res.status(400).json({ success: false, message: 'Vui lòng nhập đúng Mã ID Rider!' });
@@ -13652,16 +13926,18 @@ app.post('/api/auth/self-reset-password', forgotPassLimiter, async (req, res) =>
     if (!cleanBsx || cleanBsx.length < 5) {
       return res.status(400).json({ success: false, message: 'Vui lòng nhập đúng Biển số xe đã lưu trong hồ sơ (VD: 59X3-123.45)!' });
     }
-    if (newPass.length < 4 || newPass.length > 50) {
-      return res.status(400).json({ success: false, message: 'Mật khẩu mới cần từ 4 đến 50 ký tự!' });
-    }
-    if (newPass.toLowerCase() === cleanId.toLowerCase()) {
-      return res.status(400).json({ success: false, message: 'Mật khẩu mới không được trùng Mã ID! Vui lòng đặt mật khẩu bảo mật hơn.' });
+    if (!usePoolCode) {
+      if (customPass.length < 4 || customPass.length > 50) {
+        return res.status(400).json({ success: false, message: 'Mật khẩu mới cần từ 4 đến 50 ký tự!' });
+      }
+      if (customPass.toLowerCase() === cleanId.toLowerCase()) {
+        return res.status(400).json({ success: false, message: 'Mật khẩu mới không được trùng Mã ID! Vui lòng đặt mật khẩu bảo mật hơn.' });
+      }
     }
 
     const tsVN = new Date().toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' });
 
-    // Hỗ trợ test riêng trên Acc Demo 999999 (KHÔNG ghi Sheet thật)
+    // Hỗ trợ test riêng trên Acc Demo 999999 (rút mã 6 số từ Sandbox, KHÔNG chạm Sheet thật!)
     if (isDemoRiderId(cleanId)) {
       const demoPhone = chuanHoaSdtVN(demoRiderSandbox.phone || '0909999999');
       const demoBsx = chuanHoaBienSoXeServer(demoRiderSandbox.bienSoXe || '59T1-999.99');
@@ -13671,16 +13947,18 @@ app.post('/api/auth/self-reset-password', forgotPassLimiter, async (req, res) =>
           message: `🧪 [ACC DEMO 999999] Thông tin xác minh 3 yếu tố chưa khớp! (Gợi ý test: SĐT ${demoPhone} • BSX ${demoRiderSandbox.bienSoXe})`
         });
       }
+      const demoCode6 = usePoolCode ? rutMa6SoDemoSandbox() : customPass;
       recordDemoSandboxEvent({
         category: 'MAT_KHAU',
-        title: 'Tự đặt lại MK thành công bằng 3 yếu tố (Test)',
-        summary: `ID: ${DEMO_RIDER_ID} • Khớp SĐT ${demoPhone} + BSX ${demoRiderSandbox.bienSoXe} → MK mới (Demo vẫn giữ test1234 để tiện test lại)`,
-        payload: { method: 'SELF_3_FACTOR', phone: cleanPhone, bienSoXe: req.body?.bienSoXe }
+        title: `Tự nhận mã 6 số duy nhất [${demoCode6}] (3 yếu tố • Test)`,
+        summary: `ID: ${DEMO_RIDER_ID} • Khớp SĐT ${demoPhone} + BSX ${demoRiderSandbox.bienSoXe} → Mã 6 số test: ${demoCode6} (Demo vẫn giữ test1234 để tiện test lại)`,
+        payload: { method: 'SELF_3_FACTOR_POOL6', issuedPassword: demoCode6, phone: cleanPhone }
       });
       return res.json({
         success: true,
         isDemo: true,
-        message: '🧪 [CHẾ ĐỘ TEST DEMO] Xác minh 3 yếu tố (ID + SĐT + Biển số xe) KHỚP 100%! Super Admin đã thấy nhật ký test trong Hộp Kiểm Thử (MK acc demo giữ nguyên test1234).'
+        issuedPassword: demoCode6,
+        message: `🧪 [CHẾ ĐỘ TEST DEMO] Xác minh 3 yếu tố KHỚP 100%! Hệ thống cấp mã 6 số duy nhất [${demoCode6}] (không trùng, không chạm Sheet thật; MK acc demo giữ nguyên test1234).`
       });
     }
 
@@ -13697,7 +13975,7 @@ app.post('/api/auth/self-reset-password', forgotPassLimiter, async (req, res) =>
           body: {
             success: false,
             needAdminRequest: true,
-            message: 'Tài khoản này chưa có đủ thông tin SĐT & Biển số xe trên hệ thống để tự đặt lại. Vui lòng chuyển sang mục "Gửi Admin cấp lại"!'
+            message: 'Tài khoản này chưa có đủ thông tin SĐT & Biển số xe trên hệ thống để tự nhận mã 6 số. Vui lòng chuyển sang mục "Gửi Admin cấp mã"!'
           }
         };
       }
@@ -13712,23 +13990,35 @@ app.post('/api/auth/self-reset-password', forgotPassLimiter, async (req, res) =>
           body: {
             success: false,
             needAdminRequest: true,
-            message: 'Hồ sơ của bạn chưa lưu đủ cả Số điện thoại và Biển số xe nên chưa thể tự mở khóa. Hãy chuyển sang tab "Gửi Admin cấp lại" để Phúc Anh hỗ trợ ngay!'
+            message: 'Hồ sơ của bạn chưa lưu đủ cả Số điện thoại và Biển số xe nên chưa thể tự nhận mã 6 số. Hãy chuyển sang tab "Gửi Admin cấp mã" để Phúc Anh hỗ trợ ngay!'
           }
         };
       }
 
-      // Chống dò thông tin: chỉ báo chung khi sai SĐT hoặc sai Biển số xe
       if (cleanPhone !== savedPhone || cleanBsx !== savedBsx) {
         return {
           status: 401,
           body: {
             success: false,
-            message: 'Thông tin xác minh (Mã ID, Số điện thoại hoặc Biển số xe) không khớp với hồ sơ! Vui lòng kiểm tra lại hoặc dùng mục "Gửi Admin cấp lại".'
+            message: 'Thông tin xác minh (Mã ID, Số điện thoại hoặc Biển số xe) không khớp với hồ sơ! Vui lòng kiểm tra lại hoặc dùng mục "Gửi Admin cấp mã".'
           }
         };
       }
 
-      const hashedPass = await bcrypt.hash(newPass, 10);
+      let finalIssuedPass = customPass;
+      let remainingPoolCodes = null;
+      if (usePoolCode) {
+        const drawn = await rutMotMa6SoTuKho({
+          riderId: cleanId,
+          riderName,
+          actorName: 'Tự nhận (3 yếu tố)',
+          methodLabel: 'Rider tự nhận 3 yếu tố (Kho 6 số)'
+        });
+        finalIssuedPass = drawn.code;
+        remainingPoolCodes = drawn.remainingAvailable;
+      }
+
+      const hashedPass = await bcrypt.hash(finalIssuedPass, 10);
       await sheets.spreadsheets.values.update({
         spreadsheetId: SPREADSHEET_ACCOUNT_ID,
         range: `'ACCOUNT_RIDER'!B${foundIdx + 2}`,
@@ -13740,13 +14030,12 @@ app.post('/api/auth/self-reset-password', forgotPassLimiter, async (req, res) =>
       cachedRiderDataResponse = null;
       cachedRiderDetailPack = null;
 
-      // Ghi audit log nền về YEU_CAU_QUEN_MK & báo Super Admin qua Push để kiểm soát 100%
       const fpAutoId = `FP3F_${Date.now().toString(36).toUpperCase()}`;
       hotStore.enqueueSheetSync({
         key: `fp3f:${cleanId}:${Date.now()}`,
-        label: `Audit tự cấp MK 3 yếu tố (${cleanId})`,
+        label: `Audit tự nhận mã 6 số 3 yếu tố (${cleanId})`,
         fn: async () => {
-          await autoResolvePendingForgotPassForRider(cleanId, 'Tự đặt lại (3 yếu tố)', 'Hệ thống 3 yếu tố').catch(() => {});
+          await autoResolvePendingForgotPassForRider(cleanId, usePoolCode ? 'Tự nhận mã 6 số (3 yếu tố)' : 'Tự đặt lại (3 yếu tố)', 'Hệ thống Kho 6 số').catch(() => {});
           await withWriteLock('YEU_CAU_QUEN_MK', async () => {
             await damBaoTabQuenMatKhau();
             await sheets.spreadsheets.values.append({
@@ -13754,7 +14043,7 @@ app.post('/api/auth/self-reset-password', forgotPassLimiter, async (req, res) =>
               range: `'${FORGOT_PASS_TAB_NAME}'!A:J`,
               valueInputOption: 'RAW',
               requestBody: {
-                values: [[fpAutoId, tsVN, cleanId, riderName, cleanPhone, '✅ Khớp 3 yếu tố (ID+SĐT+BSX)', 'Rider tự đặt lại MK', 'Tự đặt lại (3 yếu tố)', 'Hệ thống 3 yếu tố', tsVN]]
+                values: [[fpAutoId, tsVN, cleanId, riderName, cleanPhone, '✅ Khớp 3 yếu tố (ID+SĐT+BSX)', usePoolCode ? 'Tự nhận mã 6 số từ Kho' : 'Rider tự đặt lại MK', usePoolCode ? 'Tự nhận mã 6 số (3 yếu tố)' : 'Tự đặt lại (3 yếu tố)', 'Hệ thống Kho 6 số', tsVN]]
               }
             });
             lastForgotPassCountTime = 0;
@@ -13763,9 +14052,9 @@ app.post('/api/auth/self-reset-password', forgotPassLimiter, async (req, res) =>
       });
 
       guiThongBaoPushHaiChieu('SUPER_ADMIN', '', {
-        title: `⚡ Rider ${riderName} (${cleanId}) vừa tự đặt lại MK!`,
-        body: `Đã xác minh khớp 3 yếu tố (ID + SĐT ${cleanPhone} + Biển số xe) lúc ${tsVN}.`,
-        url: '/quan-ly-tai-khoan?tab=forgot',
+        title: `🎟️ Rider ${riderName} (${cleanId}) tự nhận mã 6 số!`,
+        body: `Khớp 3 yếu tố (ID + SĐT ${cleanPhone} + BSX) lúc ${tsVN}${remainingPoolCodes !== null ? ` • Kho còn ${remainingPoolCodes} mã` : ''}.`,
+        url: '/quan-ly-tai-khoan?tab=pool',
         tag: `kv2-selfreset-${cleanId}`
       });
 
@@ -13773,15 +14062,19 @@ app.post('/api/auth/self-reset-password', forgotPassLimiter, async (req, res) =>
         status: 200,
         body: {
           success: true,
-          message: '🎉 Xác minh 3 yếu tố thành công! Mật khẩu mới của bạn đã có hiệu lực ngay lập tức — hãy quay lại đăng nhập nhé!'
+          issuedPassword: finalIssuedPass,
+          remainingPoolCodes,
+          message: usePoolCode
+            ? `🎉 Xác minh 3 yếu tố thành công! Hệ thống đã cấp cho bạn mã mật khẩu 6 số riêng duy nhất (không trùng ai): ${finalIssuedPass}. Bạn dùng đúng 6 số này để đăng nhập ngay nhé!`
+            : '🎉 Xác minh 3 yếu tố thành công! Mật khẩu mới của bạn đã có hiệu lực ngay lập tức — hãy quay lại đăng nhập nhé!'
         }
       };
     });
 
     return res.status(out.status).json(out.body);
   } catch (err) {
-    console.error('Lỗi tự đặt lại MK 3 yếu tố:', err.message);
-    return res.status(500).json({ success: false, message: 'Lỗi xử lý đặt lại mật khẩu: ' + err.message });
+    console.error('Lỗi tự nhận mã 6 số 3 yếu tố:', err.message);
+    return res.status(500).json({ success: false, message: 'Lỗi xử lý cấp mã mật khẩu: ' + err.message });
   }
 });
 
@@ -15502,7 +15795,8 @@ const server = app.listen(PORT, '0.0.0.0', () => {
         })(),
         triggerHangHoaComputeBackground(),
         triggerPerformanceComputeBackground(),
-        damBaoSheetViPhamHeaders()
+        damBaoSheetViPhamHeaders(),
+        withWriteLock('KHO_MA_6_SO', () => damBaoTabKhoMa6SoUnlocked(30, 500))
       ]).catch(() => {});
     }, 1800);
   }

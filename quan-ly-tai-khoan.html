@@ -243,6 +243,9 @@
         <button type="button" id="btnTabForgot" class="kv2-chip chip-red" onclick="switchAccTab('FORGOT')">
           <i class="bi bi-key-fill"></i>Yêu cầu Quên MK (<span id="cntTabForgot">0</span>)
         </button>
+        <button type="button" id="btnTabPool" class="kv2-chip chip-green" onclick="switchAccTab('POOL')">
+          <i class="bi bi-ticket-perforated-fill"></i>Kho Mã 6 Số (<span id="cntTabPool">0</span>)
+        </button>
         <button type="button" id="btnTabFte" class="kv2-chip chip-blue" onclick="switchAccTab('FTE')">
           <i class="bi bi-person-badge-fill"></i>Tài khoản FTE (<span id="cntTabFte">0</span>)
         </button>
@@ -270,6 +273,23 @@
       <button type="button" data-fp="PENDING" onclick="setForgotFilter('PENDING')" class="kv2-chip chip-red is-active fp-chip">🔔 Đang chờ cấp lại</button>
       <button type="button" data-fp="RESOLVED" onclick="setForgotFilter('RESOLVED')" class="kv2-chip chip-green fp-chip">✅ Đã xử lý</button>
       <button type="button" data-fp="ALL" onclick="setForgotFilter('ALL')" class="kv2-chip fp-chip">Tất cả yêu cầu</button>
+    </div>
+
+    <!-- BỘ LỌC NHANH KHO MÃ 6 SỐ DUY NHẤT -->
+    <div id="barPoolFilters" class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2 d-none">
+      <div class="d-flex flex-wrap gap-2">
+        <button type="button" data-pl="ALL" onclick="setPoolFilter('ALL')" class="kv2-chip is-active pl-chip">Tất cả</button>
+        <button type="button" data-pl="AVAILABLE" onclick="setPoolFilter('AVAILABLE')" class="kv2-chip chip-green pl-chip">🟢 Chưa cấp (<span id="cntPoolAvail">0</span>)</button>
+        <button type="button" data-pl="USED" onclick="setPoolFilter('USED')" class="kv2-chip chip-red pl-chip">🔒 Đã cấp (<span id="cntPoolUsed">0</span>)</button>
+      </div>
+      <div class="d-flex flex-wrap gap-2">
+        <a id="lnkOpenCodePoolSheet" href="#" target="_blank" class="btn btn-sm btn-outline-success fw-bold py-1 px-2 d-none" style="font-size:0.75rem;">
+          <i class="bi bi-file-earmark-spreadsheet-fill me-1"></i>Mở Sheet KHO_MA_CAP_LAI_MK
+        </a>
+        <button type="button" class="btn btn-sm btn-success fw-bold py-1 px-3" id="btnTopupCodePool" style="font-size:0.75rem;" onclick="topupCodePool(200)">
+          <i class="bi bi-plus-circle-fill me-1"></i>Nạp thêm 200 mã 6 số (Không trùng)
+        </button>
+      </div>
     </div>
 
     <!-- BỘ LỌC NHANH HỘP GÓP Ý WEB & VẬN HÀNH -->
@@ -337,6 +357,35 @@
     <div id="panelForgotList" class="d-none">
       <div id="forgotListWrap" class="d-flex flex-column gap-2">
         <div class="card border-0 shadow-sm p-4 text-center text-muted">Đang tải danh sách yêu cầu Quên mật khẩu...</div>
+      </div>
+    </div>
+
+    <!-- DANH SÁCH KHO MÃ 6 SỐ CẤP LẠI MẬT KHẨU (KHÔNG TRÙNG) -->
+    <div id="panelPoolList" class="d-none">
+      <div class="alert alert-success border-success-subtle py-2 px-3 small mb-2" style="border-radius:12px;">
+        <i class="bi bi-shield-lock-fill text-success me-1"></i>
+        <b>Cơ chế chống trùng tuyệt đối:</b> Mọi mã 6 số trên tab <code>KHO_MA_CAP_LAI_MK</code> đều giữ nguyên số <b>0</b> ở đầu (định dạng TEXT). Mỗi khi cấp cho Rider (Admin cấp hoặc Rider tự nhận 3 yếu tố), mã sẽ khóa vĩnh viễn thành <b>Đã cấp</b> — không bao giờ cấp trùng cho người khác. Khi còn &lt;30 mã, hệ thống tự sinh thêm 200 mã mới!
+      </div>
+      <div class="card border-0 shadow-sm rounded-4 overflow-hidden">
+        <div class="table-responsive" style="max-height: calc(100vh - 340px); overflow-y: auto;">
+          <table class="table table-hover table-bordered align-middle mb-0 text-center">
+            <thead class="table-dark sticky-top">
+              <tr>
+                <th style="width: 50px;">#</th>
+                <th style="width: 110px;">Mã 6 Số</th>
+                <th style="width: 110px;">Trạng Thái</th>
+                <th style="width: 95px;">Mã Rider</th>
+                <th class="text-start">Họ và Tên</th>
+                <th style="width: 155px;">Thời Gian Cấp</th>
+                <th style="width: 140px;">Người Cấp</th>
+                <th class="text-start">Hình Thức</th>
+              </tr>
+            </thead>
+            <tbody id="tbodyCodePool">
+              <tr><td colspan="8" class="py-4 text-muted">Đang tải Kho mã 6 số...</td></tr>
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>
 
@@ -445,10 +494,12 @@
     let allFtes = [];
     let allFeedbacks = [];
     let allForgotReqs = [];
+    let allPoolCodes = [];
     let currentAccTab = 'RIDER';
     let currentRiderFilter = 'ALL';
     let currentFeedbackFilter = 'ALL';
     let currentForgotFilter = 'PENDING';
+    let currentPoolFilter = 'ALL';
     let issueTarget = null; // { type: 'RIDER' | 'FTE' | 'FORGOT', id, name, forgotId, forgotRowIndex }
     let editInfoRiderId = '';
 
@@ -484,6 +535,7 @@
 
         loadFeedbacksData();
         loadForgotPassData();
+        loadCodePoolData();
         loadHotStoreStatus();
         renderActiveTab();
       } catch (err) {
@@ -553,8 +605,80 @@
       renderActiveTab();
     }
 
+    async function loadCodePoolData() {
+      try {
+        const res = await fetch('/api/admin/code-pool/list', { credentials: 'same-origin', cache: 'no-store' });
+        const data = await res.json();
+        if (res.ok && data.success) {
+          allPoolCodes = data.data || [];
+          const avail = data.stats?.available ?? 0;
+          const used = data.stats?.used ?? 0;
+          document.getElementById('cntTabPool').innerText = `${avail} còn`;
+          document.getElementById('cntPoolAvail').innerText = String(avail);
+          document.getElementById('cntPoolUsed').innerText = String(used);
+          const lnk = document.getElementById('lnkOpenCodePoolSheet');
+          if (lnk && data.sheetUrl) { lnk.href = data.sheetUrl; lnk.classList.remove('d-none'); }
+          if (currentAccTab === 'POOL') renderActiveTab();
+        }
+      } catch (e) {}
+    }
+
+    function setPoolFilter(f) {
+      currentPoolFilter = f;
+      document.querySelectorAll('#barPoolFilters .pl-chip').forEach(btn => {
+        btn.classList.toggle('is-active', btn.getAttribute('data-pl') === f);
+      });
+      renderActiveTab();
+    }
+
+    async function topupCodePool(count = 200) {
+      const btn = document.getElementById('btnTopupCodePool');
+      if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Đang tạo mã...'; }
+      try {
+        const res = await fetch('/api/admin/code-pool/topup', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'same-origin',
+          body: JSON.stringify({ count })
+        });
+        const data = await res.json();
+        if (res.ok && data.success) {
+          alert(data.message);
+          loadCodePoolData();
+        } else alert('❌ ' + (data.message || 'Lỗi nạp thêm mã 6 số!'));
+      } catch (e) { alert('❌ Lỗi kết nối!'); }
+      finally {
+        if (btn) { btn.disabled = false; btn.innerHTML = '<i class="bi bi-plus-circle-fill me-1"></i>Nạp thêm 200 mã 6 số (Không trùng)'; }
+      }
+    }
+
+    async function issuePool6Rider(id, name) {
+      if (!confirm(`🎟️ Rút 1 mã 6 số duy nhất (không trùng) từ Sheet KHO_MA_CAP_LAI_MK để cấp mật khẩu mới cho Rider ${name} (${id})?`)) return;
+      try {
+        const res = await fetch('/api/admin/reset-rider-password', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'same-origin',
+          body: JSON.stringify({ riderId: id, mode: 'POOL_6_DIGITS' })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) return alert('❌ ' + (data.message || 'Lỗi cấp mã 6 số từ Kho!'));
+        showResultModal(
+          `Rider ${data.riderName} (ID: ${data.riderId})`,
+          data.issuedPassword,
+          `🎟️ Đã rút mã 6 số duy nhất từ Kho (khóa không cấp trùng • còn ${data.remainingPoolCodes ?? '—'} mã)`,
+          data.zaloMessage
+        );
+        loadAccountsData(false);
+      } catch (e) {
+        alert('❌ Lỗi kết nối máy chủ!');
+      }
+    }
+
     async function resolveForgotQuick(id, rowIndex, riderId, riderName, action) {
-      if (action === 'RESET_DEFAULT') {
+      if (action === 'ISSUE_POOL_6') {
+        if (!confirm(`🎟️ Rút 1 mã 6 số duy nhất từ Kho KHO_MA_CAP_LAI_MK để cấp cho ${riderName} (${riderId}) và hoàn tất yêu cầu Quên MK?`)) return;
+      } else if (action === 'RESET_DEFAULT') {
         if (!confirm(`🔄 Xác nhận Reset mật khẩu của ${riderName} (${riderId}) về mặc định = ${riderId} và hoàn tất yêu cầu Quên MK này?`)) return;
       } else if (action === 'DISMISS') {
         if (!confirm(`Xác nhận đánh dấu HỦY yêu cầu Quên MK của ${riderName} (${riderId})?`)) return;
@@ -569,11 +693,15 @@
         const data = await res.json();
         if (!res.ok || !data.success) return alert('❌ ' + (data.message || 'Lỗi xử lý yêu cầu Quên MK!'));
         if (data.issuedPassword) {
-          showResultModal(`${data.riderName} (ID: ${data.riderId})`, data.issuedPassword, 'Đã đặt về mặc định = Mã ID & đóng yêu cầu Quên MK', data.zaloMessage);
+          const noteTxt = action === 'ISSUE_POOL_6'
+            ? `🎟️ Đã rút mã 6 số duy nhất từ Kho (không trùng • còn ${data.remainingPoolCodes ?? '—'} mã) & đóng yêu cầu`
+            : 'Đã đặt về mặc định = Mã ID & đóng yêu cầu Quên MK';
+          showResultModal(`${data.riderName} (ID: ${data.riderId})`, data.issuedPassword, noteTxt, data.zaloMessage);
         } else {
           alert('✅ ' + data.message);
         }
         loadForgotPassData();
+        loadCodePoolData();
         loadAccountsData(false);
       } catch (e) {
         alert('❌ Lỗi kết nối máy chủ!');
@@ -606,18 +734,22 @@
       currentAccTab = tab;
       const isR = tab === 'RIDER';
       const isFp = tab === 'FORGOT';
+      const isPl = tab === 'POOL';
       const isF = tab === 'FTE';
       const isFb = tab === 'FEEDBACK';
       document.getElementById('panelRiderList').classList.toggle('d-none', !isR);
       document.getElementById('barRiderFilters').classList.toggle('d-none', !isR);
       document.getElementById('panelForgotList').classList.toggle('d-none', !isFp);
       document.getElementById('barForgotFilters').classList.toggle('d-none', !isFp);
+      document.getElementById('panelPoolList').classList.toggle('d-none', !isPl);
+      document.getElementById('barPoolFilters').classList.toggle('d-none', !isPl);
       document.getElementById('panelFteList').classList.toggle('d-none', !isF);
       document.getElementById('panelFeedbackList').classList.toggle('d-none', !isFb);
       document.getElementById('barFeedbackFilters').classList.toggle('d-none', !isFb);
 
       document.getElementById('btnTabRider').classList.toggle('is-active', isR);
       document.getElementById('btnTabForgot').classList.toggle('is-active', isFp);
+      document.getElementById('btnTabPool').classList.toggle('is-active', isPl);
       document.getElementById('btnTabFte').classList.toggle('is-active', isF);
       document.getElementById('btnTabFeedback').classList.toggle('is-active', isFb);
       renderActiveTab();
@@ -696,11 +828,14 @@
               <td class="font-monospace fw-bold ${r.phone ? 'text-success' : 'text-danger'}">${esc(r.phone || 'Chưa có')}</td>
               <td>${passBadgeHtml(r.passwordStatus)}</td>
               <td class="text-nowrap">
-                <button type="button" class="btn btn-xs btn-outline-warning text-dark fw-bold py-1 px-2 me-1" style="font-size:0.74rem;" onclick="resetDefaultRider('${safeId}','${safeName}')" title="Đặt lại MK = Mã ID và ép Rider tự đổi MK mới">
-                  <i class="bi bi-arrow-counterclockwise me-1"></i>Reset = ID
+                <button type="button" class="btn btn-xs btn-success fw-bold py-1 px-2 me-1" style="font-size:0.74rem;" onclick="issuePool6Rider('${safeId}','${safeName}')" title="Rút 1 mã 6 số duy nhất (không trùng) từ Sheet KHO_MA_CAP_LAI_MK">
+                  <i class="bi bi-ticket-perforated-fill me-1"></i>Cấp mã 6 số
                 </button>
-                <button type="button" class="btn btn-xs btn-primary fw-bold py-1 px-2 me-1" style="font-size:0.74rem;" onclick="openIssueModal('RIDER','${safeId}','${safeName}')">
-                  <i class="bi bi-key-fill me-1"></i>Cấp MK mới
+                <button type="button" class="btn btn-xs btn-outline-primary fw-bold py-1 px-2 me-1" style="font-size:0.74rem;" onclick="openIssueModal('RIDER','${safeId}','${safeName}')" title="Nhập mật khẩu tùy chọn">
+                  <i class="bi bi-key-fill"></i>
+                </button>
+                <button type="button" class="btn btn-xs btn-outline-warning text-dark fw-bold py-1 px-2 me-1" style="font-size:0.74rem;" onclick="resetDefaultRider('${safeId}','${safeName}')" title="Đặt lại MK = Mã ID và ép Rider tự đổi MK mới">
+                  <i class="bi bi-arrow-counterclockwise"></i>
                 </button>
                 <button type="button" class="btn btn-xs btn-outline-secondary py-1 px-2" style="font-size:0.74rem;" onclick="openEditRiderInfo('${safeId}')" title="Sửa SĐT / Quận ở / Biển số xe">
                   <i class="bi bi-pencil-square"></i>
@@ -723,11 +858,14 @@
                 <div>${passBadgeHtml(r.passwordStatus)}</div>
               </div>
               <div class="d-flex gap-1 mt-2 pt-2 border-top">
-                <button type="button" class="btn btn-sm btn-outline-warning text-dark fw-bold flex-fill py-1" style="font-size:0.74rem;" onclick="resetDefaultRider('${safeId}','${safeName}')">
-                  <i class="bi bi-arrow-counterclockwise me-1"></i>Reset = ID
+                <button type="button" class="btn btn-sm btn-success fw-bold flex-fill py-1" style="font-size:0.74rem;" onclick="issuePool6Rider('${safeId}','${safeName}')">
+                  <i class="bi bi-ticket-perforated-fill me-1"></i>Cấp mã 6 số
                 </button>
-                <button type="button" class="btn btn-sm btn-primary fw-bold flex-fill py-1" style="font-size:0.74rem;" onclick="openIssueModal('RIDER','${safeId}','${safeName}')">
-                  <i class="bi bi-key-fill me-1"></i>Cấp MK mới
+                <button type="button" class="btn btn-sm btn-outline-primary fw-bold py-1 px-2" style="font-size:0.74rem;" onclick="openIssueModal('RIDER','${safeId}','${safeName}')">
+                  <i class="bi bi-key-fill"></i>
+                </button>
+                <button type="button" class="btn btn-sm btn-outline-warning text-dark fw-bold py-1 px-2" style="font-size:0.74rem;" onclick="resetDefaultRider('${safeId}','${safeName}')">
+                  <i class="bi bi-arrow-counterclockwise"></i>
                 </button>
                 <button type="button" class="btn btn-sm btn-outline-secondary py-1 px-2" style="font-size:0.74rem;" onclick="openEditRiderInfo('${safeId}')">
                   <i class="bi bi-pencil-square"></i>
@@ -838,14 +976,17 @@
               ${it.note ? `<div class="p-2 rounded bg-light border small text-dark mb-2"><i class="bi bi-chat-left-text text-primary me-1"></i><b>Ghi chú Rider:</b> ${esc(it.note)}</div>` : ''}
               ${isPending ? `
                 <div class="d-flex flex-wrap justify-content-end gap-1 pt-2 border-top">
+                  <button type="button" class="btn btn-sm btn-success fw-bold py-1 px-3 shadow-sm" style="font-size:0.76rem;" onclick="resolveForgotQuick('${safeId}', ${it.rowIndex}, '${safeRid}', '${safeName}', 'ISSUE_POOL_6')">
+                    <i class="bi bi-ticket-perforated-fill me-1"></i>Cấp mã 6 số từ Kho &amp; Copy Zalo
+                  </button>
+                  <button type="button" class="btn btn-sm btn-outline-primary fw-bold py-1 px-2" style="font-size:0.76rem;" onclick="openIssueForForgot('${safeId}', ${it.rowIndex}, '${safeRid}', '${safeName}')">
+                    <i class="bi bi-key-fill me-1"></i>Nhập MK tay
+                  </button>
                   <button type="button" class="btn btn-sm btn-outline-warning text-dark fw-bold py-1 px-2" style="font-size:0.76rem;" onclick="resolveForgotQuick('${safeId}', ${it.rowIndex}, '${safeRid}', '${safeName}', 'RESET_DEFAULT')">
-                    <i class="bi bi-arrow-counterclockwise me-1"></i>Reset = ID &amp; Copy Zalo
+                    <i class="bi bi-arrow-counterclockwise me-1"></i>Reset = ID
                   </button>
-                  <button type="button" class="btn btn-sm btn-primary fw-bold py-1 px-3" style="font-size:0.76rem;" onclick="openIssueForForgot('${safeId}', ${it.rowIndex}, '${safeRid}', '${safeName}')">
-                    <i class="bi bi-key-fill me-1"></i>Cấp MK 6 số &amp; Copy Zalo
-                  </button>
-                  <button type="button" class="btn btn-sm btn-outline-success fw-bold py-1 px-2" style="font-size:0.76rem;" onclick="resolveForgotQuick('${safeId}', ${it.rowIndex}, '${safeRid}', '${safeName}', 'MARK_DONE')">
-                    <i class="bi bi-check2-circle me-1"></i>Đã xử lý
+                  <button type="button" class="btn btn-sm btn-outline-secondary fw-bold py-1 px-2" style="font-size:0.76rem;" onclick="resolveForgotQuick('${safeId}', ${it.rowIndex}, '${safeRid}', '${safeName}', 'MARK_DONE')">
+                    <i class="bi bi-check2-circle me-1"></i>Đóng
                   </button>
                 </div>
               ` : `
@@ -854,6 +995,34 @@
                 </div>
               `}
             </div>`;
+        }).join('');
+      } else if (currentAccTab === 'POOL') {
+        const tbody = document.getElementById('tbodyCodePool');
+        const filteredPl = allPoolCodes.filter(it => {
+          const isAvail = it.status === 'Chưa cấp';
+          if (currentPoolFilter === 'AVAILABLE' && !isAvail) return false;
+          if (currentPoolFilter === 'USED' && isAvail) return false;
+          if (kwTokens.length === 0) return true;
+          const hay = norm(`${it.code} ${it.status} ${it.riderId} ${it.riderName} ${it.issuedBy} ${it.method}`);
+          return kwTokens.every(tk => hay.includes(tk));
+        });
+        if (filteredPl.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="8" class="py-4 text-muted">Không có mã 6 số nào khớp bộ lọc.</td></tr>';
+          return;
+        }
+        tbody.innerHTML = filteredPl.slice(0, 200).map((it, idx) => {
+          const isAvail = it.status === 'Chưa cấp';
+          return `
+            <tr class="${isAvail ? '' : 'table-light'}">
+              <td class="text-muted small">${idx + 1}</td>
+              <td class="font-monospace fw-bold fs-6 ${isAvail ? 'text-success' : 'text-secondary text-decoration-line-through'}">${esc(it.code)}</td>
+              <td><span class="badge ${isAvail ? 'bg-success' : 'bg-secondary'}">${esc(it.status)}</span></td>
+              <td class="font-monospace fw-bold text-primary">${esc(it.riderId || '—')}</td>
+              <td class="text-start fw-semibold">${esc(it.riderName || '—')}</td>
+              <td class="font-monospace small text-muted">${esc(it.issuedAt || '—')}</td>
+              <td class="small">${esc(it.issuedBy || '—')}</td>
+              <td class="text-start small text-muted">${esc(it.method || '—')}</td>
+            </tr>`;
         }).join('');
       } else {
         const wrap = document.getElementById('feedbackListWrap');
@@ -1050,6 +1219,7 @@
 
     const _urlTab = new URLSearchParams(window.location.search).get('tab');
     if (_urlTab === 'forgot') currentAccTab = 'FORGOT';
+    else if (_urlTab === 'pool') currentAccTab = 'POOL';
     else if (_urlTab === 'feedback') currentAccTab = 'FEEDBACK';
     else if (_urlTab === 'fte') currentAccTab = 'FTE';
     switchAccTab(currentAccTab);
