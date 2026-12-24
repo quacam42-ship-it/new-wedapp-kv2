@@ -5649,7 +5649,8 @@ function damBaoModalPreviewOffTuanSau() {
       }
       .pv-compact-table {
         width: 100%;
-        table-layout: auto;
+        min-width: 1020px;
+        table-layout: fixed;
         font-size: 11.5px !important;
       }
       .pv-compact-table th,
@@ -5657,16 +5658,18 @@ function damBaoModalPreviewOffTuanSau() {
         padding: 4px 5px !important;
         vertical-align: middle !important;
       }
-      .pv-compact-table td.pv-day-cell {
-        width: 68px;
-        min-width: 62px;
-        max-width: 78px;
+      .pv-compact-table td.pv-name-cell,
+      .pv-compact-table td.pv-ward-cell {
+        overflow: hidden;
+        text-overflow: ellipsis;
         white-space: nowrap;
       }
+      .pv-compact-table td.pv-day-cell {
+        white-space: nowrap;
+        overflow: hidden;
+      }
       .pv-compact-table td.pv-action-cell {
-        width: 168px;
-        min-width: 156px;
-        max-width: 185px;
+        overflow: hidden;
       }
       .pv-day-pill {
         display: inline-flex;
@@ -6505,14 +6508,39 @@ function tachNhanNganDonPreview(req) {
   };
 }
 
-// Kiểm tra 1 Rider đã duyệt FULL tuần (đối chiếu cả rd.approvedFullDays lẫn Log FULL từ API)
-function layThongTinFullDaDuyetCuaRiderTrongTuan(rd, weekDays) {
+// Tự động nhận diện ngày Lễ chung toàn trạm (>= 75% tổng Rider KV2 đều OFF trên Sheet, VD: Tết Dương lịch 01/01)
+function layTapNgayLeChungToanTram(weekDays, ridersListRef) {
+  const holidaySet = new Set();
+  const list = Array.isArray(ridersListRef) && ridersListRef.length > 0
+    ? ridersListRef
+    : ((typeof ridersData !== 'undefined' && ridersData.length > 0) ? ridersData : (window.ridersData || []));
+  if (list.length < 20 || !Array.isArray(weekDays)) return holidaySet;
+  const threshold = Math.floor(list.length * 0.75);
+  weekDays.forEach(wd => {
+    const dd = wd.ddmm || wd.dateStr || wd.date;
+    if (!dd) return;
+    let cnt = 0;
+    for (let i = 0; i < list.length; i++) {
+      const rd = list[i];
+      const sv = rd.dailySchedule ? (rd.dailySchedule[wd.date] || rd.dailySchedule[dd] || '') : '';
+      if (String(sv).toLowerCase().includes('off')) cnt++;
+    }
+    if (cnt >= threshold) holidaySet.add(dd);
+  });
+  return holidaySet;
+}
+
+// Kiểm tra 1 Rider đã duyệt FULL tuần (đối chiếu cả rd.approvedFullDays lẫn Log FULL từ API, không tính ngày lễ chung toàn trạm)
+function layThongTinFullDaDuyetCuaRiderTrongTuan(rd, weekDays, companyHolidaySet = null) {
   if (!rd || !Array.isArray(weekDays) || weekDays.length === 0) return null;
-  const hasSheetOff = weekDays.some(wd => {
-    const sv = rd.dailySchedule ? (rd.dailySchedule[wd.date] || rd.dailySchedule[wd.ddmm] || '') : '';
+  const holSet = companyHolidaySet || layTapNgayLeChungToanTram(weekDays);
+  const hasPersonalSheetOff = weekDays.some(wd => {
+    const dd = wd.ddmm || wd.dateStr || wd.date;
+    if (holSet.has(dd)) return false;
+    const sv = rd.dailySchedule ? (rd.dailySchedule[wd.date] || rd.dailySchedule[dd] || '') : '';
     return String(sv).toLowerCase().includes('off');
   });
-  if (hasSheetOff) return null;
+  if (hasPersonalSheetOff) return null;
   for (const wd of weekDays) {
     if (rd.approvedFullDays && rd.approvedFullDays[wd.ddmm]) {
       return rd.approvedFullDays[wd.ddmm];
@@ -6774,6 +6802,7 @@ window.renderPreviewOffTuanSau = function() {
   pendingByRider[rId].push({ ...req, isFullReq, inWeekDates, loaiReq, lyDoClean, meta: parsedMeta });
 });
 
+  const companyHolidaySet = layTapNgayLeChungToanTram(weekDays, ridersData);
   const groupsMap = {};
   const groupOrder = [];
   let kpiAllRiders = 0;
@@ -6795,17 +6824,18 @@ window.renderPreviewOffTuanSau = function() {
     }
 
     const rdReqs = pendingByRider[String(rd.id).trim()] || [];
-    const hasAnySheetOff = weekDays.some(wd => {
+    const hasPersonalSheetOff = weekDays.some(wd => {
+      if (companyHolidaySet.has(wd.ddmm)) return false;
       const sv = rd.dailySchedule ? (rd.dailySchedule[wd.date] || rd.dailySchedule[wd.ddmm] || '') : '';
       return String(sv).toLowerCase().includes('off');
     });
-    const hasAnyPendOff = rdReqs.some(rq => !rq.isFullReq);
+    const hasPersonalPendOff = rdReqs.some(rq => !rq.isFullReq && rq.inWeekDates.some(d => !companyHolidaySet.has(d)));
     const fullReqObj = rdReqs.find(rq => rq.isFullReq);
-    const approvedFullObj = !hasAnySheetOff ? layThongTinFullDaDuyetCuaRiderTrongTuan(rd, weekDays) : null;
+    const approvedFullObj = !hasPersonalSheetOff ? layThongTinFullDaDuyetCuaRiderTrongTuan(rd, weekDays, companyHolidaySet) : null;
 
     let weekStatus = 'UNREG';
-    if (hasAnySheetOff || hasAnyPendOff) weekStatus = 'OFF';
-    else if (approvedFullObj || fullReqObj) weekStatus = 'FULL';
+    if (approvedFullObj || fullReqObj) weekStatus = 'FULL';
+    else if (hasPersonalSheetOff || hasPersonalPendOff) weekStatus = 'OFF';
 
     kpiAllRiders++;
     if (weekStatus === 'OFF') kpiOffRiders++;
@@ -6859,7 +6889,9 @@ window.renderPreviewOffTuanSau = function() {
       mkChip('OFF', '📅 Có OFF', kpiOffRiders, 'bg-danger'),
       mkChip('FULL', '💚 ĐK FULL', kpiFullRiders, 'bg-success'),
       mkChip('UNREG', '⚠️ Chưa điền tuần', kpiUnregRiders, kpiUnregRiders > 0 ? 'bg-warning text-dark' : 'bg-secondary')
-    ].join('');
+    ].join('') + (companyHolidaySet.size > 0
+      ? ` <span class="badge bg-info-subtle text-primary border border-info-subtle" style="font-size:10.5px;" title="Ngày nghỉ lễ chung toàn trạm không bị tính là đã đăng ký OFF cá nhân">🎌 Lễ chung: ${Array.from(companyHolidaySet).join(', ')}</span>`
+      : '');
   }
   const elBtnCntFull = document.getElementById('pvBtnCntFull');
   if (elBtnCntFull) elBtnCntFull.textContent = String(kpiFullRiders);
@@ -6952,6 +6984,7 @@ window.renderPreviewOffTuanSau = function() {
       const hasApprovedFullInWeek = Boolean(approvedFullInfoWeek);
 
       const hasAnySheetOffInWeek = weekDays.some(wd => {
+        if (companyHolidaySet.has(wd.ddmm)) return false;
         const sv = rd.dailySchedule ? (rd.dailySchedule[wd.date] || rd.dailySchedule[wd.ddmm] || '') : '';
         return String(sv).toLowerCase().includes('off');
       });
@@ -7133,7 +7166,7 @@ window.renderPreviewOffTuanSau = function() {
           ].join('');
           return `
           <div class="d-flex justify-content-between align-items-center gap-1 mb-1 px-1 py-0 rounded ${isNeedInfoRq ? 'bg-info-subtle border border-info' : 'bg-white border'}" style="line-height:1.2;">
-            <div class="d-flex align-items-center gap-1 text-truncate" style="font-size: 10.5px; max-width: 78px; cursor:pointer;"
+            <div class="d-flex align-items-center gap-1 text-truncate" style="font-size: 10.5px; max-width: 104px; cursor:pointer;"
                  onmouseenter="window.hienTooltipPreviewTheoKey(event, '${tkAct}')"
                  onmousemove="window.diChuyenTooltipOffO(event)"
                  onmouseleave="window.anTooltipOffO()"
@@ -7222,10 +7255,10 @@ window.renderPreviewOffTuanSau = function() {
       const rowCls = hasPend ? 'table-warning' : (entry.weekStatus === 'UNREG' ? '' : '');
       desktopRowsArr.push(`
         <tr class="${rowCls}">
-          <td class="text-muted small" style="width:28px;">${rIdx + 1}</td>
-          <td class="font-monospace fw-bold text-primary" style="width:64px;">${rd.id}</td>
-          <td class="text-start fw-bold text-dark text-nowrap" style="max-width:165px; overflow:hidden; text-overflow:ellipsis;" title="${escapeHtmlOffTip(rd.name)}">${escapeHtmlOffTip(rd.name)}</td>
-          <td class="text-start small text-secondary text-nowrap" style="max-width:96px; overflow:hidden; text-overflow:ellipsis;" title="${escapeHtmlOffTip(rd.phuongDeli || '—')}">${escapeHtmlOffTip(rd.phuongDeli || '—')}</td>
+          <td class="text-muted small">${rIdx + 1}</td>
+          <td class="font-monospace fw-bold text-primary">${rd.id}</td>
+          <td class="pv-name-cell text-start fw-bold text-dark" title="${escapeHtmlOffTip(rd.name)}">${escapeHtmlOffTip(rd.name)}</td>
+          <td class="pv-ward-cell text-start small text-secondary" title="${escapeHtmlOffTip(rd.phuongDeli || '—')}">${escapeHtmlOffTip(rd.phuongDeli || '—')}</td>
           ${monthCountCellHtml}
           ${dayCellsHtml}
           <td class="pv-action-cell text-start">${actionHtml}</td>
@@ -7336,18 +7369,28 @@ window.renderPreviewOffTuanSau = function() {
           </div>
           <div class="preview-group-scroll-wrap" onscroll="window.anTooltipOffO()">
             <table class="table table-sm table-bordered table-hover align-middle text-center mb-0 bg-white pv-compact-table">
+              <colgroup>
+                <col style="width: 32px;">
+                <col style="width: 66px;">
+                <col style="width: 168px;">
+                <col style="width: 108px;">
+                <col style="width: 54px;">
+                ${weekDays.map(() => '<col>').join('')}
+                <col style="width: 196px;">
+              </colgroup>
               <thead>
                 <tr>
-                  <th style="width: 28px;">#</th>
-                  <th style="width: 64px;">Mã RD</th>
-                  <th class="text-start" style="min-width: 130px; max-width: 165px;">Họ và Tên</th>
-                  <th class="text-start" style="min-width: 72px; max-width: 96px;">Phường</th>
-                  <th style="width: 56px;" title="Tổng số ngày OFF của Rider trong Tháng ${previewTargetMonth}">OFF ${previewMonthLabel}</th>
+                  <th>#</th>
+                  <th>Mã RD</th>
+                  <th class="text-start">Họ và Tên</th>
+                  <th class="text-start">Phường</th>
+                  <th title="Tổng số ngày OFF của Rider trong Tháng ${previewTargetMonth}">OFF ${previewMonthLabel}</th>
                   ${weekDays.map(wd => {
                     const spec = kiemTraNgayDacBiet(wd.ddmm, wd.thu);
-                    return `<th class="${spec ? spec.bgClass : ''}" style="width: 68px; min-width: 62px;"><div>${wd.thuNgan}</div><div class="fw-bold">${wd.ddmm}</div></th>`;
+                    const isHol = companyHolidaySet.has(wd.ddmm);
+                    return `<th class="${spec ? spec.bgClass : ''}"><div>${wd.thuNgan}${isHol ? ' <span class="badge bg-info text-dark px-1 py-0" style="font-size:8.5px;">Lễ</span>' : ''}</div><div class="fw-bold">${wd.ddmm}</div></th>`;
                   }).join('')}
-                  <th class="text-start" style="width: 168px; min-width: 156px;">Thao tác</th>
+                  <th class="text-start">Thao tác</th>
                 </tr>
                 <tr class="preview-summary-row fw-bold" style="font-size: 11px;">
                   <td colspan="4" class="text-end pe-2 text-dark">Tổng OFF dự kiến:</td>
@@ -7530,26 +7573,39 @@ window.tinhThongKeFullVaChuaDienChoTuan = function(weekDays, pendingListRef = nu
   const fullPendingRiders = [];
   const unregisteredRiders = [];
 
+  const companyHolidaySet = layTapNgayLeChungToanTram(weekDays, rdList);
+  // Loại bỏ đơn OFF chỉ trùng ngày lễ chung khi đếm OFF cá nhân
+  const personalPendingOffByRd = new Set();
+  pendingList.forEach(req => {
+    const rid = String(req.riderId || '').trim();
+    if (!rid) return;
+    const isFull = String(req.ngayNghi || '').toUpperCase().startsWith('FULL') || String(req.lyDo || '').toUpperCase().includes('[LÀM FULL]');
+    if (isFull) return;
+    const dList = parseDDMMListFromRequestStr(req.ngayNghi);
+    if (dList.some(d => weekSet.has(d) && !companyHolidaySet.has(d))) personalPendingOffByRd.add(rid);
+  });
+
   rdList.forEach(rd => {
     if (!includeBackup && typeof laRiderBackupBatKy === 'function' && laRiderBackupBatKy(rd)) return;
     const rid = String(rd.id || '').trim();
     if (!rid) return;
-    const hasSheetOff = (weekDays || []).some(wd => {
-      const dd = wd.ddmm || wd.dateStr || wd.date;
-      const sv = rd.dailySchedule ? (rd.dailySchedule[wd.date] || rd.dailySchedule[dd] || '') : '';
-      return String(sv).toLowerCase().includes('off');
-    });
-    if (hasSheetOff || pendingOffByRd.has(rid)) {
-      offRiders.push(rd);
-      return;
-    }
-    const approvedFull = layThongTinFullDaDuyetCuaRiderTrongTuan(rd, weekDays.map(w => ({ date: w.date || w.dateStr, ddmm: w.ddmm || w.dateStr || w.date })));
+    const normWeek = weekDays.map(w => ({ date: w.date || w.dateStr, ddmm: w.ddmm || w.dateStr || w.date }));
+    const approvedFull = layThongTinFullDaDuyetCuaRiderTrongTuan(rd, normWeek, companyHolidaySet);
     if (approvedFull) {
       fullApprovedRiders.push({ rd, fullInfo: approvedFull });
       return;
     }
     if (pendingFullByRd.has(rid)) {
       fullPendingRiders.push({ rd, req: pendingFullByRd.get(rid) });
+      return;
+    }
+    const hasPersonalSheetOff = normWeek.some(wd => {
+      if (companyHolidaySet.has(wd.ddmm)) return false;
+      const sv = rd.dailySchedule ? (rd.dailySchedule[wd.date] || rd.dailySchedule[wd.ddmm] || '') : '';
+      return String(sv).toLowerCase().includes('off');
+    });
+    if (hasPersonalSheetOff || personalPendingOffByRd.has(rid)) {
+      offRiders.push(rd);
       return;
     }
     unregisteredRiders.push(rd);

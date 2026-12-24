@@ -8174,12 +8174,34 @@ app.get('/api/xin-off/full-log', requireStaff, async (req, res) => {
       });
     }
 
+    // Nhận diện ngày lễ chung toàn trạm (>= 75% tổng Rider đều OFF trên TỔNG QUAN RD, VD: 01/01)
+    const companyHolidayDDMM = new Set();
+    if (allRiders.length >= 20) {
+      const dayOffCnt = {};
+      allRiders.forEach(r => {
+        const sc = r.dailySchedule || {};
+        Object.keys(sc).forEach(k => {
+          if (!String(sc[k] || '').toLowerCase().includes('off')) return;
+          const m = k.match(/^(\d{1,2})[\/\-](\d{1,2})/);
+          if (m) {
+            const dd = `${String(m[1]).padStart(2, '0')}/${String(m[2]).padStart(2, '0')}`;
+            dayOffCnt[dd] = (dayOffCnt[dd] || 0) + 1;
+          }
+        });
+      });
+      const holThreshold = Math.floor(allRiders.length * 0.75);
+      Object.keys(dayOffCnt).forEach(dd => {
+        if (dayOffCnt[dd] >= holThreshold) companyHolidayDDMM.add(dd);
+      });
+    }
+
     const list = Array.from(mergedMap.values()).map(item => {
       const rd = rdById.get(item.riderId);
       let hasOffOverride = false;
       if (rd && rd.dailySchedule && Array.isArray(item.weekDays)) {
         const schedKeys = Object.keys(rd.dailySchedule);
         hasOffOverride = item.weekDays.some(ddmm => {
+          if (companyHolidayDDMM.has(ddmm)) return false;
           const hitKey = schedKeys.find(k => {
             const m = k.match(/^(\d{1,2})[\/\-](\d{1,2})/);
             return m && `${String(m[1]).padStart(2, '0')}/${String(m[2]).padStart(2, '0')}` === ddmm;
