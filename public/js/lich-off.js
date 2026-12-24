@@ -5594,30 +5594,32 @@ function parseDDMMListFromRequestStr(ngayNghiStr) {
   const out = [];
   const year = new Date().getFullYear();
 
-  const norm1 = (s) => {
-    const m = String(s || '').trim().match(/^(\d{1,2})[\/\-](\d{1,2})/);
-    if (!m) return '';
-    return `${String(m[1]).padStart(2, '0')}/${String(m[2]).padStart(2, '0')}`;
+  const extractAllDDMM = (s) => {
+    const hits = String(s || '').match(/\d{1,2}[\/\-]\d{1,2}/g) || [];
+    return hits.map(h => {
+      const p = h.split(/[\/\-]/);
+      return `${String(p[0]).padStart(2, '0')}/${String(p[1]).padStart(2, '0')}`;
+    });
   };
 
   raw.split(/[,;]+/).map(s => s.trim()).filter(Boolean).forEach(seg => {
     if (seg.includes(' đến ')) {
       const parts = seg.split(' đến ').map(s => s.trim());
-      const p1 = (parts[0] || '').split(/[\/\-]/).map(Number);
-      const p2 = (parts[1] || '').split(/[\/\-]/).map(Number);
-      if (p1.length >= 2 && p2.length >= 2 && p1[0] && p1[1] && p2[0] && p2[1]) {
-        const start = new Date(year, p1[1] - 1, p1[0]);
-        const end = new Date(p2[1] < p1[1] ? year + 1 : year, p2[1] - 1, p2[0]);
+      const m1 = (parts[0] || '').match(/(\d{1,2})[\/\-](\d{1,2})/);
+      const m2 = (parts[1] || '').match(/(\d{1,2})[\/\-](\d{1,2})/);
+      if (m1 && m2) {
+        const d1 = Number(m1[1]), mo1 = Number(m1[2]);
+        const d2 = Number(m2[1]), mo2 = Number(m2[2]);
+        const start = new Date(year, mo1 - 1, d1);
+        const end = new Date(mo2 < mo1 ? year + 1 : year, mo2 - 1, d2);
         for (let dt = new Date(start); dt <= end; dt.setDate(dt.getDate() + 1)) {
           out.push(`${String(dt.getDate()).padStart(2, '0')}/${String(dt.getMonth() + 1).padStart(2, '0')}`);
         }
       } else {
-        const n = norm1(parts[0]);
-        if (n) out.push(n);
+        extractAllDDMM(parts[0]).forEach(d => out.push(d));
       }
     } else {
-      const n = norm1(seg);
-      if (n) out.push(n);
+      extractAllDDMM(seg).forEach(d => out.push(d));
     }
   });
   return [...new Set(out)];
@@ -5670,6 +5672,49 @@ function damBaoModalPreviewOffTuanSau() {
       }
       .pv-compact-table td.pv-action-cell {
         overflow: hidden;
+      }
+      @keyframes pvCancelOffBlink {
+        0%, 100% {
+          background-color: #fee2e2 !important;
+          box-shadow: inset 0 0 0 2.5px #dc2626, 0 0 0 0 rgba(220, 38, 38, 0.55);
+        }
+        50% {
+          background-color: #fef08a !important;
+          box-shadow: inset 0 0 0 2.5px #ea580c, 0 0 12px 2px rgba(234, 88, 12, 0.55);
+        }
+      }
+      @keyframes pvReviewCellPulse {
+        0%, 100% {
+          box-shadow: inset 0 0 0 2px #2563eb;
+        }
+        50% {
+          box-shadow: inset 0 0 0 2.5px #0284c7, 0 0 10px 1px rgba(37, 99, 235, 0.45);
+        }
+      }
+      .pv-compact-table tbody tr.pv-row-reviewing > td {
+        background-color: #dbeafe !important;
+        border-top: 2px solid #2563eb !important;
+        border-bottom: 2px solid #2563eb !important;
+      }
+      .pv-compact-table tbody tr.pv-row-reviewing > td:first-child {
+        border-left: 4px solid #1d4ed8 !important;
+      }
+      .pv-compact-table tbody tr td.pv-cell-cancel-blink {
+        animation: pvCancelOffBlink 1.05s ease-in-out infinite !important;
+        position: relative;
+        z-index: 2;
+      }
+      .pv-compact-table tbody tr td.pv-cell-review-pulse {
+        animation: pvReviewCellPulse 1.25s ease-in-out infinite !important;
+      }
+      .pv-m-rider-card.pv-card-reviewing {
+        border: 2.5px solid #2563eb !important;
+        background: #eff6ff !important;
+        box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.2) !important;
+      }
+      .pv-m-day-pill.pv-pill-cancel-blink {
+        animation: pvCancelOffBlink 1.05s ease-in-out infinite !important;
+        border: 2px solid #dc2626 !important;
       }
       .pv-day-pill {
         display: inline-flex;
@@ -6093,6 +6138,9 @@ function damBaoModalPreviewOffTuanSau() {
     modalEl = document.getElementById('modalPreviewOffTuanSau');
     modalEl.addEventListener('hidden.bs.modal', () => {
       window.dongChiTietOPreviewMobile();
+      window._previewHighlightRiderId = '';
+      window._previewHighlightDates = [];
+      window._previewHighlightIsCancel = false;
       if (document.getElementById('modalDuyetOff')?.classList.contains('show')) {
         setTimeout(() => document.body.classList.add('modal-open'), 150);
       }
@@ -6472,6 +6520,28 @@ function tachNhanNganDonPreview(req) {
   const upNgay = rawNgay.toUpperCase();
   const upLyDo = rawLyDo.toUpperCase();
   const isFull = upNgay.startsWith('FULL') || upLyDo.includes('[LÀM FULL]');
+  const isCancelOff = upNgay.includes('HỦY OFF') || upLyDo.includes('[LÀM BÙ') || upLyDo.includes('HỦY OFF:');
+  const isSwapSingle = upLyDo.includes('[ĐỔI NGÀY OFF') || (upNgay.includes('ĐỔI') && !isCancelOff);
+  const cancelOldDates = [];
+  const normPair = (s) => {
+    const m = String(s || '').match(/(\d{1,2})[\/\-](\d{1,2})/);
+    return m ? `${String(m[1]).padStart(2, '0')}/${String(m[2]).padStart(2, '0')}` : '';
+  };
+  if (isCancelOff) {
+    const mLamBu = rawLyDo.match(/\[LÀM BÙ\s*\/\s*HỦY OFF:\s*(\d{1,2}[\/\-]\d{1,2})\]/i);
+    if (mLamBu) {
+      const d = normPair(mLamBu[1]);
+      if (d) cancelOldDates.push(d);
+    } else {
+      parseDDMMListFromRequestStr(rawNgay).forEach(d => cancelOldDates.push(d));
+    }
+  } else if (isSwapSingle) {
+    const mDoi = rawLyDo.match(/\[ĐỔI NGÀY OFF:\s*Hủy\s*(\d{1,2}[\/\-]\d{1,2})/i);
+    if (mDoi) {
+      const d = normPair(mDoi[1]);
+      if (d) cancelOldDates.push(d);
+    }
+  }
   const isConflict = Boolean(req?.hasSlotConflictTag || upLyDo.includes('TRÙNG SLOT'));
   const isOverLimit = Boolean(req?.hasOverLimitTag || Number(req?.soNgayOffTuanCuaDon || 0) >= 2 || upLyDo.includes('VƯỢT 1 NGÀY'));
   const isNeedInfo = String(req?.trangThai || '').toLowerCase().includes('bổ sung');
@@ -6499,6 +6569,9 @@ function tachNhanNganDonPreview(req) {
   return {
     shortType,
     isFull,
+    isCancelOff,
+    isSwapSingle,
+    cancelOldDates,
     isConflict,
     isOverLimit,
     isNeedInfo,
@@ -6578,6 +6651,11 @@ window.moModalPreviewOffTuanSau = async function(isRefreshOnly = false, opts = {
   const mySeq = ++window._previewLoadSeq;
 
   if (!isRefreshOnly) {
+    if (!opts?.keepHighlight) {
+      window._previewHighlightRiderId = '';
+      window._previewHighlightDates = [];
+      window._previewHighlightIsCancel = false;
+    }
     const isOverDuyet = document.getElementById('modalDuyetOff')?.classList.contains('show');
     bootstrap.Modal.getOrCreateInstance(modalEl, { backdrop: isOverDuyet ? false : true }).show();
     const selCa0 = document.getElementById('selCaPreviewNext');
@@ -6642,9 +6720,6 @@ window.moModalPreviewOffTuanSau = async function(isRefreshOnly = false, opts = {
 };
 
 window.moPreviewTuanCuaDon = async function(riderId, ngayNghiStr) {
-  await window.moModalPreviewOffTuanSau(false);
-
-  // 1. Tách danh sách ngày DD/MM Rider xin nghỉ để nhảy đúng sang tuần đó
   const rawN = String(ngayNghiStr || '').trim();
   let targetDDMMs = [];
   if (rawN.toUpperCase().startsWith('FULL')) {
@@ -6656,6 +6731,11 @@ window.moPreviewTuanCuaDon = async function(riderId, ngayNghiStr) {
   } else {
     targetDDMMs = parseDDMMListFromRequestStr(rawN);
   }
+  window._previewHighlightRiderId = String(riderId || '').trim();
+  window._previewHighlightDates = targetDDMMs;
+  window._previewHighlightIsCancel = rawN.toUpperCase().includes('HỦY') || rawN.toUpperCase().includes('ĐỔI');
+
+  await window.moModalPreviewOffTuanSau(false, { keepHighlight: true });
 
   const weeks = window._previewWeeksList || [];
   const selWeek = document.getElementById('selWeekPreviewNext');
@@ -6975,6 +7055,10 @@ window.renderPreviewOffTuanSau = function() {
     const mobileActiveCardsArr = [];
     const mobileQuietRowsArr = [];
 
+    const hlRiderId = String(window._previewHighlightRiderId || '').trim();
+    const hlDateSet = new Set(Array.isArray(window._previewHighlightDates) ? window._previewHighlightDates : []);
+    const hlIsCancel = Boolean(window._previewHighlightIsCancel);
+
     sortedRiders.forEach((entry, rIdx) => {
       const rd = entry.rd;
       const reqs = entry.pendingReqs;
@@ -6982,6 +7066,7 @@ window.renderPreviewOffTuanSau = function() {
       const fullReq = entry.fullReqObj;
       const approvedFullInfoWeek = entry.approvedFullObj;
       const hasApprovedFullInWeek = Boolean(approvedFullInfoWeek);
+      const isFocusedRider = Boolean(hlRiderId && String(rd.id || '').trim() === hlRiderId);
 
       const hasAnySheetOffInWeek = weekDays.some(wd => {
         if (companyHolidaySet.has(wd.ddmm)) return false;
@@ -6997,6 +7082,7 @@ window.renderPreviewOffTuanSau = function() {
         const isSheetOff = String(sheetVal).toLowerCase().includes('off');
         const matchingReq = reqs.find(rq => !rq.isFullReq && rq.inWeekDates.includes(wd.ddmm));
         const approvedFullInfo = !hasAnySheetOffInWeek ? approvedFullInfoWeek : null;
+        const isFocusedDate = isFocusedRider && hlDateSet.has(wd.ddmm);
 
         if (dIdx === mobileDayFilterIdx && (matchingReq || isSheetOff)) {
           matchesMobileDayFilter = true;
@@ -7005,41 +7091,47 @@ window.renderPreviewOffTuanSau = function() {
         if (matchingReq) {
           const mInfo = matchingReq.meta || tachNhanNganDonPreview(matchingReq);
           const isNeedInfoReq = mInfo.isNeedInfo;
+          const isCancelOldCell = (mInfo.isCancelOff || (mInfo.isSwapSingle && (mInfo.cancelOldDates || []).includes(wd.ddmm)));
           const reqFteClean = window.chuanHoaTenFteChiTenClient(matchingReq.nguoiDuyet || '');
           const tk = `pv_${++tipSeq}`;
           const extraLine = [
             mInfo.warnDetail,
             isNeedInfoReq && matchingReq.yeuCauBoSung ? `YC bổ sung (${reqFteClean || 'FTE'}): ${matchingReq.yeuCauBoSung}` : '',
-            isSheetOff ? `⚠️ Trên Sheet đã có: ${sheetVal}` : '',
+            isSheetOff ? (isCancelOldCell ? `🔁 Rider xin HỦY lịch cũ: ${sheetVal}` : `⚠️ Trên Sheet đã có: ${sheetVal}`) : '',
             `🕒 Gửi lúc: ${matchingReq.timestamp || '—'}`
           ].filter(Boolean).join(' • ');
           window._previewTooltipDataMap[tk] = {
-            title: isNeedInfoReq
-              ? `📅 ${wd.ddmm} • Chờ Rider bổ sung`
-              : `📅 ${wd.ddmm} • Đơn chờ duyệt (${mInfo.shortType})`,
-            titleColor: isNeedInfoReq ? '#fb923c' : '#fbbf24',
-            loai: `${mInfo.shortType}${mInfo.isConflict ? ' • 🚨 TRÙNG SLOT' : ''}${mInfo.isOverLimit ? ' • 📌 VƯỢT 1N' : ''}`,
-            loaiColor: (mInfo.isConflict || mInfo.isOverLimit) ? '#fca5a5' : '#fde047',
+            title: isCancelOldCell
+              ? `🔁 ${wd.ddmm} • Rider xin HỦY OFF cũ (đi làm bù)`
+              : (isNeedInfoReq ? `📅 ${wd.ddmm} • Chờ Rider bổ sung` : `📅 ${wd.ddmm} • Đơn chờ duyệt (${mInfo.shortType})`),
+            titleColor: isCancelOldCell ? '#f87171' : (isNeedInfoReq ? '#fb923c' : '#fbbf24'),
+            loai: isCancelOldCell
+              ? 'HỦY OFF / LÀM BÙ (Chờ duyệt)'
+              : `${mInfo.shortType}${mInfo.isConflict ? ' • 🚨 TRÙNG SLOT' : ''}${mInfo.isOverLimit ? ' • 📌 VƯỢT 1N' : ''}`,
+            loaiColor: (isCancelOldCell || mInfo.isConflict || mInfo.isOverLimit) ? '#fca5a5' : '#fde047',
             lyDo: mInfo.cleanReason,
             extra: extraLine,
             hasImg: Boolean(matchingReq.hinhAnh)
           };
-          const shortCellText = isNeedInfoReq
-            ? 'BỔ SUNG'
-            : (mInfo.shortType === 'OFF' ? 'CHỜ OFF' : `CHỜ ${mInfo.shortType}`);
-          const warnDot = (mInfo.isConflict || mInfo.isOverLimit) ? '⚠️' : '';
+          const shortCellText = isCancelOldCell
+            ? '🔁 HỦY OFF'
+            : (isNeedInfoReq ? 'BỔ SUNG' : (mInfo.shortType === 'OFF' ? 'CHỜ OFF' : `CHỜ ${mInfo.shortType}`));
+          const warnDot = (!isCancelOldCell && (mInfo.isConflict || mInfo.isOverLimit)) ? '⚠️' : '';
+          const cellAnimCls = isCancelOldCell
+            ? 'pv-cell-cancel-blink'
+            : (isFocusedDate ? 'pv-cell-review-pulse' : '');
           mobileDayPills.push(`
-            <div class="pv-m-day-pill ${isNeedInfoReq ? 'st-info' : 'st-pend'} is-clickable" onclick="window.moChiTietOPreviewMobile('${tk}')">
+            <div class="pv-m-day-pill ${isNeedInfoReq ? 'st-info' : 'st-pend'} ${isCancelOldCell ? 'pv-pill-cancel-blink' : ''} is-clickable" onclick="window.moChiTietOPreviewMobile('${tk}')">
               <div class="pv-m-day-dow">${wd.thuNgan}</div>
-              <div class="pv-m-day-val">${isNeedInfoReq ? 'BS' : (warnDot || 'CHỜ')}</div>
+              <div class="pv-m-day-val">${isCancelOldCell ? 'HỦY' : (isNeedInfoReq ? 'BS' : (warnDot || 'CHỜ'))}</div>
             </div>`);
-          return `<td class="pv-day-cell ${isNeedInfoReq ? 'bg-info-subtle' : 'bg-warning-subtle'}" style="cursor:pointer;"
+          return `<td class="pv-day-cell ${isNeedInfoReq ? 'bg-info-subtle' : 'bg-warning-subtle'} ${cellAnimCls}" style="cursor:pointer;"
                       onmouseenter="window.hienTooltipPreviewTheoKey(event, '${tk}')"
                       onmousemove="window.diChuyenTooltipOffO(event)"
                       onmouseleave="window.anTooltipOffO()"
                       onclick="window.moChiTietOPreviewMobile('${tk}')">
-            <span class="pv-day-pill ${isNeedInfoReq ? 'bg-warning text-dark border border-dark' : 'bg-warning text-dark border border-danger'}">${warnDot}${shortCellText}</span>
-            ${isSheetOff ? `<div style="font-size:8.5px; line-height:1.1; margin-top:2px;"><span class="badge bg-danger px-1 py-0" style="font-size:8px;">Đã OFF</span></div>` : ''}
+            <span class="pv-day-pill ${isCancelOldCell ? 'bg-danger text-white border border-warning' : (isNeedInfoReq ? 'bg-warning text-dark border border-dark' : 'bg-warning text-dark border border-danger')}">${warnDot}${shortCellText}</span>
+            ${isSheetOff ? `<div style="font-size:8.5px; line-height:1.1; margin-top:2px;"><span class="badge ${isCancelOldCell ? 'bg-dark text-warning text-decoration-line-through' : 'bg-danger'} px-1 py-0" style="font-size:8px;">${isCancelOldCell ? 'OFF cũ' : 'Đã OFF'}</span></div>` : ''}
           </td>`;
         }
         if (isSheetOff) {
@@ -7061,12 +7153,15 @@ window.renderPreviewOffTuanSau = function() {
           const shortOffLbl = String(sheetVal || 'OFF').toUpperCase().includes('PICK')
             ? 'PICK'
             : (String(sheetVal || 'OFF').toUpperCase().includes('DELI') ? 'DELI' : (isOffPhep ? 'PHÉP' : (isDxCell ? 'ĐX' : 'OFF')));
+          const focusOffBlinkCls = (isFocusedDate && hlIsCancel)
+            ? 'pv-cell-cancel-blink'
+            : (isFocusedDate ? 'pv-cell-review-pulse' : '');
           mobileDayPills.push(`
-            <div class="pv-m-day-pill st-off is-clickable" onclick="window.moChiTietOPreviewMobile('${tk}')">
+            <div class="pv-m-day-pill st-off ${(isFocusedDate && hlIsCancel) ? 'pv-pill-cancel-blink' : ''} is-clickable" onclick="window.moChiTietOPreviewMobile('${tk}')">
               <div class="pv-m-day-dow">${wd.thuNgan}</div>
               <div class="pv-m-day-val">${shortOffLbl}</div>
             </div>`);
-          return `<td class="pv-day-cell" style="cursor:pointer;"
+          return `<td class="pv-day-cell ${focusOffBlinkCls}" style="cursor:pointer;"
                       onmouseenter="window.hienTooltipPreviewTheoKey(event, '${tk}')"
                       onmousemove="window.diChuyenTooltipOffO(event)"
                       onmouseleave="window.anTooltipOffO()"
@@ -7252,12 +7347,13 @@ window.renderPreviewOffTuanSau = function() {
           ${mStat.pendingCount > 0 ? `<div class="text-primary fw-bold" style="font-size:9px; line-height:1.1;">+${mStat.pendingCount}</div>` : ''}
         </td>`;
 
-      const rowCls = hasPend ? 'table-warning' : (entry.weekStatus === 'UNREG' ? '' : '');
+      const rowCls = isFocusedRider ? 'pv-row-reviewing' : (hasPend ? 'table-warning' : '');
+      const focusNameTag = isFocusedRider ? ' <span class="badge bg-primary text-white px-1 py-0" style="font-size:8.5px; vertical-align:middle;">👁️</span>' : '';
       desktopRowsArr.push(`
-        <tr class="${rowCls}">
+        <tr class="${rowCls}"${isFocusedRider ? ' data-pv-focus="1"' : ''}>
           <td class="text-muted small">${rIdx + 1}</td>
           <td class="font-monospace fw-bold text-primary">${rd.id}</td>
-          <td class="pv-name-cell text-start fw-bold text-dark" title="${escapeHtmlOffTip(rd.name)}">${escapeHtmlOffTip(rd.name)}</td>
+          <td class="pv-name-cell text-start fw-bold ${isFocusedRider ? 'text-primary' : 'text-dark'}" title="${escapeHtmlOffTip(rd.name)}${isFocusedRider ? ' (Đang review)' : ''}">${escapeHtmlOffTip(rd.name)}${focusNameTag}</td>
           <td class="pv-ward-cell text-start small text-secondary" title="${escapeHtmlOffTip(rd.phuongDeli || '—')}">${escapeHtmlOffTip(rd.phuongDeli || '—')}</td>
           ${monthCountCellHtml}
           ${dayCellsHtml}
@@ -7285,7 +7381,7 @@ window.renderPreviewOffTuanSau = function() {
           mobileActiveCardsArr.push({
             priorityRank,
             html: `
-              <div class="pv-m-rider-card ${hasPend ? (hasOnlyNeedInfo ? 'is-need-info' : 'is-pending') : ''}">
+              <div class="pv-m-rider-card ${isFocusedRider ? 'pv-card-reviewing' : (hasPend ? (hasOnlyNeedInfo ? 'is-need-info' : 'is-pending') : '')}"${isFocusedRider ? ' data-pv-focus="1"' : ''}>
                 <div class="pv-m-rider-top">
                   <div style="min-width:0;">
                     <div class="pv-m-rider-name text-truncate">${escapeHtmlOffTip(rd.name)}</div>
@@ -7417,6 +7513,14 @@ window.renderPreviewOffTuanSau = function() {
   });
 
   bodyEl.innerHTML = html;
+  if (window._previewHighlightRiderId) {
+    setTimeout(() => {
+      const targetRow = bodyEl.querySelector('[data-pv-focus="1"]');
+      if (targetRow && typeof targetRow.scrollIntoView === 'function') {
+        targetRow.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    }, 80);
+  }
 };
 
 
