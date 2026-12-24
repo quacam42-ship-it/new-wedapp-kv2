@@ -2366,6 +2366,10 @@
               <i class="bi bi-folder2-open text-warning me-1"></i> Tổng Hợp Đơn Xin Phép
               <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-primary border border-light" id="badgeTongDonXinPhep" style="display:none; font-size:10px;">0</span>
             </button>
+            <button class="btn btn-outline-success bg-white fw-bold shadow-sm position-relative" onclick="window.moModalLogFullVaChuaDienTuan('FULL')" id="btnLogFullVaChuaDien">
+              <i class="bi bi-journal-check text-success me-1"></i> Log FULL &amp; Chưa điền
+              <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger border border-light" id="badgeUnregNextWeekRibbon" style="display:none; font-size:10px;" title="Số Rider chưa điền OFF/FULL tuần sau">0</span>
+            </button>
           </div>
         </div>
         <div class="d-none d-md-flex align-items-center gap-2 flex-shrink-0">
@@ -2479,7 +2483,10 @@
       <!-- KHỐI 2: BẢNG MA TRẬN OFF -->
       <div class="card shadow-sm border-0">
         <div class="card-header bg-white py-2 d-flex flex-wrap justify-content-between align-items-center gap-2">
-          <span class="fw-bold text-dark"><i class="bi bi-calendar3 text-primary me-1"></i> MA TRẬN OFF (THỨ 2 <i class="bi bi-arrow-right"></i> CHỦ NHẬT)</span>
+          <div class="d-flex flex-wrap align-items-center gap-2">
+            <span class="fw-bold text-dark"><i class="bi bi-calendar3 text-primary me-1"></i> MA TRẬN OFF (THỨ 2 <i class="bi bi-arrow-right"></i> CHỦ NHẬT)</span>
+            <span id="maTranOffFullUnregBadge" class="d-inline-flex flex-wrap align-items-center gap-1"></span>
+          </div>
           <div class="d-flex align-items-center gap-2">
             <select id="selectTuanOff" class="form-select form-select-sm" style="width: auto; max-width: 100%;" onchange="dongBoTuanOff('main')"></select>
             <div class="d-none d-md-flex align-items-center gap-2 small ms-3">
@@ -4783,12 +4790,46 @@
           </div>
         </div>
         <div class="modal-body p-2">
-          <!-- BỘ LỌC ƯU TIÊN NHANH ĐƠN XIN OFF (SMART TRIAGE — MOBILE VUỐT 1 HÀNG GỌN) -->
-          <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2 p-2 bg-white rounded-3 border shadow-sm">
-            <div id="barLocNhanhDuyetOff" class="d-flex flex-nowrap flex-md-wrap overflow-auto gap-1 w-100 w-md-auto pb-1 pb-md-0"></div>
-            <div class="input-group input-group-sm flex-grow-1 flex-md-grow-0" style="min-width: 180px; max-width: 100%;">
-              <span class="input-group-text bg-white"><i class="bi bi-search text-primary"></i></span>
-              <input type="text" class="form-control" placeholder="Tìm tên, ID, quận, phường..." oninput="window.timKiemTrongDuyetOff(this.value)">
+          <!-- BỘ LỌC ĐA CHIỀU ĐƠN XIN OFF (TRẠNG THÁI/LOẠI + CA + QUẬN + TUẦN + SẮP XẾP + TÌM KIẾM) -->
+          <div class="d-flex flex-column gap-2 mb-2 p-2 bg-white rounded-3 border shadow-sm">
+            <div id="barLocNhanhDuyetOff" class="d-flex flex-nowrap flex-md-wrap overflow-auto gap-1 w-100 pb-1 pb-md-0"></div>
+            <div class="d-flex flex-wrap align-items-center gap-1 gap-md-2 pt-1 border-top">
+              <select id="selDuyetOffCa" class="form-select form-select-sm fw-semibold" style="width: 112px;" onchange="window.capNhatBoLocMoRongDuyetOff()">
+                <option value="ALL">Tất cả Ca</option>
+                <option value="COT 1">COT 1</option>
+                <option value="COT 2">COT 2</option>
+              </select>
+              <select id="selDuyetOffQuan" class="form-select form-select-sm fw-semibold" style="width: 136px;" onchange="window.capNhatBoLocMoRongDuyetOff()">
+                <option value="ALL">Tất cả Quận</option>
+                <option value="Quận 2">Quận 2</option>
+                <option value="Quận 4">Quận 4</option>
+                <option value="Quận 7">Quận 7</option>
+                <option value="Quận 9">Quận 9</option>
+                <option value="Bình Thạnh">Bình Thạnh</option>
+                <option value="BK">BACKUP (BK)</option>
+              </select>
+              <select id="selDuyetOffTuan" class="form-select form-select-sm fw-semibold" style="width: 132px;" onchange="window.capNhatBoLocMoRongDuyetOff()">
+                <option value="ALL">Tất cả tuần</option>
+                <option value="THIS_WEEK">Tuần này</option>
+                <option value="NEXT_WEEK">Tuần sau</option>
+                <option value="OTHER">Tuần khác</option>
+              </select>
+              <select id="selDuyetOffSort" class="form-select form-select-sm fw-semibold" style="width: 148px;" onchange="window.capNhatBoLocMoRongDuyetOff()">
+                <option value="NEWEST">Mới gửi nhất</option>
+                <option value="OLDEST">Cũ gửi nhất</option>
+                <option value="QUAN">Theo Quận / Phường</option>
+                <option value="DATE">Theo ngày nghỉ</option>
+              </select>
+              <div class="input-group input-group-sm flex-grow-1" style="min-width: 190px; max-width: 310px;">
+                <span class="input-group-text bg-white"><i class="bi bi-search text-primary"></i></span>
+                <input type="text" id="inpSearchDuyetOff" class="form-control" placeholder="Tìm tên, ID, quận, phường, ngày, lý do..." oninput="window.timKiemTrongDuyetOff(this.value)">
+              </div>
+              <div class="ms-auto d-flex align-items-center gap-2">
+                <span id="lblDuyetOffFilterCount" class="small text-muted fw-semibold text-nowrap"></span>
+                <button type="button" id="btnResetDuyetOffFilter" class="btn btn-sm btn-outline-danger fw-bold py-0 px-2 d-none" style="font-size:11.5px;" onclick="window.xoaBoLocDuyetOff()">
+                  <i class="bi bi-x-circle me-1"></i>Xóa lọc
+                </button>
+              </div>
             </div>
           </div>
           <!-- DẠNG THẺ MOBILE / TABLET NHỎ (KHÔNG CẦN KÉO NGANG) -->
@@ -5409,14 +5450,14 @@
       }
     };
   </script>
-  <script src="/js/lich-off.js?v=20261223b"></script>
+  <script src="/js/lich-off.js?v=20261224a"></script>
   <script src="/js/thong-tin-rider.js?v=20261221h"></script>
   <script src="/js/profile_rider.js?v=20261223b"></script>
   <script src="/js/performance_rider.js?v=20261222a"></script>
   <script src="/js/tv-dashboard.js?v=20261221o"></script>
   <script src="/js/doi-des.js?v=20261220"></script>
   <script src="/js/lich-xe.js?v=20261220"></script>
-  <script src="/js/kv2-smart-ops.js?v=20261223b"></script>
+  <script src="/js/kv2-smart-ops.js?v=20261224a"></script>
 
 
   <script>
@@ -5820,9 +5861,13 @@
       }
     }
 
-    // TẢI RIDER & LỊCH OFF (CHỐNG GỌI TRÙNG & ĐỒNG BỘ BIẾN TOÀN CỤC)
+    // TẢI RIDER & LỊCH OFF (CHỐNG GỌI TRÙNG NHƯNG KHÔNG BỎ QUA forceReload=true)
+    let riderDataFetchPromise = null;
     async function loadRiderData(forceReload = false) {
-      if (isFetchingRiderData) return;
+      if (isFetchingRiderData && riderDataFetchPromise) {
+        if (!forceReload) return riderDataFetchPromise;
+        try { await riderDataFetchPromise; } catch (e) {}
+      }
       isFetchingRiderData = true;
 
       const tbody = document.getElementById('riderTableBody');
@@ -5834,32 +5879,36 @@
         tbodyOff.innerHTML = '<tr><td colspan="8" class="text-center py-4 text-muted"><div class="spinner-border spinner-border-sm text-primary"></div> Đang tải dữ liệu Lịch OFF...</td></tr>';
       }
 
-      try {
-        const url = forceReload ? `${API_BASE}/rider-data?force=1` : `${API_BASE}/rider-data`;
-        const res = await fetch(url);
-        const data = await res.json();
-        if (!res.ok || data.error) throw new Error(data.error || `HTTP ${res.status}`);
+      riderDataFetchPromise = (async () => {
+        try {
+          const url = forceReload ? `${API_BASE}/rider-data?force=1&_t=${Date.now()}` : `${API_BASE}/rider-data`;
+          const res = await fetch(url, forceReload ? { cache: 'no-store' } : undefined);
+          const data = await res.json();
+          if (!res.ok || data.error) throw new Error(data.error || `HTTP ${res.status}`);
 
-        ridersData = window.ridersData = data.riders || [];
-        dateHeadersGlobal = window.dateHeadersGlobal = data.dateHeaders || [];
-        loadedTabs.tuyenRider = ridersData.length > 0;
+          ridersData = window.ridersData = data.riders || [];
+          dateHeadersGlobal = window.dateHeadersGlobal = data.dateHeaders || [];
+          loadedTabs.tuyenRider = ridersData.length > 0;
 
-        populateQuanDeliOptions(ridersData);
-        filterRiderData();
-        if (typeof filterOffData === 'function') filterOffData();
-        if (typeof taoDropdownTuanOff === 'function') taoDropdownTuanOff(dateHeadersGlobal);
-        if (typeof renderMaTranOff === 'function') renderMaTranOff();
-        if (typeof window.tinhNhanhSoBkDeliHomNay === 'function') window.tinhNhanhSoBkDeliHomNay();
-        if (typeof window.capNhatKpiAdminControlCenter === 'function') window.capNhatKpiAdminControlCenter({});
-        if (typeof window.taiDuLieuHoSoBoSungRider === 'function') window.taiDuLieuHoSoBoSungRider(false);
-
-      } catch (err) {
-        loadedTabs.tuyenRider = false;
-        if (tbody) tbody.innerHTML = `<tr><td colspan="8" class="text-center text-danger py-4">Lỗi tải dữ liệu: ${err.message}</td></tr>`;
-        if (tbodyOff) tbodyOff.innerHTML = `<tr><td colspan="8" class="text-center text-danger py-4">Lỗi tải Lịch OFF: ${err.message} (Bấm nút Tải lại ở góc trên bên phải)</td></tr>`;
-      } finally {
-        isFetchingRiderData = false;
-      }
+          populateQuanDeliOptions(ridersData);
+          filterRiderData();
+          if (typeof filterOffData === 'function') filterOffData();
+          if (typeof taoDropdownTuanOff === 'function') taoDropdownTuanOff(dateHeadersGlobal);
+          if (typeof renderMaTranOff === 'function') renderMaTranOff();
+          if (typeof window.tinhNhanhSoBkDeliHomNay === 'function') window.tinhNhanhSoBkDeliHomNay();
+          if (typeof window.capNhatKpiAdminControlCenter === 'function') window.capNhatKpiAdminControlCenter({});
+          if (typeof window.capNhatThongKeFullVaChuaDienTuan === 'function') window.capNhatThongKeFullVaChuaDienTuan();
+          if (typeof window.taiDuLieuHoSoBoSungRider === 'function') window.taiDuLieuHoSoBoSungRider(false);
+        } catch (err) {
+          loadedTabs.tuyenRider = false;
+          if (tbody) tbody.innerHTML = `<tr><td colspan="8" class="text-center text-danger py-4">Lỗi tải dữ liệu: ${err.message}</td></tr>`;
+          if (tbodyOff) tbodyOff.innerHTML = `<tr><td colspan="8" class="text-center text-danger py-4">Lỗi tải Lịch OFF: ${err.message} (Bấm nút Tải lại ở góc trên bên phải)</td></tr>`;
+        } finally {
+          isFetchingRiderData = false;
+          riderDataFetchPromise = null;
+        }
+      })();
+      return riderDataFetchPromise;
     }
 
     function populateQuanDeliOptions(riders) {

@@ -1171,6 +1171,36 @@ let lastRiderDataFetchTime = 0;
 let riderDataInFlight = null;
 let cachedRiderExtraMap = null;
 let lastRiderExtraFetchTime = 0;
+let cachedFullLogFromLuuOff = [];
+let cachedFullLogApiPack = null;
+let lastFullLogApiTime = 0;
+
+function expandDDMMRangeServer(startStr, endStr) {
+  const [d1, m1] = String(startStr || '').split(/[\/\-]/).map(Number);
+  const [d2, m2] = String(endStr || '').split(/[\/\-]/).map(Number);
+  if (!d1 || !m1 || !d2 || !m2) return [];
+  const year = new Date().getFullYear();
+  const start = new Date(year, m1 - 1, d1);
+  const end = new Date(m2 < m1 ? year + 1 : year, m2 - 1, d2);
+  const out = [];
+  let guard = 0;
+  for (let dt = new Date(start); dt <= end && guard < 14; dt.setDate(dt.getDate() + 1), guard++) {
+    out.push(`${String(dt.getDate()).padStart(2, '0')}/${String(dt.getMonth() + 1).padStart(2, '0')}`);
+  }
+  return out;
+}
+
+function tachDanhSachNgayFullTuChuoi(ngayNghiStr) {
+  const raw = String(ngayNghiStr || '').trim();
+  const dateMatches = raw.match(/\d{1,2}[\/\-]\d{1,2}/g) || [];
+  if (dateMatches.length >= 2) {
+    return expandDDMMRangeServer(dateMatches[0], dateMatches[1]);
+  }
+  return dateMatches.map(dm => {
+    const p = dm.split(/[\/\-]/);
+    return `${String(p[0]).padStart(2, '0')}/${String(p[1]).padStart(2, '0')}`;
+  });
+}
 
 async function fetchRiderDataCached(force = false) {
   const now = Date.now();
@@ -1200,24 +1230,12 @@ async function fetchRiderDataCached(force = false) {
     const values = batchMain.data.valueRanges?.[0]?.values || [];
     const offLogRows = batchMain.data.valueRanges?.[1]?.values || [];
 
-        const expandDDMMRange = (startStr, endStr) => {
-      const [d1, m1] = String(startStr || '').split(/[\/\-]/).map(Number);
-      const [d2, m2] = String(endStr || '').split(/[\/\-]/).map(Number);
-      if (!d1 || !m1 || !d2 || !m2) return [];
-      const year = new Date().getFullYear();
-      const start = new Date(year, m1 - 1, d1);
-      const end = new Date(m2 < m1 ? year + 1 : year, m2 - 1, d2);
-      const out = [];
-      let guard = 0;
-      for (let dt = new Date(start); dt <= end && guard < 14; dt.setDate(dt.getDate() + 1), guard++) {
-        out.push(`${String(dt.getDate()).padStart(2, '0')}/${String(dt.getMonth() + 1).padStart(2, '0')}`);
-      }
-      return out;
-    };
+    const expandDDMMRange = expandDDMMRangeServer;
 
     // Lập từ điển tra cứu Phân loại & Lí do OFF + Lịch đã duyệt LÀM FULL từ sheet LƯU ĐIỀN OFF
     const offLogMap = {};
     const fullLogMap = {};
+    const luuOffFullEntries = [];
     offLogRows.forEach(lr => {
       const rId = (lr[2] || '').toString().trim();
       const colG = (lr[6] || '').toString().trim();
@@ -1252,10 +1270,24 @@ async function fetchRiderDataCached(force = false) {
             thoiGian
           };
         });
+        luuOffFullEntries.push({
+          riderId: rId,
+          riderName: String(lr[3] || '').trim(),
+          ca: String(lr[4] || '').trim(),
+          diaBan: String(lr[5] || '').trim(),
+          rangeStr,
+          weekDays: expanded,
+          status: 'Đã duyệt',
+          lyDo: lyDoClean || 'Đăng ký làm FULL tuần',
+          nguoiDuyet: nguoiDien,
+          thoiGianXuLy: thoiGian,
+          timestamp: thoiGian,
+          source: 'LUU_DIEN_OFF'
+        });
         return;
       }
 
-      if (colG.toLowerCase().includes('xóa')) {
+      if (colG.toLowerCase().includes('xóa') || colGUpper.startsWith('HỦY OFF')) {
         if (offLogMap[rId]) {
           dateMatches.forEach(dm => {
             const p = dm.split(/[\/\-]/);
@@ -1286,6 +1318,56 @@ async function fetchRiderDataCached(force = false) {
         }
       });
     });
+
+    // Bổ sung chéo từ DUYỆT OFF RIDER KV2 đã nạp RAM (chống trường hợp đơn FULL đã duyệt chưa kịp ghi về LƯU ĐIỀN OFF)
+    if (Array.isArray(cachedXinOffRows) && cachedXinOffRows.length > 0) {
+      cachedXinOffRows.forEach(xr => {
+        const rId = String(xr[1] || '').trim();
+        const ngayNghi = String(xr[3] || '').trim();
+        const lyDo = String(xr[5] || '').trim();
+        const st = String(xr[7] || '').trim().toLowerCase();
+        if (!rId || !st.includes('đã duyệt')) return;
+        const isFullRow = ngayNghi.toUpperCase().startsWith('FULL') || lyDo.toUpperCase().includes('[LÀM FULL]');
+        if (!isFullRow) return;
+        const expanded = tachDanhSachNgayFullTuChuoi(ngayNghi);
+        if (expanded.length === 0) return;
+        if (!fullLogMap[rId]) fullLogMap[rId] = {};
+        const rangeStr = `${expanded[0]} - ${expanded[expanded.length - 1]}`;
+        const nguoiDuyet = chuanHoaChuoiTenFte(xr[11] || '');
+        const thoiGian = String(xr[12] || xr[0] || '').trim();
+        expanded.forEach(k => {
+          if (!fullLogMap[rId][k]) {
+            fullLogMap[rId][k] = {
+              weekDays: expanded,
+              rangeStr,
+              lyDo: lyDo.replace(/^\[LÀM FULL\]\s*/i, '').trim() || 'Đăng ký làm FULL tuần',
+              nguoiDuyet,
+              thoiGian
+            };
+          }
+        });
+      });
+    }
+
+    // Áp RAM overlay FULL tức thì (TTL 5 phút) để trạng thái Đã ĐK FULL hiện ngay < 1ms sau khi duyệt
+    const nowFullOv = Date.now();
+    for (const [fKey, fOv] of recentApprovedFullOverlay.entries()) {
+      if (nowFullOv >= fOv.expiresAt) {
+        recentApprovedFullOverlay.delete(fKey);
+        continue;
+      }
+      if (!fullLogMap[fOv.riderId]) fullLogMap[fOv.riderId] = {};
+      (fOv.weekDays || []).forEach(k => {
+        fullLogMap[fOv.riderId][k] = {
+          weekDays: fOv.weekDays,
+          rangeStr: fOv.rangeStr,
+          lyDo: fOv.lyDo || 'Đăng ký làm FULL tuần',
+          nguoiDuyet: fOv.nguoiDuyet || '',
+          thoiGian: fOv.thoiGian || ''
+        };
+      });
+    }
+    cachedFullLogFromLuuOff = luuOffFullEntries;
 
 
         // Đọc thêm thông tin cá nhân Rider (SĐT, Quận ở, Biển số xe) từ ACCOUNT_RIDER (cache RAM 5 phút)
@@ -4091,23 +4173,57 @@ const sheetTitleByGidCache = {};
 const sheetOffLayoutCache = {};
 const SHEET_OFF_LAYOUT_TTL_MS = 600000; // Cache bố cục tiêu đề ngày & dòng ID Rider 10 phút để duyệt OFF cực nhanh
 
-// RAM Overlay tức thì (TTL 2 phút) giúp lịch OFF hiển thị ngay < 1ms trong khi Google Sheets 36-tab tính lại 176 công thức BYCOL+OFFSET ngầm
-const recentApprovedOffOverlay = new Map();
-function applyOffOverlayToRiderCache(riderPayloads) {
-  if (!Array.isArray(riderPayloads) || riderPayloads.length === 0) return;
-  const expiresAt = Date.now() + 120000;
-  const byRider = new Map();
+// Chuẩn hóa mọi dạng payload cập nhật lịch OFF ({ id, ten, dates, loaiOff } hoặc { riderId, riderName, updates: [{ dateStr, val }] })
+function chuanHoaDanhSachPayloadOff(riderPayloads) {
+  if (!Array.isArray(riderPayloads) || riderPayloads.length === 0) return [];
+  const normalized = [];
   riderPayloads.forEach(p => {
-    const rid = String(p?.id || '').trim();
+    if (!p || typeof p !== 'object') return;
+    const rid = String(p.id || p.riderId || '').trim();
     if (!rid) return;
+    const ten = String(p.ten || p.riderName || p.name || '').trim();
+    if (Array.isArray(p.updates) && p.updates.length > 0) {
+      p.updates.forEach(u => {
+        const ddmm = chuanHoaNgayDDMM(u?.dateStr || u?.date || '');
+        if (!ddmm) return;
+        const val = (u?.val !== undefined && u?.val !== null) ? String(u.val) : 'OFF';
+        normalized.push({ id: rid, ten, dates: [ddmm], loaiOff: val, weekDates: p.weekDates, ghiChu: p.ghiChu });
+      });
+      return;
+    }
     const dates = Array.isArray(p.dates) ? p.dates : (p.ngayOff ? [p.ngayOff] : []);
+    if (dates.length === 0) return;
     const val = (p.loaiOff !== undefined && p.loaiOff !== null) ? String(p.loaiOff) : 'OFF';
-    dates.forEach(d => {
+    normalized.push({ ...p, id: rid, ten, dates, loaiOff: val });
+  });
+  return normalized;
+}
+
+// RAM Overlay tức thì (TTL 3 phút) giúp lịch OFF & Đổi OFF hiển thị ngay < 1ms trong khi Google Sheets tính lại công thức ngầm
+const recentApprovedOffOverlay = new Map();
+const recentApprovedFullOverlay = new Map();
+
+function applyOffOverlayToRiderCache(riderPayloads) {
+  const normList = chuanHoaDanhSachPayloadOff(riderPayloads);
+  if (normList.length === 0) return;
+  const expiresAt = Date.now() + 180000;
+  const byRider = new Map();
+  normList.forEach(p => {
+    const rid = p.id;
+    const val = p.loaiOff;
+    p.dates.forEach(d => {
       const ddmm = chuanHoaNgayDDMM(d);
       if (!ddmm) return;
       recentApprovedOffOverlay.set(`${rid}|${ddmm}`, { val, expiresAt });
       if (!byRider.has(rid)) byRider.set(rid, []);
       byRider.get(rid).push({ ddmm, val });
+      if (val.toLowerCase().includes('off')) {
+        for (const [fKey, fOv] of recentApprovedFullOverlay.entries()) {
+          if (fOv.riderId === rid && Array.isArray(fOv.weekDays) && fOv.weekDays.includes(ddmm)) {
+            recentApprovedFullOverlay.delete(fKey);
+          }
+        }
+      }
     });
   });
 
@@ -4124,12 +4240,81 @@ function applyOffOverlayToRiderCache(riderPayloads) {
             touched = true;
           }
         });
+        if (!val && rd.offDetails && rd.offDetails[ddmm]) {
+          delete rd.offDetails[ddmm];
+          touched = true;
+        }
+        if (val.toLowerCase().includes('off') && rd.approvedFullDays && rd.approvedFullDays[ddmm]) {
+          const targetRange = rd.approvedFullDays[ddmm].rangeStr;
+          Object.keys(rd.approvedFullDays).forEach(k => {
+            if (!targetRange || rd.approvedFullDays[k]?.rangeStr === targetRange) {
+              delete rd.approvedFullDays[k];
+            }
+          });
+          touched = true;
+        }
       });
     });
     if (touched) {
       cachedRiderDataPack = buildJsonPack(cachedRiderDataResponse);
     }
   }
+  cachedFullLogApiPack = null;
+}
+
+function applyFullOverlayToRiderCache(fullEntries) {
+  if (!Array.isArray(fullEntries) || fullEntries.length === 0) return;
+  const expiresAt = Date.now() + 300000;
+  const byRider = new Map();
+  fullEntries.forEach(entry => {
+    const rid = String(entry?.riderId || entry?.id || '').trim();
+    if (!rid) return;
+    const weekDays = Array.isArray(entry.weekDays) && entry.weekDays.length > 0
+      ? entry.weekDays
+      : tachDanhSachNgayFullTuChuoi(entry.ngayNghiStr || entry.rangeStr || '');
+    if (weekDays.length === 0) return;
+    const rangeStr = `${weekDays[0]} - ${weekDays[weekDays.length - 1]}`;
+    const rec = {
+      riderId: rid,
+      riderName: String(entry.riderName || '').trim(),
+      ca: String(entry.ca || '').trim(),
+      diaBan: String(entry.diaBan || '').trim(),
+      weekDays,
+      rangeStr,
+      lyDo: String(entry.lyDo || 'Đăng ký làm FULL tuần').trim(),
+      nguoiDuyet: chuanHoaChuoiTenFte(entry.nguoiDuyet || ''),
+      thoiGian: String(entry.thoiGian || '').trim(),
+      expiresAt
+    };
+    recentApprovedFullOverlay.set(`${rid}|${rangeStr}`, rec);
+    if (!byRider.has(rid)) byRider.set(rid, []);
+    byRider.get(rid).push(rec);
+  });
+
+  if (cachedRiderDataResponse && Array.isArray(cachedRiderDataResponse.riders)) {
+    let touched = false;
+    cachedRiderDataResponse.riders.forEach(rd => {
+      const recs = byRider.get(String(rd.id || '').trim());
+      if (!recs) return;
+      if (!rd.approvedFullDays) rd.approvedFullDays = {};
+      recs.forEach(rec => {
+        rec.weekDays.forEach(ddmm => {
+          rd.approvedFullDays[ddmm] = {
+            rangeStr: rec.rangeStr,
+            lyDo: rec.lyDo,
+            nguoiDuyet: rec.nguoiDuyet,
+            thoiGian: rec.thoiGian
+          };
+          touched = true;
+        });
+      });
+    });
+    if (touched) {
+      cachedRiderDataPack = buildJsonPack(cachedRiderDataResponse);
+    }
+  }
+  cachedFullLogApiPack = null;
+  lastFullLogApiTime = 0;
 }
 
 // HÀNG ĐỢI ĐỒNG BỘ GỘP BATCH CHỐNG TREO 30s DO GOOGLE SHEETS TÍNH LẠI CÔNG THỨC VOLATILE (BYCOL+OFFSET)
@@ -4364,7 +4549,9 @@ async function layLayoutSheetOffNhanh(spreadsheetId, sheetTitle, forceFresh = fa
   return { ...entry, fromCache: false };
 }
 
-async function capNhatLichOffVaoSheet(spreadsheetId, sheetTitleOrGid, ridersData, mode = 'NEW') {
+async function capNhatLichOffVaoSheet(spreadsheetId, sheetTitleOrGid, ridersDataRaw, mode = 'NEW') {
+  const ridersData = chuanHoaDanhSachPayloadOff(ridersDataRaw);
+  if (ridersData.length === 0) return { updatedCells: 0, logs: [] };
   let sheetTitle = sheetTitleOrGid;
 
   // Nếu truyền vào mã GID (số), tra cache trước để tránh gọi spreadsheets.get lặp lại
@@ -7454,6 +7641,8 @@ function xoaCacheXinOff() {
   xinOffFetchInFlight = null;
   cachedXinOffListPack = null;
   cachedXinOffAllPack = null;
+  cachedFullLogApiPack = null;
+  lastFullLogApiTime = 0;
 }
 
 function xoaCacheLogDuyetPhep() {
@@ -7859,6 +8048,171 @@ app.get('/api/xin-off/all', requireStaff, async (req, res) => {
     }
     return sendJsonPack(req, res, pack);
   } catch (error) { res.status(500).json({ success: false, message: error.message }); }
+});
+
+// API LOG ĐĂNG KÝ LÀM FULL TUẦN: Hợp nhất nguồn từ DUYỆT OFF RIDER KV2 + LƯU ĐIỀN OFF + RAM Overlay để luôn biết ai đã ĐK FULL
+app.get('/api/xin-off/full-log', requireStaff, async (req, res) => {
+  try {
+    res.setHeader('Cache-Control', 'no-store');
+    const force = req.query.force === '1';
+    const isSuperAdmin = req.authAccess && req.authAccess.role === 'SUPER_ADMIN';
+
+    if (!force && !isSuperAdmin && cachedFullLogApiPack && (Date.now() - lastFullLogApiTime < 20000) && pendingXinOffQueueRows.length === 0) {
+      return sendJsonPack(req, res, cachedFullLogApiPack);
+    }
+
+    const [xinOffRows, riderPack] = await Promise.all([
+      layDuLieuSheetXinOff(force),
+      fetchRiderDataCached(false).catch(() => null)
+    ]);
+    const allRiders = riderPack?.data?.riders || [];
+    const rdById = new Map();
+    allRiders.forEach(r => rdById.set(String(r.id || '').trim(), r));
+
+    const mergedMap = new Map();
+    const upsertEntry = (entry) => {
+      if (!entry.riderId || !entry.rangeStr) return;
+      const key = `${entry.riderId}|${entry.rangeStr}`;
+      const prev = mergedMap.get(key);
+      if (!prev) {
+        mergedMap.set(key, entry);
+        return;
+      }
+      const rank = (st) => {
+        const s = String(st || '').toLowerCase();
+        if (s.includes('đã duyệt')) return 3;
+        if (s.includes('chờ') || s.includes('bổ sung')) return 2;
+        return 1;
+      };
+      if (rank(entry.status) >= rank(prev.status)) {
+        mergedMap.set(key, {
+          ...prev,
+          ...entry,
+          nguoiDuyet: entry.nguoiDuyet || prev.nguoiDuyet || '',
+          thoiGianXuLy: entry.thoiGianXuLy || prev.thoiGianXuLy || '',
+          timestamp: entry.timestamp || prev.timestamp || ''
+        });
+      }
+    };
+
+    (cachedFullLogFromLuuOff || []).forEach(it => {
+      upsertEntry({ ...it });
+    });
+
+    (xinOffRows || []).forEach((r, idx) => {
+      const rId = String(r[1] || '').trim();
+      const ngayNghi = String(r[3] || '').trim();
+      const lyDo = String(r[5] || '').trim();
+      const statusRaw = String(r[7] || 'Chờ duyệt').trim();
+      const stL = statusRaw.toLowerCase();
+      if (!rId || stL.includes('từ chối')) return;
+      const isFullRow = ngayNghi.toUpperCase().startsWith('FULL') || lyDo.toUpperCase().includes('[LÀM FULL]');
+      if (!isFullRow) return;
+      const weekDays = tachDanhSachNgayFullTuChuoi(ngayNghi);
+      if (weekDays.length === 0) return;
+      const rangeStr = `${weekDays[0]} - ${weekDays[weekDays.length - 1]}`;
+      upsertEntry({
+        riderId: rId,
+        riderName: String(r[2] || '').trim(),
+        rangeStr,
+        weekDays,
+        status: stL.includes('đã duyệt') ? 'Đã duyệt' : statusRaw,
+        timestamp: String(r[0] || '').trim(),
+        nguoiDuyet: chuanHoaChuoiTenFte(r[11] || ''),
+        thoiGianXuLy: String(r[12] || '').trim(),
+        lyDo: lyDo.replace(/^\[LÀM FULL\]\s*/i, '').trim() || 'Đăng ký làm FULL tuần',
+        rowIndex: idx + 2,
+        requestId: String(r[10] || '').trim(),
+        source: 'DUYET_OFF_SHEET'
+      });
+    });
+
+    const nowMs = Date.now();
+    for (const [k, fOv] of recentApprovedFullOverlay.entries()) {
+      if (nowMs >= fOv.expiresAt) {
+        recentApprovedFullOverlay.delete(k);
+        continue;
+      }
+      upsertEntry({
+        riderId: fOv.riderId,
+        riderName: fOv.riderName,
+        rangeStr: fOv.rangeStr,
+        weekDays: fOv.weekDays,
+        status: 'Đã duyệt',
+        timestamp: fOv.thoiGian,
+        nguoiDuyet: fOv.nguoiDuyet,
+        thoiGianXuLy: fOv.thoiGian,
+        lyDo: fOv.lyDo,
+        source: 'RAM_OVERLAY'
+      });
+    }
+
+    if (isSuperAdmin && Array.isArray(demoRiderSandbox.xinOffRequests)) {
+      demoRiderSandbox.xinOffRequests.forEach(dr => {
+        const ngayNghi = String(dr.ngayNghi || '').trim();
+        const lyDo = String(dr.lyDo || '').trim();
+        const stL = String(dr.trangThai || '').toLowerCase();
+        if (stL.includes('từ chối')) return;
+        const isFullRow = ngayNghi.toUpperCase().startsWith('FULL') || lyDo.toUpperCase().includes('[LÀM FULL]');
+        if (!isFullRow) return;
+        const weekDays = tachDanhSachNgayFullTuChuoi(ngayNghi);
+        if (weekDays.length === 0) return;
+        const rangeStr = `${weekDays[0]} - ${weekDays[weekDays.length - 1]}`;
+        upsertEntry({
+          riderId: String(dr.riderId || DEMO_RIDER_ID),
+          riderName: String(dr.riderName || DEMO_RIDER_NAME),
+          rangeStr,
+          weekDays,
+          status: stL.includes('đã duyệt') ? 'Đã duyệt' : (dr.trangThai || 'Chờ duyệt'),
+          timestamp: dr.timestamp || '',
+          nguoiDuyet: dr.nguoiDuyet || '',
+          thoiGianXuLy: dr.thoiGianXuLy || '',
+          lyDo: lyDo.replace(/^\[LÀM FULL\]\s*/i, '').trim() || 'Đăng ký làm FULL tuần',
+          isDemo: true,
+          source: 'DEMO_SANDBOX'
+        });
+      });
+    }
+
+    const list = Array.from(mergedMap.values()).map(item => {
+      const rd = rdById.get(item.riderId);
+      let hasOffOverride = false;
+      if (rd && rd.dailySchedule && Array.isArray(item.weekDays)) {
+        const schedKeys = Object.keys(rd.dailySchedule);
+        hasOffOverride = item.weekDays.some(ddmm => {
+          const hitKey = schedKeys.find(k => {
+            const m = k.match(/^(\d{1,2})[\/\-](\d{1,2})/);
+            return m && `${String(m[1]).padStart(2, '0')}/${String(m[2]).padStart(2, '0')}` === ddmm;
+          });
+          return hitKey && String(rd.dailySchedule[hitKey] || '').toLowerCase().includes('off');
+        });
+      }
+      return {
+        ...item,
+        riderName: item.riderName || (rd ? rd.name : ''),
+        ca: rd ? (rd.ca || '') : (item.ca || ''),
+        quanDeli: rd ? (rd.quanDeli || '') : '',
+        phuongDeli: rd ? (rd.phuongDeli || '') : '',
+        nhomOff: rd ? (rd.nhomOff || '') : '',
+        isBackup: rd ? Boolean(rd.isBackup) : false,
+        hasOffOverride
+      };
+    }).sort((a, b) => {
+      const sA = String(a.thoiGianXuLy || a.timestamp || '');
+      const sB = String(b.thoiGianXuLy || b.timestamp || '');
+      return sB.localeCompare(sA);
+    });
+
+    const payload = { success: true, total: list.length, data: list };
+    if (!isSuperAdmin && pendingXinOffQueueRows.length === 0) {
+      cachedFullLogApiPack = buildJsonPack(payload);
+      lastFullLogApiTime = Date.now();
+      return sendJsonPack(req, res, cachedFullLogApiPack);
+    }
+    return res.json(payload);
+  } catch (error) {
+    return res.status(500).json({ success: false, message: 'Lỗi đọc Log đăng ký làm FULL: ' + error.message });
+  }
 });
 
 // API LOG DUYỆT PHÉP: Xem toàn bộ nhật ký duyệt / từ chối / yêu cầu bổ sung / Rider bổ sung (CHỈ GHI TÊN FTE, KHÔNG GHI VAI TRÒ)
@@ -9456,8 +9810,26 @@ app.post('/api/xin-off/update-status', requireMenuEdit('lichOff'), async (req, r
       } else if (isFullReq) {
         const matchLoaiFull = lyDoGoc.match(/^\[(.*?)\]\s*(.*)$/);
         const lyDoFull = matchLoaiFull ? matchLoaiFull[2].trim() : lyDoGoc;
-        syncMessage = `Đã duyệt đăng ký LÀM FULL TUẦN (${ngayNghiStr}) cho ${riderName} (${fteName})!`;
-        const logRow = [[nowActionTs, ngayNghiStr, riderId, riderName, '—', '—', `LÀM FULL (${ngayNghiStr})`, 0, lyDoFull || '—', fteName, 'Duyệt đăng ký làm FULL']];
+        let caFull = '—', diaBanFull = '—';
+        const rdRamListF = cachedRiderDataResponse && Array.isArray(cachedRiderDataResponse.riders) ? cachedRiderDataResponse.riders : null;
+        const rdRamF = rdRamListF ? rdRamListF.find(r => String(r.id || '').trim() === riderId) : null;
+        if (rdRamF) {
+          caFull = String(rdRamF.ca || '—').trim() || '—';
+          const qDeliF = String(rdRamF.quanDeli || '').trim();
+          diaBanFull = qDeliF ? `${qDeliF} (P.${String(rdRamF.phuongDeli || '').trim() || '-'})` : (String(rdRamF.quanPick || '').trim() || '—');
+        }
+        applyFullOverlayToRiderCache([{
+          riderId,
+          riderName,
+          ca: caFull,
+          diaBan: diaBanFull,
+          ngayNghiStr,
+          lyDo: lyDoFull || 'Đăng ký làm FULL tuần',
+          nguoiDuyet: fteName,
+          thoiGian: nowActionTs
+        }]);
+        syncMessage = `Đã duyệt đăng ký LÀM FULL TUẦN (${ngayNghiStr}) cho ${riderName} (${fteName}) & đã ghi nhận Log FULL!`;
+        const logRow = [[nowActionTs, ngayNghiStr, riderId, riderName, caFull, diaBanFull, `LÀM FULL (${ngayNghiStr})`, 0, lyDoFull || '—', fteName, 'Duyệt đăng ký làm FULL']];
         syncJobId = offSheetSyncEngine.enqueue({
           label: `${riderName} (LÀM FULL)`,
           riderPayloads: [],
@@ -9617,6 +9989,7 @@ app.post('/api/xin-off/approve-batch', requireMenuEdit('lichOff'), async (req, r
 
     const statusUpdates = [];
     const riderPayloads = [];
+    const fullOverlayEntries = [];
     const logRows = [];
     const auditLogRows = [];
     const pushTargets = [];
@@ -9664,6 +10037,16 @@ app.post('/api/xin-off/approve-batch', requireMenuEdit('lichOff'), async (req, r
           const infoRd = rdMap[riderId] || { ca: '—', diaBan: '—' };
           const matchLoaiF = lyDoGoc.match(/^\[(.*?)\]\s*(.*)$/);
           const lyDoF = matchLoaiF ? matchLoaiF[2].trim() : lyDoGoc;
+          fullOverlayEntries.push({
+            riderId,
+            riderName,
+            ca: infoRd.ca,
+            diaBan: infoRd.diaBan,
+            ngayNghiStr,
+            lyDo: lyDoF || 'Đăng ký làm FULL tuần',
+            nguoiDuyet: fteName,
+            thoiGian: timestamp
+          });
           logRows.push([
             timestamp, ngayNghiStr, riderId, riderName, infoRd.ca, infoRd.diaBan,
             `LÀM FULL (${ngayNghiStr})`, 0, lyDoF || '—', fteName,
@@ -9763,6 +10146,9 @@ app.post('/api/xin-off/approve-batch', requireMenuEdit('lichOff'), async (req, r
     let syncJobId = null;
     if (statusTarget === 'Đã duyệt' && riderPayloads.length > 0) {
       applyOffOverlayToRiderCache(riderPayloads);
+    }
+    if (statusTarget === 'Đã duyệt' && fullOverlayEntries.length > 0) {
+      applyFullOverlayToRiderCache(fullOverlayEntries);
     }
     syncJobId = offSheetSyncEngine.enqueue({
       label: `Duyệt tổng ${pushTargets.length} đơn${groupName ? ` (${groupName})` : ''}`,
@@ -14708,6 +15094,19 @@ app.post('/api/swap-off/create', requireAuth, async (req, res) => {
     }
 
     await hydrateSwapOffFromSheet(false);
+    const existingList = hotStore.getCollection('swapRequests') || [];
+    const dupActive = existingList.find(s => {
+      if (!s || (s.status !== 'Chờ đồng đội xác nhận' && s.status !== 'Chờ Admin duyệt')) return false;
+      const sameDir = String(s.riderAId) === ownId && String(s.riderBId) === riderBId && s.dateA === dateA && s.dateB === dateB;
+      const revDir = String(s.riderAId) === riderBId && String(s.riderBId) === ownId && s.dateA === dateB && s.dateB === dateA;
+      return sameDir || revDir;
+    });
+    if (dupActive) {
+      return res.status(409).json({
+        success: false,
+        message: `Đã có đề nghị đổi ngày OFF (${dupActive.dateA} ⇄ ${dupActive.dateB}) giữa bạn và ${rdB.name} đang ở trạng thái "${dupActive.status}"!`
+      });
+    }
     const newSwap = {
       id,
       timestamp: tsVN,
@@ -14899,36 +15298,42 @@ app.post('/api/swap-off/admin-approve', requireStaff, async (req, res) => {
     hit.adminNote = note;
     hotStore.setCollection('swapRequests', list, false);
 
+    let syncJobId = null;
     if (decision === 'APPROVE') {
-      // Nguyên tử cập nhật cả 2 Rider (A: bỏ dateA, nhận dateB | B: bỏ dateB, nhận dateA)
+      // Nguyên tử cập nhật cả 2 Rider theo đúng chuẩn capNhatLichOffVaoSheet:
+      // A: xóa dateA ('') & điền dateB ('OFF') | B: xóa dateB ('') & điền dateA ('OFF')
+      const dA = chuanHoaNgayDDMM(hit.dateA);
+      const dB = chuanHoaNgayDDMM(hit.dateB);
+      const rAId = String(hit.riderAId || '').trim();
+      const rBId = String(hit.riderBId || '').trim();
       const swapPayloads = [
-        {
-          riderId: hit.riderAId,
-          riderName: hit.riderAName,
-          updates: [
-            { dateStr: hit.dateA, val: '' },
-            { dateStr: hit.dateB, val: 'OFF' }
-          ]
-        },
-        {
-          riderId: hit.riderBId,
-          riderName: hit.riderBName,
-          updates: [
-            { dateStr: hit.dateB, val: '' },
-            { dateStr: hit.dateA, val: 'OFF' }
-          ]
-        }
+        { id: rAId, ten: hit.riderAName, dates: [dA], loaiOff: '' },
+        { id: rAId, ten: hit.riderAName, dates: [dB], loaiOff: 'OFF' },
+        { id: rBId, ten: hit.riderBName, dates: [dB], loaiOff: '' },
+        { id: rBId, ten: hit.riderBName, dates: [dA], loaiOff: 'OFF' }
       ];
       applyOffOverlayToRiderCache(swapPayloads);
+      xoaCacheBkDaGan();
+
+      const rdRamList = cachedRiderDataResponse && Array.isArray(cachedRiderDataResponse.riders) ? cachedRiderDataResponse.riders : [];
+      const rdA = rdRamList.find(r => String(r.id || '').trim() === rAId);
+      const rdB = rdRamList.find(r => String(r.id || '').trim() === rBId);
+      const caA = rdA ? (String(rdA.ca || '—').trim() || '—') : '—';
+      const caB = rdB ? (String(rdB.ca || '—').trim() || '—') : '—';
+
       const logRows = [
-        [tsVN, `${hit.dateA} -> ${hit.dateB}`, hit.riderAId, hit.riderAName, '—', hit.nhomOff, `Đổi OFF 2 bên với ${hit.riderBName} (${hit.riderBId})`, 1, hit.reason || '—', adminName, 'Đổi OFF 2 bên'],
-        [tsVN, `${hit.dateB} -> ${hit.dateA}`, hit.riderBId, hit.riderBName, '—', hit.nhomOff, `Đổi OFF 2 bên với ${hit.riderAName} (${hit.riderAId})`, 1, hit.reason || '—', adminName, 'Đổi OFF 2 bên']
+        [tsVN, `Đổi OFF: ${dA} → ${dB}`, rAId, hit.riderAName, caA, hit.nhomOff, `OFF (${dB}) — Đổi 2 bên bỏ ${dA} với ${hit.riderBName}`, 1, hit.reason || '—', adminName, 'Đổi OFF 2 bên'],
+        [tsVN, `Đổi OFF: ${dB} → ${dA}`, rBId, hit.riderBName, caB, hit.nhomOff, `OFF (${dA}) — Đổi 2 bên bỏ ${dB} với ${hit.riderAName}`, 1, hit.reason || '—', adminName, 'Đổi OFF 2 bên']
       ];
-      offSheetSyncEngine.enqueue({
-        label: `Đổi OFF 2 bên: ${hit.riderAName} ⇄ ${hit.riderBName}`,
+      const auditRows = [
+        [tsVN, hit.id, rAId, hit.riderAName, `Bỏ ${dA} → Nghỉ ${dB}`, 'Đã duyệt', adminName, `Đổi OFF 2 bên với ${hit.riderBName} (${rBId})`, 'Đổi OFF 2 bên'],
+        [tsVN, hit.id, rBId, hit.riderBName, `Bỏ ${dB} → Nghỉ ${dA}`, 'Đã duyệt', adminName, `Đổi OFF 2 bên với ${hit.riderAName} (${rAId})`, 'Đổi OFF 2 bên']
+      ];
+      syncJobId = offSheetSyncEngine.enqueue({
+        label: `Đổi OFF 2 bên: ${hit.riderAName} ⇄ ${hit.riderBName} (${dA} ⇄ ${dB})`,
         riderPayloads: swapPayloads,
         luuOffRows: logRows,
-        auditLogRows: []
+        auditLogRows: auditRows
       });
     }
 
@@ -14963,12 +15368,66 @@ app.post('/api/swap-off/admin-approve', requireStaff, async (req, res) => {
     return res.json({
       success: true,
       data: hit,
+      syncJobId,
       message: decision === 'APPROVE'
-        ? `✅ Đã duyệt đổi OFF 2 bên (${hit.riderAName} ⇄ ${hit.riderBName}: ${hit.dateA} ⇄ ${hit.dateB}) & đang tự cập nhật đồng thời cả 2 Sheet!`
+        ? `✅ Đã duyệt đổi OFF 2 bên (${hit.riderAName} ⇄ ${hit.riderBName}: ${hit.dateA} ⇄ ${hit.dateB}) & đang ghi trực tiếp 4 ô lên TỔNG QUAN RD + Ops 1-2!`
         : `Đã từ chối đơn đổi OFF 2 bên của ${hit.riderAName} ⇄ ${hit.riderBName}!`
     });
   } catch (err) {
     return res.status(500).json({ success: false, message: 'Lỗi duyệt đổi OFF 2 bên: ' + err.message });
+  }
+});
+
+// API BỔ SUNG: Ghi/điền lại trực tiếp lên TỔNG QUAN RD & Ops 1-2 cho đơn Đổi OFF 2 bên đã duyệt (trả kết quả thực tế số ô đã ghi)
+app.post('/api/swap-off/resync-sheet', requireMenuEdit('lichOff'), async (req, res) => {
+  try {
+    const id = String(req.body?.id || '').trim();
+    if (!id) return res.status(400).json({ success: false, message: 'Thiếu mã đơn đổi OFF 2 bên!' });
+    if (id.startsWith('DEMO_')) {
+      return res.json({ success: true, isDemo: true, updatedMain: 4, updatedOps: 4, message: '🧪 [TEST DEMO] Đã mô phỏng đồng bộ lại 4 ô trên TỔNG QUAN RD & Ops 1-2!' });
+    }
+    await hydrateSwapOffFromSheet(false);
+    const list = hotStore.getCollection('swapRequests') || [];
+    const hit = list.find(s => s.id === id);
+    if (!hit) return res.status(404).json({ success: false, message: 'Không tìm thấy đơn đổi OFF 2 bên!' });
+    if (hit.status !== 'Đã duyệt') {
+      return res.status(400).json({ success: false, message: `Chỉ đồng bộ lại Sheet cho đơn "Đã duyệt" (hiện đang là "${hit.status}")!` });
+    }
+
+    const dA = chuanHoaNgayDDMM(hit.dateA);
+    const dB = chuanHoaNgayDDMM(hit.dateB);
+    const rAId = String(hit.riderAId || '').trim();
+    const rBId = String(hit.riderBId || '').trim();
+    const swapPayloads = [
+      { id: rAId, ten: hit.riderAName, dates: [dA], loaiOff: '' },
+      { id: rAId, ten: hit.riderAName, dates: [dB], loaiOff: 'OFF' },
+      { id: rBId, ten: hit.riderBName, dates: [dB], loaiOff: '' },
+      { id: rBId, ten: hit.riderBName, dates: [dA], loaiOff: 'OFF' }
+    ];
+
+    applyOffOverlayToRiderCache(swapPayloads);
+    xoaCacheBkDaGan();
+
+    const [resMain, resOps] = await Promise.all([
+      capNhatLichOffVaoSheet(SPREADSHEET_TONG_QUAN_ID, 'TỔNG QUAN RD', swapPayloads, 'NEW'),
+      capNhatLichOffVaoSheet(SPREADSHEET_OPS_1_2_ID, GID_OPS_1_2, swapPayloads, 'NEW')
+    ]);
+    lastRiderDataFetchTime = 0;
+    fetchRiderDataCached(true).catch(() => {});
+
+    const uMain = resMain?.updatedCells || 0;
+    const uOps = resOps?.updatedCells || 0;
+    const okWrite = uMain > 0 || uOps > 0;
+    return res.json({
+      success: okWrite,
+      updatedMain: uMain,
+      updatedOps: uOps,
+      message: okWrite
+        ? `✅ Đã điền trực tiếp ${uMain} ô trên TỔNG QUAN RD & ${uOps} ô trên Ops 1-2 (${hit.riderAName} bỏ ${dA} → nghỉ ${dB} | ${hit.riderBName} bỏ ${dB} → nghỉ ${dA})!`
+        : `⚠️ Không khớp được mã RD hoặc cột ngày (${dA}, ${dB}) trên Sheet!`
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: 'Lỗi điền lại Sheet đổi OFF 2 bên: ' + err.message });
   }
 });
 

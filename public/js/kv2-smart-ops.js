@@ -573,10 +573,15 @@
             </div>
             ${canApprove ? `
               <div class="d-flex justify-content-end gap-2">
-                <button type="button" class="btn btn-sm btn-outline-danger fw-bold px-3" onclick="window.adminXuLyDoiOffHaiBen('${safeId}', 'REJECT')">✕ Từ chối</button>
-                <button type="button" class="btn btn-sm btn-success fw-bold px-3" onclick="window.adminXuLyDoiOffHaiBen('${safeId}', 'APPROVE')">✅ Duyệt 1 chạm (Điền 2 ô Sheet)</button>
+                <button type="button" class="btn btn-sm btn-outline-danger fw-bold px-3" onclick="window.adminXuLyDoiOffHaiBen('${safeId}', 'REJECT', this)">✕ Từ chối</button>
+                <button type="button" class="btn btn-sm btn-success fw-bold px-3" onclick="window.adminXuLyDoiOffHaiBen('${safeId}', 'APPROVE', this)">✅ Duyệt 1 chạm (Điền 4 ô 2 Sheet)</button>
               </div>
-            ` : (s.adminBy ? `<div class="small text-muted">Xử lý bởi <b>${esc(s.adminBy)}</b> lúc ${esc(s.adminActedAt)}</div>` : '')}
+            ` : `
+              <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <div class="small text-muted">${s.adminBy ? `Xử lý bởi <b>${esc(s.adminBy)}</b> lúc ${esc(s.adminActedAt)}` : ''}</div>
+                ${s.status === 'Đã duyệt' ? `<button type="button" class="btn btn-xs btn-outline-primary fw-bold py-1 px-2" style="font-size:11px;" onclick="window.adminResyncDoiOffHaiBen('${safeId}', this)" title="Ghi lại ngay 2 ô bỏ OFF &amp; 2 ô nhận OFF lên TỔNG QUAN RD và Ops 1-2"><i class="bi bi-arrow-repeat me-1"></i>Điền lại Sheet</button>` : ''}
+              </div>
+            `}
           </div>`;
       }).join('');
     } catch (e) {
@@ -584,10 +589,15 @@
     }
   };
 
-  window.adminXuLyDoiOffHaiBen = async function (id, decision) {
+  window.adminXuLyDoiOffHaiBen = async function (id, decision, btnEl) {
     let note = '';
     if (decision === 'REJECT') {
       note = prompt('Nhập lý do từ chối đơn đổi OFF 2 bên (tùy chọn):', '') || '';
+    }
+    const oldHtml = btnEl ? btnEl.innerHTML : '';
+    if (btnEl) {
+      btnEl.disabled = true;
+      btnEl.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Đang xử lý...';
     }
     try {
       const res = await fetch(`${api()}/swap-off/admin-approve`, {
@@ -599,10 +609,55 @@
       const data = await res.json();
       if (res.ok && data.success) {
         toast(data.message, 'success');
+        if (data.syncJobId && typeof window.theoDoiTienDoDongBoOffSheet === 'function') {
+          window.theoDoiTienDoDongBoOffSheet(data.syncJobId);
+        }
         window.moModalAdminDuyetDoiOffHaiBen();
         window.capNhatBadgeSmartOpsStaff();
-      } else toast('❌ ' + (data.message || 'Lỗi duyệt đơn!'), 'danger');
-    } catch (e) { toast('❌ Lỗi kết nối!', 'danger'); }
+        if (typeof window.loadRiderData === 'function') {
+          window.loadRiderData(true).then(() => {
+            if (document.getElementById('modalPreviewOffTuanSau')?.classList.contains('show') && typeof window.renderPreviewOffTuanSau === 'function') {
+              window.renderPreviewOffTuanSau();
+            }
+          }).catch(() => {});
+        }
+      } else {
+        toast('❌ ' + (data.message || 'Lỗi duyệt đơn!'), 'danger');
+        if (btnEl) { btnEl.disabled = false; btnEl.innerHTML = oldHtml; }
+      }
+    } catch (e) {
+      toast('❌ Lỗi kết nối!', 'danger');
+      if (btnEl) { btnEl.disabled = false; btnEl.innerHTML = oldHtml; }
+    }
+  };
+
+  window.adminResyncDoiOffHaiBen = async function (id, btnEl) {
+    const oldHtml = btnEl ? btnEl.innerHTML : '';
+    if (btnEl) {
+      btnEl.disabled = true;
+      btnEl.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Đang điền Sheet...';
+    }
+    try {
+      const res = await fetch(`${api()}/swap-off/resync-sheet`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({ id })
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        toast(data.message, 'success');
+        if (typeof window.loadRiderData === 'function') {
+          window.loadRiderData(true).catch(() => {});
+        }
+      } else {
+        toast('⚠️ ' + (data.message || 'Không thể điền lại Sheet!'), 'warning');
+      }
+    } catch (e) {
+      toast('❌ Lỗi kết nối khi điền lại Sheet!', 'danger');
+    } finally {
+      if (btnEl) { btnEl.disabled = false; btnEl.innerHTML = oldHtml; }
+    }
   };
 
   // =========================================================================
