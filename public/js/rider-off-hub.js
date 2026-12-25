@@ -205,6 +205,156 @@
       .kv2-curweek-pill.is-picked { background: #dc2626 !important; border-color: #991b1b !important; color: #fff !important; box-shadow: 0 3px 10px rgba(220,38,38,0.28); }
       .kv2-curweek-pill.is-picked-phep { background: #16a34a !important; border-color: #166534 !important; color: #fff !important; box-shadow: 0 3px 10px rgba(22,163,74,0.28); }
       .kv2-curweek-pill.is-past { opacity: 0.48; }
+      /* BẢNG LỊCH THÁNG THEO TUẦN KHI BẤM Ô "..." (GIỐNG MẪU BẢNG THÁNG/TUẦN) */
+      .kv2-rcal-month-pill {
+        border-radius: 999px;
+        border: 1.5px solid #94a3b8;
+        background: #ffffff;
+        color: #334155;
+        font-size: 11.5px;
+        font-weight: 700;
+        padding: 3px 12px;
+        white-space: nowrap;
+        cursor: pointer;
+        transition: all .14s;
+      }
+      .kv2-rcal-month-pill.active {
+        background: #1e293b;
+        border-color: #1e293b;
+        color: #ffffff;
+        box-shadow: 0 2px 6px rgba(15,23,42,0.22);
+      }
+      .kv2-rcal-card {
+        border: 1px solid #cbd5e1;
+        border-radius: 12px;
+        overflow: hidden;
+        background: #ffffff;
+        box-shadow: 0 2px 8px rgba(15,23,42,0.06);
+        margin-bottom: 12px;
+      }
+      .kv2-rcal-head {
+        background: #111827;
+        color: #ffffff;
+        padding: 7px 12px;
+        font-weight: 800;
+        font-size: 12.5px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+      }
+      .kv2-rcal-table {
+        width: 100%;
+        border-collapse: collapse;
+        text-align: center;
+        margin: 0;
+        font-size: 12px;
+      }
+      .kv2-rcal-table thead th {
+        background: #0f172a;
+        color: #f8fafc;
+        font-weight: 700;
+        font-size: 11.5px;
+        padding: 7px 4px;
+        border: 1px solid #1e293b;
+        white-space: nowrap;
+      }
+      .kv2-rcal-table tbody td {
+        padding: 6px 5px;
+        border-bottom: 1px solid #e2e8f0;
+        vertical-align: middle;
+      }
+      .kv2-rcal-table tbody tr.is-cur-week td {
+        background: #dbeafe;
+      }
+      .kv2-rcal-table tbody tr.is-next-week td {
+        background: #f0fdf4;
+      }
+      .kv2-rcal-week-col {
+        text-align: left !important;
+        padding-left: 10px !important;
+        white-space: nowrap;
+        min-width: 116px;
+        position: sticky;
+        left: 0;
+        z-index: 2;
+        background: #ffffff;
+        border-right: 1px solid #e2e8f0;
+      }
+      .kv2-rcal-table tbody tr.is-cur-week td.kv2-rcal-week-col { background: #dbeafe; }
+      .kv2-rcal-table tbody tr.is-next-week td.kv2-rcal-week-col { background: #f0fdf4; }
+      .kv2-rcal-day-btn {
+        position: relative;
+        width: 100%;
+        min-width: 58px;
+        border-radius: 10px;
+        padding: 5px 6px;
+        font-size: 12px;
+        font-weight: 700;
+        font-family: 'Segoe UI', system-ui, monospace;
+        border: 1.5px solid #64748b;
+        background: #ffffff;
+        color: #0f172a;
+        cursor: pointer;
+        transition: all .13s;
+        line-height: 1.25;
+      }
+      .kv2-rcal-day-btn:hover { transform: translateY(-1px); box-shadow: 0 2px 6px rgba(15,23,42,0.12); }
+      .kv2-rcal-day-btn.is-special {
+        background: #fef9c3;
+        border-color: #f59e0b;
+        color: #1e293b;
+      }
+      .kv2-rcal-day-btn.is-sheet-off {
+        background: #e56b7a !important;
+        border-color: #e11d48 !important;
+        color: #ffffff !important;
+      }
+      .kv2-rcal-day-btn.is-picked-dx {
+        background: #dc2626 !important;
+        border: 2px solid #2563eb !important;
+        color: #ffffff !important;
+        box-shadow: 0 2px 8px rgba(37,99,235,0.32);
+      }
+      .kv2-rcal-day-btn.is-picked-phep {
+        background: #16a34a !important;
+        border: 2px solid #2563eb !important;
+        color: #ffffff !important;
+        box-shadow: 0 2px 8px rgba(22,163,74,0.32);
+      }
+      .kv2-rcal-day-btn.is-past { opacity: 0.45; }
+      .kv2-rcal-spec-bang {
+        position: absolute;
+        top: -6px;
+        right: -4px;
+        width: 16px;
+        height: 16px;
+        border-radius: 50%;
+        background: #facc15;
+        color: #111827;
+        font-size: 10px;
+        font-weight: 900;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        box-shadow: 0 1px 3px rgba(0,0,0,0.22);
+      }
+      .kv2-rcal-legend-dot {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 18px;
+        height: 18px;
+        border-radius: 5px;
+        font-size: 11px;
+        font-weight: 900;
+        vertical-align: middle;
+        margin-right: 4px;
+      }
+      @media (max-width: 576px) {
+        .kv2-rcal-week-col { min-width: 88px; padding-left: 6px !important; font-size: 10.5px; }
+        .kv2-rcal-day-btn { min-width: 50px; padding: 5px 3px; font-size: 11px; }
+        .kv2-rcal-table tbody td { padding: 5px 3px; }
+      }
       .kv2-dup-alert-box {
         border-radius: 12px;
         padding: 10px 12px;
@@ -232,7 +382,8 @@
     specialMode: 'PHEP',       // PHEP | DOT_XUAT
     specialSubType: 'OFF',     // OFF | OFF PICK | OFF DELI
     specialSelectedIsos: [],   // Danh sách ngày chọn theo ô (1 hoặc nhiều ngày đều dùng chung!)
-    specialShowMoreAfterWeek: false, // Mở rộng ô "..." hiện các ngày sau tuần hiện tại
+    specialShowMoreAfterWeek: false, // Trạng thái mở modal lịch tháng theo tuần khi bấm "..."
+    calModalMonth: '',               // Tháng đang lọc trong modal lịch tháng ("ALL" hoặc "1".."12")
     swapSubMode: 'ONE_WAY',    // ONE_WAY | TWO_WAY | CANCEL
     selectedOldOffDdMm: '',
     holidayDdMmSet: new Set(),
@@ -643,24 +794,8 @@
                   <span class="badge bg-light text-secondary border" style="font-size:9.5px;">Tuần hiện tại + ô •••</span>
                 </div>
 
-                <!-- Lưới 4x2: 7 ô tuần hiện tại (T2 -> CN) + Ô thứ 8 "..." -->
+                <!-- Lưới 4x2: 7 ô tuần hiện tại (T2 -> CN) + Ô thứ 8 "..." mở bảng lịch tháng/tuần -->
                 <div id="hubSpCurWeekGrid" class="kv2-sp-tile-grid mb-2"></div>
-
-                <!-- Khung mở rộng khi bấm ô "..." : Hiện các ngày còn lại sau tuần hiện tại -->
-                <div id="hubSpAfterWeekWrap" class="rounded-3 p-2 bg-light border border-primary-subtle mb-2 d-none">
-                  <div class="d-flex justify-content-between align-items-center mb-1">
-                    <span class="fw-bold text-primary" style="font-size:10.5px;"><i class="bi bi-calendar-plus me-1"></i>Các ngày sau tuần hiện tại (tuần sau &amp; tiếp theo):</span>
-                    <button type="button" class="btn-close" style="font-size:9px;" onclick="window.toggleMoRongSauTuanHub()"></button>
-                  </div>
-                  <div id="hubSpAfterWeekGrid" class="kv2-sp-tile-grid mb-2"></div>
-                  <div class="input-group input-group-sm">
-                    <span class="input-group-text bg-white text-muted" style="font-size:10.5px;">Ngày xa hơn:</span>
-                    <input type="date" id="hubSpOddAddInput" class="form-control form-control-sm fw-semibold">
-                    <button type="button" class="btn btn-primary fw-bold px-2" style="font-size:11px;" onclick="window.themNgayLeSpecialHub()">
-                      <i class="bi bi-plus-lg"></i> Thêm
-                    </button>
-                  </div>
-                </div>
 
                 <!-- Danh sách chip các ngày đã chọn -->
                 <div id="hubSpOddChipsWrap" class="d-flex flex-wrap gap-1 pt-1 border-top"></div>
@@ -1324,27 +1459,337 @@
     });
   };
 
-  // ==================== TAB 2: OFF PHÉP / ĐỘT XUẤT (1 KIỂU CHỌN THEO Ô + Ô "..." + CẢNH BÁO LỐ TUẦN + CHỐNG TRÙNG) ====================
-  function getNext14DaysAfterCurrentWeek() {
+  // ==================== TAB 2: OFF PHÉP / ĐỘT XUẤT (1 KIỂU CHỌN THEO Ô + Ô "..." MỞ BẢNG LỊCH THÁNG/TUẦN + CẢNH BÁO LỐ TUẦN) ====================
+  function getSheetOffDdMmMapForRider(rid) {
+    const map = new Map(); // dd/mm -> raw sheet value (VD: "OFF", "OFF PHÉP")
+    const rd = getMyRiderRecord(rid);
+    if (!rd || !rd.dailySchedule) return map;
+    Object.entries(rd.dailySchedule).forEach(([dateStr, val]) => {
+      const v = String(val || '').trim();
+      if (v.toLowerCase().includes('off')) {
+        const m = String(dateStr || '').match(/(d{1,2})[/-](d{1,2})/);
+        if (m) map.set(`${m[1].padStart(2, '0')}/${m[2].padStart(2, '0')}`, v);
+      }
+    });
+    return map;
+  }
+
+  // Xây dựng danh sách các tuần (T2->CN) theo từng tháng chuẩn như bảng Lịch Tháng/Tuần (kế thừa từ Sheet + mở rộng tới +5 tháng sau)
+  function buildRiderMonthWeeksData() {
+    const nowVN = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Ho_Chi_Minh' }));
+    const todayMid = new Date(nowVN.getFullYear(), nowVN.getMonth(), nowVN.getDate());
+    const todayIso = `${todayMid.getFullYear()}-${String(todayMid.getMonth() + 1).padStart(2, '0')}-${String(todayMid.getDate()).padStart(2, '0')}`;
+    const todayDdMm = `${String(todayMid.getDate()).padStart(2, '0')}/${String(todayMid.getMonth() + 1).padStart(2, '0')}`;
     const curWeek = getCurrentWeek7DaysVN();
-    const lastIso = curWeek[curWeek.length - 1]?.iso || getTodayIsoVN();
-    const base = new Date(lastIso + 'T00:00:00');
-    const thuMap = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
-    const out = [];
-    for (let i = 1; i <= 8; i++) {
-      const d = new Date(base.getFullYear(), base.getMonth(), base.getDate() + i);
-      const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-      const ddmm = `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
-      out.push({ iso, ddmm, thuNgan: thuMap[d.getDay()], isNextWeek: i <= 7 });
+    const curMonIso = curWeek[0]?.iso || todayIso;
+    const nextWeek = (typeof lay7NgayTuanSauChuan === 'function') ? lay7NgayTuanSauChuan() : [];
+    const nextMonIso = nextWeek[0]?.iso || '';
+
+    const thuNames = ['Chủ nhật', 'Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7'];
+    const dhList = (typeof dateHeadersGlobal !== 'undefined' && Array.isArray(dateHeadersGlobal)) ? dateHeadersGlobal : (window.dateHeadersGlobal || []);
+
+    // Xác định ngày Thứ 2 bắt đầu của chuỗi tuần (khớp số tuần với Sheet nếu có)
+    let startMonDate = null;
+    if (dhList.length > 0) {
+      let firstMonIdx = dhList.findIndex(d => /(thứs*2|t2)/i.test(String(d.thu || '')));
+      if (firstMonIdx === -1) firstMonIdx = 0;
+      const todayIdx = dhList.findIndex(d => String(d.date || '').includes(todayDdMm));
+      if (todayIdx !== -1) {
+        const diffDays = firstMonIdx - todayIdx;
+        startMonDate = new Date(todayMid.getFullYear(), todayMid.getMonth(), todayMid.getDate() + diffDays);
+      }
     }
-    return out;
+    if (!startMonDate) {
+      const firstOfMonth = new Date(todayMid.getFullYear(), todayMid.getMonth(), 1);
+      const dow = firstOfMonth.getDay();
+      const backToMon = dow === 0 ? -6 : (1 - dow);
+      startMonDate = new Date(firstOfMonth.getFullYear(), firstOfMonth.getMonth(), firstOfMonth.getDate() + backToMon);
+    }
+
+    // Kéo dài ít nhất đến cuối tháng +5 từ hiện tại (đủ 6 tháng liên tiếp như Tháng 12 -> Tháng 05)
+    const endTarget = new Date(todayMid.getFullYear(), todayMid.getMonth() + 6, 0);
+    const minEnd = new Date(todayMid.getFullYear(), todayMid.getMonth(), todayMid.getDate() + 150);
+    const finalEnd = endTarget > minEnd ? endTarget : minEnd;
+
+    const monthsOrdered = [];
+    const weeksByMonth = {};
+    let weekNo = 1;
+    let cursor = new Date(startMonDate.getFullYear(), startMonDate.getMonth(), startMonDate.getDate());
+    let guard = 0;
+
+    while (cursor <= finalEnd && guard < 60) {
+      const days = [];
+      for (let i = 0; i < 7; i++) {
+        const d = new Date(cursor.getFullYear(), cursor.getMonth(), cursor.getDate() + i);
+        const y = d.getFullYear();
+        const m = d.getMonth() + 1;
+        const dd = d.getDate();
+        const iso = `${y}-${String(m).padStart(2, '0')}-${String(dd).padStart(2, '0')}`;
+        const ddmm = `${String(dd).padStart(2, '0')}/${String(m).padStart(2, '0')}`;
+        const thuFull = thuNames[d.getDay()];
+        const spec = (typeof kiemTraNgayDacBiet === 'function') ? kiemTraNgayDacBiet(ddmm, thuFull) : null;
+        days.push({ iso, ddmm, thuFull, month: m, year: y, isPast: iso < todayIso, isToday: iso === todayIso, spec });
+      }
+      const midDay = days[3] || days[0];
+      const mKey = `${midDay.year}-${String(midDay.month).padStart(2, '0')}`;
+      const mLabelShort = `Tháng ${String(midDay.month).padStart(2, '0')}`;
+      const mLabelFull = `THÁNG ${String(midDay.month).padStart(2, '0')}`;
+
+      if (!weeksByMonth[mKey]) {
+        weeksByMonth[mKey] = { mKey, monthNum: midDay.month, yearNum: midDay.year, mLabelShort, mLabelFull, weeks: [] };
+        monthsOrdered.push(mKey);
+      }
+      weeksByMonth[mKey].weeks.push({
+        weekNo,
+        startLabel: days[0].ddmm,
+        endLabel: days[6].ddmm,
+        isCurWeek: days[0].iso === curMonIso,
+        isNextWeek: Boolean(nextMonIso && days[0].iso === nextMonIso),
+        days
+      });
+
+      weekNo++;
+      cursor = new Date(cursor.getFullYear(), cursor.getMonth(), cursor.getDate() + 7);
+      guard++;
+    }
+
+    const curMonthKey = `${todayMid.getFullYear()}-${String(todayMid.getMonth() + 1).padStart(2, '0')}`;
+    return { monthsOrdered, weeksByMonth, curMonthKey };
+  }
+
+  function damBaoModalLichThangRider() {
+    let modalEl = document.getElementById('modalChonLichSauTuanRider');
+    if (modalEl) return modalEl;
+    const wrap = document.createElement('div');
+    wrap.innerHTML = `
+      <div class="modal fade" id="modalChonLichSauTuanRider" tabindex="-1" aria-hidden="true" style="z-index: 1095;">
+        <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+          <div class="modal-content border-0 shadow-lg" style="border-radius: 16px; overflow: hidden;">
+            <div class="modal-header py-2 px-3 text-white border-0" style="background: linear-gradient(135deg, #0f172a, #1d4ed8);">
+              <div class="d-flex align-items-center gap-2">
+                <i class="bi bi-calendar3 text-warning fs-5"></i>
+                <div>
+                  <div class="fw-bold" style="font-size:13.5px;">CHỌN NGÀY NGHỈ THEO LỊCH THÁNG / TUẦN</div>
+                  <div class="small opacity-75" id="riderCalModalSub" style="font-size:11px;">Chạm từng ô ngày để chọn hoặc bỏ chọn</div>
+                </div>
+              </div>
+              <button type="button" class="btn-close btn-close-white" onclick="window.dongModalLichThangRider()"></button>
+            </div>
+
+            <!-- HÀNG LỌC THÁNG (Tất cả tháng / Tháng 12 / Tháng 01 / ...) -->
+            <div class="px-3 py-2 bg-white border-bottom d-flex flex-wrap align-items-center gap-1" id="riderCalMonthPills" style="overflow-x:auto;"></div>
+
+            <!-- HÀNG CHÚ THÍCH Y HỆT MẪU -->
+            <div class="px-3 py-2 bg-light border-bottom d-flex flex-wrap align-items-center justify-content-between gap-2" style="font-size:11.5px;">
+              <div class="d-flex flex-wrap align-items-center gap-3">
+                <span><span class="kv2-rcal-legend-dot" style="background:#e56b7a; border-radius:999px;">&nbsp;</span>Đã OFF trên Sheet</span>
+                <span><span class="kv2-rcal-legend-dot text-white" id="riderCalLegendPicked" style="background:#dc2626; border:2px solid #2563eb;">*</span>Mới chọn (đang chọn)</span>
+                <span><span class="kv2-rcal-legend-dot" style="background:#facc15; color:#111827; border-radius:999px;">!</span>Ngày đặc biệt (cần ghi chú)</span>
+              </div>
+              <span class="badge bg-success py-1 px-2" id="riderCalModeBadge" style="font-size:11px;">🏖️ OFF PHÉP</span>
+            </div>
+
+            <!-- VÙNG CẢNH BÁO LỐ TUẦN / TRÙNG ĐƠN NGAY TRONG MODAL -->
+            <div id="riderCalModalAlertWrap" class="px-3 pt-2 bg-light d-none"></div>
+
+            <!-- NỘI DUNG CÁC BẢNG THÁNG -> TUẦN -> T2..CN -->
+            <div class="modal-body p-2 p-md-3 bg-light" id="riderCalModalBody" style="max-height: 62vh;"></div>
+
+            <!-- FOOTER XÁC NHẬN -->
+            <div class="modal-footer bg-white border-top py-2 px-3 d-flex justify-content-between align-items-center gap-2">
+              <div class="small fw-semibold text-dark text-truncate" id="riderCalModalFooterInfo">Chưa chọn ngày nào</div>
+              <button type="button" class="btn btn-sm btn-primary fw-bold px-3" onclick="window.dongModalLichThangRider()">
+                <i class="bi bi-check-lg me-1"></i>Xong — Quay lại đơn
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>`;
+    document.body.appendChild(wrap.firstElementChild);
+    return document.getElementById('modalChonLichSauTuanRider');
+  }
+
+  window.dongModalLichThangRider = function () {
+    state.specialShowMoreAfterWeek = false;
+    const modalEl = document.getElementById('modalChonLichSauTuanRider');
+    if (modalEl) bootstrap.Modal.getInstance(modalEl)?.hide();
+    renderChonNgayTheoOHub();
+  };
+
+  window.chonThangModalLichRider = function (mKey) {
+    state.calModalMonth = mKey;
+    renderModalLichThangRider();
+  };
+
+  window.toggleMoRongSauTuanHub = function () {
+    const modalEl = damBaoModalLichThangRider();
+    const cal = buildRiderMonthWeeksData();
+    if (!state.calModalMonth || (state.calModalMonth !== 'ALL' && !cal.weeksByMonth[state.calModalMonth])) {
+      state.calModalMonth = cal.curMonthKey;
+    }
+    state.specialShowMoreAfterWeek = true;
+    renderModalLichThangRider();
+    bootstrap.Modal.getOrCreateInstance(modalEl).show();
+  };
+
+  window.toggleNgayTrongModalLichRider = function (iso, isSheetOff, sheetOffRaw) {
+    if (isSheetOff) {
+      notify(`📅 Ngày ${isoToDdMm(iso)} bạn đã có lịch ${sheetOffRaw || 'OFF'} trên Sheet rồi! Muốn đổi/hủy hãy sang Tab "⇄ Đổi/Hủy".`, 'info', 4200);
+      return;
+    }
+    const idx = state.specialSelectedIsos.indexOf(iso);
+    if (idx === -1) state.specialSelectedIsos.push(iso);
+    else state.specialSelectedIsos.splice(idx, 1);
+    state.specialSelectedIsos.sort();
+
+    renderChonNgayTheoOHub();
+    const redirected = window.kiemTraNgaySpecialHub(true);
+    if (redirected) {
+      window.dongModalLichThangRider();
+      return;
+    }
+    renderModalLichThangRider();
+  };
+
+  function renderModalLichThangRider() {
+    const user = getLoggedRider();
+    const pillsWrap = document.getElementById('riderCalMonthPills');
+    const bodyEl = document.getElementById('riderCalModalBody');
+    const footerEl = document.getElementById('riderCalModalFooterInfo');
+    const modeBadge = document.getElementById('riderCalModeBadge');
+    const legendPicked = document.getElementById('riderCalLegendPicked');
+    const subEl = document.getElementById('riderCalModalSub');
+    if (!bodyEl) return;
+
+    const isPhep = state.specialMode === 'PHEP';
+    if (modeBadge) {
+      modeBadge.className = isPhep ? 'badge bg-success py-1 px-2' : 'badge bg-danger py-1 px-2';
+      modeBadge.innerText = isPhep ? '🏖️ Đang chọn: OFF PHÉP' : '⚡ Đang chọn: OFF Đột xuất';
+    }
+    if (legendPicked) legendPicked.style.background = isPhep ? '#16a34a' : '#dc2626';
+    if (subEl && user) subEl.innerText = `${user.name || ''} (${user.id}) • Chạm vào từng ô ngày để chọn hoặc bỏ chọn`;
+
+    const cal = buildRiderMonthWeeksData();
+    const sheetOffMap = user ? getSheetOffDdMmMapForRider(user.id) : new Map();
+
+    // Chỉ hiện từ tháng hiện tại trở về sau (tránh bấm nhầm tháng cũ) — hoặc toàn bộ nếu Sheet có tháng trước
+    const curIdx = cal.monthsOrdered.indexOf(cal.curMonthKey);
+    const visibleMonths = curIdx >= 0 ? cal.monthsOrdered.slice(Math.max(0, curIdx - 1)) : cal.monthsOrdered;
+
+    if (!state.calModalMonth || (state.calModalMonth !== 'ALL' && !cal.weeksByMonth[state.calModalMonth])) {
+      state.calModalMonth = cal.curMonthKey;
+    }
+
+    if (pillsWrap) {
+      const items = [
+        { key: 'ALL', label: 'Tất cả tháng' },
+        ...visibleMonths.map(k => ({ key: k, label: cal.weeksByMonth[k].mLabelShort }))
+      ];
+      pillsWrap.innerHTML = items.map(it => {
+        const active = state.calModalMonth === it.key;
+        return `<button type="button" class="kv2-rcal-month-pill ${active ? 'active' : ''}" onclick="window.chonThangModalLichRider('${it.key}')">${esc(it.label)}</button>`;
+      }).join('');
+    }
+
+    const keysToShow = state.calModalMonth === 'ALL' ? visibleMonths : [state.calModalMonth].filter(k => cal.weeksByMonth[k]);
+    let html = '';
+
+    keysToShow.forEach(mKey => {
+      const mObj = cal.weeksByMonth[mKey];
+      if (!mObj) return;
+      html += `
+        <div class="kv2-rcal-card">
+          <div class="kv2-rcal-head">
+            <span><i class="bi bi-calendar-week text-warning me-2"></i>${esc(mObj.mLabelFull)}</span>
+            <span class="badge bg-secondary rounded-pill">${mObj.weeks.length} tuần</span>
+          </div>
+          <div class="table-responsive">
+            <table class="kv2-rcal-table">
+              <thead>
+                <tr>
+                  <th class="text-start ps-2">Tuần</th>
+                  <th>T2</th><th>T3</th><th>T4</th><th>T5</th><th>T6</th><th>T7</th><th class="text-warning">CN</th>
+                </tr>
+              </thead>
+              <tbody>`;
+
+      mObj.weeks.forEach(wk => {
+        const trCls = wk.isCurWeek ? 'is-cur-week' : (wk.isNextWeek ? 'is-next-week' : '');
+        const wkTag = wk.isCurWeek
+          ? '<span class="badge bg-primary ms-1" style="font-size:9px;">Đang xem</span>'
+          : (wk.isNextWeek ? '<span class="badge bg-success ms-1" style="font-size:9px;">Tuần sau</span>' : '');
+        const wkTitleCls = wk.isCurWeek ? 'text-primary' : (wk.isNextWeek ? 'text-success' : 'text-dark');
+
+        html += `
+          <tr class="${trCls}">
+            <td class="kv2-rcal-week-col">
+              <div class="fw-bold ${wkTitleCls}" style="font-size:11.5px;">Tuần ${wk.weekNo}${wkTag}</div>
+              <div class="text-muted font-monospace" style="font-size:10px;">${wk.startLabel} → ${wk.endLabel}</div>
+            </td>`;
+
+        wk.days.forEach(d => {
+          const sheetRaw = sheetOffMap.get(d.ddmm) || '';
+          const isSheetOff = Boolean(sheetRaw);
+          const isPicked = state.specialSelectedIsos.includes(d.iso);
+          let cls = 'kv2-rcal-day-btn';
+          if (isPicked) cls += isPhep ? ' is-picked-phep' : ' is-picked-dx';
+          else if (isSheetOff) cls += ' is-sheet-off';
+          else if (d.spec) cls += ' is-special';
+          if (d.isPast && !isSheetOff && !isPicked) cls += ' is-past';
+
+          const bangHtml = d.spec ? `<span class="kv2-rcal-spec-bang" title="${esc(d.spec.label)}">!</span>` : '';
+          const tip = isSheetOff
+            ? `Đã có lịch ${sheetRaw} trên Sheet`
+            : (d.spec ? `${d.ddmm} — ${d.spec.label}` : `Chạm chọn ${d.thuFull} (${d.ddmm})`);
+
+          html += `
+            <td>
+              <button type="button" class="${cls}" title="${esc(tip)}" onclick="window.toggleNgayTrongModalLichRider('${d.iso}', ${isSheetOff ? 'true' : 'false'}, '${esc(sheetRaw)}')">
+                ${d.ddmm}${isPicked ? ' *' : ''}${bangHtml}
+              </button>
+            </td>`;
+        });
+        html += '</tr>';
+      });
+
+      html += '</tbody></table></div></div>';
+    });
+
+    bodyEl.innerHTML = html || '<div class="text-center text-muted py-4">Không có dữ liệu lịch tháng.</div>';
+
+    if (footerEl) {
+      if (state.specialSelectedIsos.length === 0) {
+        footerEl.innerHTML = '<span class="text-muted">Chưa chọn ngày nào — chạm vào các ô ngày bên trên</span>';
+      } else {
+        footerEl.innerHTML = `Đã chọn <span class="badge bg-primary">${state.specialSelectedIsos.length} ngày</span>: <span class="font-monospace text-primary">${state.specialSelectedIsos.map(isoToDdMm).join(', ')}</span>`;
+      }
+    }
+    syncModalAlertMirror();
+  }
+
+  function syncModalAlertMirror() {
+    const wrap = document.getElementById('riderCalModalAlertWrap');
+    if (!wrap) return;
+    const alertBox = document.getElementById('hubSpDynamicAlert');
+    const dupBox = document.getElementById('hubSpDupSelfBox');
+    let h = '';
+    if (dupBox && !dupBox.classList.contains('d-none') && dupBox.innerHTML.trim()) {
+      h += `<div class="kv2-dup-alert-box mb-2">${dupBox.innerHTML}</div>`;
+    }
+    if (alertBox && !alertBox.classList.contains('d-none') && alertBox.innerHTML.trim() && state.specialMode === 'DOT_XUAT') {
+      h += `<div class="${alertBox.className} mb-1">${alertBox.innerHTML}</div>`;
+    }
+    if (h) {
+      wrap.innerHTML = h;
+      wrap.classList.remove('d-none');
+    } else {
+      wrap.innerHTML = '';
+      wrap.classList.add('d-none');
+    }
   }
 
   function napTabSpecialHub(mode = 'PHEP') {
     window.chonCheDoSpecialHub(mode || 'PHEP');
-    const oddAddEl = document.getElementById('hubSpOddAddInput');
-    const afterList = getNext14DaysAfterCurrentWeek();
-    if (oddAddEl && !oddAddEl.value) oddAddEl.value = afterList[0]?.iso || getTodayIsoVN();
     renderChonNgayTheoOHub();
     window.kiemTraNgaySpecialHub(false);
   }
@@ -1370,6 +1815,9 @@
     }
     renderChonNgayTheoOHub();
     window.kiemTraNgaySpecialHub(false);
+    if (document.getElementById('modalChonLichSauTuanRider')?.classList.contains('show')) {
+      renderModalLichThangRider();
+    }
   };
 
   window.chonPhamViSpecialHub = function (val) {
@@ -1384,15 +1832,8 @@
     });
   };
 
-  window.toggleMoRongSauTuanHub = function () {
-    state.specialShowMoreAfterWeek = !state.specialShowMoreAfterWeek;
-    renderChonNgayTheoOHub();
-  };
-
   function renderChonNgayTheoOHub() {
     const gridCur = document.getElementById('hubSpCurWeekGrid');
-    const wrapAfter = document.getElementById('hubSpAfterWeekWrap');
-    const gridAfter = document.getElementById('hubSpAfterWeekGrid');
     const chipsWrap = document.getElementById('hubSpOddChipsWrap');
     const isPhep = state.specialMode === 'PHEP';
     const curWeek = getCurrentWeek7DaysVN();
@@ -1409,32 +1850,18 @@
             <div class="font-monospace" style="font-size:10.5px;">${d.ddmm}</div>
           </div>`;
       }).join('');
-      const moreCls = `kv2-curweek-pill is-more-btn ${state.specialShowMoreAfterWeek ? 'is-open' : ''}`;
+      const moreCls = `kv2-curweek-pill is-more-btn ${beyondSelectedCount > 0 ? 'is-open' : ''}`;
       const moreTile = `
-        <div class="${moreCls}" onclick="window.toggleMoRongSauTuanHub()" title="Bấm xem các ngày còn lại sau tuần hiện tại">
+        <div class="${moreCls}" onclick="window.toggleMoRongSauTuanHub()" title="Bấm mở bảng lịch theo tháng/tuần để chọn ngày sau tuần hiện tại">
           <div style="font-size:14px; line-height:1;">•••</div>
-          <div style="font-size:9.5px; margin-top:2px;">${beyondSelectedCount > 0 ? `+${beyondSelectedCount} chọn` : (state.specialShowMoreAfterWeek ? 'Thu gọn' : 'Sau tuần')}</div>
+          <div style="font-size:9.5px; margin-top:2px;">${beyondSelectedCount > 0 ? `+${beyondSelectedCount} chọn` : 'Chọn sau'}</div>
         </div>`;
       gridCur.innerHTML = tiles7 + moreTile;
     }
 
-    if (wrapAfter) wrapAfter.classList.toggle('d-none', !state.specialShowMoreAfterWeek);
-    if (gridAfter && state.specialShowMoreAfterWeek) {
-      const afterDays = getNext14DaysAfterCurrentWeek();
-      gridAfter.innerHTML = afterDays.map(d => {
-        const picked = state.specialSelectedIsos.includes(d.iso);
-        const cls = `kv2-curweek-pill is-beyond ${picked ? (isPhep ? 'is-picked-phep' : 'is-picked') : ''}`;
-        return `
-          <div class="${cls}" onclick="window.toggleNgayOHub('${d.iso}')" title="${d.thuNgan} (${d.ddmm}) — Ngoài tuần hiện tại">
-            <div>${d.thuNgan} <span style="font-size:8.5px; opacity:0.8;">${d.isNextWeek ? 'TS' : '+2T'}</span></div>
-            <div class="font-monospace" style="font-size:10.5px;">${d.ddmm}</div>
-          </div>`;
-      }).join('');
-    }
-
     if (chipsWrap) {
       if (state.specialSelectedIsos.length === 0) {
-        chipsWrap.innerHTML = '<span class="text-muted small" style="font-size:10.5px;">Chạm vào các ô ngày ở trên để chọn (bấm ô <b>•••</b> nếu muốn xem các ngày sau tuần hiện tại).</span>';
+        chipsWrap.innerHTML = '<span class="text-muted small" style="font-size:10.5px;">Chạm vào các ô ngày ở trên để chọn (bấm ô <b>•••</b> để mở bảng lịch theo tháng/tuần).</span>';
       } else {
         chipsWrap.innerHTML = state.specialSelectedIsos.map(iso => {
           const isOverWeek = curWeekLastIso && iso > curWeekLastIso;
@@ -1457,22 +1884,13 @@
     window.kiemTraNgaySpecialHub(true);
   };
 
-  window.themNgayLeSpecialHub = function () {
-    const inp = document.getElementById('hubSpOddAddInput');
-    const val = inp?.value || '';
-    if (!val) return notify('⚠️ Vui lòng chọn 1 ngày để thêm!', 'warning');
-    if (!state.specialSelectedIsos.includes(val)) {
-      state.specialSelectedIsos.push(val);
-      state.specialSelectedIsos.sort();
-    }
-    renderChonNgayTheoOHub();
-    window.kiemTraNgaySpecialHub(true);
-  };
-
   window.xoaNgayLeSpecialHub = function (iso) {
     state.specialSelectedIsos = state.specialSelectedIsos.filter(x => x !== iso);
     renderChonNgayTheoOHub();
     window.kiemTraNgaySpecialHub(false);
+    if (document.getElementById('modalChonLichSauTuanRider')?.classList.contains('show')) {
+      renderModalLichThangRider();
+    }
   };
 
   window.boNgayLoTuanSpecialHub = function () {
@@ -1481,6 +1899,9 @@
     state.specialSelectedIsos = state.specialSelectedIsos.filter(iso => !lastIso || iso <= lastIso);
     renderChonNgayTheoOHub();
     window.kiemTraNgaySpecialHub(false);
+    if (document.getElementById('modalChonLichSauTuanRider')?.classList.contains('show')) {
+      renderModalLichThangRider();
+    }
     notify('✅ Đã bỏ các ngày lố qua tuần hiện tại!', 'success', 2600);
   };
 
@@ -1490,6 +1911,9 @@
     state.specialSelectedIsos = state.specialSelectedIsos.filter(x => !dupSet.has(x));
     renderChonNgayTheoOHub();
     window.kiemTraNgaySpecialHub(false);
+    if (document.getElementById('modalChonLichSauTuanRider')?.classList.contains('show')) {
+      renderModalLichThangRider();
+    }
     notify('✅ Đã loại bỏ các ngày đã đăng ký trùng!', 'success', 2800);
   };
 
@@ -1515,13 +1939,14 @@
       }
     }
 
-    if (!alertBox) return;
-    if (isos.length === 0) { alertBox.classList.add('d-none'); return; }
+    if (!alertBox) { syncModalAlertMirror(); return false; }
+    if (isos.length === 0) { alertBox.classList.add('d-none'); syncModalAlertMirror(); return false; }
 
     if (isPhep) {
       alertBox.className = 'alert alert-success py-2 px-2 mb-2 small';
       alertBox.innerHTML = `✅ <b>OFF PHÉP (Phép năm):</b> Đã chọn <b>${isos.length} ngày</b> — Gửi tự do mọi ngày (kể cả tuần sau / tháng sau), không phụ thuộc cổng T5–T7.`;
-      return;
+      syncModalAlertMirror();
+      return false;
     }
 
     // 2. Ở chế độ OFF Đột xuất: Kiểm tra chọn LỐ TUẦN HIỆN TẠI (sau Chủ nhật tuần này)
@@ -1545,7 +1970,8 @@
           <button type="button" class="btn btn-xs btn-outline-danger bg-white fw-bold py-0 px-2" style="font-size:10.5px;" onclick="window.boNgayLoTuanSpecialHub()">✂️ Bỏ ngày lố tuần</button>
           <button type="button" class="btn btn-xs btn-success fw-bold py-0 px-2" style="font-size:10.5px;" onclick="window.chonCheDoSpecialHub('PHEP')">Chuyển sang OFF PHÉP →</button>
         </div>`;
-      return;
+      syncModalAlertMirror();
+      return false;
     }
 
     if (nextWeekHits.length > 0) {
@@ -1558,12 +1984,13 @@
             preselectIsos: nextWeekHits,
             bannerText: `📅 Bạn vừa chọn ngày ${lblHit} thuộc tuần sau — đã tự động chuyển sang giao diện ĐK OFF tuần sau!`
           });
-          return;
+          return true;
         }
         const isosJson = esc(JSON.stringify(nextWeekHits)).replace(/"/g, '&quot;');
         alertBox.className = 'alert alert-primary py-2 px-2 mb-2 small d-flex justify-content-between align-items-center gap-2';
-        alertBox.innerHTML = `<span>⚠️ Bạn chọn lố sang tuần sau (<b>${nextWeekHits.map(isoToDdMm).join(', ')}</b>) &amp; cổng tuần đang MỞ!</span><button type="button" class="btn btn-xs btn-primary fw-bold flex-shrink-0" onclick='window.chuyenTabTrungTamOff("week", { preselectIsos: ${isosJson} })'>Mở Tuần sau →</button>`;
-        return;
+        alertBox.innerHTML = `<span>⚠️ Bạn chọn lố sang tuần sau (<b>${nextWeekHits.map(isoToDdMm).join(', ')}</b>) &amp; cổng tuần đang MỞ!</span><button type="button" class="btn btn-xs btn-primary fw-bold flex-shrink-0" onclick='window.dongModalLichThangRider(); window.chuyenTabTrungTamOff("week", { preselectIsos: ${isosJson} })'>Mở Tuần sau →</button>`;
+        syncModalAlertMirror();
+        return false;
       }
       if (portal.mode === 'SUNDAY_CLOSED') {
         alertBox.className = 'alert alert-warning border-danger py-2 px-2 mb-2 small text-dark';
@@ -1571,7 +1998,8 @@
           <div class="fw-bold text-danger"><i class="bi bi-exclamation-triangle-fill me-1"></i>CẢNH BÁO CHỌN LỐ TUẦN HIỆN TẠI (${nextWeekHits.map(isoToDdMm).join(', ')})!</div>
           <div>Ngày này thuộc <b>tuần sau</b> (cổng tuần đã chốt tối Thứ 7) — đơn vẫn gửi được nhưng bạn bắt buộc <b>liên hệ Phúc Anh</b> để duyệt!</div>
           <button type="button" class="btn btn-xs btn-outline-danger bg-white fw-bold mt-1 py-0 px-2" style="font-size:10.5px;" onclick="window.boNgayLoTuanSpecialHub()">✂️ Bỏ ngày lố tuần</button>`;
-        return;
+        syncModalAlertMirror();
+        return false;
       }
       alertBox.className = 'alert alert-danger border-danger py-2 px-2 mb-2 small';
       alertBox.innerHTML = `
@@ -1581,17 +2009,21 @@
           <button type="button" class="btn btn-xs btn-outline-danger bg-white fw-bold py-0 px-2" style="font-size:10.5px;" onclick="window.boNgayLoTuanSpecialHub()">✂️ Bỏ ngày lố tuần</button>
           <button type="button" class="btn btn-xs btn-success fw-bold py-0 px-2" style="font-size:10.5px;" onclick="window.chonCheDoSpecialHub('PHEP')">Chuyển OFF PHÉP →</button>
         </div>`;
-      return;
+      syncModalAlertMirror();
+      return false;
     }
 
     if (overCurWeekHits.length > 0) {
       alertBox.className = 'alert alert-warning border-danger py-2 px-2 mb-2 small text-dark';
       alertBox.innerHTML = `⚠️ <b>Cảnh báo:</b> Bạn đang chọn ngày lố tuần hiện tại (<b>${overCurWeekHits.map(isoToDdMm).join(', ')}</b>)!`;
-      return;
+      syncModalAlertMirror();
+      return false;
     }
 
     alertBox.className = 'alert alert-warning py-2 px-2 mb-2 small text-dark';
     alertBox.innerHTML = `⚡ <b>OFF đột xuất trong tuần (${isos.length} ngày):</b> Vui lòng ghi rõ lý do &amp; đính kèm ảnh minh chứng để FTE duyệt nhanh.`;
+    syncModalAlertMirror();
+    return false;
   };
 
   window.guiDonSpecialTuHub = async function () {
