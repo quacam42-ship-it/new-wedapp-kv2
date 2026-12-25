@@ -1,6 +1,9 @@
-// ================= TRUNG TÂM LỊCH OFF RIDER (1 CỬA DUY NHẤT — 4 TAB TÍCH HỢP) =================
-// Gom toàn bộ: ĐK OFF tuần sau / Làm FULL • OFF Phép / Đột xuất • Đổi ngày / Làm bù / Đổi 2 bên • Đơn của tôi
-// Dùng lại 100% API Backend hiện có (/api/xin-off/create, /api/xin-off/doi-ngay, /api/swap-off/*, /api/xin-off/my-requests, /api/xin-off/next-week-slots)
+// ================= TRANG RIÊNG: TRUNG TÂM LỊCH OFF & LỊCH THÁNG RIDER =================
+// Tách hẳn thành 1 menu/trang riêng (#section-riderOffCenter) gắn vào thanh điều hướng đáy "Lịch OFF":
+//  - Đầu trang: Lịch Tháng (Tháng trước / Tháng này — bấm xem chi tiết ngày & lí do) + Lịch Tuần này / Tuần sau
+//  - Bên dưới: 4 Tab tích hợp (Tuần sau & FULL • Phép/Gấp hỗ trợ chọn nhiều ngày lẻ • Đổi/Hủy 1 chiều & 2 bên • Đơn của tôi)
+//  - Tự động mở giao diện Tuần sau khi chọn ngày thuộc tuần sau (ở chế độ OFF Đột xuất lúc cổng mở)
+//  - Cảnh báo chống gửi trùng đơn 2 lớp (Realtime + Server 409) tránh chồng task cho Điều phối!
 
 (function () {
   const api = () => window.API_BASE || '/api';
@@ -24,31 +27,75 @@
     return list.find(r => String(r.id).trim() === String(rid).trim()) || null;
   }
 
+  function isoToDdMm(iso) {
+    const p = String(iso || '').split('-');
+    return p.length === 3 ? `${p[2]}/${p[1]}` : '';
+  }
+
+  function isoToFullVN(iso) {
+    const p = String(iso || '').split('-');
+    return p.length === 3 ? `${p[2]}/${p[1]}/${p[0]}` : String(iso || '');
+  }
+
+  function getTodayIsoVN() {
+    const nowVn = new Date(Date.now() + (7 * 60 + new Date().getTimezoneOffset()) * 60000);
+    return `${nowVn.getFullYear()}-${String(nowVn.getMonth() + 1).padStart(2, '0')}-${String(nowVn.getDate()).padStart(2, '0')}`;
+  }
+
+  function getCurrentWeek7DaysVN() {
+    const nowVn = new Date(Date.now() + (7 * 60 + new Date().getTimezoneOffset()) * 60000);
+    const dow = nowVn.getDay(); // 0=CN, 1=T2..6=T7
+    const diffToMon = dow === 0 ? -6 : (1 - dow);
+    const mon = new Date(nowVn.getFullYear(), nowVn.getMonth(), nowVn.getDate() + diffToMon);
+    const thuNames = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
+    const todayIso = getTodayIsoVN();
+    const out = [];
+    for (let i = 0; i < 7; i++) {
+      const d = new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() + i);
+      const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      const ddmm = `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
+      out.push({ iso, ddmm, thuNgan: thuNames[i], isPast: iso < todayIso, isToday: iso === todayIso });
+    }
+    return out;
+  }
+
   function injectHubStyles() {
     if (document.getElementById('kv2RiderOffHubCss')) return;
     const style = document.createElement('style');
     style.id = 'kv2RiderOffHubCss';
     style.textContent = `
-      .kv2-off-hub-card {
-        background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
-        border: 1.5px solid #2563eb;
+      .kv2-off-page-wrap { max-width: 980px; margin: 0 auto; }
+      .kv2-off-hero {
+        background: linear-gradient(135deg, #0f172a 0%, #1d4ed8 60%, #0f766e 100%);
+        color: #ffffff;
         border-radius: 16px;
-        padding: 12px;
-        box-shadow: 0 6px 18px rgba(37, 99, 235, 0.11);
+        padding: 14px 16px;
+        box-shadow: 0 8px 22px rgba(15, 23, 42, 0.14);
       }
+      .kv2-month-stat-card {
+        border-radius: 14px;
+        padding: 10px 12px;
+        cursor: pointer;
+        transition: all .16s;
+        border: 1.5px solid #e2e8f0;
+        background: #ffffff;
+      }
+      .kv2-month-stat-card:hover { transform: translateY(-1px); }
+      .kv2-month-stat-card.is-curr { background: #fef2f2; border-color: #fca5a5; }
+      .kv2-month-stat-card.is-active { box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.25); border-color: #2563eb !important; }
       .kv2-hub-tabs {
         display: grid;
         grid-template-columns: repeat(4, 1fr);
         gap: 4px;
         background: #e2e8f0;
         padding: 4px;
-        border-radius: 12px;
+        border-radius: 13px;
       }
       .kv2-hub-tab-btn {
         border: 0;
         background: transparent;
         border-radius: 9px;
-        padding: 8px 4px;
+        padding: 9px 4px;
         font-size: 11.5px;
         font-weight: 700;
         color: #475569;
@@ -103,7 +150,7 @@
       .kv2-hub-day-tile.is-selected .tile-sub { color: #dbeafe !important; }
       .kv2-hub-mode-card {
         border-radius: 12px;
-        padding: 10px 8px;
+        padding: 10px 9px;
         border: 1.5px solid #e2e8f0;
         background: #ffffff;
         cursor: pointer;
@@ -121,24 +168,63 @@
         font-size: 11.5px;
         font-weight: 700;
       }
-      .kv2-hub-off-pill.active {
-        border-color: #0284c7;
-        background: #e0f2fe;
-        color: #0369a1;
+      .kv2-hub-off-pill.active { border-color: #0284c7; background: #e0f2fe; color: #0369a1; }
+      .kv2-multi-day-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 5px 10px;
+        border-radius: 99px;
+        font-size: 11.5px;
+        font-weight: 700;
+        background: #fee2e2;
+        color: #b91c1c;
+        border: 1px solid #fca5a5;
+      }
+      .kv2-multi-day-chip.is-phep { background: #dcfce7; color: #15803d; border-color: #86efac; }
+      .kv2-multi-day-chip button {
+        border: 0; background: transparent; color: inherit; font-weight: 900; padding: 0; line-height: 1; cursor: pointer;
+      }
+      .kv2-curweek-pill {
+        border-radius: 10px; padding: 6px 2px; text-align: center; cursor: pointer;
+        border: 1.5px solid #cbd5e1; background: #ffffff; font-size: 10.5px; font-weight: 700;
+        transition: all .14s; user-select: none;
+      }
+      .kv2-curweek-pill.is-picked { background: #dc2626; border-color: #991b1b; color: #fff; box-shadow: 0 3px 10px rgba(220,38,38,0.28); }
+      .kv2-curweek-pill.is-picked-phep { background: #16a34a; border-color: #166534; color: #fff; box-shadow: 0 3px 10px rgba(22,163,74,0.28); }
+      .kv2-curweek-pill.is-past { opacity: 0.48; }
+      .kv2-dup-alert-box {
+        border-radius: 12px;
+        padding: 10px 12px;
+        background: #fef2f2;
+        border: 1.5px solid #ef4444;
+        font-size: 11.5px;
+        line-height: 1.4;
+      }
+      #riderMobileBottomNav .rider-bnav-btn { position: relative; }
+      .rider-bnav-badge {
+        position: absolute;
+        top: 3px;
+        right: calc(50% - 19px);
+        font-size: 9px;
+        padding: 2px 5px;
       }
     `;
     document.head.appendChild(style);
   }
 
   const state = {
-    activeTab: 'week',        // week | special | swap | history
-    weekMode: 'OFF',          // OFF | FULL
+    activeTab: 'week',         // week | special | swap | history
+    weekMode: 'OFF',           // OFF | FULL
     selectedWeekIsos: [],
-    specialMode: 'PHEP',      // PHEP | DOT_XUAT
-    specialSubType: 'OFF',    // OFF | OFF PICK | OFF DELI
-    swapSubMode: 'ONE_WAY',   // ONE_WAY | TWO_WAY | CANCEL
+    specialMode: 'PHEP',       // PHEP | DOT_XUAT
+    specialSubType: 'OFF',     // OFF | OFF PICK | OFF DELI
+    specialDateMode: 'RANGE',  // RANGE | MULTI_ODD
+    specialOddIsos: [],        // Danh sách ngày lẻ đã chọn (YYYY-MM-DD)
+    swapSubMode: 'ONE_WAY',    // ONE_WAY | TWO_WAY | CANCEL
     selectedOldOffDdMm: '',
-    holidayDdMmSet: new Set()
+    holidayDdMmSet: new Set(),
+    activeMonthDetail: null    // null | 'PREV' | 'CURR'
   };
 
   function detectNextWeekHolidays(days) {
@@ -156,6 +242,95 @@
       if ((offCnt / rdList.length) >= 0.85) out.add(d.dateStr);
     });
     return out;
+  }
+
+  function extractDdMmTokens(txt) {
+    const out = [];
+    const re = /(\d{1,2})\/(\d{1,2})/g;
+    let m;
+    while ((m = re.exec(String(txt || ''))) !== null) {
+      out.push(`${m[1].padStart(2, '0')}/${m[2].padStart(2, '0')}`);
+    }
+    return [...new Set(out)];
+  }
+
+  // Kiểm tra trùng đơn CỦA CHÍNH RIDER (cả đơn đang Chờ duyệt / Yêu cầu bổ sung / Đã duyệt) để tránh chồng task!
+  function kiemTraTrungDonCuaToi(isoList, { isFullWeek = false, weekDays = null } = {}) {
+    const reqs = Array.isArray(window._lastRiderMyRequestsList) ? window._lastRiderMyRequestsList : [];
+    const activeReqs = reqs.filter(r => {
+      const st = String(r.trangThai || 'Chờ duyệt').toLowerCase();
+      return !st.includes('từ chối') && !st.includes('hủy');
+    });
+
+    if (isFullWeek) {
+      const days = Array.isArray(weekDays) ? weekDays : ((typeof lay7NgayTuanSauChuan === 'function') ? lay7NgayTuanSauChuan() : []);
+      const wkSet = new Set(days.map(d => d.dateStr));
+      const hits = [];
+      activeReqs.forEach(r => {
+        const blob = `${r.ngayNghi || ''} ${r.lyDo || ''}`;
+        const toks = extractDdMmTokens(blob);
+        const isRowFull = /full/i.test(blob);
+        if (toks.some(t => wkSet.has(t))) {
+          hits.push({
+            ddmm: isRowFull ? 'FULL tuần sau' : toks.filter(t => wkSet.has(t)).join(', '),
+            trangThai: r.trangThai || 'Chờ duyệt',
+            timestamp: r.timestamp || '',
+            rowIndex: r.rowIndex,
+            isPending: String(r.trangThai || 'Chờ duyệt').toLowerCase().includes('chờ') || String(r.trangThai || '').toLowerCase().includes('bổ sung')
+          });
+        }
+      });
+      return { hasDup: hits.length > 0, allPendingExact: hits.some(h => h.isPending), hits, dupIsos: [] };
+    }
+
+    const reqByDdMm = new Map(); // dd/mm -> { ddmm, trangThai, timestamp, rowIndex, isPending }
+    activeReqs.forEach(r => {
+      const nn = String(r.ngayNghi || '').trim();
+      const ld = String(r.lyDo || '').trim();
+      if (/^full/i.test(nn) || /\[làm full\]/i.test(ld) || /^hủy off/i.test(nn)) return;
+      const stRaw = String(r.trangThai || 'Chờ duyệt').trim();
+      const stLow = stRaw.toLowerCase();
+      const isPending = stLow.includes('chờ') || stLow.includes('bổ sung');
+
+      // Xử lý cả dạng "DD/MM đến DD/MM" và dạng liệt kê "DD/MM, DD/MM"
+      let dates = extractDdMmTokens(nn);
+      const rangeMatch = nn.match(/(\d{1,2})\/(\d{1,2})\s*(?:đến|->|→|-)\s*(\d{1,2})\/(\d{1,2})/i);
+      if (rangeMatch) {
+        const y = new Date().getFullYear();
+        const d1 = new Date(y, parseInt(rangeMatch[2], 10) - 1, parseInt(rangeMatch[1], 10));
+        const d2 = new Date(y, parseInt(rangeMatch[4], 10) - 1, parseInt(rangeMatch[3], 10));
+        if (d2 < d1) d2.setFullYear(y + 1);
+        const cur = new Date(d1);
+        let guard = 0;
+        while (cur <= d2 && guard < 31) {
+          dates.push(`${String(cur.getDate()).padStart(2, '0')}/${String(cur.getMonth() + 1).padStart(2, '0')}`);
+          cur.setDate(cur.getDate() + 1);
+          guard++;
+        }
+        dates = [...new Set(dates)];
+      }
+      dates.forEach(ddmm => {
+        if (!reqByDdMm.has(ddmm) || isPending) {
+          reqByDdMm.set(ddmm, { ddmm, trangThai: stRaw, timestamp: r.timestamp || '', rowIndex: r.rowIndex, isPending });
+        }
+      });
+    });
+
+    const hits = [];
+    const dupIsos = [];
+    const seen = new Set();
+    (isoList || []).forEach(iso => {
+      const ddmm = isoToDdMm(iso);
+      if (!ddmm || seen.has(ddmm)) return;
+      if (reqByDdMm.has(ddmm)) {
+        seen.add(ddmm);
+        hits.push({ ...reqByDdMm.get(ddmm), iso });
+        dupIsos.push(iso);
+      }
+    });
+
+    const allPendingExact = (isoList || []).length > 0 && dupIsos.length === isoList.length && hits.every(h => h.isPending);
+    return { hasDup: hits.length > 0, allPendingExact, hits, dupIsos };
   }
 
   function getMyUpcomingOffs(rid) {
@@ -191,7 +366,8 @@
     const now = new Date();
     const curM = now.getMonth() + 1;
     const prevM = curM === 1 ? 12 : curM - 1;
-    let cntCur = 0, cntPrev = 0;
+    const curMonthList = [];
+    const prevMonthList = [];
     const thisWeekOffs = [];
     const nextWeekOffs = [];
 
@@ -204,337 +380,485 @@
       const datesNext = dhList.slice(startIdx + 7, startIdx + 14).map(d => d.date);
 
       Object.keys(rd.dailySchedule).forEach(dateStr => {
-        const v = String(rd.dailySchedule[dateStr] || '').toLowerCase();
-        if (!v.includes('off')) return;
-        const p = dateStr.split('/');
-        if (p.length >= 2) {
-          const m = parseInt(p[1], 10);
-          if (m === curM) cntCur++;
-          if (m === prevM) cntPrev++;
-        }
+        const rawVal = String(rd.dailySchedule[dateStr] || '').trim();
+        if (!rawVal.toLowerCase().includes('off')) return;
         const dh = dhList.find(x => x.date === dateStr);
         const thu = dh ? String(dh.thu || '').replace('Thứ ', 'T').replace('Chủ nhật', 'CN') : '';
         const ddmm = dateStr.slice(0, 5);
-        if (datesThis.includes(dateStr)) thisWeekOffs.push({ thu, ddmm, raw: rd.dailySchedule[dateStr] });
-        if (datesNext.includes(dateStr)) nextWeekOffs.push({ thu, ddmm, raw: rd.dailySchedule[dateStr] });
+        const item = { dateStr, ddmm, thu, raw: rawVal };
+        const p = dateStr.split('/');
+        if (p.length >= 2) {
+          const m = parseInt(p[1], 10);
+          if (m === curM) curMonthList.push(item);
+          if (m === prevM) prevMonthList.push(item);
+        }
+        if (datesThis.includes(dateStr)) thisWeekOffs.push(item);
+        if (datesNext.includes(dateStr)) nextWeekOffs.push(item);
       });
     }
-    return { curM, prevM, cntCur, cntPrev, thisWeekOffs, nextWeekOffs };
+    return {
+      curM, prevM,
+      cntCur: curMonthList.length,
+      cntPrev: prevMonthList.length,
+      curMonthList, prevMonthList,
+      thisWeekOffs, nextWeekOffs
+    };
   }
 
-  function ensureModalDOM() {
+  function ensureOffCenterPageDOM() {
     injectHubStyles();
-    let el = document.getElementById('modalTrungTamOffRider');
-    if (el) return el;
-    const wrap = document.createElement('div');
-    wrap.innerHTML = `
-      <div class="modal fade" id="modalTrungTamOffRider" tabindex="-1" aria-hidden="true" style="z-index: 1068;">
-        <div class="modal-dialog modal-dialog-centered modal-fullscreen-sm-down modal-dialog-scrollable" style="max-width: 560px;">
-          <div class="modal-content border-0 shadow-lg" style="border-radius: 18px;">
-            <div class="modal-header text-white py-2 px-3" style="background: linear-gradient(135deg, #0f172a 0%, #1d4ed8 100%);">
-              <div style="min-width:0;">
-                <h6 class="modal-title fw-bold mb-0 d-flex align-items-center gap-2">
-                  <i class="bi bi-calendar2-check-fill text-warning"></i>
-                  <span>TRUNG TÂM LỊCH OFF RIDER</span>
-                </h6>
-                <div class="small opacity-85 text-truncate" id="hubHeaderSubRider" style="font-size: 11px;">Đang tải thông tin Rider...</div>
+    const root = document.getElementById('riderOffCenterRoot');
+    if (!root || document.getElementById('hubOffCenterBuilt')) return root;
+
+    root.innerHTML = `
+      <div id="hubOffCenterBuilt" class="kv2-off-page-wrap pb-4">
+        <!-- HEADER CHÍNH CỦA TRANG RIÊNG LỊCH OFF & LỊCH THÁNG -->
+        <div class="kv2-off-hero mb-3">
+          <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <div style="min-width:0;">
+              <div class="fw-bold d-flex align-items-center gap-2" style="font-size:1.02rem;">
+                <i class="bi bi-calendar2-check-fill text-warning"></i>
+                <span>TRUNG TÂM LỊCH OFF &amp; LỊCH THÁNG</span>
               </div>
-              <div class="d-flex align-items-center gap-2 flex-shrink-0">
-                <span class="badge bg-success" id="hubHeaderPortalBadge" style="font-size:10px;">...</span>
-                <button type="button" class="kv2-help-btn" onclick="if(typeof moModalHuongDanRider==='function') moModalHuongDanRider();" title="Hướng dẫn">?</button>
-                <button type="button" class="btn-close btn-close-white m-0" data-bs-dismiss="modal"></button>
+              <div class="small opacity-85 text-truncate mt-1" id="hubHeaderSubRider" style="font-size:11.5px;">Đang tải dữ liệu lịch OFF...</div>
+            </div>
+            <div class="d-flex align-items-center gap-2 flex-shrink-0">
+              <span class="badge bg-success py-1 px-2" id="hubHeaderPortalBadge" style="font-size:10.5px;">...</span>
+              <button type="button" class="kv2-help-btn" onclick="if(typeof moModalHuongDanRider==='function') moModalHuongDanRider();" title="Hướng dẫn quy định OFF">?</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- KHỐI 1: LỊCH THÁNG & TUẦN (GỘP CHUNG NGAY ĐẦU TRANG — BẤM XEM NGÀY & LÍ DO) -->
+        <div class="card border-0 shadow-sm rounded-4 p-3 mb-3 bg-white">
+          <div class="d-flex justify-content-between align-items-center mb-2">
+            <span class="fw-bold text-dark" style="font-size:12.5px;"><i class="bi bi-calendar3 text-danger me-1"></i>CHI TIẾT LỊCH OFF CỦA BẠN</span>
+            <button type="button" class="btn btn-xs btn-outline-secondary py-0 px-2" style="font-size:10.5px;" onclick="window.toggleThuGonLichThangHub(this)">
+              <i class="bi bi-chevron-up"></i> Thu gọn
+            </button>
+          </div>
+          <div id="hubBodyLichThangWrap">
+            <div class="row g-2 mb-2 text-center">
+              <div class="col-6">
+                <div id="hubCardPrevMonth" class="kv2-month-stat-card shadow-sm" onclick="window.xemChiTietThangTrongHub('PREV')">
+                  <div class="small fw-bold text-muted" id="hubLblPrevMonth">Tháng Trước</div>
+                  <div class="fs-3 fw-bold text-dark font-monospace lh-sm my-1" id="hubValPrevMonth">0</div>
+                  <div class="text-primary fw-semibold" style="font-size:10.5px;"><i class="bi bi-eye me-1"></i>Bấm xem ngày &amp; lí do</div>
+                </div>
+              </div>
+              <div class="col-6">
+                <div id="hubCardCurrMonth" class="kv2-month-stat-card is-curr shadow-sm" onclick="window.xemChiTietThangTrongHub('CURR')">
+                  <div class="small fw-bold text-danger" id="hubLblCurMonth">Tháng Này</div>
+                  <div class="fs-3 fw-bold text-danger font-monospace lh-sm my-1" id="hubValCurMonth">0</div>
+                  <div class="text-danger fw-semibold" style="font-size:10.5px;"><i class="bi bi-eye me-1"></i>Bấm xem ngày &amp; lí do</div>
+                </div>
               </div>
             </div>
 
-            <!-- 4 TAB PILL DUY NHẤT -->
-            <div class="px-3 py-2 bg-white border-bottom">
-              <div class="kv2-hub-tabs">
-                <button type="button" class="kv2-hub-tab-btn active" id="hubTabBtn_week" onclick="window.chuyenTabTrungTamOff('week')">
-                  📅 Tuần sau
-                </button>
-                <button type="button" class="kv2-hub-tab-btn" id="hubTabBtn_special" onclick="window.chuyenTabTrungTamOff('special')">
-                  📋 Phép/Gấp
-                </button>
-                <button type="button" class="kv2-hub-tab-btn" id="hubTabBtn_swap" onclick="window.chuyenTabTrungTamOff('swap')">
-                  ⇄ Đổi/Hủy
-                  <span class="kv2-hub-tab-dot d-none" id="hubDotSwap"></span>
-                </button>
-                <button type="button" class="kv2-hub-tab-btn" id="hubTabBtn_history" onclick="window.chuyenTabTrungTamOff('history')">
-                  📜 Đơn <span id="hubCntHistoryTab"></span>
-                  <span class="kv2-hub-tab-dot d-none" id="hubDotHistory"></span>
-                </button>
-              </div>
-            </div>
+            <!-- Khung xổ chi tiết từng ngày OFF & lí do của tháng đang bấm -->
+            <div id="hubBoxChiTietThang" class="border rounded-3 p-2 bg-light mb-2 d-none" style="font-size:12px;"></div>
 
-            <div class="modal-body p-3 bg-light">
-              <!-- ==================== TAB 1: LỊCH TUẦN SAU & LÀM FULL ==================== -->
-              <div id="hubPane_week">
-                <div id="hubWeekPortalAlert" class="alert alert-success py-2 px-3 small mb-2" style="border-radius:10px; font-size:11.5px;"></div>
-
-                <div class="d-flex justify-content-between align-items-center gap-2 mb-2">
-                  <div class="small fw-bold text-dark">Tuần sau: <span class="text-primary font-monospace" id="hubWeekRangeTxt">--/-- → --/--</span></div>
-                  <button type="button" class="btn btn-xs btn-outline-primary bg-white fw-bold py-0 px-2" style="font-size:10.5px;" onclick="if(typeof window.moModalTongQuanLichOffNhomRider==='function') window.moModalTongQuanLichOffNhomRider();">
-                    <i class="bi bi-people-fill me-1"></i>Xem lịch nhóm
-                  </button>
-                </div>
-
-                <!-- Chọn nhanh: Chọn ngày OFF vs Làm FULL tuần -->
-                <div class="row g-2 mb-2">
-                  <div class="col-6">
-                    <div class="kv2-hub-mode-card is-blue text-center" id="hubWkModeOffCard" onclick="window.chonCheDoTuanSauHub('OFF')">
-                      <div class="fw-bold text-primary" style="font-size:12px;">📅 Chọn ngày OFF</div>
-                      <div class="text-muted" style="font-size:10px;">Chuẩn 1 ngày / tuần</div>
-                    </div>
-                  </div>
-                  <div class="col-6">
-                    <div class="kv2-hub-mode-card text-center" id="hubWkModeFullCard" onclick="window.chonCheDoTuanSauHub('FULL')">
-                      <div class="fw-bold text-success" style="font-size:12px;">💚 Làm FULL tuần</div>
-                      <div class="text-muted" style="font-size:10px;">0 ngày OFF • Ghi Log FULL</div>
-                    </div>
-                  </div>
-                </div>
-
-                <!-- KHUNG CHỌN NGÀY OFF TUẦN SAU -->
-                <div id="hubWeekOffFields">
-                  <div class="d-flex justify-content-between align-items-center mb-1" style="font-size:10.5px;">
-                    <span class="text-muted">Chạm chọn ngày nghỉ (xanh = trống, cam = đã có đồng đội):</span>
-                    <span class="badge bg-primary-subtle text-primary border" id="hubWeekScopeBadge" style="font-size:9.5px;">...</span>
-                  </div>
-                  <div id="hubWeekDayGrid" class="kv2-hub-week-grid mb-2">
-                    <div class="text-center text-muted small py-3" style="grid-column: 1 / -1;">Đang tải slot tuần sau...</div>
-                  </div>
-
-                  <!-- Hộp cảnh báo trùng slot (vẫn cho gửi kèm xác nhận + lý do) -->
-                  <div id="hubWeekConflictBox" class="alert alert-warning border-warning p-2 mb-2 d-none" style="border-radius:10px; font-size:11.5px;">
-                    <div class="fw-bold text-danger" id="hubWeekConflictTitle"></div>
-                    <div class="text-dark mt-1" style="font-size:11px;">Hệ thống <b>vẫn ghi nhận đơn</b> để FTE xem xét — vui lòng ghi rõ lý do &amp; đính kèm bằng chứng (nếu có).</div>
-                    <div class="form-check mt-1 mb-0">
-                      <input class="form-check-input" type="checkbox" id="hubChkConfirmConflict" checked>
-                      <label class="form-check-label fw-bold text-dark" for="hubChkConfirmConflict" style="font-size:11px;">Tôi xác nhận vẫn muốn gửi đăng ký trùng slot</label>
-                    </div>
-                  </div>
-
-                  <!-- Cảnh báo vượt 1 ngày/tuần -->
-                  <div id="hubWeekMultiDayWarn" class="alert alert-info py-1 px-2 mb-2 d-none" style="font-size:11px; border-radius:8px;"></div>
-
-                  <div class="row g-2 mb-2">
-                    <div class="col-5">
-                      <label class="form-label fw-bold mb-1" style="font-size:11px;">Loại hình:</label>
-                      <select id="hubWeekLoaiOff" class="form-select form-select-sm fw-bold" onchange="window.capNhatCanhBaoFormTuanSauHub()">
-                        <option value="OFF">OFF (Cả ngày)</option>
-                        <option value="OFF PICK">OFF PICK</option>
-                        <option value="OFF DELI">OFF DELI</option>
-                        <option value="OFF PHÉP">OFF PHÉP (App)</option>
-                      </select>
-                    </div>
-                    <div class="col-7">
-                      <label class="form-label fw-bold mb-1" style="font-size:11px;" id="hubWeekReasonLabel">Lý do / Ghi chú:</label>
-                      <input type="text" id="hubWeekReason" class="form-control form-control-sm" placeholder="VD: Nghỉ tuần theo kế hoạch...">
-                    </div>
-                  </div>
-
-                  <div id="hubWeekProofWrap" class="mb-2 p-2 rounded-3 bg-white border d-none">
-                    <label class="form-label fw-bold text-danger mb-1" id="hubWeekProofLabel" style="font-size:11px;">
-                      <i class="bi bi-camera-fill me-1"></i>Ảnh minh chứng / bằng chứng:
-                    </label>
-                    <input type="file" id="hubWeekProofFile" class="form-control form-control-sm" accept="image/*">
-                  </div>
-                </div>
-
-                <!-- KHUNG XÁC NHẬN LÀM FULL TUẦN SAU -->
-                <div id="hubWeekFullBox" class="d-none">
-                  <div class="alert alert-success border-success p-3 mb-2" style="border-radius:12px; font-size:12px;">
-                    <div class="fw-bold text-success mb-1"><i class="bi bi-heart-fill me-1"></i>Đăng ký đi làm FULL tuần sau</div>
-                    <div class="text-dark">Hệ thống sẽ ghi nhận vào <b>Log ĐK làm FULL</b> để FTE nắm quân số (không bị nhắc chưa điền tuần, vẫn nghỉ Lễ chung theo kho nếu có).</div>
-                  </div>
-                  <div class="mb-2">
-                    <label class="form-label fw-bold mb-1" style="font-size:11px;">Ghi chú thêm (không bắt buộc):</label>
-                    <input type="text" id="hubWeekFullNote" class="form-control form-control-sm" placeholder="VD: Tuần sau em chạy full ca...">
-                  </div>
-                </div>
-
-                <button type="button" class="btn btn-primary w-100 fw-bold py-2 shadow-sm" id="hubBtnSubmitWeek" style="border-radius:11px;" onclick="window.guiDangKyTuanSauTuHub()">
-                  <i class="bi bi-send-fill me-1"></i>Gửi Đăng Ký Lịch Tuần Sau
-                </button>
-                <div class="text-center mt-2">
-                  <button type="button" class="btn btn-link btn-sm text-decoration-none p-0 fw-semibold" style="font-size:11.5px;" onclick="window.chuyenTabTrungTamOff('special', { specialMode: 'PHEP' })">
-                    🏖️ Đã đăng ký phép năm trên App Rider? Bấm chuyển sang <b>OFF PHÉP</b> →
-                  </button>
+            <!-- 2 dòng tóm tắt Tuần Này & Tuần Sau -->
+            <div class="row g-2">
+              <div class="col-12 col-md-6">
+                <div class="border rounded-3 p-2 bg-light h-100">
+                  <div class="fw-bold text-primary mb-1" style="font-size:11.5px;"><i class="bi bi-calendar2-week me-1"></i>Lịch OFF Tuần Này:</div>
+                  <div id="hubOffTuanNayInline" class="small fw-semibold text-dark">Đang tải...</div>
                 </div>
               </div>
-
-              <!-- ==================== TAB 2: OFF PHÉP / ĐỘT XUẤT / NHIỀU NGÀY ==================== -->
-              <div id="hubPane_special" class="d-none">
-                <div class="small fw-bold text-dark mb-2">Bước 1: Chọn đúng mục đích nghỉ của bạn</div>
-                <div class="row g-2 mb-2">
-                  <div class="col-6">
-                    <div class="kv2-hub-mode-card is-green" id="hubSpCardPhep" onclick="window.chonCheDoSpecialHub('PHEP')">
-                      <div class="fw-bold text-success" style="font-size:12px;">🏖️ OFF PHÉP</div>
-                      <div class="text-dark mt-1" style="font-size:10px; line-height:1.3;">Đã tạo trên <b>App Rider</b> • <b>Gửi mọi lúc</b>, KHÔNG chờ T5–T7</div>
-                    </div>
-                  </div>
-                  <div class="col-6">
-                    <div class="kv2-hub-mode-card" id="hubSpCardDotXuat" onclick="window.chonCheDoSpecialHub('DOT_XUAT')">
-                      <div class="fw-bold text-danger" style="font-size:12px;">⚡ OFF Đột xuất</div>
-                      <div class="text-dark mt-1" style="font-size:10px; line-height:1.3;">Nghỉ gấp hôm nay/mai, OFF Pick/Deli hoặc nghỉ nhiều ngày</div>
-                    </div>
-                  </div>
+              <div class="col-12 col-md-6">
+                <div class="border rounded-3 p-2 bg-light h-100">
+                  <div class="fw-bold text-success mb-1" style="font-size:11.5px;"><i class="bi bi-calendar2-week me-1"></i>Lịch OFF Tuần Sau:</div>
+                  <div id="hubOffTuanSauInline" class="small fw-semibold text-dark">Đang tải...</div>
                 </div>
-
-                <div id="hubSpSubTypeWrap" class="mb-2 d-none">
-                  <div class="small fw-bold text-dark mb-1" style="font-size:11px;">Phạm vi nghỉ:</div>
-                  <div class="d-flex gap-1">
-                    <button type="button" class="btn btn-xs btn-danger fw-bold flex-fill py-1" id="hubSpSub_OFF" onclick="window.chonPhamViSpecialHub('OFF')">OFF Cả ngày</button>
-                    <button type="button" class="btn btn-xs btn-outline-secondary bg-white fw-bold flex-fill py-1" id="hubSpSub_PICK" onclick="window.chonPhamViSpecialHub('OFF PICK')">OFF PICK</button>
-                    <button type="button" class="btn btn-xs btn-outline-secondary bg-white fw-bold flex-fill py-1" id="hubSpSub_DELI" onclick="window.chonPhamViSpecialHub('OFF DELI')">OFF DELI</button>
-                  </div>
-                </div>
-
-                <div class="row g-2 mb-2">
-                  <div class="col-6">
-                    <label class="form-label fw-bold mb-1" style="font-size:11px;">Từ ngày:</label>
-                    <input type="date" id="hubSpDateStart" class="form-control form-control-sm border-primary fw-semibold" onchange="window.kiemTraNgaySpecialHub()">
-                  </div>
-                  <div class="col-6">
-                    <label class="form-label fw-bold mb-1" style="font-size:11px;">Đến ngày (nếu &gt;1 ngày):</label>
-                    <input type="date" id="hubSpDateEnd" class="form-control form-control-sm fw-semibold" onchange="window.kiemTraNgaySpecialHub()">
-                  </div>
-                </div>
-
-                <div id="hubSpDynamicAlert" class="alert alert-warning py-2 px-2 mb-2 small d-none" style="border-radius:10px; font-size:11px;"></div>
-
-                <div class="mb-2">
-                  <label class="form-label fw-bold mb-1" style="font-size:11px;">Lý do nghỉ (Bắt buộc):</label>
-                  <textarea id="hubSpReason" class="form-control form-control-sm" rows="2" placeholder="VD: Đã tạo đơn nghỉ phép năm trên App Rider / Bận việc gia đình đột xuất..."></textarea>
-                </div>
-
-                <div class="p-2 rounded-3 bg-warning-subtle border border-warning mb-3" id="hubSpProofBox">
-                  <label class="form-label fw-bold text-danger mb-1" id="hubSpProofLabel" style="font-size:11px;">
-                    <i class="bi bi-camera-fill me-1"></i>Ảnh chụp màn hình App Rider đã ĐK Phép (Bắt buộc):
-                  </label>
-                  <input type="file" id="hubSpProofFile" class="form-control form-control-sm border-danger" accept="image/*">
-                </div>
-
-                <button type="button" class="btn btn-success w-100 fw-bold py-2 shadow-sm" id="hubBtnSubmitSpecial" style="border-radius:11px;" onclick="window.guiDonSpecialTuHub()">
-                  <i class="bi bi-send-fill me-1"></i>Gửi đơn OFF PHÉP ngay
-                </button>
-              </div>
-
-              <!-- ==================== TAB 3: ĐỔI / HỦY OFF (1 CHIỀU + 2 BÊN + LÀM BÙ) ==================== -->
-              <div id="hubPane_swap" class="d-none">
-                <!-- Lời mời đổi 2 bên từ đồng đội -->
-                <div id="hubSwapIncomingBox" class="mb-2 d-none"></div>
-
-                <div class="bg-white border rounded-3 p-3 mb-2 shadow-sm">
-                  <div class="small fw-bold text-dark mb-1">1. Chạm chọn ngày OFF sắp tới của bạn muốn đổi / hủy:</div>
-                  <div id="hubSwapMyOffPills" class="d-flex flex-wrap gap-1 mb-2"></div>
-                  <input type="date" id="hubSwapOldManual" class="form-control form-control-sm mb-2 d-none">
-
-                  <div class="small fw-bold text-dark mb-1 mt-2">2. Chọn cách xử lý:</div>
-                  <div class="d-flex gap-1 mb-3">
-                    <button type="button" class="btn btn-xs btn-primary fw-bold flex-fill py-1" id="hubSwBtn_ONE_WAY" style="font-size:11px;" onclick="window.chonKieuDoiHub('ONE_WAY')">🔄 Đổi ngày khác</button>
-                    <button type="button" class="btn btn-xs btn-outline-success fw-bold flex-fill py-1" id="hubSwBtn_TWO_WAY" style="font-size:11px;" onclick="window.chonKieuDoiHub('TWO_WAY')">🤝 Đổi đồng đội</button>
-                    <button type="button" class="btn btn-xs btn-outline-dark fw-bold flex-fill py-1" id="hubSwBtn_CANCEL" style="font-size:11px;" onclick="window.chonKieuDoiHub('CANCEL')">💪 Hủy làm bù</button>
-                  </div>
-
-                  <!-- 3A: Đổi 1 chiều -->
-                  <div id="hubSwPane_ONE_WAY">
-                    <div class="mb-2">
-                      <label class="form-label fw-bold text-primary mb-1" style="font-size:11px;">Ngày OFF mới muốn đổi sang:</label>
-                      <input type="date" id="hubSwNewDate" class="form-control form-control-sm fw-bold">
-                    </div>
-                    <div class="mb-2">
-                      <label class="form-label fw-bold mb-1" style="font-size:11px;">Lý do xin đổi ngày (Bắt buộc):</label>
-                      <input type="text" id="hubSwOneWayReason" class="form-control form-control-sm" placeholder="VD: Bận việc gia đình nên xin dời ngày nghỉ...">
-                    </div>
-                    <button type="button" class="btn btn-primary btn-sm w-100 fw-bold py-2" id="hubBtnSwOneWay" onclick="window.guiDoiMotChieuTuHub('DOI_NGAY')">
-                      <i class="bi bi-arrow-left-right me-1"></i>Gửi yêu cầu Đổi ngày OFF
-                    </button>
-                  </div>
-
-                  <!-- 3B: Đổi 2 bên với đồng đội cùng phường -->
-                  <div id="hubSwPane_TWO_WAY" class="d-none">
-                    <div class="mb-2">
-                      <label class="form-label fw-bold text-success mb-1" style="font-size:11px;">Chọn đồng đội cùng nhóm (<span id="hubSwGroupLbl">—</span>):</label>
-                      <select id="hubSwTeammateSel" class="form-select form-select-sm fw-bold" onchange="window.capNhatChipNgayDongDoiHub()"></select>
-                    </div>
-                    <div class="mb-2">
-                      <label class="form-label fw-bold mb-1" style="font-size:11px;">Ngày OFF của đồng đội bạn muốn đổi lấy (DD/MM):</label>
-                      <input type="text" id="hubSwDateB" class="form-control form-control-sm font-monospace fw-bold text-primary" placeholder="VD: 27/12">
-                      <div id="hubSwPeerDateChips" class="d-flex flex-wrap gap-1 mt-1"></div>
-                    </div>
-                    <div class="mb-2">
-                      <label class="form-label fw-bold mb-1" style="font-size:11px;">Lý do đổi với đồng đội:</label>
-                      <input type="text" id="hubSwTwoWayReason" class="form-control form-control-sm" placeholder="VD: Đã trao đổi trước với bạn để đổi ca nghỉ...">
-                    </div>
-                    <button type="button" class="btn btn-success btn-sm w-100 fw-bold py-2" id="hubBtnSwTwoWay" onclick="window.guiDoiHaiBenTuHub()">
-                      <i class="bi bi-people-fill me-1"></i>Gửi lời mời Đổi OFF 2 bên
-                    </button>
-                  </div>
-
-                  <!-- 3C: Hủy OFF đi làm bù -->
-                  <div id="hubSwPane_CANCEL" class="d-none">
-                    <div class="alert alert-info py-2 px-2 mb-2" style="font-size:11.5px; border-radius:10px;">
-                      💪 Hủy ngày OFF đã chốt để <b>đi làm bù</b>. Khi Điều phối duyệt, ô OFF cũ sẽ được xóa tự động trên lịch!
-                    </div>
-                    <div class="mb-2">
-                      <label class="form-label fw-bold mb-1" style="font-size:11px;">Ghi chú (không bắt buộc):</label>
-                      <input type="text" id="hubSwCancelNote" class="form-control form-control-sm" placeholder="VD: Không về quê nữa nên đăng ký đi làm bù...">
-                    </div>
-                    <button type="button" class="btn btn-dark btn-sm w-100 fw-bold py-2" id="hubBtnSwCancel" onclick="window.guiDoiMotChieuTuHub('LAM_BU')">
-                      <i class="bi bi-check-circle-fill me-1"></i>Gửi đăng ký Hủy OFF đi làm bù
-                    </button>
-                  </div>
-                </div>
-
-                <!-- Lịch sử đổi 2 bên -->
-                <div class="bg-white border rounded-3 p-2 px-3">
-                  <div class="fw-bold small text-dark mb-1"><i class="bi bi-clock-history text-primary me-1"></i>Lịch sử Đổi OFF 2 bên gần đây:</div>
-                  <div id="hubSwHistoryList" class="d-flex flex-column gap-1 small text-muted">Đang tải...</div>
-                </div>
-              </div>
-
-              <!-- ==================== TAB 4: ĐƠN CỦA TÔI & LỊCH THÁNG ==================== -->
-              <div id="hubPane_history" class="d-none">
-                <div class="row g-2 mb-2 text-center">
-                  <div class="col-6">
-                    <div class="bg-white border rounded-3 p-2 shadow-sm">
-                      <div class="text-muted" style="font-size:10.5px;" id="hubLblCurMonth">OFF Tháng này</div>
-                      <div class="fw-bold text-danger fs-4 font-monospace" id="hubValCurMonth">0</div>
-                    </div>
-                  </div>
-                  <div class="col-6">
-                    <div class="bg-white border rounded-3 p-2 shadow-sm">
-                      <div class="text-muted" style="font-size:10.5px;" id="hubLblPrevMonth">OFF Tháng trước</div>
-                      <div class="fw-bold text-primary fs-4 font-monospace" id="hubValPrevMonth">0</div>
-                    </div>
-                  </div>
-                </div>
-                <div id="hubWeekSummaryCard" class="bg-white border rounded-3 p-2 px-3 mb-2 small"></div>
-                <div class="d-flex justify-content-between align-items-center mb-1">
-                  <span class="fw-bold text-dark small"><i class="bi bi-card-list text-primary me-1"></i>Danh sách đơn đã gửi</span>
-                  <button type="button" class="btn btn-xs btn-outline-primary bg-white fw-bold py-0 px-2" style="font-size:10.5px;" onclick="window.napTabLichSuHub(true)">
-                    <i class="bi bi-arrow-clockwise"></i> Làm mới
-                  </button>
-                </div>
-                <div id="hubHistoryCardsList" class="d-flex flex-column gap-2"></div>
               </div>
             </div>
           </div>
         </div>
+
+        <!-- KHỐI 2: 4 TAB ĐĂNG KÝ / PHÉP-GẤP / ĐỔI-HỦY / ĐƠN CỦA TÔI -->
+        <div class="card border-0 shadow-sm rounded-4 overflow-hidden bg-white">
+          <div class="p-2 px-3 bg-white border-bottom sticky-top" style="z-index: 5;">
+            <div class="kv2-hub-tabs">
+              <button type="button" class="kv2-hub-tab-btn active" id="hubTabBtn_week" onclick="window.chuyenTabTrungTamOff('week')">
+                📅 Tuần sau
+              </button>
+              <button type="button" class="kv2-hub-tab-btn" id="hubTabBtn_special" onclick="window.chuyenTabTrungTamOff('special')">
+                📋 Phép/Gấp
+              </button>
+              <button type="button" class="kv2-hub-tab-btn" id="hubTabBtn_swap" onclick="window.chuyenTabTrungTamOff('swap')">
+                ⇄ Đổi/Hủy
+                <span class="kv2-hub-tab-dot d-none" id="hubDotSwap"></span>
+              </button>
+              <button type="button" class="kv2-hub-tab-btn" id="hubTabBtn_history" onclick="window.chuyenTabTrungTamOff('history')">
+                📜 Đơn <span id="hubCntHistoryTab"></span>
+                <span class="kv2-hub-tab-dot d-none" id="hubDotHistory"></span>
+              </button>
+            </div>
+          </div>
+
+          <div class="p-3 bg-light">
+            <!-- ==================== TAB 1: LỊCH TUẦN SAU & LÀM FULL ==================== -->
+            <div id="hubPane_week">
+              <div id="hubWeekPortalAlert" class="alert alert-success py-2 px-3 small mb-2" style="border-radius:10px; font-size:11.5px;"></div>
+
+              <div class="d-flex justify-content-between align-items-center gap-2 mb-2">
+                <div class="small fw-bold text-dark">Tuần sau: <span class="text-primary font-monospace" id="hubWeekRangeTxt">--/-- → --/--</span></div>
+                <button type="button" class="btn btn-xs btn-outline-primary bg-white fw-bold py-0 px-2" style="font-size:11px;" onclick="if(typeof window.moModalTongQuanLichOffNhomRider==='function') window.moModalTongQuanLichOffNhomRider();">
+                  <i class="bi bi-people-fill me-1"></i>Xem lịch nhóm
+                </button>
+              </div>
+
+              <!-- Chọn nhanh: Chọn ngày OFF vs Làm FULL tuần -->
+              <div class="row g-2 mb-2">
+                <div class="col-6">
+                  <div class="kv2-hub-mode-card is-blue text-center" id="hubWkModeOffCard" onclick="window.chonCheDoTuanSauHub('OFF')">
+                    <div class="fw-bold text-primary" style="font-size:12px;">📅 Chọn ngày OFF</div>
+                    <div class="text-muted" style="font-size:10px;">Chuẩn 1 ngày / tuần</div>
+                  </div>
+                </div>
+                <div class="col-6">
+                  <div class="kv2-hub-mode-card text-center" id="hubWkModeFullCard" onclick="window.chonCheDoTuanSauHub('FULL')">
+                    <div class="fw-bold text-success" style="font-size:12px;">💚 Làm FULL tuần</div>
+                    <div class="text-muted" style="font-size:10px;">0 ngày OFF • Ghi Log FULL</div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Cảnh báo trùng đơn của chính mình (tránh chồng task!) -->
+              <div id="hubWeekDupSelfBox" class="kv2-dup-alert-box mb-2 d-none"></div>
+
+              <!-- KHUNG CHỌN NGÀY OFF TUẦN SAU -->
+              <div id="hubWeekOffFields">
+                <div class="d-flex justify-content-between align-items-center mb-1" style="font-size:10.5px;">
+                  <span class="text-muted">Chạm chọn ngày nghỉ (xanh = trống, cam = đã có đồng đội):</span>
+                  <span class="badge bg-primary-subtle text-primary border" id="hubWeekScopeBadge" style="font-size:9.5px;">...</span>
+                </div>
+                <div id="hubWeekDayGrid" class="kv2-hub-week-grid mb-2">
+                  <div class="text-center text-muted small py-3" style="grid-column: 1 / -1;">Đang tải slot tuần sau...</div>
+                </div>
+
+                <!-- Hộp cảnh báo trùng slot đồng đội (vẫn cho gửi kèm xác nhận) -->
+                <div id="hubWeekConflictBox" class="alert alert-warning border-warning p-2 mb-2 d-none" style="border-radius:10px; font-size:11.5px;">
+                  <div class="fw-bold text-danger" id="hubWeekConflictTitle"></div>
+                  <div class="text-dark mt-1" style="font-size:11px;">Hệ thống <b>vẫn ghi nhận đơn</b> để FTE xem xét — vui lòng ghi rõ lý do &amp; đính kèm bằng chứng (nếu có).</div>
+                  <div class="form-check mt-1 mb-0">
+                    <input class="form-check-input" type="checkbox" id="hubChkConfirmConflict" checked>
+                    <label class="form-check-label fw-bold text-dark" for="hubChkConfirmConflict" style="font-size:11px;">Tôi xác nhận vẫn muốn gửi đăng ký trùng slot</label>
+                  </div>
+                </div>
+
+                <!-- Cảnh báo vượt 1 ngày/tuần -->
+                <div id="hubWeekMultiDayWarn" class="alert alert-info py-1 px-2 mb-2 d-none" style="font-size:11px; border-radius:8px;"></div>
+
+                <div class="row g-2 mb-2">
+                  <div class="col-5">
+                    <label class="form-label fw-bold mb-1" style="font-size:11px;">Loại hình:</label>
+                    <select id="hubWeekLoaiOff" class="form-select form-select-sm fw-bold" onchange="window.capNhatCanhBaoFormTuanSauHub()">
+                      <option value="OFF">OFF (Cả ngày)</option>
+                      <option value="OFF PICK">OFF PICK</option>
+                      <option value="OFF DELI">OFF DELI</option>
+                      <option value="OFF PHÉP">OFF PHÉP (App)</option>
+                    </select>
+                  </div>
+                  <div class="col-7">
+                    <label class="form-label fw-bold mb-1" style="font-size:11px;">Lý do / Ghi chú:</label>
+                    <input type="text" id="hubWeekReason" class="form-control form-control-sm" placeholder="VD: Nghỉ tuần theo kế hoạch...">
+                  </div>
+                </div>
+
+                <div id="hubWeekProofWrap" class="mb-2 p-2 rounded-3 bg-white border d-none">
+                  <label class="form-label fw-bold text-danger mb-1" id="hubWeekProofLabel" style="font-size:11px;">
+                    <i class="bi bi-camera-fill me-1"></i>Ảnh minh chứng / bằng chứng:
+                  </label>
+                  <input type="file" id="hubWeekProofFile" class="form-control form-control-sm" accept="image/*">
+                </div>
+              </div>
+
+              <!-- KHUNG XÁC NHẬN LÀM FULL TUẦN SAU -->
+              <div id="hubWeekFullBox" class="d-none">
+                <div class="alert alert-success border-success p-3 mb-2" style="border-radius:12px; font-size:12px;">
+                  <div class="fw-bold text-success mb-1"><i class="bi bi-heart-fill me-1"></i>Đăng ký đi làm FULL tuần sau</div>
+                  <div class="text-dark">Hệ thống sẽ ghi nhận vào <b>Log ĐK làm FULL</b> để FTE nắm quân số (không bị nhắc chưa điền tuần, vẫn nghỉ Lễ chung theo kho nếu có).</div>
+                </div>
+                <div class="mb-2">
+                  <label class="form-label fw-bold mb-1" style="font-size:11px;">Ghi chú thêm (không bắt buộc):</label>
+                  <input type="text" id="hubWeekFullNote" class="form-control form-control-sm" placeholder="VD: Tuần sau em chạy full ca...">
+                </div>
+              </div>
+
+              <button type="button" class="btn btn-primary w-100 fw-bold py-2 shadow-sm" id="hubBtnSubmitWeek" style="border-radius:11px;" onclick="window.guiDangKyTuanSauTuHub()">
+                <i class="bi bi-send-fill me-1"></i>Gửi Đăng Ký Lịch Tuần Sau
+              </button>
+              <div class="text-center mt-2">
+                <button type="button" class="btn btn-link btn-sm text-decoration-none p-0 fw-semibold" style="font-size:11.5px;" onclick="window.chuyenTabTrungTamOff('special', { specialMode: 'PHEP' })">
+                  🏖️ Đã đăng ký phép năm trên App Rider? Bấm chuyển sang <b>OFF PHÉP</b> →
+                </button>
+              </div>
+            </div>
+
+            <!-- ==================== TAB 2: OFF PHÉP / ĐỘT XUẤT (HỖ TRỢ CHỌN NGÀY LẺ + AUTO NHẢY TUẦN SAU) ==================== -->
+            <div id="hubPane_special" class="d-none">
+              <div class="small fw-bold text-dark mb-2">Bước 1: Chọn đúng mục đích nghỉ của bạn</div>
+              <div class="row g-2 mb-2">
+                <div class="col-6">
+                  <div class="kv2-hub-mode-card is-green" id="hubSpCardPhep" onclick="window.chonCheDoSpecialHub('PHEP')">
+                    <div class="fw-bold text-success" style="font-size:12px;">🏖️ OFF PHÉP</div>
+                    <div class="text-dark mt-1" style="font-size:10px; line-height:1.3;">Đã tạo trên <b>App Rider</b> • <b>Gửi mọi lúc</b>, KHÔNG chờ T5–T7</div>
+                  </div>
+                </div>
+                <div class="col-6">
+                  <div class="kv2-hub-mode-card" id="hubSpCardDotXuat" onclick="window.chonCheDoSpecialHub('DOT_XUAT')">
+                    <div class="fw-bold text-danger" style="font-size:12px;">⚡ OFF Đột xuất</div>
+                    <div class="text-dark mt-1" style="font-size:10px; line-height:1.3;">Nghỉ gấp trong tuần, OFF Pick/Deli, nhiều ngày liên tiếp hoặc <b>ngày lẻ</b></div>
+                  </div>
+                </div>
+              </div>
+
+              <div id="hubSpSubTypeWrap" class="mb-2 d-none">
+                <div class="small fw-bold text-dark mb-1" style="font-size:11px;">Phạm vi nghỉ:</div>
+                <div class="d-flex gap-1">
+                  <button type="button" class="btn btn-xs btn-danger fw-bold flex-fill py-1" id="hubSpSub_OFF" onclick="window.chonPhamViSpecialHub('OFF')">OFF Cả ngày</button>
+                  <button type="button" class="btn btn-xs btn-outline-secondary bg-white fw-bold flex-fill py-1" id="hubSpSub_PICK" onclick="window.chonPhamViSpecialHub('OFF PICK')">OFF PICK</button>
+                  <button type="button" class="btn btn-xs btn-outline-secondary bg-white fw-bold flex-fill py-1" id="hubSpSub_DELI" onclick="window.chonPhamViSpecialHub('OFF DELI')">OFF DELI</button>
+                </div>
+              </div>
+
+              <!-- KIỂU CHỌN NGÀY: 1 NGÀY / LIÊN TIẾP  vs  CHỌN NHIỀU NGÀY LẺ -->
+              <div class="bg-white border rounded-3 p-2 mb-2">
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-1 mb-2">
+                  <span class="small fw-bold text-dark" style="font-size:11px;">Bước 2: Chọn ngày xin nghỉ</span>
+                  <div class="btn-group btn-group-sm" role="group">
+                    <button type="button" class="btn btn-xs btn-primary fw-bold py-0 px-2" id="hubSpDateModeRange" style="font-size:10.5px;" onclick="window.chonKieuChonNgaySpecialHub('RANGE')">📅 1 ngày / Liên tiếp</button>
+                    <button type="button" class="btn btn-xs btn-outline-primary fw-bold py-0 px-2" id="hubSpDateModeOdd" style="font-size:10.5px;" onclick="window.chonKieuChonNgaySpecialHub('MULTI_ODD')">✨ Chọn từng ngày lẻ</button>
+                  </div>
+                </div>
+
+                <!-- 2A: Chọn 1 ngày hoặc chuỗi liên tiếp -->
+                <div id="hubSpRangeInputs" class="row g-2">
+                  <div class="col-6">
+                    <label class="form-label fw-bold mb-1" style="font-size:10.5px;">Từ ngày:</label>
+                    <input type="date" id="hubSpDateStart" class="form-control form-control-sm border-primary fw-semibold" onchange="window.kiemTraNgaySpecialHub(true)">
+                  </div>
+                  <div class="col-6">
+                    <label class="form-label fw-bold mb-1" style="font-size:10.5px;">Đến ngày (nếu &gt;1 ngày):</label>
+                    <input type="date" id="hubSpDateEnd" class="form-control form-control-sm fw-semibold" onchange="window.kiemTraNgaySpecialHub(true)">
+                  </div>
+                </div>
+
+                <!-- 2B: Chọn từng ngày lẻ (không liên tiếp) -->
+                <div id="hubSpOddInputs" class="d-none">
+                  <div class="small text-muted mb-1" style="font-size:10px;">Chạm nhanh các ngày lẻ trong <b>tuần hiện tại</b> (VD: T3 + T5):</div>
+                  <div id="hubSpCurWeekGrid" class="d-grid mb-2" style="grid-template-columns: repeat(7, 1fr); gap: 4px;"></div>
+                  <div class="input-group input-group-sm mb-2">
+                    <input type="date" id="hubSpOddAddInput" class="form-control form-control-sm fw-semibold">
+                    <button type="button" class="btn btn-primary fw-bold px-3" onclick="window.themNgayLeSpecialHub()">
+                      <i class="bi bi-plus-lg me-1"></i>Thêm ngày
+                    </button>
+                  </div>
+                  <div id="hubSpOddChipsWrap" class="d-flex flex-wrap gap-1"></div>
+                </div>
+              </div>
+
+              <!-- Cảnh báo trạng thái ngày & Cảnh báo TRÙNG ĐƠN tránh chồng task -->
+              <div id="hubSpDynamicAlert" class="alert alert-warning py-2 px-2 mb-2 small d-none" style="border-radius:10px; font-size:11px;"></div>
+              <div id="hubSpDupSelfBox" class="kv2-dup-alert-box mb-2 d-none"></div>
+
+              <div class="mb-2">
+                <label class="form-label fw-bold mb-1" style="font-size:11px;">Lý do nghỉ (Bắt buộc):</label>
+                <textarea id="hubSpReason" class="form-control form-control-sm" rows="2" placeholder="VD: Đã tạo đơn nghỉ phép năm trên App Rider / Bận việc gia đình đột xuất..."></textarea>
+              </div>
+
+              <div class="p-2 rounded-3 bg-warning-subtle border border-warning mb-3" id="hubSpProofBox">
+                <label class="form-label fw-bold text-danger mb-1" id="hubSpProofLabel" style="font-size:11px;">
+                  <i class="bi bi-camera-fill me-1"></i>Ảnh chụp màn hình App Rider đã ĐK Phép (Bắt buộc):
+                </label>
+                <input type="file" id="hubSpProofFile" class="form-control form-control-sm border-danger" accept="image/*">
+              </div>
+
+              <button type="button" class="btn btn-success w-100 fw-bold py-2 shadow-sm" id="hubBtnSubmitSpecial" style="border-radius:11px;" onclick="window.guiDonSpecialTuHub()">
+                <i class="bi bi-send-fill me-1"></i>Gửi đơn OFF PHÉP ngay
+              </button>
+            </div>
+
+            <!-- ==================== TAB 3: ĐỔI / HỦY OFF (1 CHIỀU + 2 BÊN + LÀM BÙ) ==================== -->
+            <div id="hubPane_swap" class="d-none">
+              <div id="hubSwapIncomingBox" class="mb-2 d-none"></div>
+              <div id="hubSwapDupAlertBox" class="kv2-dup-alert-box mb-2 d-none"></div>
+
+              <div class="bg-white border rounded-3 p-3 mb-2 shadow-sm">
+                <div class="small fw-bold text-dark mb-1">1. Chạm chọn ngày OFF sắp tới của bạn muốn đổi / hủy:</div>
+                <div id="hubSwapMyOffPills" class="d-flex flex-wrap gap-1 mb-2"></div>
+                <input type="date" id="hubSwapOldManual" class="form-control form-control-sm mb-2 d-none" onchange="window.kiemTraTrungDoiHuyHub()">
+
+                <div class="small fw-bold text-dark mb-1 mt-2">2. Chọn cách xử lý:</div>
+                <div class="d-flex gap-1 mb-3">
+                  <button type="button" class="btn btn-xs btn-primary fw-bold flex-fill py-1" id="hubSwBtn_ONE_WAY" style="font-size:11px;" onclick="window.chonKieuDoiHub('ONE_WAY')">🔄 Đổi ngày khác</button>
+                  <button type="button" class="btn btn-xs btn-outline-success fw-bold flex-fill py-1" id="hubSwBtn_TWO_WAY" style="font-size:11px;" onclick="window.chonKieuDoiHub('TWO_WAY')">🤝 Đổi đồng đội</button>
+                  <button type="button" class="btn btn-xs btn-outline-dark fw-bold flex-fill py-1" id="hubSwBtn_CANCEL" style="font-size:11px;" onclick="window.chonKieuDoiHub('CANCEL')">💪 Hủy làm bù</button>
+                </div>
+
+                <!-- 3A: Đổi 1 chiều -->
+                <div id="hubSwPane_ONE_WAY">
+                  <div class="mb-2">
+                    <label class="form-label fw-bold text-primary mb-1" style="font-size:11px;">Ngày OFF mới muốn đổi sang:</label>
+                    <input type="date" id="hubSwNewDate" class="form-control form-control-sm fw-bold">
+                  </div>
+                  <div class="mb-2">
+                    <label class="form-label fw-bold mb-1" style="font-size:11px;">Lý do xin đổi ngày (Bắt buộc):</label>
+                    <input type="text" id="hubSwOneWayReason" class="form-control form-control-sm" placeholder="VD: Bận việc gia đình nên xin dời ngày nghỉ...">
+                  </div>
+                  <button type="button" class="btn btn-primary btn-sm w-100 fw-bold py-2" id="hubBtnSwOneWay" onclick="window.guiDoiMotChieuTuHub('DOI_NGAY')">
+                    <i class="bi bi-arrow-left-right me-1"></i>Gửi yêu cầu Đổi ngày OFF
+                  </button>
+                </div>
+
+                <!-- 3B: Đổi 2 bên với đồng đội cùng phường -->
+                <div id="hubSwPane_TWO_WAY" class="d-none">
+                  <div class="mb-2">
+                    <label class="form-label fw-bold text-success mb-1" style="font-size:11px;">Chọn đồng đội cùng nhóm (<span id="hubSwGroupLbl">—</span>):</label>
+                    <select id="hubSwTeammateSel" class="form-select form-select-sm fw-bold" onchange="window.capNhatChipNgayDongDoiHub()"></select>
+                  </div>
+                  <div class="mb-2">
+                    <label class="form-label fw-bold mb-1" style="font-size:11px;">Ngày OFF của đồng đội bạn muốn đổi lấy (DD/MM):</label>
+                    <input type="text" id="hubSwDateB" class="form-control form-control-sm font-monospace fw-bold text-primary" placeholder="VD: 27/12">
+                    <div id="hubSwPeerDateChips" class="d-flex flex-wrap gap-1 mt-1"></div>
+                  </div>
+                  <div class="mb-2">
+                    <label class="form-label fw-bold mb-1" style="font-size:11px;">Lý do đổi với đồng đội:</label>
+                    <input type="text" id="hubSwTwoWayReason" class="form-control form-control-sm" placeholder="VD: Đã trao đổi trước với bạn để đổi ca nghỉ...">
+                  </div>
+                  <button type="button" class="btn btn-success btn-sm w-100 fw-bold py-2" id="hubBtnSwTwoWay" onclick="window.guiDoiHaiBenTuHub()">
+                    <i class="bi bi-people-fill me-1"></i>Gửi lời mời Đổi OFF 2 bên
+                  </button>
+                </div>
+
+                <!-- 3C: Hủy OFF đi làm bù -->
+                <div id="hubSwPane_CANCEL" class="d-none">
+                  <div class="alert alert-info py-2 px-2 mb-2" style="font-size:11.5px; border-radius:10px;">
+                    💪 Hủy ngày OFF đã chốt để <b>đi làm bù</b>. Khi Điều phối duyệt, ô OFF cũ sẽ nhấp nháy nhắc xóa trên Sheet!
+                  </div>
+                  <div class="mb-2">
+                    <label class="form-label fw-bold mb-1" style="font-size:11px;">Ghi chú (không bắt buộc):</label>
+                    <input type="text" id="hubSwCancelNote" class="form-control form-control-sm" placeholder="VD: Không về quê nữa nên đăng ký đi làm bù...">
+                  </div>
+                  <button type="button" class="btn btn-dark btn-sm w-100 fw-bold py-2" id="hubBtnSwCancel" onclick="window.guiDoiMotChieuTuHub('LAM_BU')">
+                    <i class="bi bi-check-circle-fill me-1"></i>Gửi đăng ký Hủy OFF đi làm bù
+                  </button>
+                </div>
+              </div>
+
+              <div class="bg-white border rounded-3 p-2 px-3">
+                <div class="fw-bold small text-dark mb-1"><i class="bi bi-clock-history text-primary me-1"></i>Lịch sử Đổi OFF 2 bên gần đây:</div>
+                <div id="hubSwHistoryList" class="d-flex flex-column gap-1 small text-muted">Đang tải...</div>
+              </div>
+            </div>
+
+            <!-- ==================== TAB 4: ĐƠN CỦA TÔI ==================== -->
+            <div id="hubPane_history" class="d-none">
+              <div class="d-flex justify-content-between align-items-center mb-2">
+                <span class="fw-bold text-dark small"><i class="bi bi-card-list text-primary me-1"></i>Danh sách đơn xin OFF đã gửi</span>
+                <button type="button" class="btn btn-xs btn-outline-primary bg-white fw-bold py-0 px-2" style="font-size:10.5px;" onclick="window.napTabLichSuHub(true)">
+                  <i class="bi bi-arrow-clockwise"></i> Làm mới
+                </button>
+              </div>
+              <div id="hubHistoryCardsList" class="d-flex flex-column gap-2"></div>
+            </div>
+          </div>
+        </div>
       </div>`;
-    document.body.appendChild(wrap.firstElementChild);
-    return document.getElementById('modalTrungTamOffRider');
+    return root;
   }
 
-  // ==================== MỞ TRUNG TÂM LỊCH OFF RIDER ====================
-  window.moTrungTamOffRider = async function (defaultTab = 'auto', opts = {}) {
+  window.toggleThuGonLichThangHub = function (btnEl) {
+    const body = document.getElementById('hubBodyLichThangWrap');
+    if (!body) return;
+    const isNowHidden = body.classList.toggle('d-none');
+    if (btnEl) {
+      btnEl.innerHTML = isNowHidden
+        ? '<i class="bi bi-chevron-down"></i> Mở rộng'
+        : '<i class="bi bi-chevron-up"></i> Thu gọn';
+    }
+  };
+
+  function capNhatKhoiLichThangTrongHub(userId) {
+    const mStats = computeMonthlyOffStats(userId);
+    const lCur = document.getElementById('hubLblCurMonth');
+    const lPrev = document.getElementById('hubLblPrevMonth');
+    const vCur = document.getElementById('hubValCurMonth');
+    const vPrev = document.getElementById('hubValPrevMonth');
+    if (lCur) lCur.innerText = `Tháng ${mStats.curM}`;
+    if (lPrev) lPrev.innerText = `Tháng ${mStats.prevM}`;
+    if (vCur) vCur.innerText = String(mStats.cntCur);
+    if (vPrev) vPrev.innerText = String(mStats.cntPrev);
+
+    const fmtWk = (arr) => arr.length
+      ? arr.map(x => `<span class="badge bg-danger-subtle text-danger border border-danger-subtle me-1 mb-1">${esc(x.thu)} (${esc(x.ddmm)}) <span class="badge bg-danger ms-1" style="font-size:9px;">${esc(x.raw)}</span></span>`).join('')
+      : '<span class="text-success fw-bold"><i class="bi bi-check-circle-fill me-1"></i>Full (Không có OFF)</span>';
+    const elThis = document.getElementById('hubOffTuanNayInline');
+    const elNext = document.getElementById('hubOffTuanSauInline');
+    if (elThis) elThis.innerHTML = fmtWk(mStats.thisWeekOffs);
+    if (elNext) elNext.innerHTML = fmtWk(mStats.nextWeekOffs);
+  }
+
+  // Bấm vào ô Tháng trước / Tháng này -> xổ ngay danh sách ngày OFF & lí do chi tiết!
+  window.xemChiTietThangTrongHub = async function (mode) {
     const user = getLoggedRider();
-    if (!user) {
-      notify('Chức năng này dành cho tài khoản Rider!', 'warning');
+    const box = document.getElementById('hubBoxChiTietThang');
+    const cPrev = document.getElementById('hubCardPrevMonth');
+    const cCurr = document.getElementById('hubCardCurrMonth');
+    if (!user || !box) return;
+
+    if (state.activeMonthDetail === mode && !box.classList.contains('d-none')) {
+      box.classList.add('d-none');
+      state.activeMonthDetail = null;
+      cPrev?.classList.remove('is-active');
+      cCurr?.classList.remove('is-active');
       return;
     }
-    const modalEl = ensureModalDOM();
+
+    state.activeMonthDetail = mode;
+    cPrev?.classList.toggle('is-active', mode === 'PREV');
+    cCurr?.classList.toggle('is-active', mode === 'CURR');
+
+    const mStats = computeMonthlyOffStats(user.id);
+    const list = mode === 'PREV' ? mStats.prevMonthList : mStats.curMonthList;
+    const monthNum = mode === 'PREV' ? mStats.prevM : mStats.curM;
+
+    // Đối chiếu lý do từ my-requests (nếu đã nạp)
+    const reqs = Array.isArray(window._lastRiderMyRequestsList) ? window._lastRiderMyRequestsList : [];
+    const reasonByDdMm = {};
+    reqs.forEach(r => {
+      const toks = extractDdMmTokens(r.ngayNghi || '');
+      const ld = String(r.lyDo || '').trim();
+      toks.forEach(t => { if (ld && !reasonByDdMm[t]) reasonByDdMm[t] = ld; });
+    });
+
+    box.classList.remove('d-none');
+    if (list.length === 0) {
+      box.innerHTML = `<div class="text-center text-success fw-bold py-1"><i class="bi bi-check-circle-fill me-1"></i>Tháng ${monthNum}: Đi làm Full (0 ngày OFF).</div>`;
+      return;
+    }
+    box.innerHTML = `
+      <div class="fw-bold text-primary mb-1 d-flex justify-content-between align-items-center">
+        <span><i class="bi bi-list-ul me-1"></i>Chi tiết ${list.length} ngày OFF Tháng ${monthNum}:</span>
+        <button type="button" class="btn-close" style="font-size:10px;" onclick="window.xemChiTietThangTrongHub('${mode}')"></button>
+      </div>
+      <div class="d-flex flex-column gap-1">
+        ${list.map((it, idx) => `
+          <div class="bg-white border rounded-3 px-2 py-1 d-flex flex-wrap justify-content-between align-items-center gap-1">
+            <div><b>${idx + 1}. ${esc(it.thu)} (${esc(it.ddmm)})</b> <span class="badge bg-danger ms-1" style="font-size:9.5px;">${esc(it.raw)}</span></div>
+            <div class="text-muted small" style="font-size:11px;">${esc(reasonByDdMm[it.ddmm] || 'Theo lịch TỔNG QUAN RD')}</div>
+          </div>`).join('')}
+      </div>`;
+  };
+
+  // ==================== MỞ TRANG RIÊNG TRUNG TÂM LỊCH OFF ====================
+  window.khoiTaoTrangLichOffRider = async function (defaultTab = 'auto', opts = {}) {
+    const user = getLoggedRider();
+    if (!user) return;
+    ensureOffCenterPageDOM();
+
     const rd = getMyRiderRecord(user.id);
     const portal = (typeof kiemTraTrongKhungMoTuanSauVN === 'function')
       ? kiemTraTrongKhungMoTuanSauVN()
@@ -545,26 +869,27 @@
     if (subEl) {
       const caTxt = rd?.ca || '';
       const areaTxt = rd?.quanDeli ? `${rd.quanDeli}${rd.phuongDeli ? ' (P.' + rd.phuongDeli + ')' : ''}` : '';
-      subEl.innerHTML = `${esc(caTxt)}${areaTxt ? ' • ' + esc(areaTxt) : ''} • OFF T${mStats.curM}: <b>${mStats.cntCur} ngày</b>`;
+      subEl.innerHTML = `${esc(user.name || '')} (${esc(user.id)}) • ${esc(caTxt)}${areaTxt ? ' • ' + esc(areaTxt) : ''} • OFF T${mStats.curM}: <b>${mStats.cntCur} ngày</b>`;
     }
     const badgeEl = document.getElementById('hubHeaderPortalBadge');
     if (badgeEl) {
-      if (portal.isDemoBypass) {
-        badgeEl.className = 'badge bg-info text-dark';
-        badgeEl.innerText = '🧪 Test 999999';
-      } else if (portal.isOpen) {
-        badgeEl.className = 'badge bg-success';
-        badgeEl.innerText = '🟢 Mở T5–T7';
-      } else if (portal.mode === 'SUNDAY_CLOSED') {
-        badgeEl.className = 'badge bg-warning text-dark';
-        badgeEl.innerText = '⚠️ Chốt CN';
-      } else {
-        badgeEl.className = 'badge bg-secondary';
-        badgeEl.innerText = '🔒 Mở T5→T7';
-      }
+      if (portal.isDemoBypass) { badgeEl.className = 'badge bg-info text-dark py-1 px-2'; badgeEl.innerText = '🧪 Test 999999'; }
+      else if (portal.isOpen) { badgeEl.className = 'badge bg-success py-1 px-2'; badgeEl.innerText = '🟢 Mở T5–T7'; }
+      else if (portal.mode === 'SUNDAY_CLOSED') { badgeEl.className = 'badge bg-warning text-dark py-1 px-2'; badgeEl.innerText = '⚠️ Chốt CN'; }
+      else { badgeEl.className = 'badge bg-secondary py-1 px-2'; badgeEl.innerText = '🔒 Mở T5→T7'; }
     }
 
-    // Xác định Tab mở mặc định thông minh
+    capNhatKhoiLichThangTrongHub(user.id);
+
+    // Đảm bảo luôn có danh sách đơn mới nhất để kiểm tra trùng đơn chính xác 100%
+    if (!Array.isArray(window._lastRiderMyRequestsList) || opts.forceRefresh) {
+      try {
+        const res = await fetch(`${api()}/xin-off/my-requests?riderId=${encodeURIComponent(user.id)}&_t=${Date.now()}`, { credentials: 'same-origin', cache: 'no-store' });
+        const d = await res.json();
+        if (d && d.success) window._lastRiderMyRequestsList = d.data || [];
+      } catch (e) {}
+    }
+
     let targetTab = defaultTab;
     if (!targetTab || targetTab === 'auto') {
       const swaps = window._kv2RiderSwapData?.swaps || [];
@@ -580,8 +905,23 @@
       state.selectedWeekIsos = [];
     }
 
-    bootstrap.Modal.getOrCreateInstance(modalEl).show();
     window.chuyenTabTrungTamOff(targetTab, opts);
+    window.capNhatTheTrungTamOffRider();
+  };
+
+  window.moTrungTamOffRider = function (defaultTab = 'auto', opts = {}) {
+    const user = getLoggedRider();
+    if (!user) {
+      notify('Chức năng này dành cho tài khoản Rider!', 'warning');
+      return;
+    }
+    window._pendingRiderOffHubOpen = { tab: defaultTab, opts };
+    if (typeof window.chuyenTab === 'function') {
+      window.chuyenTab('riderOffCenter');
+    } else {
+      window.khoiTaoTrangLichOffRider(defaultTab, opts);
+    }
+    try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) {}
   };
 
   window.chuyenTabTrungTamOff = function (tab, opts = {}) {
@@ -590,14 +930,39 @@
       document.getElementById('hubTabBtn_' + k)?.classList.toggle('active', k === state.activeTab);
       document.getElementById('hubPane_' + k)?.classList.toggle('d-none', k !== state.activeTab);
     });
-    if (state.activeTab === 'week') napTabTuanSauHub();
-    else if (state.activeTab === 'special') napTabSpecialHub(opts.specialMode || state.specialMode);
-    else if (state.activeTab === 'swap') napTabSwapHub();
-    else if (state.activeTab === 'history') window.napTabLichSuHub(false);
+    if (state.activeTab === 'week') {
+      if (Array.isArray(opts.preselectIsos) && opts.preselectIsos.length > 0) {
+        state.selectedWeekIsos = [...new Set(opts.preselectIsos)];
+        state.weekMode = 'OFF';
+      }
+      napTabTuanSauHub(opts.bannerText || '');
+    } else if (state.activeTab === 'special') {
+      napTabSpecialHub(opts.specialMode || state.specialMode);
+    } else if (state.activeTab === 'swap') {
+      napTabSwapHub();
+    } else if (state.activeTab === 'history') {
+      window.napTabLichSuHub(Boolean(opts.forceRefresh));
+    }
   };
 
-  // ==================== LOGIC TAB 1: TUẦN SAU & LÀM FULL ====================
-  async function napTabTuanSauHub() {
+  // ==================== RENDER CẢNH BÁO TRÙNG ĐƠN CỦA CHÍNH RIDER ====================
+  function renderCanhBaoTrungDonHtml(dupInfo, onRemoveDupJs) {
+    if (!dupInfo || !dupInfo.hasDup) return '';
+    const detailTxt = dupInfo.hits.map(h => `<b>${esc(h.ddmm)}</b> (${esc(h.trangThai)}${h.timestamp ? ' • ' + esc(h.timestamp.slice(0, 10)) : ''})`).join(', ');
+    const removeBtn = (onRemoveDupJs && !dupInfo.allPendingExact && dupInfo.dupIsos.length > 0)
+      ? `<button type="button" class="btn btn-xs btn-outline-danger bg-white fw-bold py-0 px-2" style="font-size:10.5px;" onclick="${onRemoveDupJs}">✂️ Bỏ ngày trùng</button>`
+      : '';
+    return `
+      <div class="fw-bold text-danger mb-1"><i class="bi bi-exclamation-octagon-fill me-1"></i>CẢNH BÁO TRÙNG ĐƠN — TRÁNH CHỒNG TASK!</div>
+      <div class="text-dark">Bạn đã có đơn trùng ngày: ${detailTxt}. ${dupInfo.allPendingExact ? '<b>Không cần gửi thêm đơn mới</b> — hãy vào mục <b>Đơn của tôi</b> để xem hoặc Sửa đơn cũ!' : 'Vui lòng bỏ ngày đã đăng ký hoặc kiểm tra đơn cũ trước khi gửi.'}</div>
+      <div class="d-flex flex-wrap gap-2 mt-2">
+        <button type="button" class="btn btn-xs btn-danger fw-bold py-0 px-2" style="font-size:10.5px;" onclick="window.chuyenTabTrungTamOff('history', { forceRefresh: true })">📜 Xem / Sửa đơn cũ →</button>
+        ${removeBtn}
+      </div>`;
+  }
+
+  // ==================== TAB 1: TUẦN SAU & LÀM FULL ====================
+  async function napTabTuanSauHub(bannerText = '') {
     const portal = (typeof kiemTraTrongKhungMoTuanSauVN === 'function')
       ? kiemTraTrongKhungMoTuanSauVN()
       : { isOpen: false, mode: 'LOCKED_EARLY', tenThu: '' };
@@ -609,19 +974,20 @@
 
     const alertEl = document.getElementById('hubWeekPortalAlert');
     const btnSub = document.getElementById('hubBtnSubmitWeek');
+    const extraBanner = bannerText ? `<div class="mt-1 pt-1 border-top border-primary-subtle fw-bold text-primary">${esc(bannerText)}</div>` : '';
     if (alertEl) {
       if (portal.isDemoBypass) {
         alertEl.className = 'alert alert-primary py-2 px-3 small mb-2';
-        alertEl.innerHTML = '🧪 <b>CHẾ ĐỘ SANDBOX (ACC 999999):</b> Cổng tuần sau đang MỞ để kiểm thử (không ghi Sheet thật).';
+        alertEl.innerHTML = `🧪 <b>CHẾ ĐỘ SANDBOX (ACC 999999):</b> Cổng tuần sau đang MỞ để kiểm thử (không ghi Sheet thật).${extraBanner}`;
       } else if (portal.isOpen) {
         alertEl.className = 'alert alert-success py-2 px-3 small mb-2';
-        alertEl.innerHTML = `✅ <b>Cổng đăng ký đang MỞ</b> (${esc(portal.tenThu)}) — Đóng vào <b>23:59 Thứ 7</b>. Chuẩn 1 ngày OFF/tuần hoặc đăng ký làm <b>FULL</b>.`;
+        alertEl.innerHTML = `✅ <b>Cổng đăng ký đang MỞ</b> (${esc(portal.tenThu)}) — Đóng vào <b>23:59 Thứ 7</b>. Chuẩn 1 ngày OFF/tuần hoặc đăng ký làm <b>FULL</b>.${extraBanner}`;
       } else if (portal.mode === 'SUNDAY_CLOSED') {
         alertEl.className = 'alert alert-warning border-danger py-2 px-3 small mb-2 text-dark';
-        alertEl.innerHTML = `⚠️ <b class="text-danger">Đã chốt cổng tuần sau (${esc(portal.tenThu)})!</b> Nếu cần nghỉ gấp tuần sau, hãy chuyển qua tab <b>📋 Phép/Gấp</b> và nhắn <b>Phúc Anh</b> duyệt giúp.`;
+        alertEl.innerHTML = `⚠️ <b class="text-danger">Đã chốt cổng tuần sau (${esc(portal.tenThu)})!</b> Nếu cần nghỉ gấp tuần sau, chuyển qua tab <b>📋 Phép/Gấp</b> và nhắn <b>Phúc Anh</b> duyệt giúp.${extraBanner}`;
       } else {
         alertEl.className = 'alert alert-secondary py-2 px-3 small mb-2 text-dark';
-        alertEl.innerHTML = `🔒 <b>Cổng tuần sau chỉ mở Thứ 5 → Thứ 7</b> (Hôm nay: ${esc(portal.tenThu)}). Bạn có thể xem trước slot bên dưới hoặc chuyển sang tab <b>📋 Phép/Gấp</b> để gửi <b>OFF PHÉP</b> ngay!`;
+        alertEl.innerHTML = `🔒 <b>Cổng tuần sau chỉ mở Thứ 5 → Thứ 7</b> (Hôm nay: ${esc(portal.tenThu)}). Xem trước slot bên dưới hoặc chuyển sang tab <b>📋 Phép/Gấp</b> để gửi <b>OFF PHÉP</b> ngay!${extraBanner}`;
       }
     }
     if (btnSub) btnSub.disabled = !portal.isOpen;
@@ -629,7 +995,6 @@
     window.chonCheDoTuanSauHub(state.weekMode);
     renderLuoi7NgayTuanSauHub();
 
-    // Tải slot nhóm/phường mới nhất từ server
     if (typeof window.taiSlotNhomTuanSauChoRider === 'function') {
       await window.taiSlotNhomTuanSauChoRider();
     } else {
@@ -656,6 +1021,7 @@
         ? '<i class="bi bi-check-circle-fill me-1"></i>Xác nhận đăng ký làm FULL tuần sau'
         : '<i class="bi bi-send-fill me-1"></i>Gửi Đăng Ký Lịch OFF Tuần Sau';
     }
+    window.capNhatCanhBaoFormTuanSauHub();
   };
 
   function renderLuoi7NgayTuanSauHub() {
@@ -718,6 +1084,14 @@
     renderLuoi7NgayTuanSauHub();
   };
 
+  window.boNgayTrungTuanSauHub = function () {
+    const dup = kiemTraTrungDonCuaToi(state.selectedWeekIsos, { isFullWeek: false });
+    const dupSet = new Set(dup.dupIsos);
+    state.selectedWeekIsos = state.selectedWeekIsos.filter(iso => !dupSet.has(iso));
+    renderLuoi7NgayTuanSauHub();
+    notify('✅ Đã bỏ các ngày đã đăng ký trước đó!', 'success', 2600);
+  };
+
   function getHubSelectedConflicts() {
     const slotInfo = window._riderNextWeekSlotInfo || {};
     const slotsByDate = slotInfo.slotsByDate || {};
@@ -735,6 +1109,23 @@
   }
 
   window.capNhatCanhBaoFormTuanSauHub = function () {
+    const days = (typeof lay7NgayTuanSauChuan === 'function') ? lay7NgayTuanSauChuan() : [];
+    const dupBox = document.getElementById('hubWeekDupSelfBox');
+    const dupInfo = state.weekMode === 'FULL'
+      ? kiemTraTrungDonCuaToi([], { isFullWeek: true, weekDays: days })
+      : kiemTraTrungDonCuaToi(state.selectedWeekIsos, { isFullWeek: false });
+    if (dupBox) {
+      if (dupInfo.hasDup) {
+        dupBox.innerHTML = renderCanhBaoTrungDonHtml(dupInfo, state.weekMode === 'OFF' ? 'window.boNgayTrungTuanSauHub()' : '');
+        dupBox.classList.remove('d-none');
+      } else {
+        dupBox.classList.add('d-none');
+        dupBox.innerHTML = '';
+      }
+    }
+
+    if (state.weekMode === 'FULL') return;
+
     const conflicts = getHubSelectedConflicts();
     const loai = document.getElementById('hubWeekLoaiOff')?.value || 'OFF';
     const isPhep = loai === 'OFF PHÉP';
@@ -774,6 +1165,40 @@
     }
   };
 
+  async function guiCreateOffCoXuLyTrungDon(bodyData, btnEl, origHtml, onSuccess) {
+    if (btnEl) { btnEl.disabled = true; btnEl.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Đang gửi...'; }
+    try {
+      let res = await fetch(`${api()}/xin-off/create`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify(bodyData)
+      });
+      let data = await res.json();
+      if (res.status === 409 && data && data.needDuplicateConfirm) {
+        const okStill = confirm(`⚠️ CẢNH BÁO TRÙNG ĐƠN (TRÁNH CHỒNG TASK):\n${data.message}\n\n• Bấm [Cancel / Hủy] để quay lại Xem / Sửa đơn cũ (Khuyên dùng).\n• Bấm [OK] nếu bạn CHẮC CHẮN vẫn muốn gửi thêm đơn này.`);
+        if (!okStill) {
+          notify('💡 Bạn có thể xem hoặc sửa đơn cũ ngay tại tab "Đơn của tôi"!', 'info', 4200);
+          return;
+        }
+        res = await fetch(`${api()}/xin-off/create`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'same-origin',
+          body: JSON.stringify({ ...bodyData, confirmDuplicate: true })
+        });
+        data = await res.json();
+      }
+      if (!res.ok || !data.success) throw new Error(data.message || 'Gửi thất bại!');
+      notify('✅ ' + (data.message || 'Đã gửi đơn thành công!'), 'success', 5000);
+      if (typeof onSuccess === 'function') await onSuccess(data);
+    } catch (e) {
+      notify('❌ ' + e.message, 'danger', 5500);
+    } finally {
+      if (btnEl) { btnEl.disabled = false; btnEl.innerHTML = origHtml; }
+    }
+  }
+
   window.guiDangKyTuanSauTuHub = async function () {
     const user = getLoggedRider();
     if (!user) return;
@@ -787,8 +1212,26 @@
     const btn = document.getElementById('hubBtnSubmitWeek');
     const origHtml = btn ? btn.innerHTML : '';
 
-    let bodyData = null;
+    // Lớp chặn / cảnh báo trùng đơn trước khi gửi
+    const dupCheck = state.weekMode === 'FULL'
+      ? kiemTraTrungDonCuaToi([], { isFullWeek: true, weekDays: days })
+      : kiemTraTrungDonCuaToi(state.selectedWeekIsos, { isFullWeek: false });
 
+    let forceConfirmDup = false;
+    if (dupCheck.hasDup) {
+      if (dupCheck.allPendingExact) {
+        notify('🚫 Ngày bạn chọn đang có đơn CHỜ DUYỆT rồi! Vui lòng vào tab "Đơn của tôi" để Sửa đơn cũ, tránh gửi chồng 2 đơn giống nhau!', 'danger', 5500);
+        window.chuyenTabTrungTamOff('history', { forceRefresh: true });
+        return;
+      }
+      const dupTxt = dupCheck.hits.map(h => `${h.ddmm} (${h.trangThai})`).join(', ');
+      if (!confirm(`⚠️ CẢNH BÁO TRÙNG ĐƠN: Bạn đã có đơn trùng (${dupTxt}).\n\nBạn có chắc vẫn muốn gửi tiếp (hoặc bấm Hủy để bỏ ngày trùng)?`)) {
+        return;
+      }
+      forceConfirmDup = true;
+    }
+
+    let bodyData = null;
     if (state.weekMode === 'FULL') {
       const note = (document.getElementById('hubWeekFullNote')?.value || '').trim();
       const lydoFull = note ? `[LÀM FULL] Đăng ký làm FULL tuần sau — ${note}` : '[LÀM FULL] Đăng ký làm FULL tuần sau';
@@ -803,7 +1246,8 @@
         lyDo: lydoFull,
         hinhAnhBase64: '',
         isWeeklyNextWeek: true,
-        isFullWeek: true
+        isFullWeek: true,
+        confirmDuplicate: forceConfirmDup
       };
     } else {
       const picked = [...state.selectedWeekIsos].sort();
@@ -832,16 +1276,9 @@
         document.getElementById('hubWeekReason')?.focus();
         return;
       }
-      if (isPhep && lydo.length < 3) {
-        notify('⚠️ Nghỉ OFF PHÉP: Vui lòng ghi rõ lý do!', 'warning');
-        return;
-      }
-      const fileInp = document.getElementById('hubWeekProofFile');
-      const file = fileInp?.files?.[0] || null;
-      if (isPhep && !file) {
-        notify('⚠️ Nghỉ OFF PHÉP bắt buộc tải ảnh chụp màn hình App Rider đã ĐK phép!', 'warning');
-        return;
-      }
+      if (isPhep && lydo.length < 3) return notify('⚠️ Nghỉ OFF PHÉP: Vui lòng ghi rõ lý do!', 'warning');
+      const file = document.getElementById('hubWeekProofFile')?.files?.[0] || null;
+      if (isPhep && !file) return notify('⚠️ Nghỉ OFF PHÉP bắt buộc tải ảnh chụp màn hình App Rider đã ĐK phép!', 'warning');
       if (!lydo) lydo = 'Đăng ký lịch OFF tuần sau';
 
       const byIso = {};
@@ -851,9 +1288,7 @@
       if (!confirm(`Xác nhận gửi đăng ký ${loaiOff} tuần sau:\n• Ngày: ${labels} (${picked.length} ngày)\n• Lý do: ${lydo}${cfMsg}`)) return;
 
       let base64Img = '';
-      if (file && typeof nenAnhMinhChungSacNet === 'function') {
-        base64Img = await nenAnhMinhChungSacNet(file);
-      }
+      if (file && typeof nenAnhMinhChungSacNet === 'function') base64Img = await nenAnhMinhChungSacNet(file);
       const conflictTag = hasConflict
         ? ` [TRÙNG SLOT - ĐK SAU ${conflicts.map(c => `${c.day.dateStr}: ${c.holders.map(h => `${h.riderName}(${h.riderId})`).join(',')}`).join(' | ')}]`
         : '';
@@ -868,43 +1303,31 @@
         lyDo: `[${loaiOff}] ${lydo}${conflictTag}`,
         hinhAnhBase64: base64Img,
         isWeeklyNextWeek: true,
-        isFullWeek: false
+        isFullWeek: false,
+        confirmDuplicate: forceConfirmDup
       };
     }
 
-    if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Đang gửi...'; }
-    try {
-      const res = await fetch(`${api()}/xin-off/create`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'same-origin',
-        body: JSON.stringify(bodyData)
-      });
-      const data = await res.json();
-      if (!res.ok || !data.success) throw new Error(data.message || 'Gửi thất bại!');
-      notify('✅ ' + (data.message || 'Đã gửi đăng ký lịch tuần sau thành công!'), 'success', 5000);
+    await guiCreateOffCoXuLyTrungDon(bodyData, btn, origHtml, async () => {
       state.selectedWeekIsos = [];
       if (document.getElementById('hubWeekReason')) document.getElementById('hubWeekReason').value = '';
       if (document.getElementById('hubWeekProofFile')) document.getElementById('hubWeekProofFile').value = '';
       if (typeof loadLichSuCuaRider === 'function') loadLichSuCuaRider(user.id);
       if (typeof window.taiSlotNhomTuanSauChoRider === 'function') window.taiSlotNhomTuanSauChoRider();
-      window.chuyenTabTrungTamOff('history');
-    } catch (e) {
-      notify('❌ ' + e.message, 'danger', 5500);
-    } finally {
-      if (btn) { btn.disabled = false; btn.innerHTML = origHtml; }
-    }
+      window.chuyenTabTrungTamOff('history', { forceRefresh: true });
+    });
   };
 
-  // ==================== LOGIC TAB 2: OFF PHÉP / ĐỘT XUẤT / NHIỀU NGÀY ====================
+  // ==================== TAB 2: OFF PHÉP / ĐỘT XUẤT (CHỌN NGÀY LẺ + AUTO NHẢY TUẦN SAU + CHỐNG TRÙNG) ====================
   function napTabSpecialHub(mode = 'PHEP') {
     window.chonCheDoSpecialHub(mode || 'PHEP');
     const startEl = document.getElementById('hubSpDateStart');
-    if (startEl && !startEl.value) {
-      const nowVn = new Date(Date.now() + (7 * 60 + new Date().getTimezoneOffset()) * 60000);
-      startEl.value = `${nowVn.getFullYear()}-${String(nowVn.getMonth() + 1).padStart(2, '0')}-${String(nowVn.getDate()).padStart(2, '0')}`;
-    }
-    window.kiemTraNgaySpecialHub();
+    if (startEl && !startEl.value) startEl.value = getTodayIsoVN();
+    const oddAddEl = document.getElementById('hubSpOddAddInput');
+    if (oddAddEl && !oddAddEl.value) oddAddEl.value = getTodayIsoVN();
+    window.chonKieuChonNgaySpecialHub(state.specialDateMode);
+    renderChonNgayLeSpecialHub();
+    window.kiemTraNgaySpecialHub(false);
   }
 
   window.chonCheDoSpecialHub = function (mode) {
@@ -926,7 +1349,8 @@
         ? '<i class="bi bi-send-fill me-1"></i>Gửi đơn OFF PHÉP ngay'
         : '<i class="bi bi-send-fill me-1"></i>Gửi đơn OFF Đột xuất';
     }
-    window.kiemTraNgaySpecialHub();
+    renderChonNgayLeSpecialHub();
+    window.kiemTraNgaySpecialHub(false);
   };
 
   window.chonPhamViSpecialHub = function (val) {
@@ -941,50 +1365,185 @@
     });
   };
 
-  window.kiemTraNgaySpecialHub = function () {
-    const startVal = document.getElementById('hubSpDateStart')?.value || '';
-    const endVal = document.getElementById('hubSpDateEnd')?.value || '';
-    const alertBox = document.getElementById('hubSpDynamicAlert');
-    if (!alertBox) return;
-    if (!startVal) { alertBox.classList.add('d-none'); return; }
+  window.chonKieuChonNgaySpecialHub = function (dateMode) {
+    state.specialDateMode = dateMode === 'MULTI_ODD' ? 'MULTI_ODD' : 'RANGE';
+    const isOdd = state.specialDateMode === 'MULTI_ODD';
+    document.getElementById('hubSpDateModeRange').className = isOdd ? 'btn btn-xs btn-outline-primary fw-bold py-0 px-2' : 'btn btn-xs btn-primary fw-bold py-0 px-2';
+    document.getElementById('hubSpDateModeOdd').className = isOdd ? 'btn btn-xs btn-primary fw-bold py-0 px-2' : 'btn btn-xs btn-outline-primary fw-bold py-0 px-2';
+    document.getElementById('hubSpRangeInputs')?.classList.toggle('d-none', isOdd);
+    document.getElementById('hubSpOddInputs')?.classList.toggle('d-none', !isOdd);
+    if (isOdd) renderChonNgayLeSpecialHub();
+    window.kiemTraNgaySpecialHub(false);
+  };
 
+  function renderChonNgayLeSpecialHub() {
+    const grid = document.getElementById('hubSpCurWeekGrid');
+    const chipsWrap = document.getElementById('hubSpOddChipsWrap');
     const isPhep = state.specialMode === 'PHEP';
-    const endEff = (endVal && endVal >= startVal) ? endVal : startVal;
-    const totalDays = Math.floor((new Date(endEff) - new Date(startVal)) / 86400000) + 1;
+    const curWeek = getCurrentWeek7DaysVN();
+
+    if (grid) {
+      grid.innerHTML = curWeek.map(d => {
+        const picked = state.specialOddIsos.includes(d.iso);
+        const cls = `kv2-curweek-pill ${picked ? (isPhep ? 'is-picked-phep' : 'is-picked') : ''} ${d.isPast ? 'is-past' : ''}`;
+        return `
+          <div class="${cls}" onclick="window.toggleNgayLeTrongTuanHub('${d.iso}')" title="${d.thuNgan} (${d.ddmm})">
+            <div>${d.thuNgan}</div>
+            <div class="font-monospace" style="font-size:10px;">${d.ddmm}</div>
+          </div>`;
+      }).join('');
+    }
+
+    if (chipsWrap) {
+      if (state.specialOddIsos.length === 0) {
+        chipsWrap.innerHTML = '<span class="text-muted small" style="font-size:10.5px;">Chưa chọn ngày lẻ nào — chạm các ô ngày ở trên hoặc chọn ngày rồi bấm <b>+ Thêm ngày</b>.</span>';
+      } else {
+        chipsWrap.innerHTML = state.specialOddIsos.map(iso => `
+          <span class="kv2-multi-day-chip ${isPhep ? 'is-phep' : ''}">
+            <span class="font-monospace">${esc(isoToFullVN(iso))}</span>
+            <button type="button" onclick="window.xoaNgayLeSpecialHub('${esc(iso)}')" title="Xóa ngày này">&times;</button>
+          </span>`).join('') + `<span class="badge bg-dark align-self-center ms-1">${state.specialOddIsos.length} ngày</span>`;
+      }
+    }
+  }
+
+  window.toggleNgayLeTrongTuanHub = function (iso) {
+    const idx = state.specialOddIsos.indexOf(iso);
+    if (idx === -1) state.specialOddIsos.push(iso);
+    else state.specialOddIsos.splice(idx, 1);
+    state.specialOddIsos.sort();
+    renderChonNgayLeSpecialHub();
+    window.kiemTraNgaySpecialHub(true);
+  };
+
+  window.themNgayLeSpecialHub = function () {
+    const inp = document.getElementById('hubSpOddAddInput');
+    const val = inp?.value || '';
+    if (!val) return notify('⚠️ Vui lòng chọn 1 ngày để thêm!', 'warning');
+    if (!state.specialOddIsos.includes(val)) {
+      state.specialOddIsos.push(val);
+      state.specialOddIsos.sort();
+    }
+    renderChonNgayLeSpecialHub();
+    window.kiemTraNgaySpecialHub(true);
+  };
+
+  window.xoaNgayLeSpecialHub = function (iso) {
+    state.specialOddIsos = state.specialOddIsos.filter(x => x !== iso);
+    renderChonNgayLeSpecialHub();
+    window.kiemTraNgaySpecialHub(false);
+  };
+
+  window.boNgayTrungSpecialHub = function () {
+    const isos = getSelectedSpecialIsos();
+    const dup = kiemTraTrungDonCuaToi(isos, { isFullWeek: false });
+    const dupSet = new Set(dup.dupIsos);
+    const kept = isos.filter(x => !dupSet.has(x));
+    state.specialDateMode = 'MULTI_ODD';
+    state.specialOddIsos = kept;
+    window.chonKieuChonNgaySpecialHub('MULTI_ODD');
+    notify('✅ Đã loại bỏ các ngày đã đăng ký trùng!', 'success', 2800);
+  };
+
+  function getSelectedSpecialIsos() {
+    if (state.specialDateMode === 'MULTI_ODD') {
+      return [...state.specialOddIsos].sort();
+    }
+    const s = document.getElementById('hubSpDateStart')?.value || '';
+    const eRaw = document.getElementById('hubSpDateEnd')?.value || '';
+    if (!s) return [];
+    const e = (eRaw && eRaw >= s) ? eRaw : s;
+    const out = [];
+    const d1 = new Date(s + 'T00:00:00');
+    const d2 = new Date(e + 'T00:00:00');
+    const cur = new Date(d1);
+    let guard = 0;
+    while (cur <= d2 && guard < 31) {
+      out.push(`${cur.getFullYear()}-${String(cur.getMonth() + 1).padStart(2, '0')}-${String(cur.getDate()).padStart(2, '0')}`);
+      cur.setDate(cur.getDate() + 1);
+      guard++;
+    }
+    return out;
+  }
+
+  window.kiemTraNgaySpecialHub = function (allowAutoRedirect = false) {
+    const alertBox = document.getElementById('hubSpDynamicAlert');
+    const dupBox = document.getElementById('hubSpDupSelfBox');
+    const isos = getSelectedSpecialIsos();
+    const isPhep = state.specialMode === 'PHEP';
+
+    // 1. Kiểm tra trùng đơn của chính mình (Realtime)
+    if (dupBox) {
+      const dupInfo = kiemTraTrungDonCuaToi(isos, { isFullWeek: false });
+      if (dupInfo.hasDup) {
+        dupBox.innerHTML = renderCanhBaoTrungDonHtml(dupInfo, 'window.boNgayTrungSpecialHub()');
+        dupBox.classList.remove('d-none');
+      } else {
+        dupBox.classList.add('d-none');
+        dupBox.innerHTML = '';
+      }
+    }
+
+    if (!alertBox) return;
+    if (isos.length === 0) { alertBox.classList.add('d-none'); return; }
 
     if (isPhep) {
       alertBox.className = 'alert alert-success py-2 px-2 mb-2 small';
-      alertBox.innerHTML = `✅ <b>OFF PHÉP (Phép năm):</b> Tổng <b>${totalDays} ngày</b> — Gửi tự do mọi ngày, không phụ thuộc cổng T5–T7.`;
+      alertBox.innerHTML = `✅ <b>OFF PHÉP (Phép năm):</b> Đã chọn <b>${isos.length} ngày</b> — Gửi tự do mọi ngày, không phụ thuộc cổng T5–T7.`;
       return;
     }
 
-    if (typeof phanTichPhamViNgayTuanSauClient === 'function' && typeof kiemTraTrongKhungMoTuanSauVN === 'function') {
-      const scope = phanTichPhamViNgayTuanSauClient(startVal, endEff);
-      const portal = kiemTraTrongKhungMoTuanSauVN();
-      if (scope.hasBeyondNextWeek) {
-        alertBox.className = 'alert alert-danger py-2 px-2 mb-2 small';
-        alertBox.innerHTML = `⏳ Ngày chọn vượt quá tuần sau (${esc(scope.nextWeekLabel)}). Đợi tới ngày mở cổng hoặc chọn <b>🏖️ OFF PHÉP</b> nếu đã tạo trên App Rider.`;
-        return;
-      }
-      if (scope.hasNextWeek) {
-        if (portal.isOpen) {
-          const isosJson = esc(JSON.stringify(scope.nextWeekPickedIsos || [])).replace(/"/g, '&quot;');
-          alertBox.className = 'alert alert-primary py-2 px-2 mb-2 small d-flex justify-content-between align-items-center gap-2';
-          alertBox.innerHTML = `<span>📅 Ngày này thuộc <b>tuần sau</b> &amp; cổng đang MỞ!</span><button type="button" class="btn btn-xs btn-primary fw-bold flex-shrink-0" onclick='window.chuyenTabTrungTamOff("week", { preselectIsos: ${isosJson} })'>Qua Tab Tuần sau →</button>`;
-          return;
-        }
-        if (portal.mode === 'SUNDAY_CLOSED') {
-          alertBox.className = 'alert alert-warning border-danger py-2 px-2 mb-2 small text-dark';
-          alertBox.innerHTML = '⚠️ Cổng tuần sau đã chốt vào tối Thứ 7 — đơn vẫn gửi được nhưng bạn nhớ <b>liên hệ Phúc Anh</b> duyệt giúp!';
-          return;
-        }
-        alertBox.className = 'alert alert-danger py-2 px-2 mb-2 small';
-        alertBox.innerHTML = '🔒 Ngày thuộc tuần sau — cổng tuần mở từ <b>Thứ 5 → Thứ 7</b>. Nếu đã ĐK phép trên App Rider hãy chọn thẻ <b>🏖️ OFF PHÉP</b> ở trên!';
-        return;
-      }
+    // 2. Ở chế độ OFF Đột xuất: Kiểm tra xem có ngày nào rơi vào tuần sau không
+    const nextWeekDays = (typeof lay7NgayTuanSauChuan === 'function') ? lay7NgayTuanSauChuan() : [];
+    const nextWeekIsoSet = new Set(nextWeekDays.map(d => d.iso));
+    const maxNextIso = nextWeekDays.length ? nextWeekDays[nextWeekDays.length - 1].iso : '';
+    const nextWeekHits = isos.filter(iso => nextWeekIsoSet.has(iso));
+    const beyondHits = maxNextIso ? isos.filter(iso => iso > maxNextIso) : [];
+    const portal = (typeof kiemTraTrongKhungMoTuanSauVN === 'function') ? kiemTraTrongKhungMoTuanSauVN() : { isOpen: false, mode: 'LOCKED_EARLY' };
+
+    if (beyondHits.length > 0) {
+      alertBox.className = 'alert alert-danger py-2 px-2 mb-2 small';
+      alertBox.innerHTML = `⏳ Có ngày vượt quá tuần sau (${beyondHits.map(isoToDdMm).join(', ')}). Đợi tới ngày mở cổng hoặc chọn <b>🏖️ OFF PHÉP</b> nếu đã tạo trên App Rider!`;
+      return;
     }
+
+    if (nextWeekHits.length > 0) {
+      if (portal.isOpen) {
+        // SỬA LỖI: Mặc định TỰ ĐỘNG mở thẳng giao diện ĐK OFF tuần sau lên luôn kèm chọn sẵn ngày!
+        if (allowAutoRedirect) {
+          if (state.specialDateMode === 'MULTI_ODD') {
+            state.specialOddIsos = state.specialOddIsos.filter(x => !nextWeekIsoSet.has(x));
+          } else {
+            const sEl = document.getElementById('hubSpDateStart');
+            const eEl = document.getElementById('hubSpDateEnd');
+            if (sEl) sEl.value = getTodayIsoVN();
+            if (eEl) eEl.value = '';
+          }
+          const lblHit = nextWeekHits.map(isoToDdMm).join(', ');
+          notify(`📅 Ngày ${lblHit} thuộc tuần sau (cổng đang mở) — Đã tự động chuyển sang giao diện ĐK OFF tuần sau!`, 'info', 4200);
+          window.chuyenTabTrungTamOff('week', {
+            preselectIsos: nextWeekHits,
+            bannerText: `📅 Đã tự động chuyển từ OFF Đột xuất & chọn sẵn ngày ${lblHit} thuộc tuần sau!`
+          });
+          return;
+        }
+        const isosJson = esc(JSON.stringify(nextWeekHits)).replace(/"/g, '&quot;');
+        alertBox.className = 'alert alert-primary py-2 px-2 mb-2 small d-flex justify-content-between align-items-center gap-2';
+        alertBox.innerHTML = `<span>📅 Ngày <b>${nextWeekHits.map(isoToDdMm).join(', ')}</b> thuộc tuần sau &amp; cổng đang MỞ!</span><button type="button" class="btn btn-xs btn-primary fw-bold flex-shrink-0" onclick='window.chuyenTabTrungTamOff("week", { preselectIsos: ${isosJson} })'>Mở Tuần sau →</button>`;
+        return;
+      }
+      if (portal.mode === 'SUNDAY_CLOSED') {
+        alertBox.className = 'alert alert-warning border-danger py-2 px-2 mb-2 small text-dark';
+        alertBox.innerHTML = '⚠️ Cổng tuần sau đã chốt vào tối Thứ 7 — đơn vẫn gửi được nhưng bạn nhớ <b>liên hệ Phúc Anh</b> duyệt giúp!';
+        return;
+      }
+      alertBox.className = 'alert alert-danger py-2 px-2 mb-2 small';
+      alertBox.innerHTML = '🔒 Ngày thuộc tuần sau — cổng tuần mở từ <b>Thứ 5 → Thứ 7</b>. Nếu đã ĐK phép trên App Rider hãy chọn thẻ <b>🏖️ OFF PHÉP</b> ở trên!';
+      return;
+    }
+
     alertBox.className = 'alert alert-warning py-2 px-2 mb-2 small text-dark';
-    alertBox.innerHTML = `⚡ <b>OFF đột xuất (${totalDays} ngày):</b> Vui lòng ghi rõ lý do &amp; đính kèm ảnh minh chứng để FTE duyệt nhanh.`;
+    alertBox.innerHTML = `⚡ <b>OFF đột xuất (${isos.length} ngày${state.specialDateMode === 'MULTI_ODD' ? ' lẻ' : ''}):</b> Vui lòng ghi rõ lý do &amp; đính kèm ảnh minh chứng để FTE duyệt nhanh.`;
   };
 
   window.guiDonSpecialTuHub = async function () {
@@ -992,27 +1551,44 @@
     if (!user) return;
     const isPhep = state.specialMode === 'PHEP';
     const loaiOff = isPhep ? 'OFF PHÉP' : (state.specialSubType || 'OFF');
-    const startVal = document.getElementById('hubSpDateStart')?.value || '';
-    const endRaw = document.getElementById('hubSpDateEnd')?.value || '';
-    const endVal = (endRaw && endRaw >= startVal) ? endRaw : startVal;
+    const isos = getSelectedSpecialIsos();
     const lydo = (document.getElementById('hubSpReason')?.value || '').trim();
     const file = document.getElementById('hubSpProofFile')?.files?.[0] || null;
 
-    if (!startVal) return notify('⚠️ Vui lòng chọn ngày xin nghỉ!', 'warning');
-    if (endRaw && endRaw < startVal) return notify('⚠️ Ngày kết thúc phải sau hoặc bằng ngày bắt đầu!', 'warning');
+    if (isos.length === 0) return notify('⚠️ Vui lòng chọn ít nhất 1 ngày xin nghỉ!', 'warning');
     if (lydo.length < 3) return notify('⚠️ Vui lòng ghi rõ lý do xin nghỉ!', 'warning');
 
-    let isSundayLate = false;
-    if (!isPhep && typeof phanTichPhamViNgayTuanSauClient === 'function' && typeof kiemTraTrongKhungMoTuanSauVN === 'function') {
-      const scope = phanTichPhamViNgayTuanSauClient(startVal, endVal);
-      const portal = kiemTraTrongKhungMoTuanSauVN();
-      if (scope.hasBeyondNextWeek) {
-        return notify('⏳ Ngày chọn vượt quá tuần sau — chỉ OFF PHÉP mới gửi trước được!', 'warning', 5000);
+    // Kiểm tra trùng đơn tránh chồng task
+    const dupCheck = kiemTraTrungDonCuaToi(isos, { isFullWeek: false });
+    let forceConfirmDup = false;
+    if (dupCheck.hasDup) {
+      if (dupCheck.allPendingExact) {
+        notify('🚫 Toàn bộ ngày bạn chọn đang có đơn CHỜ DUYỆT rồi! Hãy vào tab "Đơn của tôi" để Sửa đơn cũ thay vì gửi chồng đơn mới!', 'danger', 5500);
+        window.chuyenTabTrungTamOff('history', { forceRefresh: true });
+        return;
       }
-      if (scope.hasNextWeek) {
+      const dupTxt = dupCheck.hits.map(h => `${h.ddmm} (${h.trangThai})`).join(', ');
+      if (!confirm(`⚠️ CẢNH BÁO TRÙNG ĐƠN: Các ngày (${dupTxt}) đã có đơn trước đó!\n\nBấm [Hủy] để bỏ ngày trùng (khuyên dùng) hoặc [OK] nếu chắc chắn vẫn gửi.`)) {
+        return;
+      }
+      forceConfirmDup = true;
+    }
+
+    // Kiểm tra luật tuần sau (chỉ áp dụng khi KHÔNG phải OFF PHÉP)
+    let isSundayLate = false;
+    if (!isPhep) {
+      const nextWeekDays = (typeof lay7NgayTuanSauChuan === 'function') ? lay7NgayTuanSauChuan() : [];
+      const nextWeekIsoSet = new Set(nextWeekDays.map(d => d.iso));
+      const maxNextIso = nextWeekDays.length ? nextWeekDays[nextWeekDays.length - 1].iso : '';
+      const nextWeekHits = isos.filter(iso => nextWeekIsoSet.has(iso));
+      const portal = (typeof kiemTraTrongKhungMoTuanSauVN === 'function') ? kiemTraTrongKhungMoTuanSauVN() : { isOpen: false, mode: 'LOCKED_EARLY' };
+      if (maxNextIso && isos.some(iso => iso > maxNextIso)) {
+        return notify('⏳ Có ngày vượt quá tuần sau — chỉ OFF PHÉP mới gửi trước được!', 'warning', 5000);
+      }
+      if (nextWeekHits.length > 0) {
         if (portal.isOpen) {
-          notify('📅 Đang chuyển sang Tab Tuần sau với đúng ngày bạn chọn!', 'info');
-          window.chuyenTabTrungTamOff('week', { preselectIsos: scope.nextWeekPickedIsos || [startVal] });
+          notify('📅 Đã tự động chuyển sang Tab Tuần sau với đúng ngày bạn chọn!', 'info');
+          window.chuyenTabTrungTamOff('week', { preselectIsos: nextWeekHits });
           return;
         }
         if (portal.mode === 'LOCKED_EARLY') {
@@ -1026,50 +1602,66 @@
       return notify('⚠️ Nghỉ OFF PHÉP (Phép năm): Bắt buộc tải ảnh chụp màn hình App Rider đã ĐK phép!', 'warning', 5000);
     }
 
-    const totalDays = Math.floor((new Date(endVal) - new Date(startVal)) / 86400000) + 1;
-    const fmt = (iso) => { const p = iso.split('-'); return p.length === 3 ? `${p[2]}/${p[1]}/${p[0]}` : iso; };
-    const dateRangeTxt = endVal !== startVal ? `${fmt(startVal)} → ${fmt(endVal)} (${totalDays} ngày)` : `${fmt(startVal)} (1 ngày)`;
+    const isOddMulti = state.specialDateMode === 'MULTI_ODD' && isos.length >= 2;
+    const dateRangeTxt = isOddMulti
+      ? `${isos.map(isoToDdMm).join(', ')} (${isos.length} ngày lẻ)`
+      : (isos.length > 1 ? `${isoToFullVN(isos[0])} → ${isoToFullVN(isos[isos.length - 1])} (${isos.length} ngày)` : `${isoToFullVN(isos[0])} (1 ngày)`);
     if (!confirm(`Xác nhận gửi đơn ${loaiOff}:\n• Ngày nghỉ: ${dateRangeTxt}\n• Lý do: ${lydo}`)) return;
 
     const btn = document.getElementById('hubBtnSubmitSpecial');
     const origHtml = btn ? btn.innerHTML : '';
-    if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Đang gửi đơn...'; }
+    let base64Img = '';
+    if (file && typeof nenAnhMinhChungSacNet === 'function') base64Img = await nenAnhMinhChungSacNet(file);
+    const sundayTag = isSundayLate ? ' [ĐK CHỦ NHẬT - LIÊN HỆ PHÚC ANH]' : '';
 
-    try {
-      let base64Img = '';
-      if (file && typeof nenAnhMinhChungSacNet === 'function') {
-        base64Img = await nenAnhMinhChungSacNet(file);
-      }
-      const sundayTag = isSundayLate ? ' [ĐK CHỦ NHẬT - LIÊN HỆ PHÚC ANH]' : '';
-      const res = await fetch(`${api()}/xin-off/create`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'same-origin',
-        body: JSON.stringify({
-          riderId: user.id,
-          riderName: user.name,
-          ngayBatDau: startVal,
-          ngayKetThuc: endVal,
-          tongNgay: totalDays,
-          lyDo: `[${loaiOff}] ${lydo}${sundayTag}`,
-          hinhAnhBase64: base64Img
-        })
-      });
-      const data = await res.json();
-      if (!res.ok || !data.success) throw new Error(data.message || 'Không gửi được đơn!');
-      notify('✅ ' + (data.message || 'Đã gửi đơn xin OFF thành công!'), 'success', 5000);
+    const bodyData = {
+      riderId: user.id,
+      riderName: user.name,
+      ngayBatDau: isos[0],
+      ngayKetThuc: isos[isos.length - 1],
+      selectedDates: isOddMulti ? isos : undefined,
+      tongNgay: isos.length,
+      lyDo: `[${loaiOff}] ${lydo}${sundayTag}`,
+      hinhAnhBase64: base64Img,
+      isOffPhep: isPhep,
+      confirmDuplicate: forceConfirmDup
+    };
+
+    await guiCreateOffCoXuLyTrungDon(bodyData, btn, origHtml, async () => {
+      state.specialOddIsos = [];
       if (document.getElementById('hubSpReason')) document.getElementById('hubSpReason').value = '';
       if (document.getElementById('hubSpProofFile')) document.getElementById('hubSpProofFile').value = '';
+      renderChonNgayLeSpecialHub();
       if (typeof loadLichSuCuaRider === 'function') loadLichSuCuaRider(user.id);
-      window.chuyenTabTrungTamOff('history');
-    } catch (e) {
-      notify('❌ ' + e.message, 'danger', 5500);
-    } finally {
-      if (btn) { btn.disabled = false; btn.innerHTML = origHtml; }
+      window.chuyenTabTrungTamOff('history', { forceRefresh: true });
+    });
+  };
+
+  // ==================== TAB 3: ĐỔI / HỦY OFF (1 CHIỀU + 2 BÊN + LÀM BÙ) ====================
+  window.kiemTraTrungDoiHuyHub = function () {
+    const box = document.getElementById('hubSwapDupAlertBox');
+    if (!box) return;
+    const oldDdMm = getEffectiveOldOffDdMm();
+    if (!oldDdMm) { box.classList.add('d-none'); return; }
+    const reqs = Array.isArray(window._lastRiderMyRequestsList) ? window._lastRiderMyRequestsList : [];
+    const hit = reqs.find(r => {
+      const st = String(r.trangThai || 'Chờ duyệt').toLowerCase();
+      if (!st.includes('chờ') && !st.includes('bổ sung')) return false;
+      const blob = `${r.ngayNghi || ''} ${r.lyDo || ''}`;
+      return blob.includes(oldDdMm) && (blob.includes('ĐỔI NGÀY OFF') || blob.includes('LÀM BÙ') || blob.includes('HỦY OFF'));
+    });
+    if (hit) {
+      box.innerHTML = `
+        <div class="fw-bold text-danger"><i class="bi bi-exclamation-octagon-fill me-1"></i>TRÙNG YÊU CẦU ĐỔI / HỦY NGÀY ${esc(oldDdMm)}!</div>
+        <div class="text-dark mt-1">Bạn đã có 1 yêu cầu Đổi / Hủy cho ngày <b>${esc(oldDdMm)}</b> đang ở trạng thái <b>${esc(hit.trangThai || 'Chờ duyệt')}</b> — không cần gửi lại để tránh chồng đơn!</div>
+        <button type="button" class="btn btn-xs btn-danger fw-bold mt-1 py-0 px-2" style="font-size:10.5px;" onclick="window.chuyenTabTrungTamOff('history', { forceRefresh: true })">📜 Xem đơn đã gửi →</button>`;
+      box.classList.remove('d-none');
+    } else {
+      box.classList.add('d-none');
+      box.innerHTML = '';
     }
   };
 
-  // ==================== LOGIC TAB 3: ĐỔI / HỦY OFF (3 TRONG 1) ====================
   async function napTabSwapHub() {
     const user = getLoggedRider();
     if (!user) return;
@@ -1097,11 +1689,9 @@
     }
 
     window.chonKieuDoiHub(state.swapSubMode);
+    window.kiemTraTrungDoiHuyHub();
 
-    // Nạp dữ liệu đổi 2 bên từ server
-    if (typeof window.taiDoiOffHaiBenChoRider === 'function') {
-      await window.taiDoiOffHaiBenChoRider(true);
-    }
+    if (typeof window.taiDoiOffHaiBenChoRider === 'function') await window.taiDoiOffHaiBenChoRider(true);
     const d = window._kv2RiderSwapData || {};
     const swaps = d.swaps || [];
     const incoming = swaps.filter(s => s.status === 'Chờ đồng đội xác nhận' && (String(s.riderBId) === String(user.id) || s.isDemo));
@@ -1167,6 +1757,7 @@
       btn.classList.toggle('active', isAct);
     });
     document.getElementById('hubSwapOldManual')?.classList.toggle('d-none', ddmm !== '__MANUAL__');
+    window.kiemTraTrungDoiHuyHub();
   };
 
   window.chonKieuDoiHub = function (mode) {
@@ -1199,10 +1790,7 @@
   function getEffectiveOldOffDdMm() {
     if (state.selectedOldOffDdMm && state.selectedOldOffDdMm !== '__MANUAL__') return state.selectedOldOffDdMm;
     const raw = document.getElementById('hubSwapOldManual')?.value || '';
-    if (raw.includes('-')) {
-      const p = raw.split('-');
-      return `${p[2]}/${p[1]}`;
-    }
+    if (raw.includes('-')) { const p = raw.split('-'); return `${p[2]}/${p[1]}`; }
     return raw.trim();
   }
 
@@ -1231,17 +1819,27 @@
     const orig = btn ? btn.innerHTML : '';
     if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Đang gửi...'; }
     try {
-      const res = await fetch(`${api()}/xin-off/doi-ngay`, {
+      let res = await fetch(`${api()}/xin-off/doi-ngay`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'same-origin',
         body: JSON.stringify({ mode, ngayCu, ngayMoi, lyDo, riderId: user.id, riderName: user.name })
       });
-      const data = await res.json();
+      let data = await res.json();
+      if (res.status === 409 && data && data.needDuplicateConfirm) {
+        if (!confirm(`⚠️ CẢNH BÁO TRÙNG ĐƠN:\n${data.message}\n\nBấm [Hủy] để tránh chồng task (khuyên dùng) hoặc [OK] nếu vẫn muốn gửi.`)) return;
+        res = await fetch(`${api()}/xin-off/doi-ngay`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'same-origin',
+          body: JSON.stringify({ mode, ngayCu, ngayMoi, lyDo, riderId: user.id, riderName: user.name, confirmDuplicate: true })
+        });
+        data = await res.json();
+      }
       if (!res.ok || !data.success) throw new Error(data.message || 'Gửi thất bại!');
       notify('✅ ' + data.message, 'success', 5000);
       if (typeof loadLichSuCuaRider === 'function') loadLichSuCuaRider(user.id);
-      window.chuyenTabTrungTamOff('history');
+      window.chuyenTabTrungTamOff('history', { forceRefresh: true });
     } catch (e) {
       notify('❌ ' + e.message, 'danger');
     } finally {
@@ -1282,27 +1880,11 @@
     }
   };
 
-  // ==================== LOGIC TAB 4: ĐƠN CỦA TÔI & LỊCH THÁNG ====================
+  // ==================== TAB 4: ĐƠN CỦA TÔI ====================
   window.napTabLichSuHub = async function (force = false) {
     const user = getLoggedRider();
     if (!user) return;
-    const mStats = computeMonthlyOffStats(user.id);
-    const lCur = document.getElementById('hubLblCurMonth');
-    const lPrev = document.getElementById('hubLblPrevMonth');
-    const vCur = document.getElementById('hubValCurMonth');
-    const vPrev = document.getElementById('hubValPrevMonth');
-    if (lCur) lCur.innerText = `OFF Tháng ${mStats.curM}`;
-    if (lPrev) lPrev.innerText = `OFF Tháng ${mStats.prevM}`;
-    if (vCur) vCur.innerText = String(mStats.cntCur);
-    if (vPrev) vPrev.innerText = String(mStats.cntPrev);
-
-    const wkCard = document.getElementById('hubWeekSummaryCard');
-    if (wkCard) {
-      const fmtList = (arr) => arr.length ? arr.map(x => `<span class="badge bg-danger-subtle text-danger border me-1">${esc(x.thu)} (${esc(x.ddmm)})</span>`).join('') : '<span class="text-success fw-bold">Đi làm Full</span>';
-      wkCard.innerHTML = `
-        <div class="d-flex justify-content-between align-items-center mb-1"><span class="text-muted">Tuần này:</span><div>${fmtList(mStats.thisWeekOffs)}</div></div>
-        <div class="d-flex justify-content-between align-items-center"><span class="text-muted">Tuần sau:</span><div>${fmtList(mStats.nextWeekOffs)}</div></div>`;
-    }
+    capNhatKhoiLichThangTrongHub(user.id);
 
     const listWrap = document.getElementById('hubHistoryCardsList');
     if (!listWrap) return;
@@ -1326,7 +1908,6 @@
       return;
     }
 
-    // Ưu tiên đưa đơn "Yêu cầu bổ sung" lên đầu danh sách!
     reqs.sort((a, b) => {
       const aNeed = String(a.trangThai || '').toLowerCase().includes('bổ sung') ? 0 : 1;
       const bNeed = String(b.trangThai || '').toLowerCase().includes('bổ sung') ? 0 : 1;
@@ -1334,7 +1915,7 @@
     });
 
     window._riderMyReqByRow = window._riderMyReqByRow || {};
-    listWrap.innerHTML = reqs.slice(0, 20).map(item => {
+    listWrap.innerHTML = reqs.slice(0, 25).map(item => {
       const rowNum = parseInt(item.rowIndex, 10) || 0;
       window._riderMyReqByRow[rowNum] = item;
       const st = String(item.trangThai || 'Chờ duyệt').trim();
@@ -1355,7 +1936,7 @@
         badgeHtml = '<span class="badge bg-warning text-dark border border-dark">⚠️ Yêu cầu bổ sung</span>';
         extraHtml = `
           <div class="mt-1 text-dark" style="font-size:11px;">💬 <b>${esc(fte || 'Điều phối')}:</b> ${esc(item.yeuCauBoSung || 'Vui lòng bổ sung thông tin')}</div>
-          <button type="button" class="btn btn-xs btn-warning text-dark fw-bold w-100 mt-1 py-1" onclick="bootstrap.Modal.getInstance(document.getElementById('modalTrungTamOffRider'))?.hide(); setTimeout(()=>window.moBoSungThongTinDonOff(${rowNum}), 180);">
+          <button type="button" class="btn btn-xs btn-warning text-dark fw-bold w-100 mt-1 py-1" onclick="window.moBoSungThongTinDonOff(${rowNum})">
             <i class="bi bi-pencil-square me-1"></i>Bổ sung thông tin / Đổi ngày ngay
           </button>`;
       } else if (stLow.includes('duyệt') && !stLow.includes('chờ')) {
@@ -1368,7 +1949,7 @@
         extraHtml = `
           <div class="mt-1 d-flex justify-content-between align-items-center">
             <span class="text-muted" style="font-size:10.5px;">Gửi lúc: ${esc(item.timestamp)}</span>
-            <button type="button" class="btn btn-xs btn-outline-primary py-0 px-2" style="font-size:10.5px;" onclick="bootstrap.Modal.getInstance(document.getElementById('modalTrungTamOffRider'))?.hide(); setTimeout(()=>window.moSuaDonXinOffTheoDong(${rowNum}), 180);">✏️ Sửa đơn</button>
+            <button type="button" class="btn btn-xs btn-outline-primary py-0 px-2" style="font-size:10.5px;" onclick="window.moSuaDonXinOffTheoDong(${rowNum})">✏️ Sửa đơn</button>
           </div>`;
       }
 
@@ -1381,9 +1962,11 @@
           ${extraHtml}
         </div>`;
     }).join('');
+
+    window.capNhatTheTrungTamOffRider();
   };
 
-  // ==================== ĐỒNG BỘ THẺ TRUNG TÂM LỊCH OFF TRÊN TRANG CHỦ RIDER ====================
+  // ==================== ĐỒNG BỘ BADGE MENU ĐÁY & THANH TÓM TẮT TRANG CHỦ ====================
   window.capNhatTheTrungTamOffRider = function () {
     const user = getLoggedRider();
     if (!user) return;
@@ -1392,14 +1975,25 @@
     const holidays = detectNextWeekHolidays(days);
     const portal = (typeof kiemTraTrongKhungMoTuanSauVN === 'function') ? kiemTraTrongKhungMoTuanSauVN() : { isOpen: false };
 
-    // Cập nhật ô Tuần sau ngay trên thẻ Trang chủ
     const nextBox = document.getElementById('hubHomeNextWeekStatus');
     const nextLbl = document.getElementById('hubHomeNextWeekRange');
     if (nextLbl && days.length === 7) nextLbl.innerText = `Tuần sau (${days[0].dateStr}→${days[6].dateStr})`;
 
+    const reqs = Array.isArray(window._lastRiderMyRequestsList) ? window._lastRiderMyRequestsList : [];
+    const needCnt = reqs.filter(r => String(r.trangThai || '').toLowerCase().includes('bổ sung')).length;
+    const swaps = window._kv2RiderSwapData?.swaps || [];
+    const incSwapCnt = swaps.filter(s => s.status === 'Chờ đồng đội xác nhận' && (String(s.riderBId) === String(user.id) || s.isDemo)).length;
+    const totalAlerts = needCnt + incSwapCnt;
+
+    // Badge trên nút đáy "📅 Lịch OFF"
+    const bnavBadge = document.getElementById('badgeRiderBnavOff');
+    if (bnavBadge) {
+      bnavBadge.innerText = totalAlerts > 9 ? '9+' : String(totalAlerts);
+      bnavBadge.classList.toggle('d-none', totalAlerts === 0);
+    }
+
     if (nextBox) {
       const ownNextOffs = mStats.nextWeekOffs.filter(x => !holidays.has(x.ddmm));
-      const reqs = Array.isArray(window._lastRiderMyRequestsList) ? window._lastRiderMyRequestsList : [];
       const nextDdMmSet = new Set(days.map(d => d.dateStr));
       let hasPendingFull = false;
       let hasPendingOff = false;
@@ -1407,38 +2001,24 @@
         const st = String(r.trangThai || '').toLowerCase();
         if (st.includes('từ chối') || st.includes('hủy')) return;
         const blob = `${r.ngayNghi || ''} ${r.lyDo || ''}`;
-        const matches = (blob.match(/\d{1,2}\/\d{1,2}/g) || []).map(x => {
-          const [a, b] = x.split('/');
-          return `${a.padStart(2, '0')}/${b.padStart(2, '0')}`;
-        });
+        const matches = extractDdMmTokens(blob);
         if (matches.some(d => nextDdMmSet.has(d))) {
           if (/full/i.test(blob)) hasPendingFull = true;
           else if (matches.some(d => nextDdMmSet.has(d) && !holidays.has(d))) hasPendingOff = true;
         }
       });
 
-      if (ownNextOffs.length > 0) {
-        nextBox.innerHTML = `<span class="text-success fw-bold">✅ ${ownNextOffs.map(x => `${x.thu} (${x.ddmm})`).join(', ')}</span>`;
-      } else if (hasPendingFull) {
-        nextBox.innerHTML = '<span class="text-success fw-bold">💚 Đã ĐK FULL tuần</span>';
-      } else if (hasPendingOff) {
-        nextBox.innerHTML = '<span class="text-primary fw-bold">⏳ Đã gửi đơn chờ duyệt</span>';
-      } else if (portal.isOpen) {
-        nextBox.innerHTML = '<span class="text-danger fw-bold">⚠️ Chưa ĐK (Mở T5–T7)</span>';
-      } else {
-        nextBox.innerHTML = '<span class="text-muted fw-semibold">🔒 Mở vào Thứ 5</span>';
-      }
+      if (ownNextOffs.length > 0) nextBox.innerHTML = `<span class="text-success fw-bold">✅ ${ownNextOffs.map(x => `${x.thu} (${x.ddmm})`).join(', ')}</span>`;
+      else if (hasPendingFull) nextBox.innerHTML = '<span class="text-success fw-bold">💚 Đã ĐK FULL tuần</span>';
+      else if (hasPendingOff) nextBox.innerHTML = '<span class="text-primary fw-bold">⏳ Chờ duyệt</span>';
+      else if (portal.isOpen) nextBox.innerHTML = '<span class="text-danger fw-bold">⚠️ Chưa ĐK (Mở T5–T7)</span>';
+      else nextBox.innerHTML = '<span class="text-muted fw-semibold">🔒 Mở vào T5</span>';
     }
 
-    // Cập nhật badge số đơn & đơn cần bổ sung trên nút 📜 Đơn
-    const reqs = Array.isArray(window._lastRiderMyRequestsList) ? window._lastRiderMyRequestsList : [];
-    const cntEl = document.getElementById('badgeRiderHistoryCount');
-    if (cntEl) cntEl.innerText = reqs.length ? `(${reqs.length})` : '';
-    const needCnt = reqs.filter(r => String(r.trangThai || '').toLowerCase().includes('bổ sung')).length;
     const alertBadge = document.getElementById('hubHomeAlertBadge');
     if (alertBadge) {
-      if (needCnt > 0) {
-        alertBadge.innerText = `📝 ${needCnt} cần bổ sung`;
+      if (totalAlerts > 0) {
+        alertBadge.innerText = `🔔 ${totalAlerts} cần xử lý`;
         alertBadge.classList.remove('d-none');
       } else {
         alertBadge.classList.add('d-none');
@@ -1446,36 +2026,31 @@
     }
   };
 
-  // Tự động nâng cấp click trên dải 7 slot trang chủ để chạm ngày nào mở thẳng Trung tâm OFF chọn sẵn đúng ngày đó!
+  // Cầu nối toàn bộ lời gọi cũ (Lịch tháng / ĐK tuần sau) sang trang riêng #section-riderOffCenter
   document.addEventListener('DOMContentLoaded', () => {
-    const origRenderSlots = window.renderSlotTuanSauTrenHoSoRider;
-    if (typeof origRenderSlots === 'function') {
-      window.renderSlotTuanSauTrenHoSoRider = function (slotData) {
-        origRenderSlots(slotData);
-        const strip = document.getElementById('riderHomeSlotStrip');
-        const days = (typeof lay7NgayTuanSauChuan === 'function') ? lay7NgayTuanSauChuan() : [];
-        if (strip && days.length === 7) {
-          const holidays = detectNextWeekHolidays(days);
-          const btns = strip.querySelectorAll('button');
-          btns.forEach((btn, idx) => {
-            const d = days[idx];
-            if (!d) return;
-            if (holidays.has(d.dateStr)) {
-              btn.className = 'rider-slot-pill';
-              btn.style.cssText = 'background:#f5f3ff; border-color:#c4b5fd; color:#6d28d9;';
-              const sub = btn.querySelector('.slot-sub');
-              if (sub) sub.innerText = '🎉 Lễ';
-              btn.onclick = () => window.moTrungTamOffRider('week');
-            } else {
-              btn.onclick = () => window.moTrungTamOffRider('week', { preselectIsos: [d.iso] });
-            }
-          });
+    window.moChiTietLichOffProfile = function () {
+      window.moTrungTamOffRider('auto');
+    };
+    const origMoTuanSau = window.moModalDangKyLichTuanSauRider;
+    window.moModalDangKyLichTuanSauRider = function (preselectIsos = [], redirectBannerText = '') {
+      const user = getLoggedRider();
+      if (!user) return origMoTuanSau && origMoTuanSau(preselectIsos, redirectBannerText);
+      window.moTrungTamOffRider('week', { preselectIsos, bannerText: redirectBannerText });
+    };
+
+    const origChuyenTab = window.chuyenTab;
+    if (typeof origChuyenTab === 'function') {
+      window.chuyenTab = function (tabId) {
+        const res = origChuyenTab(tabId);
+        if (tabId === 'riderOffCenter') {
+          const pending = window._pendingRiderOffHubOpen || { tab: 'auto', opts: {} };
+          window._pendingRiderOffHubOpen = null;
+          window.khoiTaoTrangLichOffRider(pending.tab, pending.opts);
         }
-        window.capNhatTheTrungTamOffRider();
+        return res;
       };
     }
 
-    // Hook làm mới thẻ Trung tâm OFF mỗi khi nạp lịch sử hoặc lịch OFF thực tế
     const origHienThi = window.hienThiLichOffThucTe;
     if (typeof origHienThi === 'function') {
       window.hienThiLichOffThucTe = function (rid) {

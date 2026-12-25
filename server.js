@@ -8672,7 +8672,40 @@ function buildXinOffDateInfo(ngayBatDau, ngayKetThuc, selectedDates, tongNgay, i
 function kiemTraHopLeVaChongLachLuatOff({ allOffRows, allRiders, riderId, ngayNghiHienThi, lyDo, isFullWeek, excludeRowIndex = -1, confirmDuplicate = false }) {
   const cleanId = String(riderId || '').trim();
   let finalLyDo = String(lyDo || '').trim();
-  if (isFullWeek) return { ok: true, finalLyDo };
+  if (isFullWeek) {
+    // Kiểm tra trùng đơn đăng ký làm FULL cùng tuần để tránh chồng task
+    const reqFullDates = tachChuoiNgayNghi(ngayNghiHienThi);
+    const reqFullSet = new Set(reqFullDates);
+    const dupFullHits = [];
+    (allOffRows || []).forEach((r, idx) => {
+      const rowIdx = idx + 2;
+      if (excludeRowIndex >= 2 && rowIdx === excludeRowIndex) return;
+      if (String(r[1] || '').trim() !== cleanId) return;
+      const rawSt = String(r[7] || 'Chờ duyệt').trim();
+      const stLow = rawSt.toLowerCase();
+      if (stLow.includes('từ chối') || stLow.includes('hủy')) return;
+      const nn = String(r[3] || '').trim();
+      const ld = String(r[5] || '').trim();
+      const isRowFull = nn.toUpperCase().startsWith('FULL') || ld.toUpperCase().includes('[LÀM FULL]');
+      const rowDates = tachChuoiNgayNghi(nn);
+      const overlap = rowDates.some(d => reqFullSet.has(d)) || (isRowFull && nn === ngayNghiHienThi);
+      if (overlap) {
+        dupFullHits.push({ ddmm: nn, trangThai: rawSt || 'Chờ duyệt', isFull: isRowFull });
+      }
+    });
+    if (dupFullHits.length > 0 && !confirmDuplicate) {
+      const desc = dupFullHits.slice(0, 2).map(x => `${x.ddmm} (${x.trangThai})`).join(', ');
+      return {
+        ok: false,
+        status: 409,
+        needDuplicateConfirm: true,
+        duplicateDates: dupFullHits.map(x => x.ddmm),
+        duplicateDetails: dupFullHits,
+        message: `⚠️ Bạn đã có đơn trùng trong tuần này: ${desc}! Không cần gửi lại để tránh chồng đơn.`
+      };
+    }
+    return { ok: true, finalLyDo };
+  }
 
   const todayVN = getTodayVNDateObj();
   const reqDates = tachChuoiNgayNghi(ngayNghiHienThi);
@@ -9296,6 +9329,29 @@ app.post('/api/xin-off/doi-ngay', requireAuth, async (req, res) => {
       layDuLieuSheetXinOff(false).catch(() => []),
       fetchRiderDataCached(false).catch(() => null)
     ]);
+    const rowsSwapCheck = isDemoAcc
+      ? [
+          ...(allOffRows || []),
+          ...(demoRiderSandbox.requests || []).map(r => [r.timestamp, r.riderId, r.riderName, r.ngayNghi, r.tongNgay, r.lyDo, r.hopLe, r.trangThai])
+        ]
+      : (allOffRows || []);
+    if (!req.body?.confirmDuplicate) {
+      const dupSwap = rowsSwapCheck.find(r => {
+        if (String(r[1] || '').trim() !== String(riderId).trim()) return false;
+        const stLow = String(r[7] || 'Chờ duyệt').toLowerCase();
+        if (stLow.includes('từ chối')) return false;
+        if (!stLow.includes('chờ') && !stLow.includes('bổ sung')) return false;
+        const blob = `${r[3] || ''} ${r[5] || ''}`;
+        return blob.includes(oldDDMM) && (blob.includes('ĐỔI NGÀY OFF') || blob.includes('LÀM BÙ') || blob.includes('HỦY OFF'));
+      });
+      if (dupSwap) {
+        return res.status(409).json({
+          success: false,
+          needDuplicateConfirm: true,
+          message: `⚠️ Bạn đã gửi 1 yêu cầu Đổi / Hủy cho ngày ${oldDDMM} đang ở trạng thái "${dupSwap[7] || 'Chờ duyệt'}"! Vui lòng kiểm tra mục Đơn của tôi để tránh chồng đơn.`
+        });
+      }
+    }
     const allRiders = riderPack?.data?.riders || [];
     const meRider = allRiders.find(r => String(r.id || '').trim() === String(riderId).trim());
 
