@@ -566,7 +566,7 @@ window.capNhatCanhBaoNhacDkOffTuanRider = function(riderId, myReqsList = null) {
               <div class="fw-bold text-danger mb-1"><i class="bi bi-alarm-fill me-1"></i>Bạn CHƯA đăng ký lịch OFF / FULL tuần sau!</div>
               <div class="text-dark">Tuần <b>${escProfileHtml(weekLabel)}</b> đang mở cổng đăng ký (đóng lúc <b>23:59 Thứ 7</b>). Chọn ngày OFF hoặc đăng ký làm <b>FULL</b> ngay!</div>
             </div>
-            <button type="button" class="btn btn-sm btn-danger fw-bold py-1 px-2 flex-shrink-0 shadow-sm" style="font-size:11px;" onclick="window.moModalDangKyLichTuanSauRider()">
+            <button type="button" class="btn btn-sm btn-danger fw-bold py-1 px-2 flex-shrink-0 shadow-sm" style="font-size:11px;" onclick="if(typeof window.moTrungTamOffRider==='function'){window.moTrungTamOffRider('week');}else{window.moModalDangKyLichTuanSauRider();}">
               Đăng ký ngay →
             </button>
           </div>`;
@@ -578,7 +578,7 @@ window.capNhatCanhBaoNhacDkOffTuanRider = function(riderId, myReqsList = null) {
               <div class="fw-bold text-danger mb-1"><i class="bi bi-exclamation-octagon-fill me-1"></i>Chưa có lịch OFF / FULL tuần tới (${escProfileHtml(weekLabel)})!</div>
               <div class="text-dark">Cổng tuần đã chốt tối Thứ 7. Bạn vẫn gửi bổ sung được và nhắn <b>Phúc Anh</b> duyệt giúp nhé!</div>
             </div>
-            <button type="button" class="btn btn-sm btn-danger fw-bold py-1 px-2 flex-shrink-0 shadow-sm" style="font-size:11px;" onclick="window.moModalDangKyLichTuanSauRider()">
+            <button type="button" class="btn btn-sm btn-danger fw-bold py-1 px-2 flex-shrink-0 shadow-sm" style="font-size:11px;" onclick="if(typeof window.moTrungTamOffRider==='function'){window.moTrungTamOffRider('special');}else{window.moModalDangKyLichTuanSauRider();}">
               Điền ngay →
             </button>
           </div>`;

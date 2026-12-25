@@ -1459,8 +1459,11 @@
       const openParam = new URLSearchParams(window.location.search).get('open');
       if (openParam === 'ghqd') setTimeout(() => window.moModalGhqd22h(), 1200);
       else if (openParam === 'pendingReport') setTimeout(() => window.diChupBaoCaoPendingAttemptNgay(), 1200);
-      else if (openParam === 'weeklyOff' && typeof window.moModalDangKyLichTuanSauRider === 'function') {
-        setTimeout(() => window.moModalDangKyLichTuanSauRider(), 1400);
+      else if (openParam === 'weeklyOff') {
+        setTimeout(() => {
+          if (typeof window.moTrungTamOffRider === 'function') window.moTrungTamOffRider('week');
+          else if (typeof window.moModalDangKyLichTuanSauRider === 'function') window.moModalDangKyLichTuanSauRider();
+        }, 1400);
       }
     } catch (e) {}
   }, 4500);
