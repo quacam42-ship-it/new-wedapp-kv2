@@ -92,11 +92,14 @@ function khoiTaoGiaoDienDoiDesDOM() {
             </div>
           </div>
           <div class="d-flex align-items-center flex-wrap gap-2">
-            <button type="button" class="btn btn-sm btn-primary fw-bold px-3 shadow-sm" id="btnAutoDownDataSpx" onclick="window.batDauTuDongDownDataSpx()">
-              <i class="bi bi-lightning-charge-fill text-warning me-1"></i>Down Data SPX (Tự động)
+            <button type="button" class="btn btn-sm btn-primary fw-bold px-3 shadow-sm" id="btnAutoDownDataSpx" onclick="window.batDauTuDongDownDataSpx(false)" title="Phương án 1: Cào trực tiếp API SPX (full 52 cột). Nếu lỗi tự chuyển sang Phương án 2 (Extension).">
+              <i class="bi bi-lightning-charge-fill text-warning me-1"></i>Cập nhật SPX (API → Ext)
+            </button>
+            <button type="button" class="btn btn-xs btn-outline-warning text-dark py-1 px-2 fw-bold" style="font-size:0.74rem;" id="btnForceExtDoiDes" onclick="window.batDauTuDongDownDataSpx(true)" title="Chủ động chạy Phương án 2 bằng Chrome Extension">
+              <i class="bi bi-puzzle-fill me-1"></i>PA2: Extension
             </button>
             <button type="button" class="btn btn-xs btn-outline-primary py-1 px-2 fw-semibold" style="font-size:0.74rem;" id="btnHuongDanCaiExt" onclick="window.moModalHuongDanExtensionSpx()">
-              <i class="bi bi-puzzle-fill me-1"></i><span id="lblTrangThaiExtBtn">Cài Extension tự động</span>
+              <i class="bi bi-download me-1"></i><span id="lblTrangThaiExtBtn">Cài Extension</span>
             </button>
             <button type="button" class="btn btn-xs btn-outline-secondary py-1 px-2 fw-semibold" style="font-size:0.74rem;" onclick="window.toggleKhungUploadDoiDes()" id="btnToggleUploadDoiDes">
               <i class="bi bi-chevron-down"></i> Up file thủ công
@@ -484,23 +487,70 @@ function capNhatTrangThaiNutExtensionDoiDes() {
   }
 }
 
-window.batDauTuDongDownDataSpx = function() {
+function khoiChayExtensionDoiDesPa2(fallbackReason = '') {
+  const btn = document.getElementById('btnAutoDownDataSpx');
   const hasExt = document.documentElement.dataset.kv2SpxExt === '1';
   const ver = document.documentElement.dataset.kv2SpxExtVer || '';
   if (!hasExt || ver !== REQUIRED_SPX_EXT_VER) {
+    if (btn) btn.disabled = false;
+    if (fallbackReason) {
+      capNhatTienTrinhDoiDes(100, `⚠️ PA1 (API SPX) lỗi: ${fallbackReason} — Máy chưa cài Extension v${REQUIRED_SPX_EXT_VER} để chạy PA2!`, 'bg-danger', true);
+    }
     window.moModalHuongDanExtensionSpx();
+    return;
+  }
+  if (btn) btn.disabled = true;
+  const msg = fallbackReason
+    ? `⚠️ PA1 (API) lỗi (${fallbackReason}) → Tự động chuyển Phương án 2 (Extension)...`
+    : 'Đang chạy Phương án 2 (Extension) đồng bộ ngầm SPX Order Tracking...';
+  capNhatTienTrinhDoiDes(12, msg, fallbackReason ? 'bg-warning text-dark' : 'bg-primary', false);
+  window.postMessage({
+    source: 'KV2_WEBAPP',
+    type: 'KV2_SPX_START',
+    statuses: DOI_DES_TARGET_STATUSES
+  }, '*');
+}
+
+window.batDauTuDongDownDataSpx = async function(forceExtension = false) {
+  if (forceExtension === true) {
+    khoiChayExtensionDoiDesPa2('');
     return;
   }
 
   const btn = document.getElementById('btnAutoDownDataSpx');
   if (btn) btn.disabled = true;
 
-  capNhatTienTrinhDoiDes(5, 'Đang khởi chạy đồng bộ ngầm SPX Order Tracking...', 'bg-primary', false);
-  window.postMessage({
-    source: 'KV2_WEBAPP',
-    type: 'KV2_SPX_START',
-    statuses: DOI_DES_TARGET_STATUSES
-  }, '*');
+  let simPct = 10;
+  capNhatTienTrinhDoiDes(simPct, '⚡ Phương án 1 (API SPX): Đang cào 5 trạng thái full 52 cột lên HCA HCB LH...', 'bg-primary', false);
+  const simTimer = setInterval(() => {
+    simPct = Math.min(78, simPct + (simPct < 45 ? 7 : 3));
+    capNhatTienTrinhDoiDes(simPct, '⚡ Phương án 1 (API SPX): Đang kéo đơn từ SPX & ghi full 52 cột lên Sheet...', 'bg-primary', false);
+  }, 1600);
+
+  try {
+    const res = await fetch(`${window.API_BASE}/doi-des/sync-api`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify({})
+    });
+    const data = await res.json().catch(() => ({}));
+    clearInterval(simTimer);
+
+    if (!res.ok || !data.success) {
+      throw new Error(data.message || `HTTP ${res.status}`);
+    }
+
+    capNhatTienTrinhDoiDes(92, 'Đang nạp lại dữ liệu tra cứu Đổi Des từ HCA HCB LH...', 'bg-info', false);
+    await window.loadDoiDesData(true);
+    const totalTxt = Number(data.totalOrders || 0).toLocaleString('vi-VN');
+    capNhatTienTrinhDoiDes(100, `✅ [PA1 — API SPX] Hoàn tất! Đã đồng bộ ${totalTxt} đơn (full 52 cột) lên HCA HCB LH.`, 'bg-success', true);
+    if (btn) btn.disabled = false;
+  } catch (err) {
+    clearInterval(simTimer);
+    console.warn('[Đổi Des] PA1 API thất bại, chuyển PA2 Extension:', err.message);
+    khoiChayExtensionDoiDesPa2(err.message || 'Lỗi kết nối API');
+  }
 };
 
 // === CẢNH BÁO NHẬP KHO + TỰ ĐỘNG MỞ AWB PRINT & BẤM PREVIEW ===

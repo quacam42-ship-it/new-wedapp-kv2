@@ -2764,8 +2764,9 @@ async function moModalBackup(loaiBackup) {
     const reqs = [fetch(`${API_BASE}/danh-sach-bk-da-gan?ngay=${encodeURIComponent(ngayXem)}&loai=${loaiBackup}&_t=${Date.now()}`)];
     if (loaiBackup === 'DELI') {
       reqs.push(fetch(`${API_BASE}/bk-smart-suggest?_t=${Date.now()}`));
+      reqs.push(fetch(`${API_BASE}/hang-hoa-data?_t=${Date.now()}`, { credentials: 'same-origin' }));
     }
-    const [res, resSmart] = await Promise.all(reqs);
+    const [res, resSmart, resHh] = await Promise.all(reqs);
     const data = await res.json();
     if (data && data.bkDaGan) danhSachBkDaGan = data.bkDaGan;
     if (data && data.lichSuGan) lichSuGanDaChot = data.lichSuGan;
@@ -2773,6 +2774,13 @@ async function moModalBackup(loaiBackup) {
     if (resSmart) {
       const smartJson = await resSmart.json().catch(() => null);
       if (smartJson && smartJson.historyByBk) window.bkSmartHistory14d = smartJson.historyByBk;
+    }
+    if (resHh) {
+      const hhJson = await resHh.json().catch(() => null);
+      if (hhJson && Array.isArray(hhJson.cachedInboundOrders)) {
+        window.cachedInboundOrders = hhJson.cachedInboundOrders;
+        if (typeof cachedInboundOrders !== 'undefined') cachedInboundOrders = hhJson.cachedInboundOrders;
+      }
     }
   } catch (e) {}
   
@@ -2852,6 +2860,100 @@ function renderNoiDungCaAccordion(containerId, listOff, loaiBackup, caFilter) {
     'Quận 7': ['Bình Thuận', 'Phú Mỹ', 'Phú Thuận', 'Tân Hưng', 'Tân Kiểng', 'Tân Phong', 'Tân Phú', 'Tân Quy', 'Tân Thuận Đông', 'Tân Thuận Tây'],
     'Quận 9': ['Hiệp Phú', 'Long Bình', 'Long Phước', 'Long Thạnh Mỹ', 'Long Trường', 'Phú Hữu', 'Phước Bình', 'Phước Long A', 'Phước Long B', 'Tân Phú', 'Tăng Nhơn Phú A', 'Tăng Nhơn Phú B', 'Trường Thạnh'],
     'Bình Thạnh': ['1', '2', '3', '5', '6', '7', '11', '12', '13', '14', '15', '17', '19', '21', '22', '24', '25', '26', '27', '28']
+  };
+
+  // Tính sẵn quân số đi làm theo từng Nhóm (cột X / chuanHoaTenNhomPreview) trong cùng Ca để hiện ngay khi xếp BK Deli
+  const groupWorkingStatsMap = {};
+  const tachZoneArrBk = (str) => String(str || '').split(/[,;/|\s]+/).map(s => s.trim()).filter(s => /^z\d/i.test(s));
+  if (loaiBackup === 'DELI') {
+    const allMainDeliInCa = ridersData.filter(r => {
+      if (laRiderBackupBatKy(r)) return false;
+      const isPickOnly = ((r.tuyenPick && r.tuyenPick.trim() !== '') || (r.quanPick && r.quanPick.trim() !== '') || (r.quanDeli || '').toLowerCase().includes('pick') || (r.ca || '').toLowerCase().includes('pick'))
+        && !((r.quanDeli && r.quanDeli.trim() !== '' && !r.quanDeli.toLowerCase().includes('pick')) || (r.phuongDeli && r.phuongDeli.trim() !== ''));
+      if (isPickOnly) return false;
+      return (r.ca || '').includes(caFilter === 'COT1' ? '1' : '2');
+    });
+    allMainDeliInCa.forEach(r => {
+      const gKey = (typeof chuanHoaTenNhomPreview === 'function') ? chuanHoaTenNhomPreview(r) : `${r.quanDeli || 'Khác'} - ${r.ca || caFilter}`;
+      if (!groupWorkingStatsMap[gKey]) {
+        groupWorkingStatsMap[gKey] = { groupName: gKey, total: 0, working: 0, off: 0, workingNames: [], offNames: [] };
+      }
+      const st = groupWorkingStatsMap[gKey];
+      st.total++;
+      const sched = (r.dailySchedule && r.dailySchedule[ngayXem]) ? String(r.dailySchedule[ngayXem]).toLowerCase() : '';
+      if (sched.includes('off')) {
+        st.off++;
+        st.offNames.push(r.name || r.id);
+      } else {
+        st.working++;
+        st.workingNames.push(r.name || r.id);
+      }
+    });
+  }
+
+  const buildDeliMetricsBadgesHtml = (rd) => {
+    if (loaiBackup !== 'DELI') return '';
+    const zones = tachZoneArrBk(rd.zoneDeli || rd.nhom || '');
+    const qpPairs = (rd.quanDeli && rd.quanDeli !== '-')
+      ? [{ quan: rd.quanDeli, phuongTokens: (typeof tachTokenPhuongSafe === 'function') ? tachTokenPhuongSafe(rd.phuongDeli) : [] }]
+      : [];
+    const tonStats = (typeof layDanhSachDonTonTheoZoneVaPhuong === 'function')
+      ? layDanhSachDonTonTheoZoneVaPhuong(zones, qpPairs)
+      : { total: 0, hv: 0 };
+    const tonTotal = Number(tonStats.total || 0);
+    const tonHv = Number(tonStats.hv || 0);
+    const tonBadgeCls = tonTotal >= 15
+      ? 'bg-danger text-white'
+      : (tonTotal >= 5 ? 'bg-warning text-dark border border-warning-subtle' : (tonTotal > 0 ? 'bg-success-subtle text-success border border-success-subtle' : 'bg-light text-muted border'));
+    const hvBadgeHtml = tonHv > 0
+      ? `<span class="badge bg-danger-subtle text-danger border border-danger fw-bold" style="font-size:10px;" title="Số đơn High Value đang tồn tuyến">🔥 ${tonHv} HV</span>`
+      : '';
+
+    const gKey = (typeof chuanHoaTenNhomPreview === 'function') ? chuanHoaTenNhomPreview(rd) : `${rd.quanDeli || 'Khác'} - ${rd.ca || caFilter}`;
+    const gStat = groupWorkingStatsMap[gKey];
+    let grpBadgeHtml = '';
+    if (gStat && gStat.total > 0) {
+      const ratio = gStat.working / gStat.total;
+      const gCls = (gStat.working <= 1 || ratio <= 0.5)
+        ? 'bg-danger-subtle text-danger border border-danger'
+        : (ratio < 0.75 ? 'bg-warning-subtle text-dark border border-warning' : 'bg-info-subtle text-primary border border-info-subtle');
+      const tipText = `Nhóm: ${gStat.groupName} | Đi làm (${gStat.working}): ${gStat.workingNames.join(', ') || 'Không'} | OFF (${gStat.off}): ${gStat.offNames.join(', ') || 'Không'}`;
+      grpBadgeHtml = `<span class="badge ${gCls} fw-bold" style="font-size:10px;" title="${escapeHtmlOffTip(tipText)}">👥 Nhóm đi làm: ${gStat.working}/${gStat.total} RD</span>`;
+    }
+    const zoneTag = zones.length > 0
+      ? `<span class="badge bg-light text-secondary border font-monospace" style="font-size:9.5px;">${escapeHtmlOffTip(zones.slice(0, 2).join(', '))}${zones.length > 2 ? '+' : ''}</span>`
+      : '';
+
+    return `<div class="d-flex flex-wrap align-items-center gap-1 mt-1">
+      <span class="badge ${tonBadgeCls} fw-bold" style="font-size:10px;" title="Số đơn còn tồn chưa quét của tuyến này">📦 Tồn: ${tonTotal} đơn</span>
+      ${hvBadgeHtml}
+      ${grpBadgeHtml}
+      ${zoneTag}
+    </div>`;
+  };
+
+  const buildWardMetricsBadgesHtml = (quanName, wardName) => {
+    if (loaiBackup !== 'DELI') return '';
+    const wTokens = (typeof tachTokenPhuongSafe === 'function') ? tachTokenPhuongSafe(wardName) : [];
+    const tonStats = (typeof layDanhSachDonTonTheoZoneVaPhuong === 'function')
+      ? layDanhSachDonTonTheoZoneVaPhuong([], [{ quan: quanName, phuongTokens: wTokens }])
+      : { total: 0, hv: 0 };
+    const tonTotal = Number(tonStats.total || 0);
+    const tonHv = Number(tonStats.hv || 0);
+    const wNormQuan = chuanHoaQuanFilterBk(quanName);
+    const sameWardRds = ridersData.filter(r => {
+      if (laRiderBackupBatKy(r)) return false;
+      if (!(r.ca || '').includes(caFilter === 'COT1' ? '1' : '2')) return false;
+      if (chuanHoaQuanFilterBk(r.quanDeli) !== wNormQuan) return false;
+      const rToks = (typeof tachTokenPhuongSafe === 'function') ? tachTokenPhuongSafe(r.phuongDeli) : [];
+      return wTokens.some(t => rToks.includes(t));
+    });
+    const wWorking = sameWardRds.filter(r => !String(r.dailySchedule?.[ngayXem] || '').toLowerCase().includes('off')).length;
+    const tonCls = tonTotal >= 15 ? 'bg-danger text-white' : (tonTotal > 0 ? 'bg-warning-subtle text-dark border border-warning' : 'bg-light text-muted border');
+    return `<div class="d-flex flex-wrap gap-1 mt-1">
+      <span class="badge ${tonCls} fw-bold" style="font-size:10px;">📦 Tồn: ${tonTotal} đơn${tonHv > 0 ? ` • 🔥 ${tonHv} HV` : ''}</span>
+      ${sameWardRds.length > 0 ? `<span class="badge bg-info-subtle text-primary border border-info-subtle fw-bold" style="font-size:10px;">👥 Phường đi làm: ${wWorking}/${sameWardRds.length} RD</span>` : ''}
+    </div>`;
   };
 
   const listBkDiLam = ridersData.filter(rd => {
@@ -2935,6 +3037,7 @@ function renderNoiDungCaAccordion(containerId, listOff, loaiBackup, caFilter) {
               <div>
                 <div class="fw-bold text-danger">${rd.name} <span class="text-muted font-monospace fw-normal ms-1">(${rd.id})</span></div>
                 <div class="small text-danger opacity-75 fw-semibold"><i class="bi bi-geo-alt-fill me-1"></i>${labelHienThi}</div>
+                ${buildDeliMetricsBadgesHtml(rd)}
                 <div class="assigned-to-label mt-1"></div>
               </div>
               <i class="bi bi-square text-muted fs-5 check-icon-left"></i>
@@ -2960,6 +3063,7 @@ function renderNoiDungCaAccordion(containerId, listOff, loaiBackup, caFilter) {
               <div>
                 <div class="fw-bold text-primary">${rd.name} <span class="text-muted font-monospace fw-normal ms-1">(${rd.id})</span></div>
                 <div class="small text-primary opacity-75 fw-semibold"><i class="bi bi-geo-alt-fill me-1"></i>${labelDeli}</div>
+                ${buildDeliMetricsBadgesHtml(rd)}
                 <div class="assigned-to-label mt-1"></div>
               </div>
               <i class="bi bi-square text-muted fs-5 check-icon-left"></i>
@@ -3003,7 +3107,7 @@ function renderNoiDungCaAccordion(containerId, listOff, loaiBackup, caFilter) {
               <div class="d-flex justify-content-between align-items-center">
                 <div>
                   <div class="fw-bold text-secondary"><i class="bi bi-pin-map-fill me-1"></i>${wardLabel}</div>
-                  <div class="small text-muted opacity-75" style="font-size:10px;">Chỉ gán tuyến</div>
+                  ${buildWardMetricsBadgesHtml(quanName, wardFormat)}
                   <div class="assigned-to-label mt-1"></div>
                 </div>
                 <i class="bi bi-square text-muted fs-5 check-icon-left"></i>
@@ -7821,6 +7925,9 @@ function damBaoModalLogFullVaChuaDienDOM() {
               </div>
               <input type="text" id="txtSearchLogFullUnreg" class="form-control form-control-sm" style="width: 185px;" placeholder="🔍 Tìm tên, ID, phường..." oninput="window.renderNoiDungModalLogFullUnreg()">
               <div class="ms-auto d-flex align-items-center gap-2">
+                <button type="button" id="btnPushNhacChuaDienTuan" class="btn btn-sm btn-warning text-dark fw-bold d-none shadow-sm" onclick="window.guiPushNhacRiderChuaDienTuan(this)" title="Đẩy thông báo Push trực tiếp tới điện thoại các Rider chưa đăng ký lịch tuần sau">
+                  <i class="bi bi-bell-fill me-1"></i>Gửi Push nhắc điền
+                </button>
                 <button type="button" id="btnCopyZaloUnreg" class="btn btn-sm btn-primary fw-bold d-none" onclick="window.copyDanhSachChuaDienGuiZalo()">
                   <i class="bi bi-clipboard-check-fill me-1"></i>Copy DS nhắc Zalo
                 </button>
@@ -7856,7 +7963,34 @@ window.chuyenTabLogFullUnreg = function(tab) {
   document.getElementById('selStatusFullLog')?.classList.toggle('d-none', window._activeTabLogFullUnreg !== 'FULL');
   document.getElementById('wrapChkIncludeBkUnreg')?.classList.toggle('d-none', window._activeTabLogFullUnreg !== 'UNREG');
   document.getElementById('btnCopyZaloUnreg')?.classList.toggle('d-none', window._activeTabLogFullUnreg !== 'UNREG');
+  document.getElementById('btnPushNhacChuaDienTuan')?.classList.toggle('d-none', window._activeTabLogFullUnreg !== 'UNREG');
   window.renderNoiDungModalLogFullUnreg();
+};
+
+window.guiPushNhacRiderChuaDienTuan = async function(btnEl) {
+  if (!confirm('Xác nhận đẩy thông báo Push tới toàn bộ Rider CHƯA đăng ký lịch OFF/FULL tuần sau?')) return;
+  const orig = btnEl ? btnEl.innerHTML : '';
+  if (btnEl) { btnEl.disabled = true; btnEl.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Đang gửi Push...'; }
+  try {
+    const res = await fetch(`${API_BASE}/xin-off/remind-unregistered`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify({})
+    });
+    const data = await res.json();
+    if (res.ok && data.success) {
+      if (typeof window.kv2Toast === 'function') window.kv2Toast(data.message, 'success');
+      else alert(data.message);
+    } else {
+      throw new Error(data.message || 'Lỗi gửi Push');
+    }
+  } catch (err) {
+    if (typeof window.kv2Toast === 'function') window.kv2Toast('❌ ' + err.message, 'danger');
+    else alert('❌ ' + err.message);
+  } finally {
+    if (btnEl) { btnEl.disabled = false; btnEl.innerHTML = orig; }
+  }
 };
 
 window.moModalLogFullVaChuaDienTuan = async function(defaultTab = 'FULL', presetWeekIdx = null, forceRefresh = false) {

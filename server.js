@@ -14,6 +14,7 @@ const { rateLimit, ipKeyGenerator } = require('express-rate-limit');
 const { google } = require('googleapis');
 const QRCode = require('qrcode');
 const hotStore = require('./hot-store');
+const spxCrawler = require('./spx-crawler');
 const app = express();
 
 // Tin tưởng 1 lớp proxy (Render / Cloudflare / Nginx) để đọc đúng IP client
@@ -6117,6 +6118,7 @@ app.get('/api/thong-tin-chung-rider', requireAuth, async (req, res) => {
       ranges: [
         "'HUB TO HUB'!B6:H",
         "'GROUP ZALO'!A2:B",
+        "'QUY ĐỊNH & GIỜ GIẤC'!A1:F30"
       ]
     });
 
@@ -6175,7 +6177,34 @@ app.get('/api/thong-tin-chung-rider', requireAuth, async (req, res) => {
       };
     }));
 
-    cachedThongTinChungData = { hubToHub, groupZalo, quyDinh: [] };
+    // 3. Dữ liệu Quy Định & Giờ Giấc (Tab QUY ĐỊNH & GIỜ GIẤC: A=COT 1, B=COT 2, D=QUY ĐỊNH CHUNG)
+    const rawQuyDinh = valueRanges[2]?.values || [];
+    const qdHeader = (rawQuyDinh[0] || []).map(h => String(h || '').trim().toUpperCase());
+    const colCot1 = qdHeader.findIndex(h => h.includes('COT 1') || h === 'COT1');
+    const colCot2 = qdHeader.findIndex(h => h.includes('COT 2') || h === 'COT2');
+    const colChung = qdHeader.findIndex(h => h.includes('QUY ĐỊNH') || h.includes('QUY DINH') || h.includes('CHUNG'));
+    const idxC1 = colCot1 !== -1 ? colCot1 : 0;
+    const idxC2 = colCot2 !== -1 ? colCot2 : 1;
+    const idxCh = colChung !== -1 ? colChung : 3;
+    const cot1Items = [];
+    const cot2Items = [];
+    const chungItems = [];
+    for (let i = 1; i < rawQuyDinh.length; i++) {
+      const r = rawQuyDinh[i] || [];
+      const v1 = String(r[idxC1] || '').trim();
+      const v2 = String(r[idxC2] || '').trim();
+      const vCh = String(r[idxCh] || '').trim();
+      if (v1) cot1Items.push(v1);
+      if (v2) cot2Items.push(v2);
+      if (vCh) chungItems.push(vCh);
+    }
+    const quyDinhStruct = { cot1: cot1Items, cot2: cot2Items, quyDinhChung: chungItems };
+    const quyDinh = [
+      ...(cot1Items.length ? [{ tieuDe: 'CA COT 1 — GIỜ GIẤC & ĐIỂM DANH', noiDung: cot1Items.join('\n') }] : []),
+      ...(cot2Items.length ? [{ tieuDe: 'CA COT 2 — GIỜ GIẤC & ĐIỂM DANH', noiDung: cot2Items.join('\n') }] : []),
+      ...(chungItems.length ? [{ tieuDe: 'QUY ĐỊNH CHUNG KHU VỰC 2', noiDung: chungItems.join('\n') }] : [])
+    ];
+    cachedThongTinChungData = { hubToHub, groupZalo, quyDinh, quyDinhStruct };
     cachedThongTinChungPack = buildJsonPack(cachedThongTinChungData);
     lastThongTinChungFetchTime = Date.now();
     return cachedThongTinChungPack;
@@ -11131,6 +11160,66 @@ async function damBaoDuDongSheet(spreadsheetId, sheetId, minRowsNeeded) {
 }
 
 
+// 1.8 PHƯƠNG ÁN 1: Cào trực tiếp API SPX (full 52 cột như Extension) -> ghi vào tab "HCA HCB LH"
+let doiDesApiSyncInFlight = null;
+app.post('/api/doi-des/sync-api', requireMenuEdit('doiDes'), async (req, res) => {
+  try {
+    if (doiDesApiSyncInFlight) {
+      const shared = await doiDesApiSyncInFlight;
+      return res.json(shared);
+    }
+    const job = (async () => {
+      const crawled = await spxCrawler.crawlFull52ByStatuses({
+        sheets,
+        spreadsheetId: SPREADSHEET_DOI_DES_ID,
+        statusCodes: spxCrawler.DOI_DES_STATUS_CODES
+      });
+      const { titleHca } = await layTenTabDoiDesTheoGid();
+      const vn = spxCrawler.getNowVNFormatted();
+      const endCol = toColLetter(crawled.headers.length - 1); // AZ (52 cột)
+      await damBaoDuDongSheet(SPREADSHEET_DOI_DES_ID, GID_DOI_DES_HCA, crawled.rows.length + 10);
+      await sheets.spreadsheets.values.clear({
+        spreadsheetId: SPREADSHEET_DOI_DES_ID,
+        range: `'${titleHca}'!A2:${endCol}`
+      });
+      const allValues = [crawled.headers, ...crawled.rows];
+      const CHUNK = 5000;
+      for (let i = 0; i < allValues.length; i += CHUNK) {
+        const slice = allValues.slice(i, i + CHUNK);
+        const rStart = 1 + i;
+        await sheets.spreadsheets.values.update({
+          spreadsheetId: SPREADSHEET_DOI_DES_ID,
+          range: `'${titleHca}'!A${rStart}:${endCol}${rStart + slice.length - 1}`,
+          valueInputOption: 'RAW',
+          requestBody: { values: slice }
+        });
+      }
+      lastUploadHcaTimeStr = `API SPX ${vn.hhmmss} (${vn.ngayVN})`;
+      cacheDoiDesData = { ts: 0, data: null, pack: null };
+      return {
+        success: true,
+        method: 'API_SPX',
+        totalOrders: crawled.total,
+        statusBreakdown: crawled.statusBreakdown,
+        stationId: crawled.stationId,
+        updatedAt: vn.fullTime,
+        message: `✅ Phương án 1 (API SPX): Đã cào & đồng bộ ${crawled.total.toLocaleString('vi-VN')} đơn (full 52 cột) lên ${titleHca}!`
+      };
+    })().finally(() => { doiDesApiSyncInFlight = null; });
+    doiDesApiSyncInFlight = job;
+    const result = await job;
+    return res.json(result);
+  } catch (err) {
+    console.warn('[Đổi Des API PA1] Lỗi -> gợi ý fallback Extension:', err.message);
+    return res.status(502).json({
+      success: false,
+      fallbackToExtension: true,
+      code: err.code || 'SPX_API_FAILED',
+      message: err.message || 'Lỗi cào API SPX Đổi Des'
+    });
+  }
+});
+
 // 2. API Up dữ liệu file SPX (giữ nguyên đầy đủ các cột gốc A -> AH+) lên tab "HCA HCB LH"
 app.post('/api/doi-des/upload-hca', requireMenuEdit('doiDes'), async (req, res) => {
   try {
@@ -13085,6 +13174,109 @@ app.post('/api/lich-xe/upload-spx', requireStaff, async (req, res) => {
     });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// PHƯƠNG ÁN 1 LỊCH XE: Cào trực tiếp API SPX full 52 cột A:AZ (KHÔNG chạm cột công thức BA LUỒNG XE)
+let lichXeApiSyncInFlight = null;
+app.post('/api/lich-xe/sync-api', requireStaff, async (req, res) => {
+  try {
+    if (lichXeApiSyncInFlight) {
+      const shared = await lichXeApiSyncInFlight;
+      return res.json(shared);
+    }
+    const includeExtraPickup = req.body?.includePickupStatuses !== false;
+    const targetCodes = includeExtraPickup ? spxCrawler.LICH_XE_FULL_STATUS_CODES : spxCrawler.LICH_XE_7_STATUS_CODES;
+    const job = (async () => {
+      const crawled = await spxCrawler.crawlFull52ByStatuses({
+        sheets,
+        spreadsheetId: SPREADSHEET_DOI_DES_ID,
+        statusCodes: targetCodes,
+        stationIdOverride: spxCrawler.DEFAULT_STATION_ID
+      });
+      const metaData = await sheets.spreadsheets.get({
+        spreadsheetId: SPREADSHEET_DOI_DES_ID,
+        fields: 'sheets.properties(title,sheetId)'
+      });
+      const tabObj = (metaData.data.sheets || []).find(s => s.properties.sheetId === GID_LICH_XE_DATA);
+      const tabData = tabObj?.properties?.title || 'DATA OUTBOUND';
+      const targetSheetId = tabObj?.properties?.sheetId ?? GID_LICH_XE_DATA;
+      const endColLetter = toColLetter(crawled.headers.length - 1); // AZ (52 cột, tuyệt đối KHÔNG chạm cột BA)
+      await damBaoDuDongSheet(SPREADSHEET_DOI_DES_ID, targetSheetId, crawled.rows.length + 10);
+      await sheets.spreadsheets.values.clear({
+        spreadsheetId: SPREADSHEET_DOI_DES_ID,
+        range: `'${tabData}'!A2:${endColLetter}`
+      });
+      await sheets.spreadsheets.values.update({
+        spreadsheetId: SPREADSHEET_DOI_DES_ID,
+        range: `'${tabData}'!A1:${endColLetter}1`,
+        valueInputOption: 'USER_ENTERED',
+        requestBody: { values: [crawled.headers] }
+      });
+      const CHUNK = 3000;
+      for (let i = 0; i < crawled.rows.length; i += CHUNK) {
+        const chunk = crawled.rows.slice(i, i + CHUNK);
+        const startRow = 2 + i;
+        await sheets.spreadsheets.values.update({
+          spreadsheetId: SPREADSHEET_DOI_DES_ID,
+          range: `'${tabData}'!A${startRow}:${endColLetter}${startRow + chunk.length - 1}`,
+          valueInputOption: 'USER_ENTERED',
+          requestBody: { values: chunk }
+        });
+      }
+      // Chuẩn hóa format cột cân nặng & ngày giờ (tránh lỗi làm tròn 0.432 -> 0)
+      const formatRequests = [];
+      const endRowFmt = Math.max(crawled.rows.length + 1, 2);
+      for (let c = 0; c < crawled.headers.length; c++) {
+        const hLower = crawled.headers[c].toLowerCase();
+        if (/(weight|kg|length|width|height|volume|cbm)/i.test(hLower)) {
+          formatRequests.push({
+            repeatCell: {
+              range: { sheetId: targetSheetId, startRowIndex: 1, endRowIndex: endRowFmt, startColumnIndex: c, endColumnIndex: c + 1 },
+              cell: { userEnteredFormat: { numberFormat: { type: 'NUMBER', pattern: '#,##0.###' } } },
+              fields: 'userEnteredFormat.numberFormat'
+            }
+          });
+        } else if (/(time|date|ngày|giờ)/i.test(hLower)) {
+          formatRequests.push({
+            repeatCell: {
+              range: { sheetId: targetSheetId, startRowIndex: 1, endRowIndex: endRowFmt, startColumnIndex: c, endColumnIndex: c + 1 },
+              cell: { userEnteredFormat: { numberFormat: { type: 'DATE_TIME', pattern: 'yyyy-mm-dd hh:mm:ss' } } },
+              fields: 'userEnteredFormat.numberFormat'
+            }
+          });
+        }
+      }
+      if (formatRequests.length > 0) {
+        await sheets.spreadsheets.batchUpdate({
+          spreadsheetId: SPREADSHEET_DOI_DES_ID,
+          requestBody: { requests: formatRequests }
+        }).catch(() => {});
+      }
+      cachedLichXePack = null;
+      lastLichXeComputeTime = 0;
+      const vn = spxCrawler.getNowVNFormatted();
+      return {
+        success: true,
+        method: 'API_SPX',
+        totalOrders: crawled.total,
+        statusBreakdown: crawled.statusBreakdown,
+        stationId: crawled.stationId,
+        updatedAt: vn.fullTime,
+        message: `✅ Phương án 1 (API SPX): Đã đồng bộ ${crawled.total.toLocaleString('vi-VN')} đơn full 52 cột A→AZ lên ${tabData} (bảo toàn cột công thức BA LUỒNG XE)!`
+      };
+    })().finally(() => { lichXeApiSyncInFlight = null; });
+    lichXeApiSyncInFlight = job;
+    const result = await job;
+    return res.json(result);
+  } catch (err) {
+    console.warn('[Lịch Xe API PA1] Lỗi -> gợi ý fallback Extension:', err.message);
+    return res.status(502).json({
+      success: false,
+      fallbackToExtension: true,
+      code: err.code || 'SPX_API_FAILED',
+      message: err.message || 'Lỗi cào API SPX Lịch Xe'
+    });
   }
 });
 
@@ -16241,6 +16433,593 @@ autoArchiveViPhamInterval.unref();
 if (process.env.SKIP_WARMUP !== '1') {
   const initAutoCheck = setTimeout(kiemTraVaChayAutoLuuViPham, 20000);
   initAutoCheck.unref();
+}
+
+
+// ================= HỆ THỐNG GIỮ HÀNG QUA ĐÊM 22H (DATA GHQĐ — GID=466848728) + RECHECK + NOTE FTE =================
+const GID_DATA_GHQD = 466848728;
+let cachedGhqdTabInfo = null;
+let cachedGhqdListPack = null;
+let lastGhqdListTs = 0;
+
+const ghqdAutoTracker = {
+  lastExportDay: '',
+  lastExportAt: '',
+  lastExportMsg: '',
+  lastRecheckSlotsByDay: new Map(),
+  lastError: ''
+};
+
+const pendingRemindPushTracker = {
+  sentKeys: new Set() // YYYY-MM-DD|COT1 hoặc COT2
+};
+
+const weeklyOffRemindTracker = {
+  sentKeys: new Set() // YYYY-MM-DD|SLOT
+};
+
+async function layThongTinTabGhqd() {
+  if (cachedGhqdTabInfo) return cachedGhqdTabInfo;
+  const meta = await sheets.spreadsheets.get({
+    spreadsheetId: SPREADSHEET_DOI_DES_ID,
+    fields: 'sheets.properties(title,sheetId)'
+  });
+  const list = meta.data.sheets || [];
+  let found = list.find(s => s.properties.sheetId === GID_DATA_GHQD)
+    || list.find(s => String(s.properties.title || '').trim().toUpperCase() === 'DATA GHQĐ');
+  if (!found) {
+    const created = await sheets.spreadsheets.batchUpdate({
+      spreadsheetId: SPREADSHEET_DOI_DES_ID,
+      requestBody: { requests: [{ addSheet: { properties: { title: 'DATA GHQĐ', gridProperties: { rowCount: 3000, columnCount: 22 } } } }] }
+    });
+    const prop = created.data.replies?.[0]?.addSheet?.properties;
+    cachedGhqdTabInfo = { title: prop?.title || 'DATA GHQĐ', sheetId: prop?.sheetId };
+  } else {
+    cachedGhqdTabInfo = { title: found.properties.title, sheetId: found.properties.sheetId };
+  }
+  return cachedGhqdTabInfo;
+}
+
+function laZoneKv2Ghqd(zoneId) {
+  return /^Z2\./i.test(String(zoneId || '').trim());
+}
+
+async function docDanhSachGhqdTuSheet() {
+  const { title } = await layThongTinTabGhqd();
+  const resSheet = await sheets.spreadsheets.values.get({
+    spreadsheetId: SPREADSHEET_DOI_DES_ID,
+    range: `'${title}'!A1:S`
+  });
+  const raw = resSheet.data.values || [];
+  const items = [];
+  const datesSet = new Set();
+  for (let i = 1; i < raw.length; i++) {
+    const r = raw[i] || [];
+    const orderId = String(r[0] || '').trim().toUpperCase();
+    if (!orderId) continue;
+    const ngayChot = String(r[13] || '').trim();
+    if (ngayChot) datesSet.add(ngayChot);
+    const status22h = String(r[12] || '').trim();
+    const recheckStatus = String(r[14] || '').trim();
+    const recheckResult = String(r[15] || '').trim();
+    const stillGhqd = recheckResult
+      ? !recheckResult.includes('✅')
+      : true;
+    items.push({
+      rowIndex: i + 1,
+      orderId,
+      zoneId: String(r[1] || '').trim(),
+      isKv2: laZoneKv2Ghqd(r[1]),
+      wardName: String(r[2] || '').trim(),
+      locationType: String(r[3] || '').trim(),
+      driverId: String(r[4] || '').trim(),
+      driverName: String(r[5] || '').trim(),
+      currentStation: String(r[6] || '').trim(),
+      receivedTime: String(r[7] || '').trim(),
+      deliveringTime: String(r[8] || '').trim(),
+      onHoldTime: String(r[9] || '').trim(),
+      onHoldReason: String(r[10] || '').trim(),
+      highValue: String(r[11] || 'NO').trim().toUpperCase(),
+      status22h,
+      ngayChot,
+      recheckStatus,
+      recheckResult,
+      recheckTime: String(r[16] || '').trim(),
+      stillGhqd,
+      noteFte: String(r[17] || '').trim(),
+      noteBy: String(r[18] || '').trim()
+    });
+  }
+  const availableDates = Array.from(datesSet).sort((a, b) => {
+    const toKey = (s) => {
+      const m = String(s || '').match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+      return m ? `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}` : s;
+    };
+    return toKey(b).localeCompare(toKey(a));
+  });
+  return { title, items, availableDates };
+}
+
+async function chayExportGhqdLenSheet(sourceLabel = 'Thủ công') {
+  return withWriteLock('DATA_GHQD_WRITE', async () => {
+    const { title, sheetId } = await layThongTinTabGhqd();
+    const crawled = await spxCrawler.crawlGhqdOrders({
+      sheets,
+      spreadsheetId: SPREADSHEET_DOI_DES_ID,
+      stationIdOverride: spxCrawler.DEFAULT_STATION_ID
+    });
+    const ngayChotHomNay = crawled.ngayChot;
+
+    // Đọc dữ liệu cũ để bảo toàn 100% cột Note FTE & giữ lịch sử các ngày trước (tối đa 14 ngày gần nhất)
+    const oldRes = await sheets.spreadsheets.values.get({
+      spreadsheetId: SPREADSHEET_DOI_DES_ID,
+      range: `'${title}'!A1:S`
+    });
+    const oldRaw = oldRes.data.values || [];
+    const noteMapToday = new Map();
+    const recheckMapToday = new Map();
+    const keptOlderRows = [];
+    const olderDatesSet = new Set();
+
+    for (let i = 1; i < oldRaw.length; i++) {
+      const r = oldRaw[i] || [];
+      const oid = String(r[0] || '').trim().toUpperCase();
+      if (!oid) continue;
+      const dStr = String(r[13] || '').trim();
+      if (dStr === ngayChotHomNay) {
+        if (r[17] || r[18]) noteMapToday.set(oid, { note: String(r[17] || ''), by: String(r[18] || '') });
+        if (r[14] || r[15] || r[16]) recheckMapToday.set(oid, { st: String(r[14] || ''), res: String(r[15] || ''), ts: String(r[16] || '') });
+      } else if (dStr) {
+        olderDatesSet.add(dStr);
+        const padded = [];
+        for (let c = 0; c < 19; c++) padded.push(r[c] ?? '');
+        keptOlderRows.push(padded);
+      }
+    }
+
+    // Chỉ giữ tối đa 13 ngày cũ gần nhất + hôm nay = 14 ngày
+    const sortedOlderDates = Array.from(olderDatesSet).sort((a, b) => {
+      const toKey = (s) => {
+        const m = String(s || '').match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+        return m ? `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}` : s;
+      };
+      return toKey(b).localeCompare(toKey(a));
+    });
+    const allowedOlderSet = new Set(sortedOlderDates.slice(0, 13));
+    const prunedOlderRows = keptOlderRows.filter(r => allowedOlderSet.has(String(r[13] || '').trim()));
+
+    const todayRows = crawled.orders.map(o => {
+      const prevNote = noteMapToday.get(o.orderId);
+      const prevRecheck = recheckMapToday.get(o.orderId);
+      return [
+        o.orderId,
+        o.zoneId,
+        o.wardName,
+        o.locationType,
+        o.driverId,
+        o.driverName,
+        o.currentStation,
+        o.receivedTime,
+        o.deliveringTime,
+        o.onHoldTime,
+        o.onHoldReason,
+        o.highValue,
+        o.status22h,
+        ngayChotHomNay,
+        prevRecheck ? prevRecheck.st : o.status22h,
+        prevRecheck ? prevRecheck.res : `⚠️ Chờ Recheck (${o.status22h})`,
+        prevRecheck ? prevRecheck.ts : `Chốt ${crawled.checkedAt.slice(11, 16)}`,
+        prevNote ? prevNote.note : '',
+        prevNote ? prevNote.by : ''
+      ];
+    });
+
+    const finalValues = [spxCrawler.GHQD_HEADERS_19, ...todayRows, ...prunedOlderRows];
+    await damBaoDuDongSheet(SPREADSHEET_DOI_DES_ID, sheetId, finalValues.length + 20);
+    await sheets.spreadsheets.values.clear({
+      spreadsheetId: SPREADSHEET_DOI_DES_ID,
+      range: `'${title}'!A1:S`
+    });
+    const CHUNK = 4000;
+    for (let i = 0; i < finalValues.length; i += CHUNK) {
+      const slice = finalValues.slice(i, i + CHUNK);
+      const rStart = 1 + i;
+      await sheets.spreadsheets.values.update({
+        spreadsheetId: SPREADSHEET_DOI_DES_ID,
+        range: `'${title}'!A${rStart}:S${rStart + slice.length - 1}`,
+        valueInputOption: 'RAW',
+        requestBody: { values: slice }
+      });
+    }
+
+    cachedGhqdListPack = null;
+    lastGhqdListTs = 0;
+
+    const delCount = crawled.orders.filter(o => o.status22h.toLowerCase() === 'delivering').length;
+    const ohCount = crawled.orders.filter(o => o.status22h.toLowerCase() === 'onhold').length;
+    const hvCount = crawled.orders.filter(o => o.highValue === 'YES').length;
+    const msg = `[${sourceLabel}] Đã chốt ${crawled.orders.length.toLocaleString('vi-VN')} đơn GHQĐ ngày ${ngayChotHomNay} (Delivering: ${delCount}, OnHold: ${ohCount}, HV: ${hvCount}) lên DATA GHQĐ (bảo toàn Note FTE)!`;
+    ghqdAutoTracker.lastExportDay = ngayChotHomNay;
+    ghqdAutoTracker.lastExportAt = crawled.checkedAt;
+    ghqdAutoTracker.lastExportMsg = msg;
+    ghqdAutoTracker.lastError = '';
+
+    return {
+      success: true,
+      ngayChot: ngayChotHomNay,
+      checkedAt: crawled.checkedAt,
+      totalOrders: crawled.orders.length,
+      deliveringCount: delCount,
+      onHoldCount: ohCount,
+      hvCount,
+      preservedNotes: noteMapToday.size,
+      message: msg
+    };
+  });
+}
+
+async function chayRecheckGhqdTrenSheet({ ngayChot, onlyUnresolved = true, onlyKv2 = false } = {}) {
+  return withWriteLock('DATA_GHQD_WRITE', async () => {
+    const { title, items, availableDates } = await docDanhSachGhqdTuSheet();
+    const targetDate = ngayChot || availableDates[0] || '';
+    if (!targetDate) {
+      return { success: true, checkedCount: 0, resolvedCount: 0, stillCount: 0, message: 'Sheet DATA GHQĐ chưa có đơn nào để Recheck!' };
+    }
+    const candidates = items.filter(it => {
+      if (it.ngayChot !== targetDate) return false;
+      if (onlyKv2 && !it.isKv2) return false;
+      if (onlyUnresolved && !it.stillGhqd) return false;
+      return true;
+    });
+    if (candidates.length === 0) {
+      return { success: true, ngayChot: targetDate, checkedCount: 0, resolvedCount: 0, stillCount: 0, message: `Tất cả đơn GHQĐ ngày ${targetDate} đã được xử lý hết!` };
+    }
+
+    const orderIds = candidates.map(c => c.orderId);
+    const recheckOut = await spxCrawler.recheckOrdersByIds({
+      sheets,
+      spreadsheetId: SPREADSHEET_DOI_DES_ID,
+      orderIds,
+      stationIdOverride: spxCrawler.DEFAULT_STATION_ID
+    });
+
+    const batchData = [];
+    let resolvedCount = 0;
+    let stillCount = 0;
+    for (const c of candidates) {
+      const rInfo = recheckOut.results[c.orderId];
+      if (!rInfo) continue;
+      if (rInfo.stillGhqd) stillCount++;
+      else resolvedCount++;
+      // CHỈ cập nhật cột O:Q (14..16), TUYỆT ĐỐI KHÔNG đụng cột R:S (Note FTE)!
+      batchData.push({
+        range: `'${title}'!O${c.rowIndex}:Q${c.rowIndex}`,
+        values: [[rInfo.status, rInfo.resultText, rInfo.checkedAt]]
+      });
+    }
+
+    const BATCH_LIMIT = 400;
+    for (let i = 0; i < batchData.length; i += BATCH_LIMIT) {
+      await sheets.spreadsheets.values.batchUpdate({
+        spreadsheetId: SPREADSHEET_DOI_DES_ID,
+        requestBody: {
+          valueInputOption: 'RAW',
+          data: batchData.slice(i, i + BATCH_LIMIT)
+        }
+      });
+    }
+
+    cachedGhqdListPack = null;
+    lastGhqdListTs = 0;
+
+    return {
+      success: true,
+      ngayChot: targetDate,
+      checkedAt: recheckOut.checkedAt,
+      checkedCount: batchData.length,
+      resolvedCount,
+      stillCount,
+      message: `🔍 Đã Recheck ${batchData.length.toLocaleString('vi-VN')} đơn GHQĐ (${targetDate}): ✅ ${resolvedCount} đơn đã chuyển trạng thái • ⚠️ ${stillCount} đơn vẫn GHQĐ (giữ nguyên Note FTE)!`
+    };
+  });
+}
+
+app.get('/api/ghqd/list', requireStaff, async (req, res) => {
+  try {
+    const force = req.query.force === '1';
+    if (!force && cachedGhqdListPack && (Date.now() - lastGhqdListTs < 20000)) {
+      return sendJsonPack(req, res, cachedGhqdListPack);
+    }
+    const { title, items, availableDates } = await docDanhSachGhqdTuSheet();
+    const payload = {
+      success: true,
+      tabName: title,
+      sheetUrl: `https://docs.google.com/spreadsheets/d/${SPREADSHEET_DOI_DES_ID}/edit?gid=${GID_DATA_GHQD}#gid=${GID_DATA_GHQD}`,
+      availableDates,
+      total: items.length,
+      autoStatus: {
+        lastExportDay: ghqdAutoTracker.lastExportDay,
+        lastExportAt: ghqdAutoTracker.lastExportAt,
+        lastExportMsg: ghqdAutoTracker.lastExportMsg,
+        lastError: ghqdAutoTracker.lastError,
+        scheduleText: 'Tự động Export lúc 22:00 VN hằng ngày • Auto Recheck 08:30 & 12:00'
+      },
+      items
+    };
+    const pack = buildJsonPack(payload);
+    cachedGhqdListPack = pack;
+    lastGhqdListTs = Date.now();
+    return sendJsonPack(req, res, pack);
+  } catch (err) {
+    res.status(500).json({ success: false, message: 'Lỗi đọc DATA GHQĐ: ' + err.message });
+  }
+});
+
+app.post('/api/ghqd/export', requireStaff, async (req, res) => {
+  try {
+    const fteName = layTenFteTuSession(req, req.body?.fteName);
+    const result = await chayExportGhqdLenSheet(`Thủ công - ${fteName}`);
+    return res.json(result);
+  } catch (err) {
+    ghqdAutoTracker.lastError = err.message;
+    return res.status(502).json({
+      success: false,
+      code: err.code || 'GHQD_EXPORT_FAILED',
+      message: 'Lỗi Export GHQĐ: ' + err.message
+    });
+  }
+});
+
+app.post('/api/ghqd/recheck', requireStaff, async (req, res) => {
+  try {
+    const ngayChot = String(req.body?.ngayChot || '').trim();
+    const onlyUnresolved = req.body?.onlyUnresolved !== false;
+    const onlyKv2 = Boolean(req.body?.onlyKv2);
+    const result = await chayRecheckGhqdTrenSheet({ ngayChot, onlyUnresolved, onlyKv2 });
+    return res.json(result);
+  } catch (err) {
+    return res.status(502).json({
+      success: false,
+      code: err.code || 'GHQD_RECHECK_FAILED',
+      message: 'Lỗi Recheck GHQĐ: ' + err.message
+    });
+  }
+});
+
+app.post('/api/ghqd/note', requireStaff, async (req, res) => {
+  try {
+    const orderId = String(req.body?.orderId || '').trim().toUpperCase();
+    const ngayChot = String(req.body?.ngayChot || '').trim();
+    const note = String(req.body?.note ?? '').trim().slice(0, 600);
+    const fteName = layTenFteTuSession(req, req.body?.fteName);
+    if (!orderId) return res.status(400).json({ success: false, message: 'Thiếu mã đơn!' });
+
+    const out = await withWriteLock('DATA_GHQD_WRITE', async () => {
+      const { title, items } = await docDanhSachGhqdTuSheet();
+      const target = items.find(it => it.orderId === orderId && (!ngayChot || it.ngayChot === ngayChot));
+      if (!target) return { notFound: true };
+      const vn = spxCrawler.getNowVNFormatted();
+      const byStr = note ? `${fteName} (${vn.hhmmss.slice(0, 5)} ${vn.ngayVN.slice(0, 5)})` : '';
+      await sheets.spreadsheets.values.update({
+        spreadsheetId: SPREADSHEET_DOI_DES_ID,
+        range: `'${title}'!R${target.rowIndex}:S${target.rowIndex}`,
+        valueInputOption: 'RAW',
+        requestBody: { values: [[note, byStr]] }
+      });
+      cachedGhqdListPack = null;
+      lastGhqdListTs = 0;
+      return { success: true, rowIndex: target.rowIndex, noteFte: note, noteBy: byStr };
+    });
+    if (out.notFound) return res.status(404).json({ success: false, message: `Không tìm thấy đơn ${orderId} trên DATA GHQĐ!` });
+    return res.json({ success: true, ...out, message: `✅ Đã lưu Note FTE cho đơn ${orderId}!` });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: 'Lỗi lưu Note GHQĐ: ' + err.message });
+  }
+});
+
+// ================= TỰ ĐỘNG ĐẨY THÔNG BÁO NHẮC RIDER CHƯA ĐĂNG KÝ OFF TUẦN SAU =================
+async function timDanhSachRiderChuaDkOffTuanSauServer() {
+  const riderPack = await fetchRiderDataCached(false);
+  const riders = riderPack?.riders || [];
+  const dateHeaders = riderPack?.dateHeaders || [];
+  if (riders.length === 0 || dateHeaders.length === 0) return { weekLabel: '', unregistered: [] };
+
+  const vn = getNowVNParts();
+  const todayDdMm = vn.ngayVN.slice(0, 5);
+  let curStart = dateHeaders.findIndex(d => String(d.date || '').includes(todayDdMm));
+  if (curStart === -1) curStart = 0;
+  while (curStart > 0 && !/(thứ\s*2|t2)/i.test(String(dateHeaders[curStart].thu || ''))) curStart--;
+  const nextWeekDays = dateHeaders.slice(curStart + 7, curStart + 14);
+  if (nextWeekDays.length === 0) return { weekLabel: '', unregistered: [] };
+
+  const weekLabel = `${String(nextWeekDays[0].date || '').slice(0, 5)} → ${String(nextWeekDays[nextWeekDays.length - 1].date || '').slice(0, 5)}`;
+  const nextDatesSet = new Set(nextWeekDays.map(d => String(d.date || '').slice(0, 5)));
+
+  // Phát hiện ngày lễ chung (cả kho >= 85% Rider đều OFF, VD: 01/01) để KHÔNG tính là đã tự đăng ký
+  const holidayDatesSet = new Set();
+  nextWeekDays.forEach(dh => {
+    const dk = String(dh.date || '').slice(0, 5);
+    let cntOff = 0;
+    riders.forEach(rd => {
+      const v = String(rd.dailySchedule?.[dh.date] || '').toLowerCase();
+      if (v.includes('off')) cntOff++;
+    });
+    if (riders.length >= 20 && (cntOff / riders.length) >= 0.85) holidayDatesSet.add(dk);
+  });
+
+  // Đọc danh sách đơn xin OFF/FULL đang chờ duyệt hoặc đã duyệt trên DUYỆT OFF RIDER KV2
+  const xinOffRows = await layDuLieuSheetXinOff(false).catch(() => []);
+  const registeredByReqSet = new Set();
+  const extractDdMm = (txt) => {
+    const out = [];
+    const re = /(\d{1,2})\/(\d{1,2})/g;
+    let m;
+    while ((m = re.exec(String(txt || ''))) !== null) {
+      out.push(`${m[1].padStart(2, '0')}/${m[2].padStart(2, '0')}`);
+    }
+    return out;
+  };
+  xinOffRows.forEach(r => {
+    const rid = String(r[1] || '').trim();
+    const ngayStr = String(r[5] || '');
+    const lyDo = String(r[7] || '');
+    const status = String(r[9] || '').toLowerCase();
+    if (!rid || status.includes('từ chối') || status.includes('hủy')) return;
+    const isFull = /full/i.test(ngayStr) || /full/i.test(lyDo);
+    const dates = extractDdMm(ngayStr + ' ' + lyDo);
+    const touchesNextWeek = dates.some(d => nextDatesSet.has(d) && !holidayDatesSet.has(d)) || (isFull && dates.some(d => nextDatesSet.has(d)));
+    if (touchesNextWeek) registeredByReqSet.add(rid);
+  });
+
+  const unregistered = [];
+  riders.forEach(rd => {
+    const rid = String(rd.id || '').trim();
+    if (!rid || rid === DEMO_RIDER_ID) return;
+    if (registeredByReqSet.has(rid)) return;
+    let hasOwnOffOrFull = false;
+    for (const dh of nextWeekDays) {
+      const dk = String(dh.date || '').slice(0, 5);
+      if (holidayDatesSet.has(dk)) continue;
+      const v = String(rd.dailySchedule?.[dh.date] || '').toLowerCase();
+      if (v.includes('off') || v.includes('phép') || v.includes('phep') || v.includes('full')) {
+        hasOwnOffOrFull = true;
+        break;
+      }
+    }
+    if (!hasOwnOffOrFull) {
+      unregistered.push({ id: rid, name: rd.name || rid, ca: rd.ca || '', quan: rd.quanDeli || '' });
+    }
+  });
+  return { weekLabel, unregistered };
+}
+
+async function guiPushNhacRiderChuaDkOffTuan(reasonTag = 'Tự động') {
+  const { weekLabel, unregistered } = await timDanhSachRiderChuaDkOffTuanSauServer();
+  if (!unregistered || unregistered.length === 0) {
+    return { success: true, totalUnregistered: 0, weekLabel, message: `🎉 100% Rider đã đăng ký lịch OFF/FULL tuần sau (${weekLabel})!` };
+  }
+  const pushItems = unregistered.map(rd => ({
+    riderId: rd.id,
+    payload: {
+      title: '📅 Nhắc đăng ký lịch OFF tuần sau (KV2)',
+      body: `Bạn chưa đăng ký ngày OFF hoặc FULL tuần ${weekLabel}. Vui lòng vào App Điều Phối KV2 đăng ký trước 23:59 Thứ 7 nhé!`,
+      url: '/?open=weeklyOff',
+      tag: `remind-weekly-off-${weekLabel}`
+    }
+  }));
+  await guiThongBaoPushHangLoatRiders(pushItems);
+  return {
+    success: true,
+    weekLabel,
+    totalUnregistered: unregistered.length,
+    message: `📣 [${reasonTag}] Đã đẩy thông báo nhắc ${unregistered.length} Rider chưa đăng ký lịch OFF/FULL tuần ${weekLabel}!`
+  };
+}
+
+app.post('/api/xin-off/remind-unregistered', requireStaff, async (req, res) => {
+  try {
+    const fteName = layTenFteTuSession(req, req.body?.fteName);
+    const result = await guiPushNhacRiderChuaDkOffTuan(`FTE ${fteName}`);
+    return res.json(result);
+  } catch (err) {
+    return res.status(500).json({ success: false, message: 'Lỗi gửi thông báo nhắc đăng ký OFF tuần: ' + err.message });
+  }
+});
+
+// ================= BỘ LẬP LỊCH TỰ ĐỘNG TỔNG HỢP THEO GIỜ VIỆT NAM =================
+async function chayBoLapLichTongHopVN() {
+  try {
+    if (process.env.SKIP_WARMUP === '1') return;
+    const vn = getNowVNParts();
+    const curMins = vn.hour * 60 + vn.minute;
+    const nowDt = new Date(Date.now() + 7 * 3600 * 1000);
+    const dayOfWeekVN = nowDt.getUTCDay(); // 0=CN, 1=T2, ..., 4=T5, 5=T6, 6=T7
+
+    // 1. AUTO EXPORT DATA GHQĐ LÚC 22:00 VN HẰNG NGÀY (catch-up khung 22:00 - 23:50)
+    if (curMins >= 22 * 60 && curMins <= 23 * 60 + 50) {
+      if (ghqdAutoTracker.lastExportDay !== vn.ngayVN) {
+        // Kiểm tra trên Sheet xem hôm nay đã có chốt chưa (chống trùng khi Render restart)
+        let alreadyOnSheet = false;
+        try {
+          const check = await docDanhSachGhqdTuSheet();
+          if (check.availableDates.includes(vn.ngayVN)) {
+            alreadyOnSheet = true;
+            ghqdAutoTracker.lastExportDay = vn.ngayVN;
+          }
+        } catch (e) {}
+        if (!alreadyOnSheet) {
+          ghqdAutoTracker.lastExportDay = vn.ngayVN;
+          const out = await chayExportGhqdLenSheet('Auto 22h00');
+          console.log('[Auto-GHQĐ 22h]', out.message);
+          guiThongBaoPushHaiChieu('ADMINS', '', {
+            title: '🌙 Đã tự động chốt DATA GHQĐ 22h00',
+            body: `Tổng ${out.totalOrders} đơn (Delivering: ${out.deliveringCount}, OnHold: ${out.onHoldCount}, HV: ${out.hvCount}) tại 52-HCM SDD-01 Hub.`,
+            url: '/?open=ghqd'
+          });
+        }
+      }
+    }
+
+    // 2. AUTO RECHECK DATA GHQĐ LÚC 08:30 & 12:00 VN HẰNG NGÀY
+    let recheckSlot = '';
+    if (curMins >= 12 * 60 && curMins <= 12 * 60 + 20) recheckSlot = '1200';
+    else if (curMins >= 8 * 60 + 30 && curMins <= 8 * 60 + 50) recheckSlot = '0830';
+    if (recheckSlot) {
+      if (!ghqdAutoTracker.lastRecheckSlotsByDay.has(vn.isoDay)) {
+        ghqdAutoTracker.lastRecheckSlotsByDay.clear();
+        ghqdAutoTracker.lastRecheckSlotsByDay.set(vn.isoDay, new Set());
+      }
+      const rcSet = ghqdAutoTracker.lastRecheckSlotsByDay.get(vn.isoDay);
+      if (!rcSet.has(recheckSlot)) {
+        rcSet.add(recheckSlot);
+        chayRecheckGhqdTrenSheet({ onlyUnresolved: true }).then(r => {
+          console.log(`[Auto-Recheck GHQĐ ${recheckSlot}]`, r.message);
+        }).catch(e => console.warn('[Auto-Recheck GHQĐ] Lỗi:', e.message));
+      }
+    }
+
+    // 3. PUSH NHẮC FTE CHỤP BÁO CÁO PENDING ATTEMPT (COT 1: 13:30 • COT 2: 17:30)
+    let paShift = '';
+    if (curMins >= 13 * 60 + 30 && curMins <= 13 * 60 + 40) paShift = 'COT1';
+    else if (curMins >= 17 * 60 + 30 && curMins <= 17 * 60 + 40) paShift = 'COT2';
+    if (paShift) {
+      const k = `${vn.isoDay}|${paShift}`;
+      if (!pendingRemindPushTracker.sentKeys.has(k)) {
+        pendingRemindPushTracker.sentKeys.add(k);
+        if (pendingRemindPushTracker.sentKeys.size > 30) pendingRemindPushTracker.sentKeys.clear();
+        guiThongBaoPushHaiChieu('ADMINS', '', {
+          title: `📸 Đến giờ chụp báo cáo Pending Attempt (${paShift === 'COT1' ? 'COT 1 • 13h30' : 'COT 2 • 17h30'})`,
+          body: 'Mở Web Điều Phối KV2 → Hàng Hóa → Tạo Ảnh Báo Cáo để chụp & gửi báo cáo đúng giờ nhé!',
+          url: '/?open=pendingReport'
+        });
+      }
+    }
+
+    // 4. AUTO PUSH NHẮC RIDER CHƯA ĐĂNG KÝ OFF TUẦN SAU (T5 18:00, T6 18:00, T7 11:00 & 19:30 VN)
+    let offSlot = '';
+    if ((dayOfWeekVN === 4 || dayOfWeekVN === 5) && curMins >= 18 * 60 && curMins <= 18 * 60 + 15) offSlot = '1800';
+    else if (dayOfWeekVN === 6 && curMins >= 11 * 60 && curMins <= 11 * 60 + 15) offSlot = '1100';
+    else if (dayOfWeekVN === 6 && curMins >= 19 * 60 + 30 && curMins <= 19 * 60 + 45) offSlot = '1930';
+    if (offSlot) {
+      const wkKey = `${vn.isoDay}|${offSlot}`;
+      if (!weeklyOffRemindTracker.sentKeys.has(wkKey)) {
+        weeklyOffRemindTracker.sentKeys.add(wkKey);
+        if (weeklyOffRemindTracker.sentKeys.size > 30) weeklyOffRemindTracker.sentKeys.clear();
+        guiPushNhacRiderChuaDkOffTuan(`Auto ${offSlot}`).then(r => {
+          console.log('[Auto-Nhắc OFF Tuần]', r.message);
+        }).catch(e => console.warn('[Auto-Nhắc OFF Tuần] Lỗi:', e.message));
+      }
+    }
+  } catch (e) {
+    console.warn('[Auto-Scheduler VN] Lỗi:', e.message);
+  }
+}
+
+const masterVnSchedulerInterval = setInterval(chayBoLapLichTongHopVN, 60000);
+masterVnSchedulerInterval.unref();
+if (process.env.SKIP_WARMUP !== '1') {
+  const initMasterCheck = setTimeout(chayBoLapLichTongHopVN, 25000);
+  initMasterCheck.unref();
 }
 
 // Khởi chạy server + nạp cấu hình ca + WARMUP RAM TÀI NGUYÊN & CACHE NGẦM ĐỂ 300 USER MỞ NHANH NHƯ 1 USER

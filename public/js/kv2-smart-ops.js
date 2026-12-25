@@ -990,4 +990,478 @@
       if (btn) { btn.disabled = false; btn.innerHTML = '<i class="bi bi-cloud-arrow-up-fill me-1"></i>Đồng bộ Google Sheets ngay'; }
     }
   };
+
+  // =========================================================================
+  // 7. QUẢN LÝ DATA GIỮ HÀNG QUA ĐÊM 22H (EXPORT + RECHECK SPX + CỘT NOTE FTE)
+  // =========================================================================
+  window._kv2GhqdData = null;
+
+  function ensureModalGhqdDOM() {
+    if (document.getElementById('modalQuanLyGhqd22h')) return;
+    const wrap = document.createElement('div');
+    wrap.innerHTML = `
+      <div class="modal fade" id="modalQuanLyGhqd22h" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-xl modal-fullscreen-lg-down modal-dialog-centered modal-dialog-scrollable" style="max-width: 1380px;">
+          <div class="modal-content border-0 shadow-lg" style="border-radius: 16px;">
+            <div class="modal-header text-white py-2 px-3" style="background: linear-gradient(135deg, #0f172a, #9a3412);">
+              <div>
+                <h6 class="modal-title fw-bold mb-0"><i class="bi bi-moon-stars-fill text-warning me-2"></i>THEO DÕI GIỮ HÀNG QUA ĐÊM 22H (DATA GHQĐ — 52-HCM SDD-01 HUB)</h6>
+                <div class="small opacity-75" id="lblGhqdAutoInfo" style="font-size:11px;">Tự động Export Delivering &amp; OnHold lúc 22:00 hằng ngày • Recheck trạng thái SPX &amp; ghi Note FTE trực tiếp lên Sheet</div>
+              </div>
+              <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="px-3 py-2 bg-white border-bottom d-flex flex-wrap align-items-center justify-content-between gap-2">
+              <div class="d-flex flex-wrap align-items-center gap-2" id="ghqdKpiSummaryBar">
+                <span class="badge bg-secondary">Đang tải dữ liệu...</span>
+              </div>
+              <div class="d-flex flex-wrap align-items-center gap-2">
+                <button type="button" class="btn btn-sm btn-warning text-dark fw-bold shadow-sm" id="btnExportGhqdNow" onclick="window.chayExportGhqdTuWeb(this)">
+                  <i class="bi bi-cloud-arrow-down-fill me-1"></i>Export GHQĐ ngay
+                </button>
+                <button type="button" class="btn btn-sm btn-primary fw-bold shadow-sm" id="btnRecheckGhqdNow" onclick="window.chayRecheckGhqdTuWeb(this)">
+                  <i class="bi bi-search me-1"></i>Recheck trạng thái SPX
+                </button>
+                <a id="linkOpenSheetGhqd" href="https://docs.google.com/spreadsheets/d/1fmRy9xPQhDFSVQyXCCuP9UsvbroaRMhuVLt4NGIR6Ts/edit?gid=466848728#gid=466848728" target="_blank" rel="noopener" class="btn btn-sm btn-outline-success fw-bold">
+                  <i class="bi bi-file-earmark-spreadsheet me-1"></i>Mở Sheet
+                </a>
+              </div>
+            </div>
+            <div class="px-3 py-2 bg-light border-bottom d-flex flex-wrap align-items-center gap-2">
+              <select id="selGhqdDate" class="form-select form-select-sm fw-bold border-primary text-primary" style="width: 145px;" onchange="window.renderBangGhqdModal()"></select>
+              <select id="selGhqdStatus22" class="form-select form-select-sm fw-semibold" style="width: 140px;" onchange="window.renderBangGhqdModal()">
+                <option value="ALL">Mọi TT 22h</option>
+                <option value="Delivering">🚚 Delivering</option>
+                <option value="OnHold">📦 OnHold</option>
+              </select>
+              <select id="selGhqdRecheckState" class="form-select form-select-sm fw-semibold" style="width: 155px;" onchange="window.renderBangGhqdModal()">
+                <option value="ALL">Mọi KQ Recheck</option>
+                <option value="STILL">⚠️ Vẫn GHQĐ</option>
+                <option value="RESOLVED">✅ Đã đổi trạng thái</option>
+                <option value="HV">🔥 Chỉ đơn HV</option>
+              </select>
+              <div class="form-check form-switch mb-0">
+                <input class="form-check-input" type="checkbox" id="chkGhqdOnlyKv2" checked onchange="window.renderBangGhqdModal()">
+                <label class="form-check-label small fw-bold text-primary" for="chkGhqdOnlyKv2">Chỉ Zone KV2 (Z2.)</label>
+              </div>
+              <input type="text" id="txtSearchGhqd" class="form-control form-control-sm flex-grow-1" style="min-width: 210px; max-width: 340px;" placeholder="🔍 Tìm mã đơn, Rider, Zone, lý do, Note..." oninput="window.renderBangGhqdModal()">
+              <button type="button" class="btn btn-xs btn-outline-secondary bg-white fw-bold py-1 px-2" onclick="window.taiDanhSachGhqdModal(true)">
+                <i class="bi bi-arrow-clockwise"></i>
+              </button>
+            </div>
+            <div class="modal-body p-0 bg-white">
+              <div class="table-responsive" style="max-height: 60vh;">
+                <table class="table table-sm table-hover align-middle mb-0" style="font-size: 12px;">
+                  <thead class="table-dark sticky-top text-center" style="z-index: 4;">
+                    <tr>
+                      <th style="width:38px;">#</th>
+                      <th class="text-start" style="min-width:145px;">Mã Đơn / HV</th>
+                      <th class="text-start" style="min-width:125px;">Zone &amp; Phường</th>
+                      <th class="text-start" style="min-width:155px;">Rider giữ đơn</th>
+                      <th style="width:110px;">TT lúc 22h</th>
+                      <th class="text-start" style="min-width:145px;">Giờ / Lý do OH</th>
+                      <th class="text-start" style="min-width:170px;">Kết quả Recheck SPX</th>
+                      <th class="text-start" style="min-width:255px;">📝 Note FTE theo dõi</th>
+                    </tr>
+                  </thead>
+                  <tbody id="tbodyGhqd22h">
+                    <tr><td colspan="8" class="text-center py-5 text-muted">Đang tải dữ liệu DATA GHQĐ...</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+            <div class="modal-footer bg-light py-2 px-3 d-flex justify-content-between align-items-center">
+              <div class="small text-muted" id="footerGhqd22h">Dữ liệu đồng bộ 2 chiều với tab DATA GHQĐ</div>
+              <button type="button" class="btn btn-sm btn-secondary fw-bold px-4" data-bs-dismiss="modal">Đóng</button>
+            </div>
+          </div>
+        </div>
+      </div>`;
+    document.body.appendChild(wrap.firstElementChild);
+  }
+
+  window.moModalGhqd22h = function () {
+    ensureModalGhqdDOM();
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('modalQuanLyGhqd22h')).show();
+    window.taiDanhSachGhqdModal(false);
+  };
+
+  window.taiDanhSachGhqdModal = async function (force = false) {
+    const tbody = document.getElementById('tbodyGhqd22h');
+    if (tbody) tbody.innerHTML = '<tr><td colspan="8" class="text-center py-4 text-primary"><span class="spinner-border spinner-border-sm me-2"></span>Đang đọc dữ liệu DATA GHQĐ...</td></tr>';
+    try {
+      const res = await fetch(`${api()}/ghqd/list${force ? '?force=1' : ''}`, { credentials: 'same-origin', cache: 'no-store' });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.message || 'Không tải được DATA GHQĐ');
+      window._kv2GhqdData = data;
+      const link = document.getElementById('linkOpenSheetGhqd');
+      if (link && data.sheetUrl) link.href = data.sheetUrl;
+      const lblAuto = document.getElementById('lblGhqdAutoInfo');
+      if (lblAuto && data.autoStatus) {
+        lblAuto.innerText = data.autoStatus.lastExportAt
+          ? `${data.autoStatus.scheduleText} • Lần chốt gần nhất: ${data.autoStatus.lastExportAt}`
+          : data.autoStatus.scheduleText;
+      }
+      const selDate = document.getElementById('selGhqdDate');
+      if (selDate) {
+        const prev = selDate.value;
+        const dates = data.availableDates || [];
+        if (dates.length === 0) {
+          selDate.innerHTML = '<option value="">Chưa có ngày chốt</option>';
+        } else {
+          selDate.innerHTML = dates.map(d => `<option value="${esc(d)}">📅 ${esc(d)}</option>`).join('') + '<option value="ALL">Tất cả ngày</option>';
+          if (prev && (prev === 'ALL' || dates.includes(prev))) selDate.value = prev;
+        }
+      }
+      window.renderBangGhqdModal();
+    } catch (err) {
+      if (tbody) tbody.innerHTML = `<tr><td colspan="8" class="text-center py-4 text-danger fw-bold">❌ ${esc(err.message)}</td></tr>`;
+    }
+  };
+
+  window.renderBangGhqdModal = function () {
+    const tbody = document.getElementById('tbodyGhqd22h');
+    const kpiBar = document.getElementById('ghqdKpiSummaryBar');
+    const footer = document.getElementById('footerGhqd22h');
+    if (!tbody || !window._kv2GhqdData) return;
+
+    const allItems = window._kv2GhqdData.items || [];
+    const selDate = document.getElementById('selGhqdDate')?.value || '';
+    const selSt22 = document.getElementById('selGhqdStatus22')?.value || 'ALL';
+    const selRc = document.getElementById('selGhqdRecheckState')?.value || 'ALL';
+    const onlyKv2 = Boolean(document.getElementById('chkGhqdOnlyKv2')?.checked);
+    const kw = (document.getElementById('txtSearchGhqd')?.value || '').trim().toLowerCase();
+
+    const dateScoped = allItems.filter(it => {
+      if (selDate && selDate !== 'ALL' && it.ngayChot !== selDate) return false;
+      if (onlyKv2 && !it.isKv2) return false;
+      return true;
+    });
+
+    const delCnt = dateScoped.filter(it => it.status22h.toLowerCase() === 'delivering').length;
+    const ohCnt = dateScoped.filter(it => it.status22h.toLowerCase() === 'onhold').length;
+    const stillCnt = dateScoped.filter(it => it.stillGhqd).length;
+    const resolvedCnt = dateScoped.length - stillCnt;
+    const hvCnt = dateScoped.filter(it => it.highValue === 'YES').length;
+    const notedCnt = dateScoped.filter(it => Boolean(it.noteFte)).length;
+
+    if (kpiBar) {
+      kpiBar.innerHTML = `
+        <span class="badge bg-dark">Tổng: ${dateScoped.length.toLocaleString('vi-VN')}</span>
+        <span class="badge bg-danger">🚚 Delivering: ${delCnt}</span>
+        <span class="badge bg-warning text-dark">📦 OnHold: ${ohCnt}</span>
+        <span class="badge bg-danger-subtle text-danger border border-danger">⚠️ Vẫn GHQĐ: ${stillCnt}</span>
+        <span class="badge bg-success-subtle text-success border border-success">✅ Đã đổi TT: ${resolvedCnt}</span>
+        ${hvCnt > 0 ? `<span class="badge bg-danger">🔥 ${hvCnt} HV</span>` : ''}
+        <span class="badge bg-info-subtle text-primary border border-info-subtle">📝 Đã Note: ${notedCnt}</span>`;
+    }
+
+    const filtered = dateScoped.filter(it => {
+      if (selSt22 !== 'ALL' && it.status22h.toLowerCase() !== selSt22.toLowerCase()) return false;
+      if (selRc === 'STILL' && !it.stillGhqd) return false;
+      if (selRc === 'RESOLVED' && it.stillGhqd) return false;
+      if (selRc === 'HV' && it.highValue !== 'YES') return false;
+      if (kw) {
+        const blob = `${it.orderId} ${it.zoneId} ${it.wardName} ${it.driverId} ${it.driverName} ${it.onHoldReason} ${it.noteFte} ${it.recheckStatus}`.toLowerCase();
+        if (!blob.includes(kw)) return false;
+      }
+      return true;
+    });
+
+    if (filtered.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="8" class="text-center py-5 text-muted">
+        ${allItems.length === 0
+          ? 'Chưa có dữ liệu trên tab <b>DATA GHQĐ</b>. Bấm <b>Export GHQĐ ngay</b> hoặc đợi hệ thống tự động chạy lúc <b>22:00</b>!'
+          : 'Không có đơn hàng nào khớp bộ lọc hiện tại (thử tắt <b>Chỉ Zone KV2</b> để xem toàn trạm 52-HCM SDD-01 Hub).'}
+      </td></tr>`;
+      if (footer) footer.innerText = `Hiển thị 0 / ${dateScoped.length} đơn`;
+      return;
+    }
+
+    const MAX_RENDER = 300;
+    const shown = filtered.slice(0, MAX_RENDER);
+    tbody.innerHTML = shown.map((it, idx) => {
+      const isDel = it.status22h.toLowerCase() === 'delivering';
+      const stBadge = isDel
+        ? '<span class="badge bg-danger">Delivering</span>'
+        : '<span class="badge bg-warning text-dark">OnHold</span>';
+      const rcBadgeCls = it.stillGhqd ? 'bg-danger-subtle text-danger border border-danger-subtle' : 'bg-success-subtle text-success border border-success-subtle';
+      const safeOrderJs = esc(it.orderId).replace(/'/g, "\\'");
+      const safeDateJs = esc(it.ngayChot).replace(/'/g, "\\'");
+      const noteInputId = `ghqdNoteInp_${idx}`;
+      return `
+        <tr class="${it.stillGhqd ? '' : 'table-success bg-opacity-25'}">
+          <td class="text-center text-muted small">${idx + 1}</td>
+          <td class="text-start">
+            <div class="font-monospace fw-bold text-primary">
+              <a href="https://spx.shopee.vn/#/orderTracking" target="_blank" rel="noopener" class="text-decoration-none" title="Mở SPX Order Tracking để kiểm tra">${esc(it.orderId)}</a>
+            </div>
+            <div class="d-flex gap-1 mt-1">
+              ${it.highValue === 'YES' ? '<span class="badge bg-danger" style="font-size:9.5px;">🔥 HV</span>' : ''}
+              <span class="badge bg-light text-muted border" style="font-size:9.5px;">${esc(it.ngayChot)}</span>
+            </div>
+          </td>
+          <td class="text-start">
+            <div class="fw-bold font-monospace ${it.isKv2 ? 'text-primary' : 'text-secondary'}">${esc(it.zoneId || '—')}</div>
+            <div class="small text-muted">${esc(it.wardName || '')}</div>
+          </td>
+          <td class="text-start">
+            <div class="fw-bold text-dark">${esc(it.driverName || 'Chưa gán Rider')}</div>
+            ${it.driverId ? `<div class="small text-muted font-monospace">ID: ${esc(it.driverId)}</div>` : ''}
+          </td>
+          <td class="text-center">${stBadge}</td>
+          <td class="text-start small">
+            ${it.deliveringTime ? `<div>🚚 <span class="font-monospace">${esc(it.deliveringTime.slice(5, 16))}</span></div>` : ''}
+            ${it.onHoldTime ? `<div>📦 <span class="font-monospace">${esc(it.onHoldTime.slice(5, 16))}</span></div>` : ''}
+            ${it.onHoldReason && it.onHoldReason !== 'Normal' ? `<div class="text-danger fw-semibold">${esc(it.onHoldReason)}</div>` : ''}
+          </td>
+          <td class="text-start">
+            <span class="badge ${rcBadgeCls} text-wrap text-start" style="font-size:10.5px;">${esc(it.recheckResult || it.recheckStatus || 'Chưa Recheck')}</span>
+            ${it.recheckTime ? `<div class="text-muted font-monospace mt-1" style="font-size:10px;">🕒 ${esc(it.recheckTime)}</div>` : ''}
+          </td>
+          <td class="text-start">
+            <div class="input-group input-group-sm">
+              <input type="text" id="${noteInputId}" class="form-control form-control-sm" value="${esc(it.noteFte)}" placeholder="Nhập ghi chú FTE theo dõi..." onkeydown="if(event.key==='Enter'){ event.preventDefault(); window.luuNoteGhqd('${safeOrderJs}','${safeDateJs}','${noteInputId}',this.nextElementSibling); }">
+              <button type="button" class="btn btn-outline-primary fw-bold" title="Lưu Note lên Sheet DATA GHQĐ" onclick="window.luuNoteGhqd('${safeOrderJs}','${safeDateJs}','${noteInputId}',this)">
+                <i class="bi bi-floppy-fill"></i>
+              </button>
+            </div>
+            ${it.noteBy ? `<div class="text-muted mt-1" style="font-size:10px;"><i class="bi bi-person-check me-1"></i>${esc(it.noteBy)}</div>` : ''}
+          </td>
+        </tr>`;
+    }).join('');
+
+    if (footer) {
+      footer.innerHTML = `Hiển thị <b>${shown.length}</b> / <b>${filtered.length}</b> đơn khớp lọc (tổng <b>${dateScoped.length}</b> đơn trong ngày)${filtered.length > MAX_RENDER ? ' • Dùng ô tìm kiếm để lọc nhanh hơn' : ''}`;
+    }
+  };
+
+  window.chayExportGhqdTuWeb = async function (btnEl) {
+    if (!confirm('Chạy Export trực tiếp tất cả đơn Delivering & OnHold tại 52-HCM SDD-01 Hub lên sheet DATA GHQĐ ngay bây giờ? (Giữ nguyên toàn bộ Note FTE cũ)')) return;
+    const orig = btnEl ? btnEl.innerHTML : '';
+    if (btnEl) { btnEl.disabled = true; btnEl.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Đang Export SPX...'; }
+    try {
+      const res = await fetch(`${api()}/ghqd/export`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify({}) });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.message || 'Lỗi Export GHQĐ');
+      toast(data.message, 'success');
+      await window.taiDanhSachGhqdModal(true);
+    } catch (e) {
+      toast('❌ ' + e.message, 'danger');
+    } finally {
+      if (btnEl) { btnEl.disabled = false; btnEl.innerHTML = orig; }
+    }
+  };
+
+  window.chayRecheckGhqdTuWeb = async function (btnEl) {
+    const selDate = document.getElementById('selGhqdDate')?.value || '';
+    const onlyKv2 = Boolean(document.getElementById('chkGhqdOnlyKv2')?.checked);
+    const orig = btnEl ? btnEl.innerHTML : '';
+    if (btnEl) { btnEl.disabled = true; btnEl.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Đang Recheck SPX...'; }
+    try {
+      const res = await fetch(`${api()}/ghqd/recheck`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({ ngayChot: selDate === 'ALL' ? '' : selDate, onlyUnresolved: true, onlyKv2 })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.message || 'Lỗi Recheck GHQĐ');
+      toast(data.message, 'success');
+      await window.taiDanhSachGhqdModal(true);
+    } catch (e) {
+      toast('❌ ' + e.message, 'danger');
+    } finally {
+      if (btnEl) { btnEl.disabled = false; btnEl.innerHTML = orig; }
+    }
+  };
+
+  window.luuNoteGhqd = async function (orderId, ngayChot, inputId, btnEl) {
+    const inp = document.getElementById(inputId);
+    const note = inp ? inp.value.trim() : '';
+    const orig = btnEl ? btnEl.innerHTML : '';
+    if (btnEl) { btnEl.disabled = true; btnEl.innerHTML = '<span class="spinner-border spinner-border-sm"></span>'; }
+    try {
+      const res = await fetch(`${api()}/ghqd/note`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({ orderId, ngayChot, note })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.message || 'Không lưu được Note');
+      toast(data.message || '✅ Đã lưu Note FTE!', 'success');
+      if (window._kv2GhqdData && Array.isArray(window._kv2GhqdData.items)) {
+        const hit = window._kv2GhqdData.items.find(x => x.orderId === orderId && x.ngayChot === ngayChot);
+        if (hit) { hit.noteFte = note; hit.noteBy = data.noteBy || ''; }
+      }
+      if (btnEl) { btnEl.className = 'btn btn-success fw-bold'; btnEl.innerHTML = '<i class="bi bi-check-lg"></i>'; }
+      setTimeout(() => {
+        if (btnEl) { btnEl.className = 'btn btn-outline-primary fw-bold'; btnEl.innerHTML = orig; btnEl.disabled = false; }
+      }, 1200);
+    } catch (e) {
+      toast('❌ ' + e.message, 'danger');
+      if (btnEl) { btnEl.disabled = false; btnEl.innerHTML = orig; }
+    }
+  };
+
+  // =========================================================================
+  // 8. BẢNG NHẮC FTE CHỤP BÁO CÁO PENDING ATTEMPT (COT 1: 13H30 • COT 2: 17H30)
+  // =========================================================================
+  let _paRemindSnoozeUntilMs = 0;
+
+  function layGioVnHienTaiClient() {
+    const parts = new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Asia/Ho_Chi_Minh',
+      year: 'numeric', month: '2-digit', day: '2-digit',
+      hour: '2-digit', minute: '2-digit', hour12: false
+    }).formatToParts(new Date());
+    const p = {};
+    parts.forEach(x => { p[x.type] = x.value; });
+    return {
+      isoDay: `${p.year}-${p.month}-${p.day}`,
+      ngayVN: `${p.day}/${p.month}/${p.year}`,
+      hour: parseInt(p.hour, 10) || 0,
+      minute: parseInt(p.minute, 10) || 0,
+      hhmm: `${p.hour}:${p.minute}`
+    };
+  }
+
+  function ensureModalNhacPendingAttemptDOM() {
+    if (document.getElementById('modalNhacBaoCaoPendingAttempt')) return;
+    const wrap = document.createElement('div');
+    wrap.innerHTML = `
+      <div class="modal fade" id="modalNhacBaoCaoPendingAttempt" tabindex="-1" aria-hidden="true" style="z-index: 1120;">
+        <div class="modal-dialog modal-dialog-centered">
+          <div class="modal-content border-0 shadow-lg overflow-hidden" style="border-radius: 18px;">
+            <div class="modal-header text-white py-3 px-4" style="background: linear-gradient(135deg, #b91c1c, #ea580c);">
+              <div class="d-flex align-items-center gap-2">
+                <i class="bi bi-camera-fill fs-3 text-warning"></i>
+                <div>
+                  <h6 class="modal-title fw-bold mb-0" id="titleNhacPendingAttempt">⏰ ĐẾN GIỜ CHỤP BÁO CÁO PENDING ATTEMPT!</h6>
+                  <div class="small opacity-90" id="subNhacPendingAttempt" style="font-size:11.5px;">Mốc chuẩn COT 1 (13h30) &amp; COT 2 (17h30)</div>
+                </div>
+              </div>
+              <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body p-3 px-4 bg-light">
+              <div class="alert alert-warning border-warning py-2 px-3 mb-3 small fw-semibold text-dark" id="boxNhacPendingShiftDesc" style="border-radius:12px;">
+                Đã đến mốc giờ chốt báo cáo Pending Attempt. Vui lòng cập nhật dữ liệu &amp; chụp ảnh báo cáo gửi nhóm Điều Phối ngay!
+              </div>
+              <div class="bg-white rounded-3 border p-3 small" style="line-height: 1.55;">
+                <div class="fw-bold text-primary mb-1"><i class="bi bi-list-check me-1"></i>Checklist 3 bước chụp báo cáo nhanh:</div>
+                <div>1. Vào tab <b>Hàng Hóa → Pending Attempt</b> bấm <b>Cập nhật ngay</b> (lấy data mới nhất).</div>
+                <div>2. Kiểm tra nhanh số <b>Đơn Rớt HV</b> &amp; <b>5 Quận KV2</b>.</div>
+                <div>3. Bấm <b>Tạo Ảnh Báo Cáo</b> → tích chọn Quận cần chụp → tải/copy ảnh gửi nhóm!</div>
+              </div>
+            </div>
+            <div class="modal-footer bg-white py-2 px-3 d-flex flex-wrap justify-content-between gap-2">
+              <div class="d-flex gap-1">
+                <button type="button" class="btn btn-sm btn-outline-secondary fw-bold" onclick="window.hoanNhacPendingAttempt10Phut()">
+                  <i class="bi bi-alarm me-1"></i>Nhắc lại sau 10p
+                </button>
+                <button type="button" class="btn btn-sm btn-outline-success fw-bold" onclick="window.xacNhanDaChupPendingAttempt()">
+                  <i class="bi bi-check2-circle me-1"></i>Đã chụp xong
+                </button>
+              </div>
+              <button type="button" class="btn btn-sm btn-danger fw-bold px-3 shadow-sm" onclick="window.diChupBaoCaoPendingAttemptNgay()">
+                <i class="bi bi-camera-fill me-1"></i>Chụp Ảnh Báo Cáo ngay →
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>`;
+    document.body.appendChild(wrap.firstElementChild);
+  }
+
+  window._currentPendingRemindShift = null;
+
+  window.hienPopupNhacPendingAttempt = function (caKey, hhmmNow, isManualPreview = false) {
+    ensureModalNhacPendingAttemptDOM();
+    const isCot1 = caKey === 'COT1';
+    window._currentPendingRemindShift = caKey;
+    const titleEl = document.getElementById('titleNhacPendingAttempt');
+    const subEl = document.getElementById('subNhacPendingAttempt');
+    const descEl = document.getElementById('boxNhacPendingShiftDesc');
+    if (titleEl) titleEl.innerText = isCot1 ? '⏰ CHỤP BÁO CÁO PENDING ATTEMPT — COT 1 (13h30)' : '⏰ CHỤP BÁO CÁO PENDING ATTEMPT — COT 2 (17h30)';
+    if (subEl) subEl.innerText = `Giờ hiện tại (VN): ${hhmmNow || layGioVnHienTaiClient().hhmm}${isManualPreview ? ' • Xem trước nhắc lịch' : ''}`;
+    if (descEl) {
+      descEl.innerHTML = isCot1
+        ? '☀️ Đã tới mốc <b>13h30 (Ca COT 1)</b>! FTE vui lòng chụp &amp; gửi ảnh báo cáo <b>Pending Attempt</b> đúng giờ quy định.'
+        : '🌙 Đã tới mốc <b>17h30 (Ca COT 2)</b>! FTE vui lòng chụp &amp; gửi ảnh báo cáo <b>Pending Attempt</b> đúng giờ quy định.';
+    }
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (AudioCtx) {
+        const ctx = new AudioCtx();
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'sine'; osc.frequency.value = 880; g.gain.value = 0.06;
+        osc.connect(g); g.connect(ctx.destination); osc.start(); osc.stop(ctx.currentTime + 0.16);
+      }
+    } catch (e) {}
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('modalNhacBaoCaoPendingAttempt')).show();
+  };
+
+  window.hoanNhacPendingAttempt10Phut = function () {
+    _paRemindSnoozeUntilMs = Date.now() + 10 * 60 * 1000;
+    bootstrap.Modal.getInstance(document.getElementById('modalNhacBaoCaoPendingAttempt'))?.hide();
+    toast('⏱️ Hệ thống sẽ nhắc lại sau 10 phút nữa!', 'info');
+  };
+
+  window.xacNhanDaChupPendingAttempt = function () {
+    const vn = layGioVnHienTaiClient();
+    const ca = window._currentPendingRemindShift || 'COT1';
+    try { localStorage.setItem(`KV2_PA_REMIND_DONE_${vn.isoDay}_${ca}`, '1'); } catch (e) {}
+    bootstrap.Modal.getInstance(document.getElementById('modalNhacBaoCaoPendingAttempt'))?.hide();
+    toast(`✅ Đã đánh dấu hoàn tất báo cáo Pending Attempt ${ca === 'COT1' ? 'COT 1 (13h30)' : 'COT 2 (17h30)'} hôm nay!`, 'success');
+  };
+
+  window.diChupBaoCaoPendingAttemptNgay = function () {
+    const vn = layGioVnHienTaiClient();
+    const ca = window._currentPendingRemindShift || 'COT1';
+    try { localStorage.setItem(`KV2_PA_REMIND_DONE_${vn.isoDay}_${ca}`, '1'); } catch (e) {}
+    bootstrap.Modal.getInstance(document.getElementById('modalNhacBaoCaoPendingAttempt'))?.hide();
+    if (typeof window.chuyenSubTabHangHoa === 'function') window.chuyenSubTabHangHoa('PENDING');
+    else if (typeof window.chuyenTab === 'function') window.chuyenTab('hangHoa');
+    setTimeout(() => {
+      if (typeof window.moModalTaoAnhBaoCaoPending === 'function') window.moModalTaoAnhBaoCaoPending();
+    }, 450);
+  };
+
+  function kiemTraNhacChupPendingAttemptFte() {
+    let u = window.currentUser;
+    if (!u) { try { u = JSON.parse(localStorage.getItem('KV2_LOGGED_USER') || 'null'); } catch (e) {} }
+    if (!u || !u.role || String(u.role).toUpperCase() === 'RIDER') return;
+    if (Date.now() < _paRemindSnoozeUntilMs) return;
+
+    const modalEl = document.getElementById('modalNhacBaoCaoPendingAttempt');
+    if (modalEl && modalEl.classList.contains('show')) return;
+
+    const vn = layGioVnHienTaiClient();
+    const mins = vn.hour * 60 + vn.minute;
+    let shiftKey = '';
+    if (mins >= 13 * 60 + 30 && mins <= 14 * 60 + 15) shiftKey = 'COT1';
+    else if (mins >= 17 * 60 + 30 && mins <= 18 * 60 + 15) shiftKey = 'COT2';
+    if (!shiftKey) return;
+
+    try {
+      if (localStorage.getItem(`KV2_PA_REMIND_DONE_${vn.isoDay}_${shiftKey}`) === '1') return;
+    } catch (e) {}
+
+    window.hienPopupNhacPendingAttempt(shiftKey, vn.hhmm, false);
+  }
+
+  // Khởi chạy watcher nhắc Pending Attempt (mỗi 25s) + hỗ trợ deep-link từ Push Notification (?open=...)
+  setTimeout(() => {
+    kiemTraNhacChupPendingAttemptFte();
+    setInterval(kiemTraNhacChupPendingAttemptFte, 25000);
+    try {
+      const openParam = new URLSearchParams(window.location.search).get('open');
+      if (openParam === 'ghqd') setTimeout(() => window.moModalGhqd22h(), 1200);
+      else if (openParam === 'pendingReport') setTimeout(() => window.diChupBaoCaoPendingAttemptNgay(), 1200);
+      else if (openParam === 'weeklyOff' && typeof window.moModalDangKyLichTuanSauRider === 'function') {
+        setTimeout(() => window.moModalDangKyLichTuanSauRider(), 1400);
+      }
+    } catch (e) {}
+  }, 4500);
 })();

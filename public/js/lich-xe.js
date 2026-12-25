@@ -108,11 +108,14 @@ function khoiTaoGiaoDienLichXeDOM() {
             </div>
           </div>
           <div class="d-flex align-items-center flex-wrap gap-2">
-            <button type="button" class="btn btn-sm btn-primary fw-bold px-3 shadow-sm" id="btnAutoDownDataLichXe" onclick="window.batDauTuDongDownDataLichXe()">
-              <i class="bi bi-lightning-charge-fill text-warning me-1"></i>Đổ Data Lịch Xe (Tự động)
+            <button type="button" class="btn btn-sm btn-primary fw-bold px-3 shadow-sm" id="btnAutoDownDataLichXe" onclick="window.batDauTuDongDownDataLichXe(false)" title="Phương án 1: Cào API SPX full 52 cột (bảo toàn cột công thức BA). Nếu lỗi tự chuyển PA2 Extension.">
+              <i class="bi bi-lightning-charge-fill text-warning me-1"></i>Cập nhật Lịch Xe (API → Ext)
+            </button>
+            <button type="button" class="btn btn-xs btn-outline-warning text-dark py-1 px-2 fw-bold" style="font-size:0.74rem;" onclick="window.batDauTuDongDownDataLichXe(true)" title="Chủ động chạy Phương án 2 bằng Chrome Extension">
+              <i class="bi bi-puzzle-fill me-1"></i>PA2: Extension
             </button>
             <button type="button" class="btn btn-xs btn-outline-primary py-1 px-2 fw-semibold" style="font-size:0.74rem;" onclick="window.moModalCaiExtensionLichXe()">
-              <i class="bi bi-puzzle-fill me-1"></i>Cài Extension v${LICH_XE_EXT_VER}
+              <i class="bi bi-download me-1"></i>Cài Ext v${LICH_XE_EXT_VER}
             </button>
             <button type="button" class="btn btn-xs btn-outline-secondary py-1 px-2 fw-semibold" style="font-size:0.74rem;" onclick="window.toggleUploadLichXe()" id="btnToggleUploadLichXe">
               <i class="bi bi-chevron-down"></i> Up file thủ công
@@ -441,19 +444,23 @@ window.moModalCaiExtensionLichXe = function() {
 };
 
 
-window.batDauTuDongDownDataLichXe = function() {
-  if (typeof window.kiemTraQuyenSua === 'function' && !window.kiemTraQuyenSua('lichXe')) return;
+function khoiChayExtensionLichXePa2(fallbackReason = '') {
+  const btn = document.getElementById('btnAutoDownDataLichXe');
   const hasExt = document.documentElement.dataset.kv2SpxExt === '1';
   const ver = document.documentElement.dataset.kv2SpxExtVer || '';
   if (!hasExt || ver !== LICH_XE_EXT_VER) {
+    if (btn) btn.disabled = false;
+    if (fallbackReason) {
+      capNhatTienTrinhLichXe(100, `⚠️ PA1 (API SPX) lỗi: ${fallbackReason} — Máy chưa cài Extension v${LICH_XE_EXT_VER} để chạy PA2!`, 'bg-danger', true);
+    }
     window.moModalCaiExtensionLichXe();
     return;
   }
-
-  const btn = document.getElementById('btnAutoDownDataLichXe');
   if (btn) btn.disabled = true;
-
-  capNhatTienTrinhLichXe(5, `Đang khởi chạy đồng bộ ngầm SPX (Station: ${LICH_XE_CURRENT_STATION})...`, 'bg-primary', false);
+  const msg = fallbackReason
+    ? `⚠️ PA1 (API) lỗi (${fallbackReason}) → Tự động chuyển Phương án 2 (Extension Lịch Xe)...`
+    : `Đang chạy Phương án 2 (Extension) đồng bộ ngầm SPX (Station: ${LICH_XE_CURRENT_STATION})...`;
+  capNhatTienTrinhLichXe(12, msg, fallbackReason ? 'bg-warning text-dark' : 'bg-primary', false);
   window.postMessage({
     source: 'KV2_WEBAPP',
     type: 'KV2_SPX_START',
@@ -461,6 +468,49 @@ window.batDauTuDongDownDataLichXe = function() {
     currentStation: LICH_XE_CURRENT_STATION,
     statuses: LICH_XE_TARGET_STATUSES
   }, '*');
+}
+
+window.batDauTuDongDownDataLichXe = async function(forceExtension = false) {
+  if (typeof window.kiemTraQuyenSua === 'function' && !window.kiemTraQuyenSua('lichXe')) return;
+  if (forceExtension === true) {
+    khoiChayExtensionLichXePa2('');
+    return;
+  }
+
+  const btn = document.getElementById('btnAutoDownDataLichXe');
+  if (btn) btn.disabled = true;
+
+  let simPct = 10;
+  capNhatTienTrinhLichXe(simPct, `⚡ Phương án 1 (API SPX): Đang cào full 52 cột tại ${LICH_XE_CURRENT_STATION}...`, 'bg-primary', false);
+  const simTimer = setInterval(() => {
+    simPct = Math.min(78, simPct + (simPct < 45 ? 7 : 3));
+    capNhatTienTrinhLichXe(simPct, '⚡ Phương án 1 (API SPX): Đang đổ dữ liệu full file lên DATA OUTBOUND (giữ nguyên cột công thức BA)...', 'bg-primary', false);
+  }, 1600);
+
+  try {
+    const res = await fetch(`${window.API_BASE}/lich-xe/sync-api`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify({ includePickupStatuses: true })
+    });
+    const data = await res.json().catch(() => ({}));
+    clearInterval(simTimer);
+
+    if (!res.ok || !data.success) {
+      throw new Error(data.message || `HTTP ${res.status}`);
+    }
+
+    capNhatTienTrinhLichXe(92, 'Đang tính lại tải trọng (Kg) & danh sách xe từ DATA OUTBOUND...', 'bg-info', false);
+    await window.loadLichXeData(true);
+    const totalTxt = Number(data.totalOrders || 0).toLocaleString('vi-VN');
+    capNhatTienTrinhLichXe(100, `✅ [PA1 — API SPX] Hoàn tất! Đã cập nhật ${totalTxt} đơn (full 52 cột A→AZ, giữ nguyên cột BA).`, 'bg-success', true);
+    if (btn) btn.disabled = false;
+  } catch (err) {
+    clearInterval(simTimer);
+    console.warn('[Lịch Xe] PA1 API thất bại, chuyển PA2 Extension:', err.message);
+    khoiChayExtensionLichXePa2(err.message || 'Lỗi kết nối API');
+  }
 };
 
 // Nhận file trả về từ Extension cho luồng LICH_XE

@@ -444,35 +444,158 @@ function renderGroupZalo(list) {
   `;
 }
 
-// 3. RENDER TIỂU MỤC QUY ĐỊNH & GIỜ GIẤC
+// 3. RENDER TIỂU MỤC QUY ĐỊNH & GIỜ GIẤC (ĐỒNG BỘ TRỰC TIẾP TỪ SHEET QUY ĐỊNH & GIỜ GIẤC)
+function formatDongQuyDinhHtml(text, tone = 'info') {
+  const raw = String(text || '').trim();
+  if (!raw) return '';
+  const isDiemDanh = /giờ điểm danh|không pick|có pick/i.test(raw);
+  const isBackup = /^backup$/i.test(raw);
+  const isCam = /nghiêm cấm|tuyệt đối không/i.test(raw);
+  const isHv = /\bHV\b|high value/i.test(raw);
+
+  // Highlight mốc giờ (VD: 11h45, 11H40 - 12H15, 16h40, 20 đơn)
+  const highlightTime = (s) => escHubHtml(s).replace(
+    /(\b\d{1,2}[hH](?:\d{1,2})?(?:\s*[-–]\s*\d{1,2}[hH](?:\d{1,2})?)?\b)/g,
+    '<span class="badge bg-primary-subtle text-primary border border-primary-subtle font-monospace px-1">$1</span>'
+  );
+
+  if (isDiemDanh) {
+    const lines = raw.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+    const title = lines[0] || 'GIỜ ĐIỂM DANH';
+    const subLines = lines.slice(1);
+    return `
+      <div class="rounded-3 p-2 border border-primary bg-primary-subtle">
+        <div class="fw-bold text-primary mb-1" style="font-size:0.78rem;"><i class="bi bi-clock-fill me-1"></i>${escHubHtml(title)}</div>
+        ${subLines.map(l => `<div class="fw-semibold text-dark" style="font-size:0.8rem; line-height:1.45;">• ${highlightTime(l)}</div>`).join('')}
+      </div>`;
+  }
+
+  if (isBackup) {
+    return `
+      <div class="rounded-3 p-2 border border-warning bg-warning-subtle d-flex align-items-center justify-content-between gap-2">
+        <span class="fw-bold text-dark" style="font-size:0.78rem;"><i class="bi bi-shield-check text-warning-emphasis me-1"></i>BACKUP: Theo sự điều phối &amp; phân tuyến của FTE ca làm việc</span>
+      </div>`;
+  }
+
+  if (tone === 'rule') {
+    const boxCls = isCam
+      ? 'border-danger-subtle bg-danger-subtle'
+      : (isHv ? 'border-warning bg-warning-subtle' : 'border-success-subtle bg-light');
+    const iconHtml = isCam
+      ? '<i class="bi bi-ban-fill text-danger flex-shrink-0 mt-1"></i>'
+      : (isHv ? '<i class="bi bi-exclamation-diamond-fill text-danger flex-shrink-0 mt-1"></i>' : '<i class="bi bi-check-circle-fill text-success flex-shrink-0 mt-1"></i>');
+    return `
+      <div class="rounded-3 p-2 px-3 border ${boxCls} d-flex align-items-start gap-2" style="font-size:0.82rem; line-height:1.48;">
+        ${iconHtml}
+        <div class="${isCam ? 'fw-bold text-danger-emphasis' : 'fw-semibold text-dark'}">${highlightTime(raw)}</div>
+      </div>`;
+  }
+
+  return `
+    <div class="rounded-3 p-2 px-3 bg-light border d-flex align-items-start gap-2" style="font-size:0.81rem; line-height:1.45;">
+      <i class="bi bi-dot text-primary fs-5 lh-1 flex-shrink-0"></i>
+      <div class="text-dark fw-semibold">${highlightTime(raw)}</div>
+    </div>`;
+}
+
 function renderQuyDinh(list) {
   const container = document.getElementById('vungDuLieuThongTin');
   if (!container) return;
 
-  if (Array.isArray(list) && list.length > 0) {
-    container.innerHTML = `
-      <div class="card border-0 shadow-sm p-3 rounded-3 bg-white">
-        <h6 class="fw-bold text-primary mb-3"><i class="bi bi-journal-text me-1"></i>QUY ĐỊNH &amp; GIỜ GIẤC VẬN HÀNH KV2</h6>
-        <div class="d-flex flex-column gap-2">
-          ${list.map((q, i) => `
-            <div class="p-2.5 rounded-3 bg-light border" style="padding:10px 12px;">
-              <div class="fw-bold text-dark small">${i + 1}. ${escHubHtml(q.tieuDe || q.title || q.muc || 'Quy định')}</div>
-              <div class="small text-secondary mt-1" style="white-space: pre-line;">${escHubHtml(q.noiDung || q.content || q.chiTiet || '')}</div>
-            </div>
-          `).join('')}
-        </div>
-      </div>`;
-    return;
-  }
+  const fallbackStruct = {
+    cot1: [
+      'Có mặt ở kho chia hàng lúc 11h45',
+      'Kéo hàng ra quét lúc 12h40, quét xong quay về khu vực lấy hàng sót / trễ',
+      'GIỜ ĐIỂM DANH\nKHÔNG PICK: 11H40 - 12H\nCÓ PICK: 11H40 - 12H15',
+      'BACKUP'
+    ],
+    cot2: [
+      'Đối với những anh/chị không đi pick trưa lên kho lấy hàng lúc 11h - 11h45 tối đa 20 đơn theo tuyến chính COT2 ( nếu chưa có tuyến chính phải theo sự sắp xếp của FTE )',
+      'Kéo hàng ra quét lúc 16h40, quét xong quay về khu vực lấy hàng sót / trễ',
+      'GIỜ ĐIỂM DANH\nKHÔNG PICK: 15H30 - 16H\nCÓ PICK: 15H30 - 16H15',
+      'BACKUP'
+    ],
+    quyDinhChung: [
+      'Có mặt ở kho chia hàng đúng giờ quy định',
+      'Nghiêm cấm cầm hàng không có trạng thái ra khỏi kho dưới mọi hình thức',
+      'Nghiêm cấm tự ý vô lấy hàng return ( hàng trả ) khi không có sự điều phối của FTE',
+      'Nghiêm cấm giữ hàng / treo app / treo COD qua đêm',
+      'Đơn hàng HV khi FTE bàn giao phải quét/ gọi khách tại kho, nếu OH đưa lại tận tay FTE. Tuyệt đối không đưa hàng HV cho BACKUP',
+      'Nghiêm cấm tự ý chia hàng cho rider khu vực khác/ BACKUP khi không có sự điều phối của FTE'
+    ]
+  };
+
+  const st = cachedThongTinChung?.quyDinhStruct;
+  const hasSheetStruct = st && ((st.cot1 && st.cot1.length) || (st.cot2 && st.cot2.length) || (st.quyDinhChung && st.quyDinhChung.length));
+  const dataStruct = hasSheetStruct ? st : fallbackStruct;
 
   container.innerHTML = `
-    <div class="card border-0 shadow-sm p-3 rounded-3 bg-white small" style="line-height:1.5;">
-      <h6 class="fw-bold text-primary mb-2"><i class="bi bi-journal-text me-1"></i>QUY ĐỊNH &amp; GIỜ GIẤC VẬN HÀNH KV2</h6>
-      <div class="p-2 rounded bg-light border mb-2"><b>1. Khung giờ ca làm việc:</b><br>• <b>COT 1:</b> Giờ vào ca 11h40 – 12h00 (Pick cố định / Pick thế: đến 12h15).<br>• <b>COT 2:</b> Giờ vào ca 15h30 – 15h45 (Pick cố định / Pick thế: đến 16h15).</div>
-      <div class="p-2 rounded bg-light border mb-2"><b>2. Quy định đăng ký lịch OFF tuần sau:</b><br>• Cổng mở từ <b>Thứ 5 đến hết Thứ 7 (23:59)</b> hằng tuần.<br>• Giới hạn chuẩn <b>1 ngày OFF/tuần</b>; riêng <b>Quận 2 &amp; Quận 7</b> xét trùng theo <b>Phường Deli</b>.<br>• Nếu đăng ký sau Rider khác cùng phạm vi hoặc chọn ≥ 2 ngày, bắt buộc ghi rõ lý do + bằng chứng (nếu có).</div>
-      <div class="p-2 rounded bg-light border"><b>3. Quy định OFF đột xuất &amp; OFF Phép:</b><br>• Xin OFF trong ngày hoặc <b>OFF Phép</b> bắt buộc đính kèm ảnh minh chứng và lý do rõ ràng để FTE duyệt.</div>
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2 px-1">
+      <div>
+        <h6 class="fw-bold text-primary mb-0"><i class="bi bi-journal-check me-1"></i>QUY ĐỊNH &amp; GIỜ GIẤC VẬN HÀNH KV2</h6>
+        <div class="small text-muted" style="font-size:0.75rem;">
+          ${hasSheetStruct ? '✅ Đang đồng bộ trực tiếp từ Sheet <b>QUY ĐỊNH &amp; GIỜ GIẤC</b>' : 'Hiển thị bản chuẩn KV2'}
+        </div>
+      </div>
+      <button type="button" class="btn btn-xs btn-outline-primary bg-white fw-bold py-1 px-2" style="font-size:0.74rem;" onclick="cachedThongTinChung=null; currentSubTabThongTin='quyDinh'; loadThongTinChungData();">
+        <i class="bi bi-arrow-clockwise me-1"></i>Làm mới từ Sheet
+      </button>
+    </div>
+
+    <div class="row g-3 mb-3">
+      <!-- CA COT 1 -->
+      <div class="col-12 col-lg-6">
+        <div class="card border-0 shadow-sm rounded-4 h-100 overflow-hidden bg-white">
+          <div class="px-3 py-2 text-white fw-bold d-flex align-items-center justify-content-between" style="background: linear-gradient(135deg, #2563eb, #1d4ed8);">
+            <span><i class="bi bi-sun-fill text-warning me-2"></i>GIỜ GIẤC CA COT 1</span>
+            <span class="badge bg-white text-primary font-monospace" style="font-size:0.7rem;">Ca Sáng / Trưa</span>
+          </div>
+          <div class="p-3 d-flex flex-column gap-2">
+            ${(dataStruct.cot1 || []).map(item => formatDongQuyDinhHtml(item, 'cot1')).join('')}
+          </div>
+        </div>
+      </div>
+
+      <!-- CA COT 2 -->
+      <div class="col-12 col-lg-6">
+        <div class="card border-0 shadow-sm rounded-4 h-100 overflow-hidden bg-white">
+          <div class="px-3 py-2 text-white fw-bold d-flex align-items-center justify-content-between" style="background: linear-gradient(135deg, #0f766e, #0d9488);">
+            <span><i class="bi bi-moon-stars-fill text-warning me-2"></i>GIỜ GIẤC CA COT 2</span>
+            <span class="badge bg-white text-success font-monospace" style="font-size:0.7rem;">Ca Chiều / Tối</span>
+          </div>
+          <div class="p-3 d-flex flex-column gap-2">
+            ${(dataStruct.cot2 || []).map(item => formatDongQuyDinhHtml(item, 'cot2')).join('')}
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- QUY ĐỊNH CHUNG BẮT BUỘC -->
+    <div class="card border-0 shadow-sm rounded-4 overflow-hidden bg-white mb-3">
+      <div class="px-3 py-2 text-white fw-bold d-flex align-items-center justify-content-between" style="background: linear-gradient(135deg, #b91c1c, #dc2626);">
+        <span><i class="bi bi-shield-exclamation text-warning me-2"></i>QUY ĐỊNH CHUNG — BẮT BUỘC TUÂN THỦ</span>
+        <span class="badge bg-warning text-dark font-monospace" style="font-size:0.7rem;">${(dataStruct.quyDinhChung || []).length} điều</span>
+      </div>
+      <div class="p-3 d-flex flex-column gap-2">
+        ${(dataStruct.quyDinhChung || []).map(item => formatDongQuyDinhHtml(item, 'rule')).join('')}
+      </div>
+    </div>
+
+    <!-- TÓM TẮT NHANH QUY ĐỊNH LỊCH OFF TUẦN -->
+    <div class="card border-0 shadow-sm rounded-4 p-3 bg-white small" style="line-height:1.5; border-left: 4px solid #2563eb !important;">
+      <div class="fw-bold text-primary mb-1"><i class="bi bi-calendar2-week-fill me-1"></i>Lưu ý Đăng ký Lịch OFF &amp; OFF Phép trên Web KV2:</div>
+      <div class="text-dark">
+        • <b>Cổng đăng ký lịch tuần sau:</b> mở từ <b>Thứ 5 → hết Thứ 7 (23:59)</b> hằng tuần (chuẩn <b>1 ngày OFF/tuần</b>; Q2 &amp; Q7 xét trùng theo Phường Deli).<br>
+        • <b>OFF PHÉP (Phép năm):</b> Nếu đã đăng ký nghỉ trên App Rider thì chọn loại hình <b>OFF PHÉP</b> (gửi tự do bất kỳ ngày nào, không phụ thuộc ngày mở cổng, đính kèm ảnh chụp App Rider).
+      </div>
     </div>`;
 }
+
+window.moNhanhThongTinSubTab = function(subTab) {
+  currentSubTabThongTin = subTab || 'quyDinh';
+  if (typeof window.chuyenTab === 'function') window.chuyenTab('thongTinRider');
+  setTimeout(() => chuyenSubTabThongTin(currentSubTabThongTin), 120);
+};
 
 // HÀM MỞ PHÓNG TO QR RA GIỮA MÀN HÌNH
 function phongToQR(tenNhom, qrSrc, linkUrl) {

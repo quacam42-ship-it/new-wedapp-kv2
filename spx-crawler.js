@@ -1,0 +1,739 @@
+// ================= MODULE SPX API CRAWLER DÙNG CHUNG (NODE.JS) =================
+// Dùng cho:
+//  1. Phương án 1 Đổi Des (HCA HCB LH - 52 cột đầy đủ như Export Extension)
+//  2. Phương án 1 Lịch Xe (DATA OUTBOUND - 52 cột A:AZ, giữ nguyên công thức cột BA LUỒNG XE)
+//  3. Export & Recheck Giữ Hàng Qua Đêm 22h (DATA GHQĐ - Delivering & OnHold tại 52-HCM SDD-01 Hub)
+
+const SPX_TRACKING_SEARCH_URL = 'https://spx.shopee.vn/api/fleet_order/order/tracking_list/search';
+const SPX_DISPLAY_STATUS_URL = 'https://spx.shopee.vn/api/fleet_order/admin/order/display_status_list?scenes=1,2';
+const DEFAULT_STATION_ID = '4232'; // 52-HCM SDD-01 Hub
+const DEFAULT_STATION_NAME = '52-HCM SDD-01 Hub';
+
+const DEFAULT_STATUS_MAP = {
+  '0': 'Created',
+  '1': 'LMHub_Received',
+  '2': 'Delivering',
+  '4': 'Delivered',
+  '5': 'OnHold',
+  '8': 'Lost',
+  '10': 'Return_LMHub_Received',
+  '11': 'Return_Delivering',
+  '12': 'Return_Delivered',
+  '13': 'Return_OnHold',
+  '14': 'Cancelled',
+  '39': 'FMHub_Pickup_Done',
+  '40': 'FMHub_Pickup_Handedover',
+  '42': 'FMHub_Received',
+  '43': 'FMHub_Packing',
+  '44': 'FMHub_Packed',
+  '45': 'FMHub_Transporting',
+  '210': 'LMHub_Packing',
+  '211': 'LMHub_Packed',
+  '212': 'LMHub_Transporting',
+  '591': 'FMhub_Pickup_Handedover_to_Station',
+  '930': 'LMHub_LHUnloaded'
+};
+
+// 5 trạng thái Đổi Des (khớp 100% logic Extension)
+const DOI_DES_STATUS_CODES = ['39', '1', '40', '930', '591'];
+
+// 7 trạng thái Outbound Lịch Xe + 4 trạng thái Pickup/Unloaded (union đầy đủ cho DATA OUTBOUND)
+const LICH_XE_7_STATUS_CODES = ['42', '44', '43', '1', '211', '210', '10'];
+const LICH_XE_FULL_STATUS_CODES = ['42', '44', '43', '1', '211', '210', '10', '39', '40', '930', '591'];
+
+// 2 trạng thái Giữ Hàng Qua Đêm (Delivering=2, OnHold=5)
+const GHQD_STATUS_CODES = ['2', '5'];
+
+// Chính xác 52 cột A..AZ của file Export SPX (KHÔNG đụng cột BA = LUỒNG XE!)
+const SPX_EXPORT_HEADERS_52 = [
+  'Order ID',                       // 0  A
+  'SLS Tracking Number',            // 1  B
+  'Shopee Order SN',                // 2  C
+  'Sort Code Name',                 // 3  D
+  'Ward Name',                      // 4  E
+  'Location Type',                  // 5  F
+  'Driver ID',                      // 6  G
+  'Driver Name',                    // 7  H
+  'Driver Phone',                   // 8  I
+  'Received Time',                  // 9  J
+  'Current Station Received Time',  // 10 K
+  'Delivering Time',                // 11 L
+  'Delivered Time',                 // 12 M
+  'OnHold Time',                    // 13 N
+  'OnHoldReason',                   // 14 O
+  'Reschedule Date',                // 15 P
+  'Status',                         // 16 Q
+  'Reject remark',                  // 17 R
+  'COD Amount',                     // 18 S
+  'Manifest Number',                // 19 T
+  'Order Account',                  // 20 U
+  'Total of On Hold Times',         // 21 V
+  'Reschedule Time',                // 22 W
+  'Delivery Attempts',              // 23 X
+  'Bulky Type',                     // 24 Y
+  'SLA Target Date',                // 25 Z
+  'Time to SLA',                    // 26 AA
+  'Payment Method',                 // 27 AB
+  'Current Station',                // 28 AC
+  'Shop ID',                        // 29 AD
+  'Shop Category',                  // 30 AE
+  'High Value',                     // 31 AF
+  'Co-Check',                       // 32 AG
+  'Zone ID',                        // 33 AH
+  'Zone',                           // 34 AI
+  'Destination Station',            // 35 AJ
+  'Next Station',                   // 36 AK
+  'Pickup Station',                 // 37 AL
+  'Driver Contract Type',           // 38 AM
+  'Collected Time',                 // 39 AN
+  'Transported to sp time',         // 40 AO
+  'SLA Tag',                        // 41 AP
+  'Allow Partial Delivery',         // 42 AQ
+  'Partial Delivery Tag',           // 43 AR
+  'Specical Dg Type',               // 44 AS
+  'Damaged Tag',                    // 45 AT
+  'Return Destination',             // 46 AU
+  'Chargeable Weight',              // 47 AV
+  'Cache Type',                     // 48 AW
+  'Exchange Tag',                   // 49 AX
+  'Input Weight(Kg)',               // 50 AY
+  'DELI SORTCODE'                   // 51 AZ
+];
+
+// 19 cột tab DATA GHQĐ (A:S) — Cột R & S là Note FTE theo dõi (luôn bảo toàn!)
+const GHQD_HEADERS_19 = [
+  'Mã Đơn (Order ID)',              // 0  A
+  'Zone ID',                        // 1  B
+  'Phường / Địa Chỉ',               // 2  C
+  'Loại Địa Chỉ',                   // 3  D
+  'Mã Rider',                       // 4  E
+  'Tên Rider',                      // 5  F
+  'Trạm Hiện Tại',                  // 6  G
+  'Giờ Nhập Trạm',                  // 7  H
+  'Giờ Delivering',                 // 8  I
+  'Giờ OnHold',                     // 9  J
+  'Lý Do OnHold',                   // 10 K
+  'High Value',                     // 11 L
+  'Trạng Thái Lúc 22h',             // 12 M
+  'Ngày Chốt GHQĐ',                 // 13 N
+  'Trạng Thái Recheck Mới Nhất',    // 14 O
+  'Kết Quả Recheck',                // 15 P
+  'Giờ Recheck',                    // 16 Q
+  'Note FTE Theo Dõi',              // 17 R (BẢO TOÀN)
+  'FTE Cập Nhật Note'               // 18 S (BẢO TOÀN)
+];
+
+const COUNT_PER_PAGE = 1000;
+const SAFE_STATUS_LIMIT = 9500;
+const MIN_TIME_SPLIT_SEC = 1800;
+const MAX_RETRIES = 10;
+
+// Global request pacer để tránh burst làm SGW trả 403/90309999
+let _nextSpxSlotMs = 0;
+async function reserveSpxSlot(minGapMs = 200) {
+  const now = Date.now();
+  const scheduled = Math.max(now, _nextSpxSlotMs);
+  _nextSpxSlotMs = scheduled + minGapMs;
+  const waitMs = scheduled - now;
+  if (waitMs > 0) await new Promise(r => setTimeout(r, waitMs));
+}
+function backoffSpxPacer(pauseMs = 1100) {
+  const target = Date.now() + pauseMs;
+  if (target > _nextSpxSlotMs) _nextSpxSlotMs = target;
+}
+
+let _cachedStatusMap = null;
+let _cachedStatusMapTs = 0;
+
+function sleep(ms) {
+  return new Promise(r => setTimeout(r, ms));
+}
+
+function formatTsVN(ts) {
+  if (!ts) return '';
+  let n = Number(ts);
+  if (!Number.isFinite(n) || n <= 0) return '';
+  if (n > 1e10) n = Math.floor(n / 1000);
+  try {
+    const dt = new Date(n * 1000);
+    if (isNaN(dt.getTime())) return '';
+    const parts = new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Asia/Ho_Chi_Minh',
+      year: 'numeric', month: '2-digit', day: '2-digit',
+      hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false
+    }).formatToParts(dt);
+    const p = {};
+    parts.forEach(x => { p[x.type] = x.value; });
+    return `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}:${p.second}`;
+  } catch (e) {
+    return '';
+  }
+}
+
+function getNowVNFormatted() {
+  const now = new Date();
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false
+  }).formatToParts(now);
+  const p = {};
+  parts.forEach(x => { p[x.type] = x.value; });
+  return {
+    ngayVN: `${p.day}/${p.month}/${p.year}`,
+    isoDay: `${p.year}-${p.month}-${p.day}`,
+    fullTime: `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}:${p.second}`,
+    hhmmss: `${p.hour}:${p.minute}:${p.second}`
+  };
+}
+
+function isRateLimitSpx(httpStatus, json) {
+  if (httpStatus === 429) return true;
+  if (json && typeof json === 'object') {
+    if (Number(json.retcode) === 100310002) return true;
+    if (httpStatus === 403 && (Number(json.error) === 90309999 || json.is_login === true || Number(json.action_type) === 2)) {
+      return true;
+    }
+    const msg = String(json.message || json.msg || '').toLowerCase();
+    if (msg.includes('too many') || msg.includes('rate limit') || msg.includes('busy')) return true;
+  }
+  return false;
+}
+
+function isAuthExpiredSpx(httpStatus, json) {
+  if (isRateLimitSpx(httpStatus, json)) return false;
+  if (httpStatus === 401 || httpStatus === 403) return true;
+  if (json && typeof json === 'object') {
+    const rc = Number(json.retcode);
+    const msg = String(json.message || json.msg || '').toLowerCase();
+    if ([-1, 10001, 10002, 401, 403, 90001].includes(rc)) return true;
+    if (msg.includes('login') || msg.includes('unauth') || msg.includes('token') || msg.includes('session')) return true;
+  }
+  return false;
+}
+
+function buildSpxHeaders(cookie, csrfToken) {
+  const tok = String(csrfToken || '').trim();
+  return {
+    'Accept': 'application/json, text/plain, */*',
+    'Accept-Language': 'vi-VN,vi;q=0.9,en-US;q=0.8,en;q=0.7',
+    'Content-Type': 'application/json;charset=UTF-8',
+    'Cookie': String(cookie || '').trim(),
+    'X-Requested-With': 'XMLHttpRequest',
+    'X-CSRFToken': tok,
+    'spx-csrf-token': tok,
+    'Origin': 'https://spx.shopee.vn',
+    'Referer': 'https://spx.shopee.vn/',
+    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
+  };
+}
+
+async function readSpxCredentialsFromSheet(sheets, spreadsheetId) {
+  const res = await sheets.spreadsheets.values.get({
+    spreadsheetId,
+    range: "'RAW COOKIE'!B1:B3"
+  });
+  const vals = res.data.values || [];
+  const cookie = String(vals[0]?.[0] || '').trim();
+  const csrfToken = String(vals[1]?.[0] || '').trim();
+  const stationId = String(vals[2]?.[0] || DEFAULT_STATION_ID).trim() || DEFAULT_STATION_ID;
+  if (!cookie) {
+    const err = new Error('Chưa có Cookie SPX trong tab RAW COOKIE!B1 — vui lòng lấy Cookie mới hoặc dùng Extension.');
+    err.code = 'NO_COOKIE';
+    throw err;
+  }
+  return { cookie, csrfToken, stationId };
+}
+
+async function spxPostWithRetry(payload, headers, maxRetries = MAX_RETRIES) {
+  let lastErr = 'Lỗi kết nối SPX API';
+  for (let attempt = 0; attempt < maxRetries; attempt++) {
+    await reserveSpxSlot(200);
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 35000);
+      let resp;
+      try {
+        resp = await fetch(SPX_TRACKING_SEARCH_URL, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify(payload),
+          signal: controller.signal
+        });
+      } finally {
+        clearTimeout(timer);
+      }
+
+      const rawText = await resp.text();
+      let json = null;
+      try { json = JSON.parse(rawText); } catch (e) {}
+
+      if (isRateLimitSpx(resp.status, json)) {
+        lastErr = `SPX/SGW giới hạn tần suất (HTTP ${resp.status})`;
+        backoffSpxPacer(1000);
+        const delay = Math.min(800 * Math.pow(1.42, attempt), 7500) + Math.floor(Math.random() * 400);
+        await sleep(delay);
+        continue;
+      }
+
+      if (isAuthExpiredSpx(resp.status, json)) {
+        const err = new Error('Cookie SPX trong RAW COOKIE đã hết hạn — hãy lấy Cookie mới hoặc chuyển sang Phương án 2 (Extension)!');
+        err.code = 'COOKIE_EXPIRED';
+        throw err;
+      }
+
+      if (resp.status === 200 && json && typeof json === 'object') {
+        if (json.retcode === 0 || (json.retcode === undefined && json.code === 0)) {
+          return json;
+        }
+        lastErr = `SPX trả lỗi retcode=${json.retcode}: ${json.message || json.msg || ''}`;
+      } else {
+        lastErr = `SPX HTTP ${resp.status}`;
+      }
+    } catch (e) {
+      if (e && e.code === 'COOKIE_EXPIRED') throw e;
+      lastErr = e.name === 'AbortError' ? 'SPX API timeout (35s)' : (e.message || String(e));
+    }
+    await sleep(Math.min(700 * (attempt + 1), 4000) + Math.floor(Math.random() * 250));
+  }
+  const err = new Error(lastErr);
+  err.code = 'SPX_API_FAILED';
+  throw err;
+}
+
+async function fetchStatusMapSpx(headers) {
+  if (_cachedStatusMap && (Date.now() - _cachedStatusMapTs < 30 * 60 * 1000)) {
+    return _cachedStatusMap;
+  }
+  const merged = { ...DEFAULT_STATUS_MAP };
+  try {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      await reserveSpxSlot(200);
+      const resp = await fetch(SPX_DISPLAY_STATUS_URL, { method: 'GET', headers });
+      const text = await resp.text();
+      let json = null;
+      try { json = JSON.parse(text); } catch (e) {}
+      if (resp.status === 200 && json && json.data && Array.isArray(json.data.list) && json.data.list[0]) {
+        const dMap = json.data.list[0].display_status_map || {};
+        Object.entries(dMap).forEach(([name, code]) => {
+          merged[String(code)] = name;
+        });
+        _cachedStatusMap = merged;
+        _cachedStatusMapTs = Date.now();
+        return merged;
+      }
+      if (isRateLimitSpx(resp.status, json)) {
+        await sleep(900 * (attempt + 1));
+        continue;
+      }
+      break;
+    }
+  } catch (e) {}
+  return merged;
+}
+
+function extractHighValueFlag(item) {
+  for (const k of ['is_high_value', 'high_value_flag', 'high_value', 'hv', 'is_hv', 'hv_flag', 'is_hv_order']) {
+    const v = item[k];
+    if (v !== undefined && v !== null && v !== '') {
+      const s = String(v).trim().toLowerCase();
+      if (v === true || s === '1' || s === 'true' || s === 'yes' || s === 'y') return true;
+      if (v === false || s === '0' || s === 'false' || s === 'no' || s === 'n') return false;
+    }
+  }
+  const services = item.services || item.service_list || item.order_services || [];
+  if (Array.isArray(services)) {
+    for (const srv of services) {
+      const txt = typeof srv === 'object' ? `${srv.name || ''} ${srv.code || ''}` : String(srv || '');
+      if (/\bHV\b|HIGH[\s_]?VALUE/i.test(txt)) return true;
+    }
+  }
+  const tags = item.tags || item.order_tags || item.marks || [];
+  if (Array.isArray(tags)) {
+    for (const t of tags) {
+      if (String(t || '').toUpperCase().includes('HV')) return true;
+    }
+  }
+  return false;
+}
+
+function extractSortCode(item) {
+  for (const k of ['sort_code_name', 'sort_code', 'sorting_code', 'destination_sort_code', 'target_sort_code', 'dest_sort_code', 'next_sort_code']) {
+    if (item[k]) return String(item[k]).trim();
+  }
+  return '';
+}
+
+function extractNextStation(item) {
+  for (const k of ['next_station_name', 'next_station', 'target_station_name', 'to_station_name']) {
+    if (item[k]) return String(item[k]).trim();
+  }
+  return '';
+}
+
+function resolveStatusText(item, statusMap) {
+  const raw = item.order_status !== undefined && item.order_status !== null ? item.order_status : item.status;
+  if (raw === undefined || raw === null || raw === '') return String(item.display_status || '');
+  const key = String(raw);
+  return (statusMap && statusMap[key]) || DEFAULT_STATUS_MAP[key] || String(item.display_status || key);
+}
+
+function mapSpxItemToRow52(item, statusMap) {
+  const sid = String(item.shipment_id || item.tracking_number || item.sls_tracking_number || '').trim();
+  const sls = String(item.sls_tracking_number || sid).trim();
+  const isHv = extractHighValueFlag(item);
+  const weightRaw = item.chargeable_weight ?? item.weight ?? item.charge_weight ?? '';
+  const weightNum = (weightRaw !== '' && weightRaw !== null && weightRaw !== undefined && !isNaN(Number(weightRaw)))
+    ? Number(weightRaw)
+    : '';
+  const inputWeightRaw = item.input_weight ?? weightNum;
+  const inputWeightNum = (inputWeightRaw !== '' && inputWeightRaw !== null && inputWeightRaw !== undefined && !isNaN(Number(inputWeightRaw)))
+    ? Number(inputWeightRaw)
+    : '';
+  const codRaw = item.cod_amount ?? item.cod ?? '';
+  const codVal = (codRaw !== '' && codRaw !== null && codRaw !== undefined && !isNaN(Number(codRaw))) ? Number(codRaw) : '';
+
+  const orderAccMap = { 21: 'Marketplace Same Day', 1: 'Marketplace', 2: 'Open Platform' };
+  const orderAcc = item.order_account_name || orderAccMap[Number(item.order_account)] || (item.order_account ?? '');
+
+  const payMap = { 1: 'COD', 2: 'Non-COD', 0: 'Non-COD' };
+  const payMethod = item.payment_method_name || (item.cod_amount > 0 ? 'COD' : (payMap[Number(item.payment_method)] || ''));
+
+  const zoneId = String(item.zone_id || item.zone_code || '').trim();
+  const zoneName = String(item.zone_name || zoneId).trim();
+  const statusText = resolveStatusText(item, statusMap);
+
+  return [
+    sid,                                                                 // 0  A  Order ID
+    sls,                                                                 // 1  B  SLS Tracking Number
+    String(item.shopee_order_sn || ''),                                  // 2  C  Shopee Order SN
+    extractSortCode(item),                                               // 3  D  Sort Code Name
+    String(item.lowest_buyer_address_name || item.ward_name || ''),      // 4  E  Ward Name
+    String(item.location_type || ''),                                    // 5  F  Location Type
+    item.driver_id !== undefined && item.driver_id !== null && String(item.driver_id) !== '' ? item.driver_id : 0, // 6 G Driver ID
+    String(item.driver_name || ''),                                      // 7  H  Driver Name
+    String(item.driver_phone || ''),                                     // 8  I  Driver Phone
+    formatTsVN(item.receive_time),                                       // 9  J  Received Time
+    formatTsVN(item.current_station_received_time || item.receive_time), // 10 K  Current Station Received Time
+    formatTsVN(item.delivering_time),                                    // 11 L  Delivering Time
+    formatTsVN(item.delivered_time),                                     // 12 M  Delivered Time
+    formatTsVN(item.on_hold_time),                                       // 13 N  OnHold Time
+    String(item.on_hold_reason || 'Normal'),                             // 14 O  OnHoldReason
+    formatTsVN(item.reschedule_time_start || item.reschedule_date),      // 15 P  Reschedule Date
+    statusText,                                                          // 16 Q  Status
+    String(item.reject_remark || ''),                                    // 17 R  Reject remark
+    codVal,                                                              // 18 S  COD Amount
+    String(item.manifest_no || item.manifest_number || ''),              // 19 T  Manifest Number
+    String(orderAcc),                                                    // 20 U  Order Account
+    item.on_hold_times ? Number(item.on_hold_times) : '',                // 21 V  Total of On Hold Times
+    String(item.reschedule_time || '/'),                                 // 22 W  Reschedule Time
+    Number(item.delivery_attempts || 0),                                 // 23 X  Delivery Attempts
+    String(item.bulky_type__desc || item.bulky_type_desc || 'N/A'),      // 24 Y  Bulky Type
+    item.sla_target_time ? formatTsVN(item.sla_target_time) : 'Pending', // 25 Z  SLA Target Date
+    String(item.time_to_sla || ''),                                      // 26 AA Time to SLA
+    String(payMethod),                                                   // 27 AB Payment Method
+    String(item.current_station_name || item.station_name || ''),        // 28 AC Current Station
+    item.shop_id ?? '',                                                  // 29 AD Shop ID
+    String(item.shop_category_label || 'COMMON'),                        // 30 AE Shop Category
+    isHv ? 'Y' : 'N',                                                    // 31 AF High Value
+    item.mutual_check ? 'YES' : 'NO',                                    // 32 AG Co-Check
+    zoneId,                                                              // 33 AH Zone ID
+    zoneName,                                                            // 34 AI Zone
+    String(item.station_name || item.dest_station_name || ''),           // 35 AJ Destination Station
+    extractNextStation(item),                                            // 36 AK Next Station
+    String(item.pickup_station_name || item.origin_station_name || ''),  // 37 AL Pickup Station
+    String(item.driver_contract_type || ''),                             // 38 AM Driver Contract Type
+    formatTsVN(item.collected_time || item.pickup_time),                 // 39 AN Collected Time
+    formatTsVN(item.transported_sp_time),                                // 40 AO Transported to sp time
+    String(item.sla_tag || 'Normal'),                                    // 41 AP SLA Tag
+    item.is_allow_partial_delivery ? 'YES' : 'NO',                       // 42 AQ Allow Partial Delivery
+    item.is_partial_delivery ? 'YES' : 'NO',                             // 43 AR Partial Delivery Tag
+    Number(item.order_dg_type) === 1 ? 'Non-DG' : String(item.order_dg_type || 'Non-DG'), // 44 AS Specical Dg Type
+    String(item.damaged_tag || ''),                                      // 45 AT Damaged Tag
+    item.return_dest_station_id || item.return_dest_station_name || '',  // 46 AU Return Destination
+    weightNum,                                                           // 47 AV Chargeable Weight
+    Number(item.cache_type) === 1 ? 'Non-Cache Booking' : String(item.cache_type || ''), // 48 AW Cache Type
+    String(item.exchange_tag || ''),                                     // 49 AX Exchange Tag
+    inputWeightNum,                                                      // 50 AY Input Weight(Kg)
+    String(item.deli_sort_code || '')                                    // 51 AZ DELI SORTCODE
+  ];
+}
+
+async function crawlStatusSliceItems(statusCode, stationId, headers, createTime = null) {
+  const payloadP1 = {
+    order_status: String(statusCode),
+    count: COUNT_PER_PAGE,
+    page_no: 1
+  };
+  if (stationId) payloadP1.current_station_ids = String(stationId);
+  if (createTime) payloadP1.create_time = createTime;
+
+  const res1 = await spxPostWithRetry(payloadP1, headers);
+  const data1 = res1.data || {};
+  const total = Number(data1.total || 0);
+  const list1 = data1.list || data1.orders || [];
+  if (total === 0) return [];
+
+  // Tự động chia nhỏ khoảng create_time nếu vượt giới hạn phân trang 10.000 của SPX
+  if (total > SAFE_STATUS_LIMIT) {
+    let ranges = [];
+    if (!createTime) {
+      const nowTs = Math.floor(Date.now() / 1000);
+      const t1 = nowTs - 86400;
+      const t3 = nowTs - 3 * 86400;
+      const t7 = nowTs - 7 * 86400;
+      const t30 = nowTs - 30 * 86400;
+      ranges = [
+        `${t1},${nowTs}`,
+        `${t3},${t1 - 1}`,
+        `${t7},${t3 - 1}`,
+        `${t30},${t7 - 1}`,
+        `0,${t30 - 1}`
+      ];
+    } else {
+      const parts = String(createTime).split(',').map(Number);
+      if (parts.length === 2 && (parts[1] - parts[0]) >= MIN_TIME_SPLIT_SEC) {
+        const mid = Math.floor((parts[0] + parts[1]) / 2);
+        ranges = [`${parts[0]},${mid}`, `${mid + 1},${parts[1]}`];
+      }
+    }
+    if (ranges.length > 0) {
+      const combined = [];
+      for (const rng of ranges) {
+        const sub = await crawlStatusSliceItems(statusCode, stationId, headers, rng);
+        combined.push(...sub);
+      }
+      return combined;
+    }
+  }
+
+  const allItems = [...list1];
+  const maxPages = Math.min(Math.ceil(total / COUNT_PER_PAGE), 10);
+  if (maxPages > 1) {
+    const pages = [];
+    for (let p = 2; p <= maxPages; p++) pages.push(p);
+    // Chạy theo đợt 3 trang song song để vừa nhanh vừa không bị SGW chặn
+    for (let i = 0; i < pages.length; i += 3) {
+      const batch = pages.slice(i, i + 3);
+      const results = await Promise.all(batch.map(pNo => {
+        const pl = { ...payloadP1, page_no: pNo };
+        return spxPostWithRetry(pl, headers).then(r => (r.data?.list || r.data?.orders || []));
+      }));
+      results.forEach(arr => allItems.push(...arr));
+    }
+  }
+  return allItems;
+}
+
+/**
+ * Cào đầy đủ 52 cột SPX Export (A:AZ) cho danh sách status codes tại trạm
+ */
+async function crawlFull52ByStatuses({ sheets, spreadsheetId, statusCodes, stationIdOverride }) {
+  const creds = await readSpxCredentialsFromSheet(sheets, spreadsheetId);
+  const stationId = stationIdOverride !== undefined ? stationIdOverride : creds.stationId;
+  const headers = buildSpxHeaders(creds.cookie, creds.csrfToken);
+  const statusMap = await fetchStatusMapSpx(headers);
+
+  const uniqueById = new Map();
+  const statusBreakdown = {};
+
+  for (const stCode of statusCodes) {
+    const items = await crawlStatusSliceItems(stCode, stationId, headers);
+    for (const it of items) {
+      const sid = String(it.shipment_id || it.tracking_number || it.sls_tracking_number || '').trim().toUpperCase();
+      if (!sid || uniqueById.has(sid)) continue;
+      const row52 = mapSpxItemToRow52(it, statusMap);
+      uniqueById.set(sid, row52);
+      const stTxt = row52[16] || String(stCode);
+      statusBreakdown[stTxt] = (statusBreakdown[stTxt] || 0) + 1;
+    }
+  }
+
+  const rows = Array.from(uniqueById.values());
+  return {
+    headers: SPX_EXPORT_HEADERS_52,
+    rows,
+    total: rows.length,
+    statusBreakdown,
+    stationId: stationId || DEFAULT_STATION_ID
+  };
+}
+
+/**
+ * Cào dữ liệu Giữ Hàng Qua Đêm (Delivering=2, OnHold=5) tại 52-HCM SDD-01 Hub (4232)
+ */
+async function crawlGhqdOrders({ sheets, spreadsheetId, stationIdOverride = DEFAULT_STATION_ID }) {
+  const creds = await readSpxCredentialsFromSheet(sheets, spreadsheetId);
+  const stationId = stationIdOverride || creds.stationId || DEFAULT_STATION_ID;
+  const headers = buildSpxHeaders(creds.cookie, creds.csrfToken);
+  const statusMap = await fetchStatusMapSpx(headers);
+  const vn = getNowVNFormatted();
+
+  const uniqueMap = new Map();
+  for (const stCode of GHQD_STATUS_CODES) {
+    const items = await crawlStatusSliceItems(stCode, stationId, headers);
+    for (const it of items) {
+      const sid = String(it.shipment_id || it.tracking_number || it.sls_tracking_number || '').trim().toUpperCase();
+      if (!sid || uniqueMap.has(sid)) continue;
+      const stTxt = resolveStatusText(it, statusMap);
+      uniqueMap.set(sid, {
+        orderId: sid,
+        zoneId: String(it.zone_id || it.zone_code || '').trim(),
+        wardName: String(it.lowest_buyer_address_name || it.ward_name || '').trim(),
+        locationType: String(it.location_type || '').trim(),
+        driverId: String(it.driver_id || '').trim(),
+        driverName: String(it.driver_name || '').trim(),
+        currentStation: String(it.current_station_name || it.station_name || DEFAULT_STATION_NAME).trim(),
+        receivedTime: formatTsVN(it.current_station_received_time || it.receive_time),
+        deliveringTime: formatTsVN(it.delivering_time),
+        onHoldTime: formatTsVN(it.on_hold_time),
+        onHoldReason: String(it.on_hold_reason || '').trim(),
+        highValue: extractHighValueFlag(it) ? 'YES' : 'NO',
+        status22h: stTxt,
+        ngayChot: vn.ngayVN
+      });
+    }
+  }
+
+  // Sắp xếp: Delivering lên trước, sau đó High Value, sau đó theo tên Rider & Zone
+  const list = Array.from(uniqueMap.values()).sort((a, b) => {
+    const aDel = a.status22h.toLowerCase() === 'delivering' ? 0 : 1;
+    const bDel = b.status22h.toLowerCase() === 'delivering' ? 0 : 1;
+    if (aDel !== bDel) return aDel - bDel;
+    const aHv = a.highValue === 'YES' ? 0 : 1;
+    const bHv = b.highValue === 'YES' ? 0 : 1;
+    if (aHv !== bHv) return aHv - bHv;
+    return (a.driverName || '').localeCompare(b.driverName || '', 'vi') || a.orderId.localeCompare(b.orderId);
+  });
+
+  return {
+    ngayChot: vn.ngayVN,
+    checkedAt: vn.fullTime,
+    stationId,
+    orders: list
+  };
+}
+
+/**
+ * Recheck danh sách mã đơn trên SPX Order Tracking để kiểm tra đơn đã chuyển trạng thái chưa.
+ * Chiến lược thông minh:
+ *  - Nếu số đơn > 40: quét nhanh live status 2 & 5 tại trạm 4232 trước -> đơn nào còn trong 2,5 đánh dấu ngay "Vẫn GHQĐ" (0 request thêm!),
+ *    sau đó chỉ gọi { shipment_id } cho những đơn đã rời 2,5 (giới hạn tối đa 250 đơn/lượt để phản hồi nhanh & tránh SGW block).
+ *  - Nếu số đơn <= 40: gọi trực tiếp { shipment_id } cho từng đơn với concurrency 3.
+ */
+async function recheckOrdersByIds({ sheets, spreadsheetId, orderIds, stationIdOverride = DEFAULT_STATION_ID, maxDirectLookup = 250 }) {
+  const cleanIds = [...new Set((orderIds || []).map(x => String(x || '').trim().toUpperCase()).filter(Boolean))];
+  if (cleanIds.length === 0) return { checkedAt: getNowVNFormatted().fullTime, results: {} };
+
+  const creds = await readSpxCredentialsFromSheet(sheets, spreadsheetId);
+  const stationId = stationIdOverride || creds.stationId || DEFAULT_STATION_ID;
+  const headers = buildSpxHeaders(creds.cookie, creds.csrfToken);
+  const statusMap = await fetchStatusMapSpx(headers);
+  const vn = getNowVNFormatted();
+  const results = {};
+
+  let toLookupDirect = cleanIds;
+
+  if (cleanIds.length > 40) {
+    const liveStillMap = new Map();
+    for (const stCode of GHQD_STATUS_CODES) {
+      const items = await crawlStatusSliceItems(stCode, stationId, headers);
+      for (const it of items) {
+        const sid = String(it.shipment_id || it.tracking_number || '').trim().toUpperCase();
+        if (sid) liveStillMap.set(sid, it);
+      }
+    }
+    toLookupDirect = [];
+    for (const id of cleanIds) {
+      const liveIt = liveStillMap.get(id);
+      if (liveIt) {
+        const stTxt = resolveStatusText(liveIt, statusMap);
+        results[id] = {
+          status: stTxt,
+          stillGhqd: true,
+          resultText: `⚠️ Vẫn GHQĐ (${stTxt})`,
+          checkedAt: vn.fullTime,
+          driverName: String(liveIt.driver_name || ''),
+          onHoldReason: String(liveIt.on_hold_reason || '')
+        };
+      } else {
+        toLookupDirect.push(id);
+      }
+    }
+  }
+
+  // Tra trực tiếp từng đơn đã chuyển trạng thái (hoặc tập nhỏ <= 40)
+  const lookupBatch = toLookupDirect.slice(0, maxDirectLookup);
+  const CONCURRENCY = 3;
+  for (let i = 0; i < lookupBatch.length; i += CONCURRENCY) {
+    const chunk = lookupBatch.slice(i, i + CONCURRENCY);
+    await Promise.all(chunk.map(async (id) => {
+      try {
+        const res = await spxPostWithRetry({ shipment_id: id, page_no: 1, count: 1 }, headers, 6);
+        const it = (res.data?.list || res.data?.orders || [])[0];
+        if (!it) {
+          results[id] = {
+            status: 'Không tìm thấy trên SPX',
+            stillGhqd: false,
+            resultText: '❓ Không tìm thấy',
+            checkedAt: vn.fullTime
+          };
+          return;
+        }
+        const stTxt = resolveStatusText(it, statusMap);
+        const stLower = stTxt.toLowerCase();
+        const still = stLower === 'delivering' || stLower === 'onhold';
+        const timeHint = it.delivered_time ? ` (${formatTsVN(it.delivered_time).slice(11, 16)})` : '';
+        results[id] = {
+          status: stTxt,
+          stillGhqd: still,
+          resultText: still ? `⚠️ Vẫn GHQĐ (${stTxt})` : `✅ Đã đổi → ${stTxt}${timeHint}`,
+          checkedAt: vn.fullTime,
+          driverName: String(it.driver_name || ''),
+          onHoldReason: String(it.on_hold_reason || '')
+        };
+      } catch (e) {
+        if (e && e.code === 'COOKIE_EXPIRED') throw e;
+        results[id] = {
+          status: 'Lỗi tra cứu tạm thời',
+          stillGhqd: true,
+          resultText: '⏳ Chưa tra được (thử lại)',
+          checkedAt: vn.fullTime
+        };
+      }
+    }));
+  }
+
+  // Nếu còn dư quá maxDirectLookup đơn đã rời tập 2,5 -> đánh dấu đã đổi trạng thái (chưa chi tiết)
+  for (let i = maxDirectLookup; i < toLookupDirect.length; i++) {
+    const id = toLookupDirect[i];
+    results[id] = {
+      status: 'Đã rời Delivering/OnHold',
+      stillGhqd: false,
+      resultText: '✅ Đã đổi trạng thái',
+      checkedAt: vn.fullTime
+    };
+  }
+
+  return {
+    checkedAt: vn.fullTime,
+    checkedCount: Object.keys(results).length,
+    directLookedUp: lookupBatch.length,
+    results
+  };
+}
+
+module.exports = {
+  DEFAULT_STATION_ID,
+  DEFAULT_STATION_NAME,
+  DOI_DES_STATUS_CODES,
+  LICH_XE_7_STATUS_CODES,
+  LICH_XE_FULL_STATUS_CODES,
+  GHQD_STATUS_CODES,
+  SPX_EXPORT_HEADERS_52,
+  GHQD_HEADERS_19,
+  getNowVNFormatted,
+  crawlFull52ByStatuses,
+  crawlGhqdOrders,
+  recheckOrdersByIds
+};

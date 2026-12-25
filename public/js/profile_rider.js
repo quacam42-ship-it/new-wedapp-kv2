@@ -234,9 +234,17 @@ async function loadLichSuCuaRider(riderId) {
                 </tr>`;
             });
             tbody.innerHTML = html;
+            window._lastRiderMyRequestsList = data.data || [];
+            if (typeof window.capNhatCanhBaoNhacDkOffTuanRider === 'function') {
+                window.capNhatCanhBaoNhacDkOffTuanRider(riderId, data.data || []);
+            }
         } else {
             if (bannerBoSung) { bannerBoSung.classList.add('d-none'); bannerBoSung.innerHTML = ''; }
             tbody.innerHTML = '<tr><td colspan="3" class="text-muted py-3">Bạn chưa có đơn xin nghỉ nào.</td></tr>';
+            window._lastRiderMyRequestsList = [];
+            if (typeof window.capNhatCanhBaoNhacDkOffTuanRider === 'function') {
+                window.capNhatCanhBaoNhacDkOffTuanRider(riderId, []);
+            }
         }
     } catch (e) {
         tbody.innerHTML = '<tr><td colspan="3" class="text-danger py-3">Lỗi tải dữ liệu từ máy chủ.</td></tr>';
@@ -454,6 +462,134 @@ window.hienThiLichOffThucTe = function(riderId) {
         if (rd.quanDeli && rd.quanDeli !== '-') deliParts.push(rd.quanDeli);
         if (rd.phuongDeli && rd.phuongDeli !== '-') deliParts.push(`P.${rd.phuongDeli}`);
         boxDeli.innerText = deliParts.length > 0 ? deliParts.join(' - ') : "—";
+    }
+
+    // 5. TỰ ĐỘNG KIỂM TRA & HIỆN THÔNG BÁO NHẮC RIDER ĐĂNG KÝ OFF TUẦN SAU
+    if (typeof window.capNhatCanhBaoNhacDkOffTuanRider === 'function') {
+        window.capNhatCanhBaoNhacDkOffTuanRider(riderId, window._lastRiderMyRequestsList || null);
+    }
+};
+
+// ================= TỰ ĐỘNG NHẮC RIDER ĐĂNG KÝ OFF TUẦN SAU (BỎ QUA NGÀY LỄ CHUNG) =================
+window.capNhatCanhBaoNhacDkOffTuanRider = function(riderId, myReqsList = null) {
+    const box = document.getElementById('alertNhacDkOffTuanRider');
+    if (!box) return;
+    let user = window.currentUser;
+    if (!user) { try { user = JSON.parse(localStorage.getItem('KV2_LOGGED_USER') || 'null'); } catch (e) {} }
+    const rid = String(riderId || user?.id || '').trim();
+    if (!rid || !user || String(user.role || '').toUpperCase() !== 'RIDER') {
+        box.classList.add('d-none');
+        return;
+    }
+
+    const rdList = (typeof ridersData !== 'undefined' && Array.isArray(ridersData)) ? ridersData : (window.ridersData || []);
+    const dhList = (typeof dateHeadersGlobal !== 'undefined' && Array.isArray(dateHeadersGlobal)) ? dateHeadersGlobal : (window.dateHeadersGlobal || []);
+    if (rdList.length === 0 || dhList.length === 0) return;
+
+    const myRd = rdList.find(r => String(r.id).trim() === rid);
+    if (!myRd) return;
+
+    const nowVn = new Date(Date.now() + (7 * 60 + new Date().getTimezoneOffset()) * 60000);
+    const dow = nowVn.getDay(); // 0=CN, 1=T2 ... 4=T5, 5=T6, 6=T7
+    const todayDdMm = `${String(nowVn.getDate()).padStart(2, '0')}/${String(nowVn.getMonth() + 1).padStart(2, '0')}`;
+
+    let curStart = dhList.findIndex(d => String(d.date || '').includes(todayDdMm));
+    if (curStart === -1) {
+        curStart = dhList.findIndex(d => /(thứ\s*2|t2)/i.test(String(d.thu || '')));
+        if (curStart === -1) curStart = 0;
+    } else {
+        while (curStart > 0 && !/(thứ\s*2|t2)/i.test(String(dhList[curStart].thu || ''))) curStart--;
+    }
+
+    const nextWeekDays = dhList.slice(curStart + 7, curStart + 14);
+    if (nextWeekDays.length === 0) {
+        box.classList.add('d-none');
+        return;
+    }
+
+    const weekLabel = `${String(nextWeekDays[0].date || '').slice(0, 5)} → ${String(nextWeekDays[nextWeekDays.length - 1].date || '').slice(0, 5)}`;
+    const nextDdMmSet = new Set(nextWeekDays.map(d => String(d.date || '').slice(0, 5)));
+
+    // Loại trừ ngày lễ chung (cả kho >= 85% OFF như 01/01)
+    const holidaySet = new Set();
+    nextWeekDays.forEach(dh => {
+        const dk = String(dh.date || '').slice(0, 5);
+        let cnt = 0;
+        rdList.forEach(r => { if (String(r.dailySchedule?.[dh.date] || '').toLowerCase().includes('off')) cnt++; });
+        if (rdList.length >= 20 && (cnt / rdList.length) >= 0.85) holidaySet.add(dk);
+    });
+
+    let hasRegistered = false;
+    for (const dh of nextWeekDays) {
+        const dk = String(dh.date || '').slice(0, 5);
+        if (holidaySet.has(dk)) continue;
+        const val = String(myRd.dailySchedule?.[dh.date] || '').toLowerCase();
+        if (val.includes('off') || val.includes('phép') || val.includes('phep') || val.includes('full')) {
+            hasRegistered = true;
+            break;
+        }
+    }
+
+    if (!hasRegistered && Array.isArray(myReqsList)) {
+        const extractDates = (s) => {
+            const out = [];
+            const re = /(\d{1,2})\/(\d{1,2})/g;
+            let m;
+            while ((m = re.exec(String(s || ''))) !== null) out.push(`${m[1].padStart(2, '0')}/${m[2].padStart(2, '0')}`);
+            return out;
+        };
+        for (const req of myReqsList) {
+            const st = String(req.trangThai || '').toLowerCase();
+            if (st.includes('từ chối') || st.includes('hủy')) continue;
+            const blob = `${req.ngayNghi || ''} ${req.lyDo || ''}`;
+            const isFull = /full/i.test(blob);
+            const ds = extractDates(blob);
+            if (ds.some(d => nextDdMmSet.has(d) && !holidaySet.has(d)) || (isFull && ds.some(d => nextDdMmSet.has(d)))) {
+                hasRegistered = true;
+                break;
+            }
+        }
+    }
+
+    if (hasRegistered) {
+        box.classList.add('d-none');
+        box.innerHTML = '';
+        return;
+    }
+
+    box.classList.remove('d-none');
+    if (dow >= 4 && dow <= 6) {
+        box.style.cssText = 'border-radius:12px; padding:10px 12px; background:linear-gradient(135deg,#fffbeb,#fef3c7); border:1.5px solid #f59e0b; box-shadow:0 3px 10px rgba(245,158,11,0.18);';
+        box.innerHTML = `
+          <div class="d-flex align-items-center justify-content-between gap-2">
+            <div style="font-size:11.5px; line-height:1.38;">
+              <div class="fw-bold text-danger mb-1"><i class="bi bi-alarm-fill me-1"></i>Bạn CHƯA đăng ký lịch OFF / FULL tuần sau!</div>
+              <div class="text-dark">Tuần <b>${escProfileHtml(weekLabel)}</b> đang mở cổng đăng ký (đóng lúc <b>23:59 Thứ 7</b>). Chọn ngày OFF hoặc đăng ký làm <b>FULL</b> ngay!</div>
+            </div>
+            <button type="button" class="btn btn-sm btn-danger fw-bold py-1 px-2 flex-shrink-0 shadow-sm" style="font-size:11px;" onclick="window.moModalDangKyLichTuanSauRider()">
+              Đăng ký ngay →
+            </button>
+          </div>`;
+    } else if (dow === 0) {
+        box.style.cssText = 'border-radius:12px; padding:10px 12px; background:#fef2f2; border:1.5px solid #ef4444; box-shadow:0 3px 10px rgba(239,68,68,0.16);';
+        box.innerHTML = `
+          <div class="d-flex align-items-center justify-content-between gap-2">
+            <div style="font-size:11.5px; line-height:1.38;">
+              <div class="fw-bold text-danger mb-1"><i class="bi bi-exclamation-octagon-fill me-1"></i>Chưa có lịch OFF / FULL tuần tới (${escProfileHtml(weekLabel)})!</div>
+              <div class="text-dark">Cổng tuần đã chốt tối Thứ 7. Bạn vẫn gửi bổ sung được và nhắn <b>Phúc Anh</b> duyệt giúp nhé!</div>
+            </div>
+            <button type="button" class="btn btn-sm btn-danger fw-bold py-1 px-2 flex-shrink-0 shadow-sm" style="font-size:11px;" onclick="window.moModalDangKyLichTuanSauRider()">
+              Điền ngay →
+            </button>
+          </div>`;
+    } else {
+        box.style.cssText = 'border-radius:12px; padding:8px 12px; background:#eff6ff; border:1px solid #93c5fd;';
+        box.innerHTML = `
+          <div class="d-flex align-items-center justify-content-between gap-2" style="font-size:11px; line-height:1.35;">
+            <div class="text-dark">
+              <i class="bi bi-calendar2-week text-primary me-1"></i><b>Lịch tuần sau (${escProfileHtml(weekLabel)}):</b> Cổng ĐK OFF tuần mở từ <b>Thứ 5 → Thứ 7</b>. <span class="text-primary fw-semibold">(OFF Phép đã tạo trên App gửi được ngay!)</span>
+            </div>
+          </div>`;
     }
 };
 
