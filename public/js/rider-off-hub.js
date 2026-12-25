@@ -185,13 +185,25 @@
       .kv2-multi-day-chip button {
         border: 0; background: transparent; color: inherit; font-weight: 900; padding: 0; line-height: 1; cursor: pointer;
       }
-      .kv2-curweek-pill {
-        border-radius: 10px; padding: 6px 2px; text-align: center; cursor: pointer;
-        border: 1.5px solid #cbd5e1; background: #ffffff; font-size: 10.5px; font-weight: 700;
-        transition: all .14s; user-select: none;
+      .kv2-sp-tile-grid {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 6px;
       }
-      .kv2-curweek-pill.is-picked { background: #dc2626; border-color: #991b1b; color: #fff; box-shadow: 0 3px 10px rgba(220,38,38,0.28); }
-      .kv2-curweek-pill.is-picked-phep { background: #16a34a; border-color: #166534; color: #fff; box-shadow: 0 3px 10px rgba(22,163,74,0.28); }
+      .kv2-curweek-pill {
+        border-radius: 11px; padding: 8px 4px; text-align: center; cursor: pointer;
+        border: 1.5px solid #cbd5e1; background: #ffffff; font-size: 11px; font-weight: 700;
+        transition: all .14s; user-select: none; line-height: 1.25;
+      }
+      .kv2-curweek-pill.is-today { border-color: #2563eb; background: #eff6ff; }
+      .kv2-curweek-pill.is-more-btn {
+        border: 1.5px dashed #2563eb; background: #eff6ff; color: #1d4ed8;
+        display: flex; flex-direction: column; align-items: center; justify-content: center;
+      }
+      .kv2-curweek-pill.is-more-btn.is-open { background: #1d4ed8; color: #ffffff; border-style: solid; }
+      .kv2-curweek-pill.is-beyond { border-color: #fdba74; background: #fff7ed; color: #9a3412; }
+      .kv2-curweek-pill.is-picked { background: #dc2626 !important; border-color: #991b1b !important; color: #fff !important; box-shadow: 0 3px 10px rgba(220,38,38,0.28); }
+      .kv2-curweek-pill.is-picked-phep { background: #16a34a !important; border-color: #166534 !important; color: #fff !important; box-shadow: 0 3px 10px rgba(22,163,74,0.28); }
       .kv2-curweek-pill.is-past { opacity: 0.48; }
       .kv2-dup-alert-box {
         border-radius: 12px;
@@ -219,8 +231,8 @@
     selectedWeekIsos: [],
     specialMode: 'PHEP',       // PHEP | DOT_XUAT
     specialSubType: 'OFF',     // OFF | OFF PICK | OFF DELI
-    specialDateMode: 'RANGE',  // RANGE | MULTI_ODD
-    specialOddIsos: [],        // Danh sách ngày lẻ đã chọn (YYYY-MM-DD)
+    specialSelectedIsos: [],   // Danh sách ngày chọn theo ô (1 hoặc nhiều ngày đều dùng chung!)
+    specialShowMoreAfterWeek: false, // Mở rộng ô "..." hiện các ngày sau tuần hiện tại
     swapSubMode: 'ONE_WAY',    // ONE_WAY | TWO_WAY | CANCEL
     selectedOldOffDdMm: '',
     holidayDdMmSet: new Set(),
@@ -624,40 +636,34 @@
                 </div>
               </div>
 
-              <!-- KIỂU CHỌN NGÀY: 1 NGÀY / LIÊN TIẾP  vs  CHỌN NHIỀU NGÀY LẺ -->
-              <div class="bg-white border rounded-3 p-2 mb-2">
+              <!-- CHỈ 1 KIỂU CHỌN NGÀY DUY NHẤT THEO Ô + Ô "..." HIỆN CÁC NGÀY SAU TUẦN HIỆN TẠI -->
+              <div class="bg-white border rounded-3 p-2 px-3 mb-2">
                 <div class="d-flex justify-content-between align-items-center flex-wrap gap-1 mb-2">
-                  <span class="small fw-bold text-dark" style="font-size:11px;">Bước 2: Chọn ngày xin nghỉ</span>
-                  <div class="btn-group btn-group-sm" role="group">
-                    <button type="button" class="btn btn-xs btn-primary fw-bold py-0 px-2" id="hubSpDateModeRange" style="font-size:10.5px;" onclick="window.chonKieuChonNgaySpecialHub('RANGE')">📅 1 ngày / Liên tiếp</button>
-                    <button type="button" class="btn btn-xs btn-outline-primary fw-bold py-0 px-2" id="hubSpDateModeOdd" style="font-size:10.5px;" onclick="window.chonKieuChonNgaySpecialHub('MULTI_ODD')">✨ Chọn từng ngày lẻ</button>
-                  </div>
+                  <span class="small fw-bold text-dark" style="font-size:11.5px;">Bước 2: Chạm chọn ngày xin nghỉ (chọn 1 hoặc nhiều ô)</span>
+                  <span class="badge bg-light text-secondary border" style="font-size:9.5px;">Tuần hiện tại + ô •••</span>
                 </div>
 
-                <!-- 2A: Chọn 1 ngày hoặc chuỗi liên tiếp -->
-                <div id="hubSpRangeInputs" class="row g-2">
-                  <div class="col-6">
-                    <label class="form-label fw-bold mb-1" style="font-size:10.5px;">Từ ngày:</label>
-                    <input type="date" id="hubSpDateStart" class="form-control form-control-sm border-primary fw-semibold" onchange="window.kiemTraNgaySpecialHub(true)">
-                  </div>
-                  <div class="col-6">
-                    <label class="form-label fw-bold mb-1" style="font-size:10.5px;">Đến ngày (nếu &gt;1 ngày):</label>
-                    <input type="date" id="hubSpDateEnd" class="form-control form-control-sm fw-semibold" onchange="window.kiemTraNgaySpecialHub(true)">
-                  </div>
-                </div>
+                <!-- Lưới 4x2: 7 ô tuần hiện tại (T2 -> CN) + Ô thứ 8 "..." -->
+                <div id="hubSpCurWeekGrid" class="kv2-sp-tile-grid mb-2"></div>
 
-                <!-- 2B: Chọn từng ngày lẻ (không liên tiếp) -->
-                <div id="hubSpOddInputs" class="d-none">
-                  <div class="small text-muted mb-1" style="font-size:10px;">Chạm nhanh các ngày lẻ trong <b>tuần hiện tại</b> (VD: T3 + T5):</div>
-                  <div id="hubSpCurWeekGrid" class="d-grid mb-2" style="grid-template-columns: repeat(7, 1fr); gap: 4px;"></div>
-                  <div class="input-group input-group-sm mb-2">
+                <!-- Khung mở rộng khi bấm ô "..." : Hiện các ngày còn lại sau tuần hiện tại -->
+                <div id="hubSpAfterWeekWrap" class="rounded-3 p-2 bg-light border border-primary-subtle mb-2 d-none">
+                  <div class="d-flex justify-content-between align-items-center mb-1">
+                    <span class="fw-bold text-primary" style="font-size:10.5px;"><i class="bi bi-calendar-plus me-1"></i>Các ngày sau tuần hiện tại (tuần sau &amp; tiếp theo):</span>
+                    <button type="button" class="btn-close" style="font-size:9px;" onclick="window.toggleMoRongSauTuanHub()"></button>
+                  </div>
+                  <div id="hubSpAfterWeekGrid" class="kv2-sp-tile-grid mb-2"></div>
+                  <div class="input-group input-group-sm">
+                    <span class="input-group-text bg-white text-muted" style="font-size:10.5px;">Ngày xa hơn:</span>
                     <input type="date" id="hubSpOddAddInput" class="form-control form-control-sm fw-semibold">
-                    <button type="button" class="btn btn-primary fw-bold px-3" onclick="window.themNgayLeSpecialHub()">
-                      <i class="bi bi-plus-lg me-1"></i>Thêm ngày
+                    <button type="button" class="btn btn-primary fw-bold px-2" style="font-size:11px;" onclick="window.themNgayLeSpecialHub()">
+                      <i class="bi bi-plus-lg"></i> Thêm
                     </button>
                   </div>
-                  <div id="hubSpOddChipsWrap" class="d-flex flex-wrap gap-1"></div>
                 </div>
+
+                <!-- Danh sách chip các ngày đã chọn -->
+                <div id="hubSpOddChipsWrap" class="d-flex flex-wrap gap-1 pt-1 border-top"></div>
               </div>
 
               <!-- Cảnh báo trạng thái ngày & Cảnh báo TRÙNG ĐƠN tránh chồng task -->
@@ -1318,15 +1324,28 @@
     });
   };
 
-  // ==================== TAB 2: OFF PHÉP / ĐỘT XUẤT (CHỌN NGÀY LẺ + AUTO NHẢY TUẦN SAU + CHỐNG TRÙNG) ====================
+  // ==================== TAB 2: OFF PHÉP / ĐỘT XUẤT (1 KIỂU CHỌN THEO Ô + Ô "..." + CẢNH BÁO LỐ TUẦN + CHỐNG TRÙNG) ====================
+  function getNext14DaysAfterCurrentWeek() {
+    const curWeek = getCurrentWeek7DaysVN();
+    const lastIso = curWeek[curWeek.length - 1]?.iso || getTodayIsoVN();
+    const base = new Date(lastIso + 'T00:00:00');
+    const thuMap = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
+    const out = [];
+    for (let i = 1; i <= 8; i++) {
+      const d = new Date(base.getFullYear(), base.getMonth(), base.getDate() + i);
+      const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      const ddmm = `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
+      out.push({ iso, ddmm, thuNgan: thuMap[d.getDay()], isNextWeek: i <= 7 });
+    }
+    return out;
+  }
+
   function napTabSpecialHub(mode = 'PHEP') {
     window.chonCheDoSpecialHub(mode || 'PHEP');
-    const startEl = document.getElementById('hubSpDateStart');
-    if (startEl && !startEl.value) startEl.value = getTodayIsoVN();
     const oddAddEl = document.getElementById('hubSpOddAddInput');
-    if (oddAddEl && !oddAddEl.value) oddAddEl.value = getTodayIsoVN();
-    window.chonKieuChonNgaySpecialHub(state.specialDateMode);
-    renderChonNgayLeSpecialHub();
+    const afterList = getNext14DaysAfterCurrentWeek();
+    if (oddAddEl && !oddAddEl.value) oddAddEl.value = afterList[0]?.iso || getTodayIsoVN();
+    renderChonNgayTheoOHub();
     window.kiemTraNgaySpecialHub(false);
   }
 
@@ -1349,7 +1368,7 @@
         ? '<i class="bi bi-send-fill me-1"></i>Gửi đơn OFF PHÉP ngay'
         : '<i class="bi bi-send-fill me-1"></i>Gửi đơn OFF Đột xuất';
     }
-    renderChonNgayLeSpecialHub();
+    renderChonNgayTheoOHub();
     window.kiemTraNgaySpecialHub(false);
   };
 
@@ -1365,54 +1384,76 @@
     });
   };
 
-  window.chonKieuChonNgaySpecialHub = function (dateMode) {
-    state.specialDateMode = dateMode === 'MULTI_ODD' ? 'MULTI_ODD' : 'RANGE';
-    const isOdd = state.specialDateMode === 'MULTI_ODD';
-    document.getElementById('hubSpDateModeRange').className = isOdd ? 'btn btn-xs btn-outline-primary fw-bold py-0 px-2' : 'btn btn-xs btn-primary fw-bold py-0 px-2';
-    document.getElementById('hubSpDateModeOdd').className = isOdd ? 'btn btn-xs btn-primary fw-bold py-0 px-2' : 'btn btn-xs btn-outline-primary fw-bold py-0 px-2';
-    document.getElementById('hubSpRangeInputs')?.classList.toggle('d-none', isOdd);
-    document.getElementById('hubSpOddInputs')?.classList.toggle('d-none', !isOdd);
-    if (isOdd) renderChonNgayLeSpecialHub();
-    window.kiemTraNgaySpecialHub(false);
+  window.toggleMoRongSauTuanHub = function () {
+    state.specialShowMoreAfterWeek = !state.specialShowMoreAfterWeek;
+    renderChonNgayTheoOHub();
   };
 
-  function renderChonNgayLeSpecialHub() {
-    const grid = document.getElementById('hubSpCurWeekGrid');
+  function renderChonNgayTheoOHub() {
+    const gridCur = document.getElementById('hubSpCurWeekGrid');
+    const wrapAfter = document.getElementById('hubSpAfterWeekWrap');
+    const gridAfter = document.getElementById('hubSpAfterWeekGrid');
     const chipsWrap = document.getElementById('hubSpOddChipsWrap');
     const isPhep = state.specialMode === 'PHEP';
     const curWeek = getCurrentWeek7DaysVN();
+    const curWeekLastIso = curWeek[curWeek.length - 1]?.iso || '';
+    const beyondSelectedCount = state.specialSelectedIsos.filter(iso => curWeekLastIso && iso > curWeekLastIso).length;
 
-    if (grid) {
-      grid.innerHTML = curWeek.map(d => {
-        const picked = state.specialOddIsos.includes(d.iso);
-        const cls = `kv2-curweek-pill ${picked ? (isPhep ? 'is-picked-phep' : 'is-picked') : ''} ${d.isPast ? 'is-past' : ''}`;
+    if (gridCur) {
+      const tiles7 = curWeek.map(d => {
+        const picked = state.specialSelectedIsos.includes(d.iso);
+        const cls = `kv2-curweek-pill ${d.isToday ? 'is-today' : ''} ${picked ? (isPhep ? 'is-picked-phep' : 'is-picked') : ''} ${d.isPast ? 'is-past' : ''}`;
         return `
-          <div class="${cls}" onclick="window.toggleNgayLeTrongTuanHub('${d.iso}')" title="${d.thuNgan} (${d.ddmm})">
-            <div>${d.thuNgan}</div>
-            <div class="font-monospace" style="font-size:10px;">${d.ddmm}</div>
+          <div class="${cls}" onclick="window.toggleNgayOHub('${d.iso}')" title="${d.thuNgan} (${d.ddmm})">
+            <div>${d.thuNgan}${d.isToday ? ' •' : ''}</div>
+            <div class="font-monospace" style="font-size:10.5px;">${d.ddmm}</div>
+          </div>`;
+      }).join('');
+      const moreCls = `kv2-curweek-pill is-more-btn ${state.specialShowMoreAfterWeek ? 'is-open' : ''}`;
+      const moreTile = `
+        <div class="${moreCls}" onclick="window.toggleMoRongSauTuanHub()" title="Bấm xem các ngày còn lại sau tuần hiện tại">
+          <div style="font-size:14px; line-height:1;">•••</div>
+          <div style="font-size:9.5px; margin-top:2px;">${beyondSelectedCount > 0 ? `+${beyondSelectedCount} chọn` : (state.specialShowMoreAfterWeek ? 'Thu gọn' : 'Sau tuần')}</div>
+        </div>`;
+      gridCur.innerHTML = tiles7 + moreTile;
+    }
+
+    if (wrapAfter) wrapAfter.classList.toggle('d-none', !state.specialShowMoreAfterWeek);
+    if (gridAfter && state.specialShowMoreAfterWeek) {
+      const afterDays = getNext14DaysAfterCurrentWeek();
+      gridAfter.innerHTML = afterDays.map(d => {
+        const picked = state.specialSelectedIsos.includes(d.iso);
+        const cls = `kv2-curweek-pill is-beyond ${picked ? (isPhep ? 'is-picked-phep' : 'is-picked') : ''}`;
+        return `
+          <div class="${cls}" onclick="window.toggleNgayOHub('${d.iso}')" title="${d.thuNgan} (${d.ddmm}) — Ngoài tuần hiện tại">
+            <div>${d.thuNgan} <span style="font-size:8.5px; opacity:0.8;">${d.isNextWeek ? 'TS' : '+2T'}</span></div>
+            <div class="font-monospace" style="font-size:10.5px;">${d.ddmm}</div>
           </div>`;
       }).join('');
     }
 
     if (chipsWrap) {
-      if (state.specialOddIsos.length === 0) {
-        chipsWrap.innerHTML = '<span class="text-muted small" style="font-size:10.5px;">Chưa chọn ngày lẻ nào — chạm các ô ngày ở trên hoặc chọn ngày rồi bấm <b>+ Thêm ngày</b>.</span>';
+      if (state.specialSelectedIsos.length === 0) {
+        chipsWrap.innerHTML = '<span class="text-muted small" style="font-size:10.5px;">Chạm vào các ô ngày ở trên để chọn (bấm ô <b>•••</b> nếu muốn xem các ngày sau tuần hiện tại).</span>';
       } else {
-        chipsWrap.innerHTML = state.specialOddIsos.map(iso => `
-          <span class="kv2-multi-day-chip ${isPhep ? 'is-phep' : ''}">
-            <span class="font-monospace">${esc(isoToFullVN(iso))}</span>
-            <button type="button" onclick="window.xoaNgayLeSpecialHub('${esc(iso)}')" title="Xóa ngày này">&times;</button>
-          </span>`).join('') + `<span class="badge bg-dark align-self-center ms-1">${state.specialOddIsos.length} ngày</span>`;
+        chipsWrap.innerHTML = state.specialSelectedIsos.map(iso => {
+          const isOverWeek = curWeekLastIso && iso > curWeekLastIso;
+          return `
+            <span class="kv2-multi-day-chip ${isPhep ? 'is-phep' : ''}">
+              <span class="font-monospace">${esc(isoToFullVN(iso))}${(!isPhep && isOverWeek) ? ' ⚠️' : ''}</span>
+              <button type="button" onclick="window.xoaNgayLeSpecialHub('${esc(iso)}')" title="Bỏ chọn ngày này">&times;</button>
+            </span>`;
+        }).join('') + `<span class="badge bg-dark align-self-center ms-1">${state.specialSelectedIsos.length} ngày</span>`;
       }
     }
   }
 
-  window.toggleNgayLeTrongTuanHub = function (iso) {
-    const idx = state.specialOddIsos.indexOf(iso);
-    if (idx === -1) state.specialOddIsos.push(iso);
-    else state.specialOddIsos.splice(idx, 1);
-    state.specialOddIsos.sort();
-    renderChonNgayLeSpecialHub();
+  window.toggleNgayOHub = function (iso) {
+    const idx = state.specialSelectedIsos.indexOf(iso);
+    if (idx === -1) state.specialSelectedIsos.push(iso);
+    else state.specialSelectedIsos.splice(idx, 1);
+    state.specialSelectedIsos.sort();
+    renderChonNgayTheoOHub();
     window.kiemTraNgaySpecialHub(true);
   };
 
@@ -1420,50 +1461,40 @@
     const inp = document.getElementById('hubSpOddAddInput');
     const val = inp?.value || '';
     if (!val) return notify('⚠️ Vui lòng chọn 1 ngày để thêm!', 'warning');
-    if (!state.specialOddIsos.includes(val)) {
-      state.specialOddIsos.push(val);
-      state.specialOddIsos.sort();
+    if (!state.specialSelectedIsos.includes(val)) {
+      state.specialSelectedIsos.push(val);
+      state.specialSelectedIsos.sort();
     }
-    renderChonNgayLeSpecialHub();
+    renderChonNgayTheoOHub();
     window.kiemTraNgaySpecialHub(true);
   };
 
   window.xoaNgayLeSpecialHub = function (iso) {
-    state.specialOddIsos = state.specialOddIsos.filter(x => x !== iso);
-    renderChonNgayLeSpecialHub();
+    state.specialSelectedIsos = state.specialSelectedIsos.filter(x => x !== iso);
+    renderChonNgayTheoOHub();
     window.kiemTraNgaySpecialHub(false);
   };
 
+  window.boNgayLoTuanSpecialHub = function () {
+    const curWeek = getCurrentWeek7DaysVN();
+    const lastIso = curWeek[curWeek.length - 1]?.iso || '';
+    state.specialSelectedIsos = state.specialSelectedIsos.filter(iso => !lastIso || iso <= lastIso);
+    renderChonNgayTheoOHub();
+    window.kiemTraNgaySpecialHub(false);
+    notify('✅ Đã bỏ các ngày lố qua tuần hiện tại!', 'success', 2600);
+  };
+
   window.boNgayTrungSpecialHub = function () {
-    const isos = getSelectedSpecialIsos();
-    const dup = kiemTraTrungDonCuaToi(isos, { isFullWeek: false });
+    const dup = kiemTraTrungDonCuaToi(state.specialSelectedIsos, { isFullWeek: false });
     const dupSet = new Set(dup.dupIsos);
-    const kept = isos.filter(x => !dupSet.has(x));
-    state.specialDateMode = 'MULTI_ODD';
-    state.specialOddIsos = kept;
-    window.chonKieuChonNgaySpecialHub('MULTI_ODD');
+    state.specialSelectedIsos = state.specialSelectedIsos.filter(x => !dupSet.has(x));
+    renderChonNgayTheoOHub();
+    window.kiemTraNgaySpecialHub(false);
     notify('✅ Đã loại bỏ các ngày đã đăng ký trùng!', 'success', 2800);
   };
 
   function getSelectedSpecialIsos() {
-    if (state.specialDateMode === 'MULTI_ODD') {
-      return [...state.specialOddIsos].sort();
-    }
-    const s = document.getElementById('hubSpDateStart')?.value || '';
-    const eRaw = document.getElementById('hubSpDateEnd')?.value || '';
-    if (!s) return [];
-    const e = (eRaw && eRaw >= s) ? eRaw : s;
-    const out = [];
-    const d1 = new Date(s + 'T00:00:00');
-    const d2 = new Date(e + 'T00:00:00');
-    const cur = new Date(d1);
-    let guard = 0;
-    while (cur <= d2 && guard < 31) {
-      out.push(`${cur.getFullYear()}-${String(cur.getMonth() + 1).padStart(2, '0')}-${String(cur.getDate()).padStart(2, '0')}`);
-      cur.setDate(cur.getDate() + 1);
-      guard++;
-    }
-    return out;
+    return [...state.specialSelectedIsos].sort();
   }
 
   window.kiemTraNgaySpecialHub = function (allowAutoRedirect = false) {
@@ -1489,61 +1520,78 @@
 
     if (isPhep) {
       alertBox.className = 'alert alert-success py-2 px-2 mb-2 small';
-      alertBox.innerHTML = `✅ <b>OFF PHÉP (Phép năm):</b> Đã chọn <b>${isos.length} ngày</b> — Gửi tự do mọi ngày, không phụ thuộc cổng T5–T7.`;
+      alertBox.innerHTML = `✅ <b>OFF PHÉP (Phép năm):</b> Đã chọn <b>${isos.length} ngày</b> — Gửi tự do mọi ngày (kể cả tuần sau / tháng sau), không phụ thuộc cổng T5–T7.`;
       return;
     }
 
-    // 2. Ở chế độ OFF Đột xuất: Kiểm tra xem có ngày nào rơi vào tuần sau không
+    // 2. Ở chế độ OFF Đột xuất: Kiểm tra chọn LỐ TUẦN HIỆN TẠI (sau Chủ nhật tuần này)
+    const curWeek = getCurrentWeek7DaysVN();
+    const curWeekLastIso = curWeek[curWeek.length - 1]?.iso || '';
     const nextWeekDays = (typeof lay7NgayTuanSauChuan === 'function') ? lay7NgayTuanSauChuan() : [];
     const nextWeekIsoSet = new Set(nextWeekDays.map(d => d.iso));
     const maxNextIso = nextWeekDays.length ? nextWeekDays[nextWeekDays.length - 1].iso : '';
+
+    const overCurWeekHits = curWeekLastIso ? isos.filter(iso => iso > curWeekLastIso) : [];
     const nextWeekHits = isos.filter(iso => nextWeekIsoSet.has(iso));
-    const beyondHits = maxNextIso ? isos.filter(iso => iso > maxNextIso) : [];
+    const beyondNextWeekHits = maxNextIso ? isos.filter(iso => iso > maxNextIso) : [];
     const portal = (typeof kiemTraTrongKhungMoTuanSauVN === 'function') ? kiemTraTrongKhungMoTuanSauVN() : { isOpen: false, mode: 'LOCKED_EARLY' };
 
-    if (beyondHits.length > 0) {
-      alertBox.className = 'alert alert-danger py-2 px-2 mb-2 small';
-      alertBox.innerHTML = `⏳ Có ngày vượt quá tuần sau (${beyondHits.map(isoToDdMm).join(', ')}). Đợi tới ngày mở cổng hoặc chọn <b>🏖️ OFF PHÉP</b> nếu đã tạo trên App Rider!`;
+    if (beyondNextWeekHits.length > 0) {
+      alertBox.className = 'alert alert-danger border-danger py-2 px-2 mb-2 small';
+      alertBox.innerHTML = `
+        <div class="fw-bold"><i class="bi bi-exclamation-triangle-fill me-1"></i>CẢNH BÁO CHỌN LỐ TUẦN HIỆN TẠI!</div>
+        <div>Ngày <b>${beyondNextWeekHits.map(isoToDdMm).join(', ')}</b> vượt xa tuần sau — chỉ <b>🏖️ OFF PHÉP</b> (đã ĐK trên App Rider) mới gửi trước được!</div>
+        <div class="d-flex gap-1 mt-1">
+          <button type="button" class="btn btn-xs btn-outline-danger bg-white fw-bold py-0 px-2" style="font-size:10.5px;" onclick="window.boNgayLoTuanSpecialHub()">✂️ Bỏ ngày lố tuần</button>
+          <button type="button" class="btn btn-xs btn-success fw-bold py-0 px-2" style="font-size:10.5px;" onclick="window.chonCheDoSpecialHub('PHEP')">Chuyển sang OFF PHÉP →</button>
+        </div>`;
       return;
     }
 
     if (nextWeekHits.length > 0) {
       if (portal.isOpen) {
-        // SỬA LỖI: Mặc định TỰ ĐỘNG mở thẳng giao diện ĐK OFF tuần sau lên luôn kèm chọn sẵn ngày!
         if (allowAutoRedirect) {
-          if (state.specialDateMode === 'MULTI_ODD') {
-            state.specialOddIsos = state.specialOddIsos.filter(x => !nextWeekIsoSet.has(x));
-          } else {
-            const sEl = document.getElementById('hubSpDateStart');
-            const eEl = document.getElementById('hubSpDateEnd');
-            if (sEl) sEl.value = getTodayIsoVN();
-            if (eEl) eEl.value = '';
-          }
+          state.specialSelectedIsos = state.specialSelectedIsos.filter(x => !nextWeekIsoSet.has(x));
           const lblHit = nextWeekHits.map(isoToDdMm).join(', ');
-          notify(`📅 Ngày ${lblHit} thuộc tuần sau (cổng đang mở) — Đã tự động chuyển sang giao diện ĐK OFF tuần sau!`, 'info', 4200);
+          notify(`📅 Ngày ${lblHit} lố qua tuần sau (cổng đang mở) — Đã tự động mở giao diện ĐK OFF tuần sau!`, 'info', 4200);
           window.chuyenTabTrungTamOff('week', {
             preselectIsos: nextWeekHits,
-            bannerText: `📅 Đã tự động chuyển từ OFF Đột xuất & chọn sẵn ngày ${lblHit} thuộc tuần sau!`
+            bannerText: `📅 Bạn vừa chọn ngày ${lblHit} thuộc tuần sau — đã tự động chuyển sang giao diện ĐK OFF tuần sau!`
           });
           return;
         }
         const isosJson = esc(JSON.stringify(nextWeekHits)).replace(/"/g, '&quot;');
         alertBox.className = 'alert alert-primary py-2 px-2 mb-2 small d-flex justify-content-between align-items-center gap-2';
-        alertBox.innerHTML = `<span>📅 Ngày <b>${nextWeekHits.map(isoToDdMm).join(', ')}</b> thuộc tuần sau &amp; cổng đang MỞ!</span><button type="button" class="btn btn-xs btn-primary fw-bold flex-shrink-0" onclick='window.chuyenTabTrungTamOff("week", { preselectIsos: ${isosJson} })'>Mở Tuần sau →</button>`;
+        alertBox.innerHTML = `<span>⚠️ Bạn chọn lố sang tuần sau (<b>${nextWeekHits.map(isoToDdMm).join(', ')}</b>) &amp; cổng tuần đang MỞ!</span><button type="button" class="btn btn-xs btn-primary fw-bold flex-shrink-0" onclick='window.chuyenTabTrungTamOff("week", { preselectIsos: ${isosJson} })'>Mở Tuần sau →</button>`;
         return;
       }
       if (portal.mode === 'SUNDAY_CLOSED') {
         alertBox.className = 'alert alert-warning border-danger py-2 px-2 mb-2 small text-dark';
-        alertBox.innerHTML = '⚠️ Cổng tuần sau đã chốt vào tối Thứ 7 — đơn vẫn gửi được nhưng bạn nhớ <b>liên hệ Phúc Anh</b> duyệt giúp!';
+        alertBox.innerHTML = `
+          <div class="fw-bold text-danger"><i class="bi bi-exclamation-triangle-fill me-1"></i>CẢNH BÁO CHỌN LỐ TUẦN HIỆN TẠI (${nextWeekHits.map(isoToDdMm).join(', ')})!</div>
+          <div>Ngày này thuộc <b>tuần sau</b> (cổng tuần đã chốt tối Thứ 7) — đơn vẫn gửi được nhưng bạn bắt buộc <b>liên hệ Phúc Anh</b> để duyệt!</div>
+          <button type="button" class="btn btn-xs btn-outline-danger bg-white fw-bold mt-1 py-0 px-2" style="font-size:10.5px;" onclick="window.boNgayLoTuanSpecialHub()">✂️ Bỏ ngày lố tuần</button>`;
         return;
       }
-      alertBox.className = 'alert alert-danger py-2 px-2 mb-2 small';
-      alertBox.innerHTML = '🔒 Ngày thuộc tuần sau — cổng tuần mở từ <b>Thứ 5 → Thứ 7</b>. Nếu đã ĐK phép trên App Rider hãy chọn thẻ <b>🏖️ OFF PHÉP</b> ở trên!';
+      alertBox.className = 'alert alert-danger border-danger py-2 px-2 mb-2 small';
+      alertBox.innerHTML = `
+        <div class="fw-bold"><i class="bi bi-lock-fill me-1"></i>CẢNH BÁO CHỌN LỐ TUẦN HIỆN TẠI (${nextWeekHits.map(isoToDdMm).join(', ')})!</div>
+        <div>Ngày này thuộc <b>tuần sau</b> — cổng ĐK lịch tuần chỉ mở <b>Thứ 5 → Thứ 7</b>. Vui lòng bỏ ngày lố tuần hoặc chọn <b>🏖️ OFF PHÉP</b> nếu đã ĐK trên App Rider!</div>
+        <div class="d-flex gap-1 mt-1">
+          <button type="button" class="btn btn-xs btn-outline-danger bg-white fw-bold py-0 px-2" style="font-size:10.5px;" onclick="window.boNgayLoTuanSpecialHub()">✂️ Bỏ ngày lố tuần</button>
+          <button type="button" class="btn btn-xs btn-success fw-bold py-0 px-2" style="font-size:10.5px;" onclick="window.chonCheDoSpecialHub('PHEP')">Chuyển OFF PHÉP →</button>
+        </div>`;
+      return;
+    }
+
+    if (overCurWeekHits.length > 0) {
+      alertBox.className = 'alert alert-warning border-danger py-2 px-2 mb-2 small text-dark';
+      alertBox.innerHTML = `⚠️ <b>Cảnh báo:</b> Bạn đang chọn ngày lố tuần hiện tại (<b>${overCurWeekHits.map(isoToDdMm).join(', ')}</b>)!`;
       return;
     }
 
     alertBox.className = 'alert alert-warning py-2 px-2 mb-2 small text-dark';
-    alertBox.innerHTML = `⚡ <b>OFF đột xuất (${isos.length} ngày${state.specialDateMode === 'MULTI_ODD' ? ' lẻ' : ''}):</b> Vui lòng ghi rõ lý do &amp; đính kèm ảnh minh chứng để FTE duyệt nhanh.`;
+    alertBox.innerHTML = `⚡ <b>OFF đột xuất trong tuần (${isos.length} ngày):</b> Vui lòng ghi rõ lý do &amp; đính kèm ảnh minh chứng để FTE duyệt nhanh.`;
   };
 
   window.guiDonSpecialTuHub = async function () {
@@ -1555,7 +1603,7 @@
     const lydo = (document.getElementById('hubSpReason')?.value || '').trim();
     const file = document.getElementById('hubSpProofFile')?.files?.[0] || null;
 
-    if (isos.length === 0) return notify('⚠️ Vui lòng chọn ít nhất 1 ngày xin nghỉ!', 'warning');
+    if (isos.length === 0) return notify('⚠️ Vui lòng chạm chọn ít nhất 1 ô ngày xin nghỉ!', 'warning');
     if (lydo.length < 3) return notify('⚠️ Vui lòng ghi rõ lý do xin nghỉ!', 'warning');
 
     // Kiểm tra trùng đơn tránh chồng task
@@ -1574,7 +1622,7 @@
       forceConfirmDup = true;
     }
 
-    // Kiểm tra luật tuần sau (chỉ áp dụng khi KHÔNG phải OFF PHÉP)
+    // Kiểm tra luật chọn lố tuần hiện tại (chỉ áp dụng khi KHÔNG phải OFF PHÉP)
     let isSundayLate = false;
     if (!isPhep) {
       const nextWeekDays = (typeof lay7NgayTuanSauChuan === 'function') ? lay7NgayTuanSauChuan() : [];
@@ -1583,7 +1631,7 @@
       const nextWeekHits = isos.filter(iso => nextWeekIsoSet.has(iso));
       const portal = (typeof kiemTraTrongKhungMoTuanSauVN === 'function') ? kiemTraTrongKhungMoTuanSauVN() : { isOpen: false, mode: 'LOCKED_EARLY' };
       if (maxNextIso && isos.some(iso => iso > maxNextIso)) {
-        return notify('⏳ Có ngày vượt quá tuần sau — chỉ OFF PHÉP mới gửi trước được!', 'warning', 5000);
+        return notify('⏳ Có ngày lố quá tuần sau — chỉ OFF PHÉP mới gửi trước được!', 'warning', 5000);
       }
       if (nextWeekHits.length > 0) {
         if (portal.isOpen) {
@@ -1592,7 +1640,7 @@
           return;
         }
         if (portal.mode === 'LOCKED_EARLY') {
-          return notify('🔒 Cổng lịch tuần sau chỉ mở T5–T7! Nếu đã ĐK phép trên App hãy chọn thẻ OFF PHÉP.', 'danger', 5200);
+          return notify('🔒 Cổng lịch tuần sau chỉ mở T5–T7! Hãy bỏ ngày lố tuần hoặc chọn thẻ OFF PHÉP.', 'danger', 5200);
         }
         if (portal.mode === 'SUNDAY_CLOSED') isSundayLate = true;
       }
@@ -1602,10 +1650,10 @@
       return notify('⚠️ Nghỉ OFF PHÉP (Phép năm): Bắt buộc tải ảnh chụp màn hình App Rider đã ĐK phép!', 'warning', 5000);
     }
 
-    const isOddMulti = state.specialDateMode === 'MULTI_ODD' && isos.length >= 2;
-    const dateRangeTxt = isOddMulti
-      ? `${isos.map(isoToDdMm).join(', ')} (${isos.length} ngày lẻ)`
-      : (isos.length > 1 ? `${isoToFullVN(isos[0])} → ${isoToFullVN(isos[isos.length - 1])} (${isos.length} ngày)` : `${isoToFullVN(isos[0])} (1 ngày)`);
+    const isMulti = isos.length >= 2;
+    const dateRangeTxt = isMulti
+      ? `${isos.map(isoToDdMm).join(', ')} (${isos.length} ngày)`
+      : `${isoToFullVN(isos[0])} (1 ngày)`;
     if (!confirm(`Xác nhận gửi đơn ${loaiOff}:\n• Ngày nghỉ: ${dateRangeTxt}\n• Lý do: ${lydo}`)) return;
 
     const btn = document.getElementById('hubBtnSubmitSpecial');
@@ -1619,7 +1667,7 @@
       riderName: user.name,
       ngayBatDau: isos[0],
       ngayKetThuc: isos[isos.length - 1],
-      selectedDates: isOddMulti ? isos : undefined,
+      selectedDates: isMulti ? isos : undefined,
       tongNgay: isos.length,
       lyDo: `[${loaiOff}] ${lydo}${sundayTag}`,
       hinhAnhBase64: base64Img,
@@ -1628,10 +1676,11 @@
     };
 
     await guiCreateOffCoXuLyTrungDon(bodyData, btn, origHtml, async () => {
-      state.specialOddIsos = [];
+      state.specialSelectedIsos = [];
+      state.specialShowMoreAfterWeek = false;
       if (document.getElementById('hubSpReason')) document.getElementById('hubSpReason').value = '';
       if (document.getElementById('hubSpProofFile')) document.getElementById('hubSpProofFile').value = '';
-      renderChonNgayLeSpecialHub();
+      renderChonNgayTheoOHub();
       if (typeof loadLichSuCuaRider === 'function') loadLichSuCuaRider(user.id);
       window.chuyenTabTrungTamOff('history', { forceRefresh: true });
     });

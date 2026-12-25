@@ -3414,8 +3414,8 @@
         </div>
       </div>
 
-      <div class="row g-2" style="max-width: 1480px; margin: 0 auto;">
-        <div class="col-12 col-lg-5">
+      <div class="row g-2" style="max-width: 980px; margin: 0 auto;">
+        <div class="col-12 col-lg-8 mx-auto">
           <div class="rider-profile-shell shadow-sm h-100 d-flex flex-column">
             <!-- HERO HEADER GỌN GÀNG + NÚT HỒ SƠ & ĐĂNG XUẤT NGAY TẠI ĐÂY -->
             <div class="rider-hero-bar">
@@ -3572,46 +3572,40 @@
                 </div>
               </div>
 
-              <!-- LỐI TẮT GỌN SANG MENU RIÊNG "📅 LỊCH OFF" (ĐÃ TÁCH HẲN TRUNG TÂM LỊCH OFF & LỊCH THÁNG RA MENU RIÊNG) -->
-              <div id="cardTrungTamOffRider" class="border rounded-4 p-2 px-3 bg-white shadow-sm mt-1" style="border-left: 4px solid #2563eb !important; cursor:pointer;" onclick="window.moTrungTamOffRider('auto')">
+              <!-- THẺ "LỊCH OFF" TRANG CHỦ: CHỈ HIỆN LỊCH OFF TUẦN NÀY + BẤM CHUYỂN NHANH TỚI CHI TIẾT / ĐĂNG KÝ / ĐƠN XIN OFF -->
+              <div id="cardTrungTamOffRider" class="border rounded-4 p-2 px-3 bg-white shadow-sm mt-1" style="border-left: 4px solid #2563eb !important; cursor:pointer;" onclick="window.moTrungTamOffRider('auto')" title="Bấm để xem chi tiết lịch OFF, đăng ký OFF và chi tiết đơn xin OFF">
                 <div class="d-flex justify-content-between align-items-center gap-2 mb-1">
-                  <div class="fw-bold text-primary d-flex align-items-center gap-1" style="font-size:12px;">
+                  <div class="fw-bold text-primary d-flex align-items-center gap-1 text-nowrap" style="font-size:12.5px;">
                     <i class="bi bi-calendar2-week-fill"></i>
-                    <span>Lịch OFF &amp; Lịch tháng của tôi</span>
+                    <span>Lịch OFF</span>
                   </div>
-                  <div class="d-flex align-items-center gap-1">
+                  <div class="d-flex align-items-center gap-1 flex-shrink-0">
                     <span class="badge bg-danger d-none" id="hubHomeAlertBadge" style="font-size:9.5px;"></span>
-                    <span class="badge bg-success" id="badgeTrangThaiMoTuanSauRider" style="font-size:9px;">...</span>
-                    <span class="badge bg-primary" style="font-size:10px;">Mở Lịch OFF →</span>
+                    <span class="badge bg-secondary" id="badgeTrangThaiOffTuan" style="font-size:9px;">...</span>
+                    <span class="badge bg-primary" style="font-size:10px;">Chi tiết / ĐK →</span>
                   </div>
                 </div>
-                <div class="row g-2" style="font-size:11px;">
-                  <div class="col-6">
-                    <div id="cardLichOffTuanRider" class="bg-light rounded-3 px-2 py-1 border h-100">
-                      <div class="d-flex justify-content-between align-items-center">
-                        <span class="text-muted" style="font-size:9.5px;">Tuần này</span>
-                        <span class="badge bg-secondary" id="badgeTrangThaiOffTuan" style="font-size:8px;">...</span>
-                      </div>
-                      <div id="profLichOffTuan" class="fw-bold text-dark font-monospace" style="font-size:10.5px;">Đang tải...</div>
-                    </div>
+                <div id="cardLichOffTuanRider" class="bg-light rounded-3 px-2 py-2 border d-flex align-items-center justify-content-between gap-2">
+                  <div class="d-flex align-items-center flex-wrap gap-2" style="min-width:0;">
+                    <span class="text-muted fw-semibold text-nowrap" style="font-size:11px;">Tuần này:</span>
+                    <div id="profLichOffTuan" class="fw-bold text-dark font-monospace" style="font-size:11.5px;">Đang tải...</div>
                   </div>
-                  <div class="col-6">
-                    <div id="boxDangKyLichTuanSauRider" class="bg-light rounded-3 px-2 py-1 border h-100">
-                      <div class="text-muted" id="hubHomeNextWeekRange" style="font-size:9.5px;">Tuần sau</div>
-                      <div id="hubHomeNextWeekStatus" style="font-size:10.5px;"><span class="text-muted">Đang kiểm tra...</span></div>
-                      <span class="d-none" id="lblNgayTuanSauProfileRider"></span>
-                      <span class="d-none" id="lblGhiChuKhungGioTuanSau"></span>
-                    </div>
-                  </div>
+                  <i class="bi bi-chevron-right text-primary flex-shrink-0"></i>
                 </div>
+                <div class="text-muted mt-1 d-flex justify-content-between align-items-center" style="font-size:10px;">
+                  <span>Bấm vào để xem chi tiết lịch OFF • Đăng ký • Chi tiết đơn xin OFF</span>
+                </div>
+                <span class="d-none" id="badgeTrangThaiMoTuanSauRider"></span>
+                <span class="d-none" id="lblNgayTuanSauProfileRider"></span>
+                <span class="d-none" id="lblGhiChuKhungGioTuanSau"></span>
                 <span class="d-none" id="badgeRiderSwapIncoming">0</span>
                 <span class="d-none" id="riderSwapOffSummaryText"></span>
                 <div id="riderSwapIncomingWrap" class="d-none"></div>
               </div>
 
-              <!-- CỤM 3: QUY ĐỊNH, GIỜ GIẤC & TRA CỨU NHANH -->
+              <!-- CỤM 2: QUY ĐỊNH, GIỜ GIẤC & TRA CỨU NHANH -->
               <div class="d-flex align-items-center justify-content-between px-1 mt-1" style="font-size:10.5px; letter-spacing:0.4px; color:#64748b; font-weight:800;">
-                <span>3. QUY ĐỊNH &amp; TRA CỨU NHANH</span>
+                <span>2. QUY ĐỊNH &amp; TRA CỨU NHANH</span>
                 <span class="fw-normal text-muted">Giờ giấc COT1/COT2 • Hub trả hàng</span>
               </div>
               <div class="row g-2">
@@ -3642,23 +3636,6 @@
           </div>
         </div>
 
-        <div class="col-12 col-lg-7">
-          <div class="card shadow-sm border-0 h-100 p-3" style="border-radius:16px;">
-            <div class="d-flex justify-content-between align-items-center border-bottom pb-2 mb-2">
-              <h6 class="fw-bold text-dark mb-0"><i class="bi bi-bell-fill text-warning me-1"></i>KẾT QUẢ DUYỆT ĐƠN OFF CỦA BẠN</h6>
-              <button type="button" class="btn btn-xs btn-outline-primary py-0 px-2 fw-bold" style="font-size:11px;" onclick="moChiTietLichOffProfile()">
-                <i class="bi bi-calendar3 me-1"></i>Lịch tháng
-              </button>
-            </div>
-            <div id="bannerRiderCanBoSungOff" class="alert alert-warning border-warning py-2 px-2 small mb-2 d-none" style="border-radius:10px; line-height:1.35;"></div>
-            <div class="table-responsive" style="max-height: 430px;">
-              <table class="table table-sm table-bordered align-middle text-center mb-0" style="font-size:12px;">
-                <thead class="table-light sticky-top"><tr><th>Ngày Gửi</th><th>Ngày Nghỉ</th><th>Trạng Thái</th></tr></thead>
-                <tbody id="tbodyRiderHistory"><tr><td colspan="3" class="text-muted py-3">Đang nạp dữ liệu...</td></tr></tbody>
-              </table>
-            </div>
-          </div>
-        </div>
       </div>
     </div>
 
@@ -5462,13 +5439,13 @@
   </script>
   <script src="/js/lich-off.js?v=20261225a"></script>
   <script src="/js/thong-tin-rider.js?v=20261225a"></script>
-  <script src="/js/profile_rider.js?v=20261226a"></script>
+  <script src="/js/profile_rider.js?v=20261226c"></script>
   <script src="/js/performance_rider.js?v=20261222a"></script>
   <script src="/js/tv-dashboard.js?v=20261221o"></script>
   <script src="/js/doi-des.js?v=20261225a"></script>
   <script src="/js/lich-xe.js?v=20261225a"></script>
   <script src="/js/kv2-smart-ops.js?v=20261225a"></script>
-  <script src="/js/rider-off-hub.js?v=20261226b"></script>
+  <script src="/js/rider-off-hub.js?v=20261226c"></script>
 
 
   <script>

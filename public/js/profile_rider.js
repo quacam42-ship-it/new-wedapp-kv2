@@ -158,8 +158,7 @@ document.addEventListener('DOMContentLoaded', () => {
 async function loadLichSuCuaRider(riderId) {
     const tbody = document.getElementById('tbodyRiderHistory');
     const bannerBoSung = document.getElementById('bannerRiderCanBoSungOff');
-    if (!tbody) return;
-    tbody.innerHTML = '<tr><td colspan="3" class="text-muted py-3"><div class="spinner-border spinner-border-sm text-primary me-1"></div>Đang nạp dữ liệu...</td></tr>';
+    if (tbody) tbody.innerHTML = '<tr><td colspan="3" class="text-muted py-3"><div class="spinner-border spinner-border-sm text-primary me-1"></div>Đang nạp dữ liệu...</td></tr>';
     
     try {
         const res = await fetch(`${window.API_BASE}/xin-off/my-requests?riderId=${encodeURIComponent(riderId)}&_t=${Date.now()}`, { cache: 'no-store' });
@@ -233,21 +232,27 @@ async function loadLichSuCuaRider(riderId) {
                     <td>${statusHtml}</td>
                 </tr>`;
             });
-            tbody.innerHTML = html;
+            if (tbody) tbody.innerHTML = html;
             window._lastRiderMyRequestsList = data.data || [];
             if (typeof window.capNhatCanhBaoNhacDkOffTuanRider === 'function') {
                 window.capNhatCanhBaoNhacDkOffTuanRider(riderId, data.data || []);
             }
+            if (typeof window.capNhatTheTrungTamOffRider === 'function') {
+                window.capNhatTheTrungTamOffRider();
+            }
         } else {
             if (bannerBoSung) { bannerBoSung.classList.add('d-none'); bannerBoSung.innerHTML = ''; }
-            tbody.innerHTML = '<tr><td colspan="3" class="text-muted py-3">Bạn chưa có đơn xin nghỉ nào.</td></tr>';
+            if (tbody) tbody.innerHTML = '<tr><td colspan="3" class="text-muted py-3">Bạn chưa có đơn xin nghỉ nào.</td></tr>';
             window._lastRiderMyRequestsList = [];
             if (typeof window.capNhatCanhBaoNhacDkOffTuanRider === 'function') {
                 window.capNhatCanhBaoNhacDkOffTuanRider(riderId, []);
             }
+            if (typeof window.capNhatTheTrungTamOffRider === 'function') {
+                window.capNhatTheTrungTamOffRider();
+            }
         }
     } catch (e) {
-        tbody.innerHTML = '<tr><td colspan="3" class="text-danger py-3">Lỗi tải dữ liệu từ máy chủ.</td></tr>';
+        if (tbody) tbody.innerHTML = '<tr><td colspan="3" class="text-danger py-3">Lỗi tải dữ liệu từ máy chủ.</td></tr>';
     }
 }
 
@@ -427,7 +432,7 @@ window.hienThiLichOffThucTe = function(riderId) {
         const pillsHtml = offDays.map(d =>
             `<span class="badge ${d.isToday ? 'bg-danger text-white' : 'bg-danger-subtle text-danger border border-danger-subtle'} font-monospace" style="font-size:11px; padding:4px 6px;">${escProfileHtml(d.thu)} (${escProfileHtml(d.ddmm)})${d.isToday ? ' • Nay' : ''}</span>`
         ).join('');
-        boxOff.innerHTML = `<div class="d-flex flex-wrap gap-1 mt-1">${pillsHtml}</div>`;
+        boxOff.innerHTML = `<div class="d-flex flex-wrap align-items-center gap-1">${pillsHtml}</div>`;
     }
 
     // 2. HIỂN THỊ CA + NHÃN BACKUP (HỖ TRỢ CẢ BK CHUNG & BK BÌNH THẠNH)
