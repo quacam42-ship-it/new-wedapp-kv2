@@ -3515,6 +3515,9 @@
               <!-- TỰ ĐỘNG NHẮC RIDER ĐĂNG KÝ LỊCH OFF TUẦN SAU NẾU CHƯA ĐĂNG KÝ -->
               <div id="alertNhacDkOffTuanRider" class="d-none"></div>
 
+              <!-- Ô CẢNH BÁO GIỮ HÀNG QUA ĐÊM (GHQĐ) + GIẢI TRÌNH LÊN WEB -->
+              <div id="boxCanhBaoGhqdRider" class="d-none"></div>
+
               <!-- CỤM 1: CÔNG VIỆC HÔM NAY -->
               <div class="d-flex align-items-center justify-content-between px-1 mt-1" style="font-size:10.5px; letter-spacing:0.4px; color:#64748b; font-weight:800;">
                 <span>1. TÌNH HÌNH HÔM NAY</span>
@@ -4447,7 +4450,7 @@
                 <input type="password" id="loginFtePassword" autocomplete="current-password" class="form-control form-control-sm font-monospace" placeholder="Nhập mật khẩu..." onkeydown="if(event.key==='Enter') submitLoginFTE()" style="padding-right: 40px;">
                 <i class="bi bi-eye position-absolute top-50 end-0 translate-middle-y me-2 text-muted" style="cursor: pointer; font-size: 1rem;" onclick="togglePasswordVisibility('loginFtePassword', this)"></i>
               </div>
-              <div class="form-text text-danger fw-bold" style="font-size:0.74rem;">*FTE mới lần đầu đăng nhập: Nhập Mã Ops vào cả 2 ô Tài khoản &amp; Mật khẩu</div>
+              <div class="form-text text-success fw-bold" style="font-size:0.74rem;">✅ FTE mới lần đầu: Nhập đúng <b>Mã Ops</b> vào cả 2 ô Tài khoản &amp; Mật khẩu để vào ngay <b>không cần chờ duyệt</b> (giống Rider)!</div>
             </div>
             <div class="form-check mb-3">
               <input class="form-check-input" type="checkbox" id="chkRememberFTE" checked>
@@ -4484,7 +4487,7 @@
               </div>
             </div>
             <button type="button" class="btn btn-success w-100 fw-bold py-2 shadow-sm mb-2" id="btnActionRegisterFTE" onclick="submitRegisterFTE()">
-              <i class="bi bi-person-plus-fill me-1"></i> TẠO TÀI KHOẢN (CHỜ ADMIN DUYỆT)
+              <i class="bi bi-person-check-fill me-1"></i> KÍCH HOẠT FTE NGAY (ĐÚNG MÃ OPS)
             </button>
             <div class="text-center mt-2">
               <a href="javascript:void(0)" class="small text-decoration-none fw-semibold" onclick="chuyenManHinhFte('LOGIN')">Quay lại Đăng nhập</a>
@@ -4967,7 +4970,7 @@
     </div>
   </div>
 
-  <!-- MODAL RIDER QUÊN MẬT KHẨU (2 CHẾ ĐỘ: ① GỬI ADMIN CẤP LẠI • ② TỰ ĐẶT LẠI NGAY BẰNG 3 YẾU TỐ ID + SĐT + BSX) -->
+  <!-- MODAL RIDER QUÊN MẬT KHẨU (3 CHẾ ĐỘ: ① NHẬP SĐT NHẬN TIN NHẮN MÃ 6 SỐ • ② 3 YẾU TỐ • ③ NHỜ ADMIN) -->
   <div class="modal fade" id="modalQuenMatKhauRider" tabindex="-1" data-bs-backdrop="static">
     <div class="modal-dialog modal-dialog-centered">
       <div class="modal-content border-0 shadow-lg" style="border-radius: 16px;">
@@ -4976,34 +4979,59 @@
           <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
         </div>
         <div class="modal-body p-3">
-          <!-- 2 TAB CHỌN CÁCH KHÔI PHỤC -->
-          <div class="d-flex gap-2 mb-3">
-            <button type="button" class="btn btn-sm btn-danger fw-bold flex-fill py-2" id="btnTabFpAdmin" onclick="chonCheDoQuenMkRider('ADMIN')">
-              📨 Gửi Admin cấp mã 6 số
+          <!-- 3 TAB CHỌN CÁCH KHÔI PHỤC -->
+          <div class="d-flex gap-1 mb-3">
+            <button type="button" class="btn btn-sm btn-primary fw-bold flex-fill py-2 px-1" style="font-size:11.5px;" id="btnTabFpSms" onclick="chonCheDoQuenMkRider('SMS_OTP')">
+              📱 SMS mã 6 số
             </button>
-            <button type="button" class="btn btn-sm btn-outline-primary fw-bold flex-fill py-2" id="btnTabFpSelf" onclick="chonCheDoQuenMkRider('SELF_3F')">
-              🎟️ Tự nhận mã 6 số (3 yếu tố)
+            <button type="button" class="btn btn-sm btn-outline-success fw-bold flex-fill py-2 px-1" style="font-size:11.5px;" id="btnTabFpSelf" onclick="chonCheDoQuenMkRider('SELF_3F')">
+              🎟️ 3 yếu tố
+            </button>
+            <button type="button" class="btn btn-sm btn-outline-danger fw-bold flex-fill py-2 px-1" style="font-size:11.5px;" id="btnTabFpAdmin" onclick="chonCheDoQuenMkRider('ADMIN')">
+              📨 Nhờ Admin
             </button>
           </div>
 
-          <!-- TAB 1: GỬI SUPER ADMIN CẤP MÃ 6 SỐ TỪ KHO -->
-          <div id="paneFpAdmin">
-            <div class="alert alert-info py-2 px-3 mb-3 small" style="border-radius: 10px; line-height: 1.45;">
-              <i class="bi bi-shield-check text-primary me-1"></i>
-              Nhập <b>Mã ID Rider</b> và <b>Số điện thoại đang dùng</b>. Hệ thống đối chiếu hồ sơ và báo ngay tới <b>Super Admin KV2</b> để cấp <b>mã mật khẩu 6 số duy nhất</b> gửi qua Zalo!
+          <!-- TAB 1 (MẶC ĐỊNH): NHẬP SĐT -> GỬI TIN NHẮN MÃ 6 SỐ VỀ ĐIỆN THOẠI ĐỂ ĐỔI MẬT KHẨU -->
+          <div id="paneFpSms">
+            <div class="alert alert-primary py-2 px-3 mb-3 small" style="border-radius: 10px; line-height: 1.45;">
+              <i class="bi bi-phone-vibrate-fill text-primary me-1"></i>
+              Nhập <b>Số điện thoại đã đăng ký trên hồ sơ</b> — hệ thống sẽ gửi <b>tin nhắn chứa mã 6 số</b> về điện thoại để bạn tự đặt mật khẩu mới ngay!
             </div>
-            <div id="forgotPassFormBody">
+            <div id="smsOtpFormBody">
               <div class="mb-2">
-                <label class="form-label fw-bold small text-dark mb-1">1. Mã ID Rider của bạn <span class="text-danger">*</span></label>
-                <input type="text" id="fpRiderId" class="form-control font-monospace fw-bold" placeholder="VD: 143231, 113711..." autocomplete="username">
+                <label class="form-label fw-bold small text-dark mb-1">1. Số điện thoại của bạn (giữ số 0 ở đầu) <span class="text-danger">*</span></label>
+                <div class="input-group">
+                  <input type="tel" id="smsOtpPhone" class="form-control font-monospace fw-bold text-success" placeholder="VD: 0901234567" autocomplete="tel" onkeydown="if(event.key==='Enter') guiMaSmsOtpQuenMk()">
+                  <button type="button" class="btn btn-primary fw-bold px-3" id="btnSendSmsOtpCode" onclick="guiMaSmsOtpQuenMk()">
+                    <i class="bi bi-chat-dots-fill me-1"></i>Gửi mã 6 số
+                  </button>
+                </div>
               </div>
-              <div class="mb-2">
-                <label class="form-label fw-bold small text-dark mb-1">2. Số điện thoại Zalo đang dùng (giữ số 0 đầu) <span class="text-danger">*</span></label>
-                <input type="tel" id="fpRiderPhone" class="form-control font-monospace fw-bold text-success" placeholder="VD: 0901234567" autocomplete="tel">
+              <div class="mb-2 d-none" id="wrapSmsOtpRiderIdOpt">
+                <label class="form-label fw-bold small text-dark mb-1">Mã ID Rider (nhập thêm để phân biệt khi SĐT trùng):</label>
+                <input type="text" id="smsOtpRiderId" class="form-control form-control-sm font-monospace fw-bold" placeholder="VD: 143231">
               </div>
-              <div class="mb-2">
-                <label class="form-label fw-bold small text-dark mb-1">3. Ghi chú thêm (tùy chọn)</label>
-                <input type="text" id="fpRiderNote" class="form-control form-control-sm" maxlength="250" placeholder="VD: Em mới đổi máy nên quên mật khẩu, nhờ anh cấp lại gấp...">
+
+              <div id="smsOtpDeliveryBanner" class="d-none mb-2"></div>
+
+              <!-- BƯỚC 2: NHẬP MÃ 6 SỐ + MẬT KHẨU MỚI -->
+              <div id="smsOtpStep2Wrap" class="d-none border-top pt-2 mt-2">
+                <div class="mb-2">
+                  <label class="form-label fw-bold small text-primary mb-1">2. Nhập mã 6 số nhận qua điện thoại <span class="text-danger">*</span></label>
+                  <input type="text" id="smsOtpCode" inputmode="numeric" maxlength="6" class="form-control font-monospace fw-bold text-center fs-5 text-primary border-primary" style="letter-spacing: 6px;" placeholder="000000">
+                </div>
+                <div class="row g-2 mb-2">
+                  <div class="col-6">
+                    <label class="form-label fw-bold small text-dark mb-1">3. Mật khẩu mới <span class="text-danger">*</span></label>
+                    <input type="password" id="smsOtpNewPass" class="form-control form-control-sm font-monospace" placeholder="Tối thiểu 4 ký tự">
+                  </div>
+                  <div class="col-6">
+                    <label class="form-label fw-bold small text-dark mb-1">Nhập lại MK mới <span class="text-danger">*</span></label>
+                    <input type="password" id="smsOtpConfirmPass" class="form-control form-control-sm font-monospace" placeholder="Nhập lại cho khớp" onkeydown="if(event.key==='Enter') xacNhanDoiMkBangSmsOtp()">
+                  </div>
+                </div>
+                <div class="small text-muted" style="font-size:10.5px;">💡 Mật khẩu dạng số có số <b>0 ở đầu</b> (VD: <code>012345</code>) sẽ được giữ nguyên tuyệt đối!</div>
               </div>
             </div>
           </div>
@@ -5032,15 +5060,40 @@
             </div>
           </div>
 
+          <!-- TAB 3: GỬI SUPER ADMIN CẤP MÃ 6 SỐ TỪ KHO -->
+          <div id="paneFpAdmin" class="d-none">
+            <div class="alert alert-info py-2 px-3 mb-3 small" style="border-radius: 10px; line-height: 1.45;">
+              <i class="bi bi-shield-check text-primary me-1"></i>
+              Dùng khi bạn <b>chưa lưu SĐT hoặc mới đổi SĐT</b>: Nhập <b>Mã ID Rider</b> và <b>SĐT Zalo đang dùng</b> để <b>Super Admin KV2</b> đối chiếu &amp; cấp mã 6 số!
+            </div>
+            <div id="forgotPassFormBody">
+              <div class="mb-2">
+                <label class="form-label fw-bold small text-dark mb-1">1. Mã ID Rider của bạn <span class="text-danger">*</span></label>
+                <input type="text" id="fpRiderId" class="form-control font-monospace fw-bold" placeholder="VD: 143231, 113711..." autocomplete="username">
+              </div>
+              <div class="mb-2">
+                <label class="form-label fw-bold small text-dark mb-1">2. Số điện thoại Zalo đang dùng (giữ số 0 đầu) <span class="text-danger">*</span></label>
+                <input type="tel" id="fpRiderPhone" class="form-control font-monospace fw-bold text-success" placeholder="VD: 0901234567" autocomplete="tel">
+              </div>
+              <div class="mb-2">
+                <label class="form-label fw-bold small text-dark mb-1">3. Ghi chú thêm (tùy chọn)</label>
+                <input type="text" id="fpRiderNote" class="form-control form-control-sm" maxlength="250" placeholder="VD: Em mới đổi máy nên quên mật khẩu, nhờ anh cấp lại gấp...">
+              </div>
+            </div>
+          </div>
+
           <div id="forgotPassResultBox" class="d-none"></div>
         </div>
         <div class="modal-footer bg-light py-2 px-3 d-flex justify-content-between">
           <button type="button" class="btn btn-sm btn-secondary fw-bold" data-bs-dismiss="modal">Quay lại đăng nhập</button>
-          <button type="button" class="btn btn-sm btn-danger fw-bold px-4" id="btnSubmitForgotPassRider" onclick="guiYeuCauQuenMatKhauRider()">
-            <i class="bi bi-send-fill me-1"></i>Gửi yêu cầu cấp mã 6 số
+          <button type="button" class="btn btn-sm btn-primary fw-bold px-4 d-none" id="btnSubmitVerifySmsOtp" onclick="xacNhanDoiMkBangSmsOtp()">
+            <i class="bi bi-check-circle-fill me-1"></i>Xác nhận đổi mật khẩu
           </button>
           <button type="button" class="btn btn-sm btn-success fw-bold px-4 d-none" id="btnSubmitSelfReset3F" onclick="guiTuDatLaiMatKhau3YeuTo()">
             <i class="bi bi-ticket-perforated-fill me-1"></i>Xác minh &amp; Nhận mã 6 số ngay
+          </button>
+          <button type="button" class="btn btn-sm btn-danger fw-bold px-4 d-none" id="btnSubmitForgotPassRider" onclick="guiYeuCauQuenMatKhauRider()">
+            <i class="bi bi-send-fill me-1"></i>Gửi yêu cầu cấp mã 6 số
           </button>
         </div>
       </div>
@@ -5444,7 +5497,7 @@
   <script src="/js/tv-dashboard.js?v=20261221o"></script>
   <script src="/js/doi-des.js?v=20261225a"></script>
   <script src="/js/lich-xe.js?v=20261225a"></script>
-  <script src="/js/kv2-smart-ops.js?v=20261225a"></script>
+  <script src="/js/kv2-smart-ops.js?v=20261226e"></script>
   <script src="/js/rider-off-hub.js?v=20261226d"></script>
 
 
@@ -8379,10 +8432,17 @@ let currentUser = null;
       if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Đang tạo...'; }
 
       try {
-        const res = await fetch(`${API_BASE}/auth/register-fte`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fullName, username, password }) });
-        const data = await res.json(); alert(data.message || "Đăng ký thành công!");
+        const res = await fetch(`${API_BASE}/auth/register-fte`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify({ fullName, username, password }) });
+        const data = await res.json();
+        if (res.ok && data.success && data.autoApproved && data.user) {
+          window.kv2Toast(data.message || '✅ Đã kích hoạt & đăng nhập FTE ngay!', 'success');
+          localStorage.setItem('KV2_LOGGED_USER', JSON.stringify(data.user));
+          setTimeout(() => window.location.reload(), 550);
+          return;
+        }
+        window.kv2Toast((res.ok && data.success ? '✅ ' : '❌ ') + (data.message || 'Không thể kích hoạt tài khoản FTE!'), res.ok && data.success ? 'success' : 'danger');
         if (res.ok && data.success) chuyenManHinhFte('LOGIN');
-      } catch (e) { alert("❌ Lỗi kết nối khi đăng ký!"); } finally { if (btn) { btn.disabled = false; btn.innerHTML = '<i class="bi bi-person-plus-fill me-1"></i> TẠO TÀI KHOẢN (CHỜ ADMIN DUYỆT)'; } }
+      } catch (e) { window.kv2Toast('❌ Lỗi kết nối khi kích hoạt FTE!', 'danger'); } finally { if (btn) { btn.disabled = false; btn.innerHTML = '<i class="bi bi-person-check-fill me-1"></i> KÍCH HOẠT FTE NGAY (ĐÚNG MÃ OPS)'; } }
     }
 
     function apDungPhanQuyen(user) {
@@ -8493,6 +8553,7 @@ let currentUser = null;
         if (typeof window.checkThongBaoRider === 'function') window.checkThongBaoRider(user.id);
         if (typeof window.khoiTaoThanhDemoRider === 'function') window.khoiTaoThanhDemoRider(user);
         if (typeof window.taiBangTinChoRider === 'function') window.taiBangTinChoRider(false);
+        if (typeof window.taiCanhBaoGhqdChoRider === 'function') window.taiCanhBaoGhqdChoRider(false);
         if (typeof window.taiDoiOffHaiBenChoRider === 'function') window.taiDoiOffHaiBenChoRider(false);
         khoiTaoAdminControlCenter(false);
         setTimeout(() => { if (typeof window.moTourHuongDanLanDau === 'function') window.moTourHuongDanLanDau('RIDER', false); }, 750);
@@ -8613,20 +8674,32 @@ let currentUser = null;
       }, 220);
     };
 
-    window._fpMode = 'ADMIN';
+    window._fpMode = 'SMS_OTP';
+    window._smsOtpSentReady = false;
     window.chonCheDoQuenMkRider = function(mode) {
-      window._fpMode = mode === 'SELF_3F' ? 'SELF_3F' : 'ADMIN';
+      window._fpMode = ['SMS_OTP', 'SELF_3F', 'ADMIN'].includes(mode) ? mode : 'SMS_OTP';
+      const isSms = window._fpMode === 'SMS_OTP';
       const isSelf = window._fpMode === 'SELF_3F';
-      document.getElementById('paneFpAdmin')?.classList.toggle('d-none', isSelf);
+      const isAdmin = window._fpMode === 'ADMIN';
+
+      document.getElementById('paneFpSms')?.classList.toggle('d-none', !isSms);
       document.getElementById('paneFpSelf')?.classList.toggle('d-none', !isSelf);
-      document.getElementById('btnSubmitForgotPassRider')?.classList.toggle('d-none', isSelf);
+      document.getElementById('paneFpAdmin')?.classList.toggle('d-none', !isAdmin);
+
+      document.getElementById('btnSubmitVerifySmsOtp')?.classList.toggle('d-none', !(isSms && window._smsOtpSentReady));
       document.getElementById('btnSubmitSelfReset3F')?.classList.toggle('d-none', !isSelf);
-      const bAdm = document.getElementById('btnTabFpAdmin');
+      document.getElementById('btnSubmitForgotPassRider')?.classList.toggle('d-none', !isAdmin);
+
+      const bSms = document.getElementById('btnTabFpSms');
       const bSlf = document.getElementById('btnTabFpSelf');
-      if (bAdm) bAdm.className = !isSelf ? 'btn btn-sm btn-danger fw-bold flex-fill py-2' : 'btn btn-sm btn-outline-danger fw-bold flex-fill py-2';
-      if (bSlf) bSlf.className = isSelf ? 'btn btn-sm btn-primary fw-bold flex-fill py-2' : 'btn btn-sm btn-outline-primary fw-bold flex-fill py-2';
+      const bAdm = document.getElementById('btnTabFpAdmin');
+      if (bSms) bSms.className = isSms ? 'btn btn-sm btn-primary fw-bold flex-fill py-2 px-1' : 'btn btn-sm btn-outline-primary fw-bold flex-fill py-2 px-1';
+      if (bSlf) bSlf.className = isSelf ? 'btn btn-sm btn-success fw-bold flex-fill py-2 px-1' : 'btn btn-sm btn-outline-success fw-bold flex-fill py-2 px-1';
+      if (bAdm) bAdm.className = isAdmin ? 'btn btn-sm btn-danger fw-bold flex-fill py-2 px-1' : 'btn btn-sm btn-outline-danger fw-bold flex-fill py-2 px-1';
+
       const resBox = document.getElementById('forgotPassResultBox');
       if (resBox) { resBox.classList.add('d-none'); resBox.innerHTML = ''; }
+      document.getElementById('smsOtpFormBody')?.classList.remove('d-none');
       document.getElementById('forgotPassFormBody')?.classList.remove('d-none');
       document.getElementById('selfResetFormBody')?.classList.remove('d-none');
     };
@@ -8635,28 +8708,149 @@ let currentUser = null;
       const typedId = (document.getElementById('loginRiderId')?.value || document.getElementById('chgPassUsername')?.value || '').trim();
       const idEl = document.getElementById('fpRiderId');
       const srIdEl = document.getElementById('srRiderId');
+      const smsIdEl = document.getElementById('smsOtpRiderId');
+      const smsPhEl = document.getElementById('smsOtpPhone');
       const phEl = document.getElementById('fpRiderPhone');
       const noteEl = document.getElementById('fpRiderNote');
 
+      window._smsOtpSentReady = false;
       if (idEl) idEl.value = typedId;
       if (srIdEl) srIdEl.value = typedId;
+      if (smsIdEl) smsIdEl.value = typedId;
+      if (smsPhEl) smsPhEl.value = '';
       if (phEl) phEl.value = '';
       if (noteEl) noteEl.value = '';
-      ['srRiderPhone', 'srRiderBsx', 'srNewPass', 'srConfirmPass'].forEach(id => {
+      ['smsOtpCode', 'smsOtpNewPass', 'smsOtpConfirmPass', 'srRiderPhone', 'srRiderBsx', 'srNewPass', 'srConfirmPass'].forEach(id => {
         const el = document.getElementById(id);
         if (el) el.value = '';
       });
-      window.chonCheDoQuenMkRider('ADMIN');
+      document.getElementById('wrapSmsOtpRiderIdOpt')?.classList.add('d-none');
+      document.getElementById('smsOtpStep2Wrap')?.classList.add('d-none');
+      const delBanner = document.getElementById('smsOtpDeliveryBanner');
+      if (delBanner) { delBanner.classList.add('d-none'); delBanner.innerHTML = ''; }
+
+      window.chonCheDoQuenMkRider('SMS_OTP');
+      const btnSend = document.getElementById('btnSendSmsOtpCode');
+      const btnVer = document.getElementById('btnSubmitVerifySmsOtp');
       const btnA = document.getElementById('btnSubmitForgotPassRider');
       const btnS = document.getElementById('btnSubmitSelfReset3F');
+      if (btnSend) { btnSend.disabled = false; btnSend.innerHTML = '<i class="bi bi-chat-dots-fill me-1"></i>Gửi mã 6 số'; }
+      if (btnVer) { btnVer.disabled = false; btnVer.innerHTML = '<i class="bi bi-check-circle-fill me-1"></i>Xác nhận đổi mật khẩu'; }
       if (btnA) { btnA.disabled = false; btnA.innerHTML = '<i class="bi bi-send-fill me-1"></i>Gửi yêu cầu cấp mã 6 số'; }
       if (btnS) { btnS.disabled = false; btnS.innerHTML = '<i class="bi bi-ticket-perforated-fill me-1"></i>Xác minh &amp; Nhận mã 6 số ngay'; }
 
       hienThiModalDangNhap(false);
       setTimeout(() => {
         bootstrap.Modal.getOrCreateInstance(document.getElementById('modalQuenMatKhauRider')).show();
-        setTimeout(() => { (typedId ? phEl : idEl)?.focus(); }, 180);
+        setTimeout(() => { smsPhEl?.focus(); }, 180);
       }, 180);
+    };
+
+    window.guiMaSmsOtpQuenMk = async function() {
+      const phone = (document.getElementById('smsOtpPhone')?.value || '').trim();
+      const riderId = (document.getElementById('smsOtpRiderId')?.value || '').trim();
+      if (!phone || phone.replace(/\D/g, '').length < 9) {
+        window.kv2Toast('⚠️ Vui lòng nhập đúng Số điện thoại (9–11 số, giữ số 0 ở đầu)!', 'warning');
+        document.getElementById('smsOtpPhone')?.focus();
+        return;
+      }
+      const btn = document.getElementById('btnSendSmsOtpCode');
+      const orig = btn ? btn.innerHTML : '';
+      if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span>'; }
+      try {
+        const res = await fetch(`${API_BASE}/auth/sms-otp-request`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ phone, riderId })
+        });
+        const data = await res.json();
+        const esc = window.escapeHtmlSafe || (s => String(s ?? ''));
+        if (res.ok && data.success) {
+          window._smsOtpSentReady = true;
+          document.getElementById('smsOtpStep2Wrap')?.classList.remove('d-none');
+          document.getElementById('btnSubmitVerifySmsOtp')?.classList.remove('d-none');
+          const banner = document.getElementById('smsOtpDeliveryBanner');
+          if (banner) {
+            const cls = data.deliveryChannel === 'ADMIN_FORWARD' ? 'alert-warning border-warning' : 'alert-success border-success';
+            banner.className = `alert ${cls} py-2 px-3 small mb-2`;
+            banner.innerHTML = `
+              <div style="line-height:1.4;">${esc(data.message)}</div>
+              ${data.demoSimulatedSmsCode ? `<div class="mt-1 font-monospace fw-bold text-primary">📱 Mã 6 số mẫu (Demo): <span class="badge bg-primary fs-6">${esc(data.demoSimulatedSmsCode)}</span></div>` : ''}`;
+          }
+          window.kv2Toast('✅ Đã xử lý gửi mã 6 số — nhập mã bên dưới để đặt mật khẩu mới!', 'success');
+          setTimeout(() => document.getElementById('smsOtpCode')?.focus(), 120);
+        } else {
+          window.kv2Toast('❌ ' + (data.message || 'Không gửi được mã 6 số!'), 'danger');
+          if (data.needRiderId) {
+            document.getElementById('wrapSmsOtpRiderIdOpt')?.classList.remove('d-none');
+            document.getElementById('smsOtpRiderId')?.focus();
+          }
+        }
+      } catch (e) {
+        window.kv2Toast('❌ Lỗi kết nối máy chủ!', 'danger');
+      } finally {
+        if (btn) { btn.disabled = false; btn.innerHTML = orig; }
+      }
+    };
+
+    window.xacNhanDoiMkBangSmsOtp = async function() {
+      const phone = (document.getElementById('smsOtpPhone')?.value || '').trim();
+      const otpCode = (document.getElementById('smsOtpCode')?.value || '').replace(/\D/g, '').trim();
+      const newPassword = (document.getElementById('smsOtpNewPass')?.value || '').trim();
+      const confirmPass = (document.getElementById('smsOtpConfirmPass')?.value || '').trim();
+      if (!/^\d{6}$/.test(otpCode)) {
+        window.kv2Toast('⚠️ Vui lòng nhập đủ 6 chữ số của mã xác nhận!', 'warning');
+        document.getElementById('smsOtpCode')?.focus();
+        return;
+      }
+      if (newPassword.length < 4) {
+        window.kv2Toast('⚠️ Mật khẩu mới cần tối thiểu 4 ký tự!', 'warning');
+        document.getElementById('smsOtpNewPass')?.focus();
+        return;
+      }
+      if (newPassword !== confirmPass) {
+        window.kv2Toast('⚠️ Hai lần nhập mật khẩu mới chưa khớp nhau!', 'warning');
+        document.getElementById('smsOtpConfirmPass')?.focus();
+        return;
+      }
+
+      const btn = document.getElementById('btnSubmitVerifySmsOtp');
+      const orig = btn ? btn.innerHTML : '';
+      if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Đang đổi MK...'; }
+      try {
+        const res = await fetch(`${API_BASE}/auth/sms-otp-verify`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ phone, otpCode, newPassword })
+        });
+        const data = await res.json();
+        const esc = window.escapeHtmlSafe || (s => String(s ?? ''));
+        if (res.ok && data.success) {
+          document.getElementById('smsOtpFormBody')?.classList.add('d-none');
+          if (btn) btn.classList.add('d-none');
+          const safeRid = esc(data.riderId || '').replace(/'/g, "\\'");
+          const safePw = esc(data.isDemo ? 'test1234' : newPassword).replace(/'/g, "\\'");
+          const resBox = document.getElementById('forgotPassResultBox');
+          if (resBox) {
+            resBox.classList.remove('d-none');
+            resBox.innerHTML = `
+              <div class="alert alert-success border-success mb-0 p-3 text-center" style="border-radius:12px;">
+                <div class="fw-bold text-success fs-6 mb-1"><i class="bi bi-check-circle-fill me-1"></i>ĐỔI MẬT KHẨU THÀNH CÔNG!</div>
+                <div class="small text-dark mb-3">${esc(data.message)}</div>
+                <button type="button" class="btn btn-sm btn-primary fw-bold px-4" onclick="window.dienMa6SoVaoDangNhap('${safeRid}', '${safePw}')">
+                  <i class="bi bi-box-arrow-in-right me-1"></i>Điền sẵn &amp; Đăng nhập ngay
+                </button>
+              </div>`;
+          }
+          window.kv2Toast('✅ Đổi mật khẩu qua mã 6 số thành công!', 'success');
+        } else {
+          window.kv2Toast('❌ ' + (data.message || 'Mã xác nhận chưa đúng!'), 'danger');
+          if (btn) { btn.disabled = false; btn.innerHTML = orig; }
+        }
+      } catch (e) {
+        window.kv2Toast('❌ Lỗi kết nối máy chủ!', 'danger');
+        if (btn) { btn.disabled = false; btn.innerHTML = orig; }
+      }
     };
 
     window.dienMa6SoVaoDangNhap = function(rid, code6) {

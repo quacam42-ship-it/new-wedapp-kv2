@@ -1699,6 +1699,58 @@ const demoRiderSandbox = {
   broadcastReads: {},
   swapRequests: [],
   issuedDemoCodes: [],
+  ghqdOrders: [
+    {
+      orderId: 'VN269999DEMO01HV',
+      zoneId: 'Z2.02.AK.01',
+      wardName: 'Phường An Khánh',
+      driverId: DEMO_RIDER_ID,
+      driverName: DEMO_RIDER_NAME,
+      deliveringTime: '2026-12-25 13:20:00',
+      onHoldTime: '2026-12-25 19:15:00',
+      onHoldReason: '172 - Người nhận từ chối nhận hàng',
+      onHoldReasonCode: '172',
+      onHoldReasonText: 'Người nhận từ chối nhận hàng',
+      onHoldReasonDisplay: '172 - Người nhận từ chối nhận hàng',
+      highValue: 'YES',
+      status22h: 'OnHold',
+      ngayChot: '26/12/2026',
+      recheckStatus: 'OnHold',
+      recheckResult: '⚠️ Vẫn GHQĐ (OnHold)',
+      recheckTime: '2026-12-26 12:00:35',
+      stillGhqd: true,
+      noteFte: '',
+      noteBy: '',
+      riderExplain: '',
+      riderExplainAt: '',
+      isDemo: true
+    },
+    {
+      orderId: 'VN269999DEMO02',
+      zoneId: 'Z2.02.AK.01',
+      wardName: 'Phường An Khánh',
+      driverId: DEMO_RIDER_ID,
+      driverName: DEMO_RIDER_NAME,
+      deliveringTime: '2026-12-25 16:40:00',
+      onHoldTime: '2026-12-25 20:50:00',
+      onHoldReason: '185 - Không giao kịp',
+      onHoldReasonCode: '185',
+      onHoldReasonText: 'Không giao kịp',
+      onHoldReasonDisplay: '185 - Không giao kịp',
+      highValue: 'NO',
+      status22h: 'OnHold',
+      ngayChot: '26/12/2026',
+      recheckStatus: 'OnHold',
+      recheckResult: '⚠️ Vẫn GHQĐ (OnHold)',
+      recheckTime: '2026-12-26 12:00:35',
+      stillGhqd: true,
+      noteFte: '',
+      noteBy: '',
+      riderExplain: '',
+      riderExplainAt: '',
+      isDemo: true
+    }
+  ],
   approvedDates: {} // dd/mm -> 'OFF' | 'OFF đột xuất' | ''
 };
 
@@ -6228,8 +6280,8 @@ app.get('/api/thong-tin-chung-rider', requireAuth, async (req, res) => {
 const GID_DATA_FTE = 2041350343;
 let cacheDataFteList = { ts: 0, rows: [] };
 
-async function layDanhSachDataFte() {
-  if (cacheDataFteList.rows.length > 0 && (Date.now() - cacheDataFteList.ts) < 60 * 1000) {
+async function layDanhSachDataFte(forceRefresh = false) {
+  if (!forceRefresh && cacheDataFteList.rows.length > 0 && (Date.now() - cacheDataFteList.ts) < 60 * 1000) {
     return cacheDataFteList.rows;
   }
   const meta = await sheets.spreadsheets.get({
@@ -6241,7 +6293,7 @@ async function layDanhSachDataFte() {
 
   const resFte = await sheets.spreadsheets.values.get({
     spreadsheetId: SPREADSHEET_DOI_DES_ID,
-    range: `'${tabTitle}'!A20:M`
+    range: `'${tabTitle}'!A2:M`
   });
   const rows = resFte.data.values || [];
   const parsed = [];
@@ -6254,7 +6306,7 @@ async function layDanhSachDataFte() {
     const status = (r[6] || '').toString().trim();   // Cột G: Status
     const coverage = (r[11] || '').toString().trim(); // Cột L: Coverage / Coverage + Task
 
-    if (!opsId || opsId.toLowerCase() === 'ops id' || !/^ops\d+/i.test(opsId)) continue;
+    if (!opsId || opsId.toLowerCase() === 'ops id' || !/^ops[a-z0-9._-]+$/i.test(opsId)) continue;
     const covNorm = coverage.toLowerCase().replace(/\s+/g, '');
     const isKv2 = covNorm === 'kv2' || covNorm === 'all' || covNorm.includes('1&2');
 
@@ -6727,8 +6779,24 @@ app.post('/api/auth/login', async (req, res) => {
         return res.status(401).json({ success: false, message: 'Sai tên đăng nhập hoặc mật khẩu!' });
       }
 
-      if (trangThai !== 'Đã duyệt') {
-        return res.status(403).json({ success: false, message: `Tài khoản đang ở trạng thái: [${trangThai}].` });
+      let effectiveTrangThai = trangThai;
+      if (effectiveTrangThai === 'Chờ duyệt' && /^ops/i.test(cleanUser)) {
+        try {
+          const freshFtes = await layDanhSachDataFte(true);
+          const matchedActiveFte = freshFtes.find(f => f.opsIdLower === cleanUser && (!f.status || f.status.toLowerCase() === 'active'));
+          if (matchedActiveFte) {
+            await sheets.spreadsheets.values.update({
+              spreadsheetId: SPREADSHEET_ACCOUNT_ID,
+              range: `'Sheet1'!E${foundUserIdx + 2}`,
+              valueInputOption: 'RAW',
+              requestBody: { values: [['Đã duyệt']] }
+            });
+            effectiveTrangThai = 'Đã duyệt';
+          }
+        } catch (e) {}
+      }
+      if (effectiveTrangThai !== 'Đã duyệt') {
+        return res.status(403).json({ success: false, message: `Tài khoản đang ở trạng thái: [${effectiveTrangThai}].` });
       }
 
       let userPerms = null;
@@ -6763,9 +6831,13 @@ app.post('/api/auth/login', async (req, res) => {
       });
     }
 
-    // 2. Nếu chưa có trong Sheet1 -> Tra cứu trong tab "data FTE" theo Mã OPS ID (Cột C)
-    const fteList = await layDanhSachDataFte();
-    const fteInfo = fteList.find(f => f.opsIdLower === cleanUser);
+    // 2. Nếu chưa có trong Sheet1 -> Tra cứu trong tab "data FTE" theo Mã OPS ID (Cột C) — tự refresh nếu chưa thấy trong cache!
+    let fteList = await layDanhSachDataFte(false);
+    let fteInfo = fteList.find(f => f.opsIdLower === cleanUser);
+    if (!fteInfo) {
+      fteList = await layDanhSachDataFte(true);
+      fteInfo = fteList.find(f => f.opsIdLower === cleanUser);
+    }
 
     if (!fteInfo) {
       if (/^\d{4,12}$/.test(cleanUser)) {
@@ -7052,9 +7124,60 @@ app.post('/api/auth/register-fte', async (req, res) => {
       return res.status(400).json({ success: false, message: 'Tên đăng nhập này đã tồn tại!' });
     }
 
+    const cleanOpsLower = username.trim().toLowerCase();
+    const fteList = await layDanhSachDataFte(true);
+    const fteInfo = fteList.find(f => f.opsIdLower === cleanOpsLower);
+    if (!fteInfo) {
+      return res.status(400).json({
+        success: false,
+        message: `❌ Không tìm thấy Mã Ops [${username.trim()}] trong sheet data FTE! FTE mới chỉ cần nhập đúng Mã Ops có trong danh sách data FTE để vào thẳng không cần duyệt.`
+      });
+    }
+    if (fteInfo.status && fteInfo.status.toLowerCase() !== 'active') {
+      return res.status(403).json({
+        success: false,
+        message: `Tài khoản ${fteInfo.opsId} hiện không còn trạng thái Active (${fteInfo.status})!`
+      });
+    }
+
+    const assignedRole = fteInfo.isKv2 ? 'FTE' : 'FTE_OTHER_KV';
+    const defaultKv2Perms = {
+      tuyenRider: { view: true, edit: true },
+      lichOff: { view: true, edit: true },
+      performance: { view: true, edit: false },
+      hangHoa: { view: true, edit: true },
+      diemDanh: { view: true, edit: true },
+      thongTinRider: { view: true, edit: false },
+      doiDes: { view: true, edit: true }
+    };
+    let fteOtherCommonPerms = {
+      tuyenRider: { view: true, edit: false },
+      lichOff: { view: false, edit: false },
+      performance: { view: false, edit: false },
+      hangHoa: { view: true, edit: false },
+      diemDanh: { view: false, edit: false },
+      thongTinRider: { view: true, edit: false },
+      doiDes: { view: true, edit: false }
+    };
+    try {
+      const resDef = await sheets.spreadsheets.values.get({ spreadsheetId: SPREADSHEET_ACCOUNT_ID, range: "'Sheet1'!A2:G" });
+      const defRow = (resDef.data.values || []).find(r => (r[3] || '').trim() === 'FTE_OTHER_DEFAULT');
+      if (defRow && defRow[6]) fteOtherCommonPerms = JSON.parse(defRow[6]);
+    } catch (e) {}
+
+    const finalPerms = assignedRole === 'FTE_OTHER_KV' ? fteOtherCommonPerms : defaultKv2Perms;
     const hashedPass = await bcrypt.hash(password.trim(), 10);
     const now = new Date().toLocaleDateString('vi-VN');
-    const newRow = [username.trim(), hashedPass, fullName.trim(), 'FTE', 'Chờ duyệt', now, ''];
+    const finalName = fteInfo.fullName || fullName.trim();
+    const newRow = [
+      String(fteInfo.opsId),
+      hashedPass,
+      String(finalName),
+      assignedRole,
+      'Đã duyệt',
+      now,
+      assignedRole === 'FTE_OTHER_KV' ? '' : JSON.stringify(defaultKv2Perms)
+    ];
 
     await sheets.spreadsheets.values.append({
       spreadsheetId: SPREADSHEET_ACCOUNT_ID,
@@ -7063,7 +7186,23 @@ app.post('/api/auth/register-fte', async (req, res) => {
       requestBody: { values: [newRow] }
     });
 
-    res.json({ success: true, message: 'Đăng ký thành công! Vui lòng chờ Super Admin phê duyệt tài khoản.' });
+    const newFteUserObj = {
+      role: assignedRole,
+      username: fteInfo.opsId,
+      id: fteInfo.opsId,
+      name: finalName,
+      coverage: fteInfo.coverage,
+      rememberMe: true,
+      permissions: finalPerms
+    };
+    setAuthSessionCookie(res, req, newFteUserObj, { rememberMe: true });
+
+    res.json({
+      success: true,
+      autoApproved: true,
+      user: newFteUserObj,
+      message: `✅ Xác thực đúng Mã Ops [${fteInfo.opsId}] — Đã kích hoạt & đăng nhập tự động (không cần chờ duyệt)!`
+    });
   } catch (err) {
     res.status(500).json({ success: false, message: 'Lỗi đăng ký: ' + err.message });
   }
@@ -14107,6 +14246,446 @@ app.post('/api/auth/forgot-password-request', forgotPassLimiter, async (req, res
   }
 });
 
+// ================= QUÊN MẬT KHẨU QUA TIN NHẮN SMS MÃ 6 SỐ VỀ ĐIỆN THOẠI RIDER =================
+const smsOtpResetSessions = new Map(); // key: cleanPhone -> { riderId, riderName, phone, codeHash, expiresAt, createdAt, attempts, isDemo }
+
+const smsOtpRequestLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 6,
+  keyGenerator: (req) => {
+    const ph = chuanHoaSdtVN(req.body?.phone || '');
+    return ph ? `sms-otp:${ph}:${ipKeyGenerator(req.ip || '')}` : `sms-otp-ip:${ipKeyGenerator(req.ip || '')}`;
+  },
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { success: false, message: 'Bạn yêu cầu gửi mã SMS quá nhiều lần, vui lòng đợi 15 phút rồi thử lại!' }
+});
+
+function formatPhoneToE164VN(phone0) {
+  const clean = chuanHoaSdtVN(phone0 || '');
+  if (!clean) return '';
+  if (clean.startsWith('0')) return '+84' + clean.slice(1);
+  if (clean.startsWith('84')) return '+' + clean;
+  return clean;
+}
+
+function maskPhoneVN(phone0) {
+  const s = chuanHoaSdtVN(phone0 || '');
+  if (s.length < 7) return s;
+  return s.slice(0, 3) + '****' + s.slice(-3);
+}
+
+function hashOtpCode(phone0, code6) {
+  return crypto.createHash('sha256').update(`KV2_OTP|${phone0}|${code6}|${JWT_SECRET}`).digest('hex');
+}
+
+// Bộ gửi SMS đa cổng (tự nhận cấu hình từ biến môi trường Render):
+// 1. TextBee Android SMS Gateway (MIỄN PHÍ dùng SIM máy Android): TEXTBEE_API_KEY + TEXTBEE_DEVICE_ID
+// 2. eSMS.vn: ESMS_API_KEY + ESMS_SECRET_KEY (+ ESMS_BRANDNAME / ESMS_TYPE)
+// 3. SpeedSMS.vn: SPEEDSMS_ACCESS_TOKEN (+ SPEEDSMS_TYPE / SPEEDSMS_SENDER)
+// 4. Twilio: TWILIO_ACCOUNT_SID + TWILIO_AUTH_TOKEN + TWILIO_FROM
+// 5. Custom Webhook SMS: SMS_WEBHOOK_URL (+ SMS_WEBHOOK_TOKEN)
+async function sendSmsOtpToPhoneVN(phone0, smsText, code6) {
+  const phoneE164 = formatPhoneToE164VN(phone0);
+
+  if (process.env.TEXTBEE_API_KEY && process.env.TEXTBEE_DEVICE_ID) {
+    try {
+      const url = `https://api.textbee.dev/api/v1/gateway/devices/${encodeURIComponent(process.env.TEXTBEE_DEVICE_ID.trim())}/send-sms`;
+      const resp = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-api-key': process.env.TEXTBEE_API_KEY.trim()
+        },
+        body: JSON.stringify({ recipients: [phoneE164], message: smsText })
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (resp.ok) return { sent: true, provider: 'TextBee Android SMS', detail: data?.message || 'OK' };
+      console.warn('[SMS TextBee] Lỗi:', resp.status, data);
+    } catch (e) {
+      console.warn('[SMS TextBee] Exception:', e.message);
+    }
+  }
+
+  if (process.env.ESMS_API_KEY && process.env.ESMS_SECRET_KEY) {
+    try {
+      const payload = {
+        ApiKey: process.env.ESMS_API_KEY.trim(),
+        SecretKey: process.env.ESMS_SECRET_KEY.trim(),
+        Phone: phone0,
+        Content: smsText,
+        SmsType: String(process.env.ESMS_TYPE || '2').trim()
+      };
+      if (process.env.ESMS_BRANDNAME) payload.Brandname = process.env.ESMS_BRANDNAME.trim();
+      const resp = await fetch('https://rest.esms.vn/MainService.svc/json/SendMultipleMessage_V4_post_json/', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (resp.ok && String(data.CodeResult) === '100') {
+        return { sent: true, provider: 'eSMS.vn', detail: data.SMSID || 'OK' };
+      }
+      console.warn('[SMS eSMS] Lỗi:', data);
+    } catch (e) {
+      console.warn('[SMS eSMS] Exception:', e.message);
+    }
+  }
+
+  if (process.env.SPEEDSMS_ACCESS_TOKEN) {
+    try {
+      const auth = Buffer.from(`${process.env.SPEEDSMS_ACCESS_TOKEN.trim()}:x`).toString('base64');
+      const payload = {
+        to: [phone0],
+        content: smsText,
+        sms_type: Number(process.env.SPEEDSMS_TYPE || 2)
+      };
+      if (process.env.SPEEDSMS_SENDER) payload.sender = process.env.SPEEDSMS_SENDER.trim();
+      const resp = await fetch('https://api.speedsms.vn/index.php/sms/send', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Basic ${auth}`
+        },
+        body: JSON.stringify(payload)
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (resp.ok && data.status === 'success') {
+        return { sent: true, provider: 'SpeedSMS.vn', detail: 'OK' };
+      }
+      console.warn('[SMS SpeedSMS] Lỗi:', data);
+    } catch (e) {
+      console.warn('[SMS SpeedSMS] Exception:', e.message);
+    }
+  }
+
+  if (process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_FROM) {
+    try {
+      const sid = process.env.TWILIO_ACCOUNT_SID.trim();
+      const auth = Buffer.from(`${sid}:${process.env.TWILIO_AUTH_TOKEN.trim()}`).toString('base64');
+      const bodyParams = new URLSearchParams({
+        To: phoneE164,
+        From: process.env.TWILIO_FROM.trim(),
+        Body: smsText
+      });
+      const resp = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${sid}/Messages.json`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded',
+          'Authorization': `Basic ${auth}`
+        },
+        body: bodyParams.toString()
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (resp.ok && data.sid) {
+        return { sent: true, provider: 'Twilio SMS', detail: data.sid };
+      }
+      console.warn('[SMS Twilio] Lỗi:', data);
+    } catch (e) {
+      console.warn('[SMS Twilio] Exception:', e.message);
+    }
+  }
+
+  if (process.env.SMS_WEBHOOK_URL) {
+    try {
+      const headers = { 'Content-Type': 'application/json' };
+      if (process.env.SMS_WEBHOOK_TOKEN) headers['Authorization'] = `Bearer ${process.env.SMS_WEBHOOK_TOKEN.trim()}`;
+      const resp = await fetch(process.env.SMS_WEBHOOK_URL.trim(), {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ phone: phone0, phoneE164, message: smsText, code: code6 })
+      });
+      if (resp.ok) return { sent: true, provider: 'Custom SMS Gateway', detail: 'OK' };
+      console.warn('[SMS Webhook] HTTP', resp.status);
+    } catch (e) {
+      console.warn('[SMS Webhook] Exception:', e.message);
+    }
+  }
+
+  return { sent: false, provider: 'NONE', detail: 'Chưa cấu hình cổng SMS trên Render (TEXTBEE / ESMS / SPEEDSMS / TWILIO / SMS_WEBHOOK_URL)' };
+}
+
+// Bước 1 Quên MK qua SĐT: Rider nhập SĐT -> rút mã 6 số duy nhất -> gửi tin nhắn SMS (và Push nếu có)
+app.post('/api/auth/sms-otp-request', smsOtpRequestLimiter, async (req, res) => {
+  try {
+    const cleanPhone = chuanHoaSdtVN(req.body?.phone || '');
+    const cleanRiderIdInput = String(req.body?.riderId || '').trim();
+    if (!cleanPhone || !/^0\d{8,10}$/.test(cleanPhone)) {
+      return res.status(400).json({ success: false, message: 'Vui lòng nhập đúng Số điện thoại hồ sơ (9–11 số, giữ nguyên số 0 ở đầu)!' });
+    }
+
+    const existingOtp = smsOtpResetSessions.get(cleanPhone);
+    if (existingOtp && (Date.now() - existingOtp.createdAt) < 45 * 1000) {
+      const waitSec = Math.ceil((45000 - (Date.now() - existingOtp.createdAt)) / 1000);
+      return res.status(429).json({ success: false, message: `Vui lòng đợi ${waitSec} giây trước khi yêu cầu gửi lại mã 6 số!` });
+    }
+
+    // Chế độ Acc Demo 999999 (hoặc SĐT mẫu Demo) -> mô phỏng gửi tin nhắn SMS trong Sandbox
+    const demoPhone = chuanHoaSdtVN(demoRiderSandbox.phone || '0909999999');
+    if (isDemoRiderId(cleanRiderIdInput) || (cleanPhone === demoPhone && (!cleanRiderIdInput || isDemoRiderId(cleanRiderIdInput)))) {
+      const code6 = rutMa6SoDemoSandbox();
+      smsOtpResetSessions.set(cleanPhone, {
+        riderId: DEMO_RIDER_ID,
+        riderName: DEMO_RIDER_NAME,
+        phone: cleanPhone,
+        codeHash: hashOtpCode(cleanPhone, code6),
+        createdAt: Date.now(),
+        expiresAt: Date.now() + 10 * 60 * 1000,
+        attempts: 0,
+        isDemo: true
+      });
+      recordDemoSandboxEvent({
+        category: 'MAT_KHAU',
+        title: 'Gửi SMS OTP 6 số đổi mật khẩu (Sandbox)',
+        summary: `SĐT ${cleanPhone} • Mã 6 số mẫu: ${code6} (hiệu lực 10 phút)`,
+        payload: { phone: cleanPhone, riderId: DEMO_RIDER_ID }
+      });
+      return res.json({
+        success: true,
+        isDemo: true,
+        deliveryChannel: 'DEMO_SMS',
+        maskedPhone: maskPhoneVN(cleanPhone),
+        riderIdHint: DEMO_RIDER_ID,
+        demoSimulatedSmsCode: code6,
+        message: `🧪 [SMS MÔ PHỎNG ACC DEMO 999999] Tin nhắn mã 6 số gửi về ${maskPhoneVN(cleanPhone)}: ${code6} (hiệu lực 10 phút). Nhập mã này bên dưới để test đổi mật khẩu!`
+      });
+    }
+
+    // Tìm Rider theo SĐT trên ACCOUNT_RIDER & TỔNG QUAN RD
+    const [resAcc, riderPack] = await Promise.all([
+      sheets.spreadsheets.values.get({ spreadsheetId: SPREADSHEET_ACCOUNT_ID, range: "'ACCOUNT_RIDER'!A2:F" }),
+      fetchRiderDataCached(false).catch(() => null)
+    ]);
+    const accRows = resAcc.data.values || [];
+    const rosterList = riderPack?.data?.riders || [];
+
+    const matchedMap = new Map();
+    accRows.forEach(r => {
+      const id = String(r[0] || '').trim();
+      const ph = chuanHoaSdtVN(r[3] || '');
+      if (id && ph && ph === cleanPhone) {
+        matchedMap.set(id.toLowerCase(), { id, name: String(r[2] || id).normalize('NFC').trim(), phone: ph });
+      }
+    });
+    rosterList.forEach(rd => {
+      const id = String(rd.id || '').trim();
+      const ph = chuanHoaSdtVN(rd.phone || '');
+      if (id && ph && ph === cleanPhone && !matchedMap.has(id.toLowerCase())) {
+        matchedMap.set(id.toLowerCase(), { id, name: String(rd.name || id).normalize('NFC').trim(), phone: ph });
+      }
+    });
+
+    let candidates = Array.from(matchedMap.values());
+    if (cleanRiderIdInput) {
+      candidates = candidates.filter(c => c.id.toLowerCase() === cleanRiderIdInput.toLowerCase());
+    }
+
+    if (candidates.length === 0) {
+      return res.status(404).json({
+        success: false,
+        needAdminRequest: true,
+        message: cleanRiderIdInput
+          ? `Số điện thoại ${maskPhoneVN(cleanPhone)} không khớp với hồ sơ của Mã ID ${cleanRiderIdInput}! Vui lòng kiểm tra lại SĐT đã lưu trên app hoặc chuyển sang tab "Nhờ Admin cấp mã".`
+          : `Không tìm thấy hồ sơ Rider nào đã lưu SĐT ${maskPhoneVN(cleanPhone)}! Nếu bạn chưa từng cập nhật SĐT trên app, hãy chuyển sang tab "Nhờ Admin cấp mã".`
+      });
+    }
+
+    if (candidates.length > 1) {
+      return res.status(400).json({
+        success: false,
+        needRiderId: true,
+        message: 'Số điện thoại này đang trùng trên nhiều hơn 1 tài khoản Rider! Vui lòng nhập thêm Mã ID Rider của bạn để nhận mã 6 số chính xác.'
+      });
+    }
+
+    const target = candidates[0];
+    const drawn = await rutMotMa6SoTuKho({
+      riderId: target.id,
+      riderName: target.name,
+      actorName: 'Hệ thống SMS OTP',
+      methodLabel: `SMS OTP đổi MK (${maskPhoneVN(cleanPhone)})`
+    });
+    const code6 = drawn.code;
+
+    smsOtpResetSessions.set(cleanPhone, {
+      riderId: target.id,
+      riderName: target.name,
+      phone: cleanPhone,
+      codeHash: hashOtpCode(cleanPhone, code6),
+      createdAt: Date.now(),
+      expiresAt: Date.now() + 10 * 60 * 1000,
+      attempts: 0,
+      isDemo: false
+    });
+
+    const smsText = `[DIEU PHOI KV2] Ma xac nhan doi mat khau cua Rider ${target.id} la: ${code6} (hieu luc 10 phut). Khong chia se ma nay!`;
+    const smsRes = await sendSmsOtpToPhoneVN(cleanPhone, smsText, code6);
+
+    let pushSent = false;
+    try {
+      const pushOut = await guiThongBaoPushHaiChieu('RIDER', target.id, {
+        title: '🔑 Mã xác nhận 6 số đổi MK KV2',
+        body: `Mã 6 số của bạn là: ${code6} (hiệu lực 10 phút). Nhập mã vào app để đổi mật khẩu mới!`,
+        url: '/',
+        tag: `kv2-otp-${target.id}`
+      });
+      pushSent = Boolean(pushOut && Number(pushOut.sent) > 0);
+    } catch (e) {}
+
+    if (smsRes.sent) {
+      return res.json({
+        success: true,
+        deliveryChannel: 'SMS',
+        provider: smsRes.provider,
+        maskedPhone: maskPhoneVN(cleanPhone),
+        riderIdHint: target.id,
+        message: `📱 Đã gửi tin nhắn SMS chứa mã 6 số về số ${maskPhoneVN(cleanPhone)} (qua ${smsRes.provider}, hiệu lực 10 phút). Vui lòng kiểm tra tin nhắn và nhập mã bên dưới để đặt mật khẩu mới!`
+      });
+    }
+
+    if (pushSent) {
+      return res.json({
+        success: true,
+        deliveryChannel: 'PUSH',
+        maskedPhone: maskPhoneVN(cleanPhone),
+        riderIdHint: target.id,
+        message: `🔔 Đã gửi thông báo chứa mã 6 số về điện thoại đã bật thông báo của bạn (${maskPhoneVN(cleanPhone)}, hiệu lực 10 phút). Hãy mở thanh thông báo xem mã 6 số và nhập bên dưới! (Để gửi tin nhắn SMS SIM mọi điện thoại, Admin chỉ cần gắn biến TEXTBEE / ESMS trên Render).`
+      });
+    }
+
+    const tsVN = new Date().toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' });
+    const fpId = `OTP_${Date.now().toString(36).toUpperCase()}`;
+    try {
+      await withWriteLock('YEU_CAU_QUEN_MK', async () => {
+        await damBaoTabQuenMatKhau();
+        await sheets.spreadsheets.values.append({
+          spreadsheetId: SPREADSHEET_ACCOUNT_ID,
+          range: `'${FORGOT_PASS_TAB_NAME}'!A:J`,
+          valueInputOption: 'RAW',
+          requestBody: {
+            values: [[fpId, tsVN, target.id, target.name, cleanPhone, '✅ Khớp SĐT hồ sơ (SMS OTP)', 'Chờ gửi SMS mã 6 số (mã OTP đã tạo hiệu lực 10p)', 'Chờ xử lý', '', '']]
+          }
+        });
+        lastForgotPassCountTime = 0;
+      });
+    } catch (e) {}
+
+    guiThongBaoPushHaiChieu('SUPER_ADMIN', '', {
+      title: `📱 Rider ${target.name} (${target.id}) xin SMS OTP 6 số!`,
+      body: `SĐT khớp hồ sơ: ${cleanPhone} • Mã 6 số vừa tạo (10p): ${code6} — nhắn SMS/Zalo cho Rider hoặc bật cổng SMS tự động trên Render!`,
+      url: '/quan-ly-tai-khoan?tab=forgot',
+      tag: `kv2-sms-otp-${target.id}`
+    });
+
+    return res.json({
+      success: true,
+      deliveryChannel: 'ADMIN_FORWARD',
+      smsGatewayConfigured: false,
+      maskedPhone: maskPhoneVN(cleanPhone),
+      riderIdHint: target.id,
+      message: `⚠️ Máy chủ chưa gắn cổng SMS nhà mạng (TextBee/eSMS trên Render). Hệ thống đã tạo mã 6 số duy nhất (hiệu lực 10 phút) cho SĐT ${maskPhoneVN(cleanPhone)} và gửi ngay tới Admin KV2 để nhắn SMS/Zalo cho bạn — nhận được mã hãy nhập vào ô bên dưới để đổi mật khẩu!`
+    });
+  } catch (err) {
+    console.error('Lỗi gửi SMS OTP:', err.message);
+    return res.status(500).json({ success: false, message: 'Lỗi xử lý gửi mã 6 số: ' + err.message });
+  }
+});
+
+// Bước 2 Quên MK qua SĐT: Xác minh mã 6 số & đổi mật khẩu mới (giữ nguyên số 0 đầu!)
+app.post('/api/auth/sms-otp-verify', smsOtpRequestLimiter, async (req, res) => {
+  try {
+    const cleanPhone = chuanHoaSdtVN(req.body?.phone || '');
+    const cleanOtp = String(req.body?.otpCode || '').replace(/\D/g, '').trim();
+    const cleanNewPass = String(req.body?.newPassword || '').trim();
+
+    if (!cleanPhone || !/^0\d{8,10}$/.test(cleanPhone)) {
+      return res.status(400).json({ success: false, message: 'Thiếu Số điện thoại hợp lệ!' });
+    }
+    if (!/^\d{6}$/.test(cleanOtp)) {
+      return res.status(400).json({ success: false, message: 'Vui lòng nhập đủ 6 chữ số của mã xác nhận!' });
+    }
+    if (cleanNewPass.length < 4 || cleanNewPass.length > 50) {
+      return res.status(400).json({ success: false, message: 'Mật khẩu mới cần từ 4 đến 50 ký tự!' });
+    }
+
+    const session = smsOtpResetSessions.get(cleanPhone);
+    if (!session) {
+      return res.status(400).json({ success: false, message: 'Chưa có mã xác nhận hoặc mã đã hết hạn — vui lòng bấm "Gửi mã 6 số" lại!' });
+    }
+    if (Date.now() > session.expiresAt) {
+      smsOtpResetSessions.delete(cleanPhone);
+      return res.status(400).json({ success: false, message: 'Mã 6 số đã hết hạn (quá 10 phút). Vui lòng yêu cầu gửi mã mới!' });
+    }
+    if (session.attempts >= 5) {
+      smsOtpResetSessions.delete(cleanPhone);
+      return res.status(429).json({ success: false, message: 'Bạn nhập sai mã quá 5 lần — mã cũ đã bị hủy để bảo mật. Vui lòng gửi lại mã mới!' });
+    }
+
+    const inputHashBuf = Buffer.from(hashOtpCode(cleanPhone, cleanOtp), 'hex');
+    const savedHashBuf = Buffer.from(session.codeHash, 'hex');
+    if (inputHashBuf.length !== savedHashBuf.length || !crypto.timingSafeEqual(inputHashBuf, savedHashBuf)) {
+      session.attempts += 1;
+      const left = Math.max(0, 5 - session.attempts);
+      return res.status(401).json({ success: false, message: `Mã xác nhận 6 số không đúng! Còn ${left} lần thử.` });
+    }
+
+    smsOtpResetSessions.delete(cleanPhone);
+
+    if (session.isDemo || isDemoRiderId(session.riderId)) {
+      recordDemoSandboxEvent({
+        category: 'MAT_KHAU',
+        title: 'Đổi mật khẩu qua SMS OTP 6 số thành công (Sandbox)',
+        summary: 'Acc Demo 999999 xác minh mã 6 số thành công (mật khẩu gốc test1234 vẫn giữ nguyên trong Sandbox)',
+        payload: { phone: cleanPhone }
+      });
+      return res.json({
+        success: true,
+        isDemo: true,
+        riderId: DEMO_RIDER_ID,
+        message: '🧪 [TEST DEMO] Xác minh mã 6 số & đổi mật khẩu mô phỏng thành công! (Acc Demo vẫn đăng nhập bằng mật khẩu test1234).'
+      });
+    }
+
+    const hashedPass = await bcrypt.hash(cleanNewPass, 10);
+    await withWriteLock('ACCOUNT_SHEET', async () => {
+      const resAcc = await sheets.spreadsheets.values.get({
+        spreadsheetId: SPREADSHEET_ACCOUNT_ID,
+        range: "'ACCOUNT_RIDER'!A2:F"
+      });
+      const accRows = resAcc.data.values || [];
+      const foundIdx = accRows.findIndex(r => String(r[0] || '').trim().toLowerCase() === session.riderId.toLowerCase());
+      if (foundIdx !== -1) {
+        await sheets.spreadsheets.values.update({
+          spreadsheetId: SPREADSHEET_ACCOUNT_ID,
+          range: `'ACCOUNT_RIDER'!B${foundIdx + 2}`,
+          valueInputOption: 'RAW',
+          requestBody: { values: [[hashedPass]] }
+        });
+      } else {
+        await sheets.spreadsheets.values.append({
+          spreadsheetId: SPREADSHEET_ACCOUNT_ID,
+          range: "'ACCOUNT_RIDER'!A:D",
+          valueInputOption: 'RAW',
+          requestBody: { values: [[session.riderId, hashedPass, session.riderName, cleanPhone]] }
+        });
+      }
+      cachedRiderExtraMap = null;
+    });
+
+    autoResolvePendingForgotPassForRider(session.riderId, 'Đã tự đổi MK qua SMS OTP 6 số', 'Tự xác minh SĐT').catch(() => {});
+
+    return res.json({
+      success: true,
+      riderId: session.riderId,
+      riderName: session.riderName,
+      message: `✅ Đổi mật khẩu thành công cho Rider ${session.riderName} (ID: ${session.riderId})! Bạn có thể đăng nhập bằng mật khẩu mới ngay bây giờ.`
+    });
+  } catch (err) {
+    console.error('Lỗi xác minh SMS OTP:', err.message);
+    return res.status(500).json({ success: false, message: 'Lỗi xác minh mã 6 số: ' + err.message });
+  }
+});
+
 // Chỉ Super Admin: Lấy danh sách yêu cầu Quên mật khẩu
 app.get('/api/admin/forgot-password/list', requireSuperAdmin, async (req, res) => {
   try {
@@ -16544,7 +17123,7 @@ async function docDanhSachGhqdTuSheet() {
   const { title } = await layThongTinTabGhqd();
   const resSheet = await sheets.spreadsheets.values.get({
     spreadsheetId: SPREADSHEET_DOI_DES_ID,
-    range: `'${title}'!A1:S`
+    range: `'${title}'!A1:U`
   });
   const raw = resSheet.data.values || [];
   const items = [];
@@ -16561,6 +17140,8 @@ async function docDanhSachGhqdTuSheet() {
     const stillGhqd = recheckResult
       ? !recheckResult.includes('✅')
       : true;
+    const rawReason = String(r[10] || '').trim();
+    const decReason = spxCrawler.decodeOnHoldReasonVN(rawReason);
     items.push({
       rowIndex: i + 1,
       orderId,
@@ -16574,7 +17155,10 @@ async function docDanhSachGhqdTuSheet() {
       receivedTime: String(r[7] || '').trim(),
       deliveringTime: String(r[8] || '').trim(),
       onHoldTime: String(r[9] || '').trim(),
-      onHoldReason: String(r[10] || '').trim(),
+      onHoldReason: decReason.display || rawReason,
+      onHoldReasonCode: decReason.code || '',
+      onHoldReasonText: decReason.text || rawReason,
+      onHoldReasonDisplay: decReason.display || rawReason,
       highValue: String(r[11] || 'NO').trim().toUpperCase(),
       status22h,
       ngayChot,
@@ -16583,7 +17167,9 @@ async function docDanhSachGhqdTuSheet() {
       recheckTime: String(r[16] || '').trim(),
       stillGhqd,
       noteFte: String(r[17] || '').trim(),
-      noteBy: String(r[18] || '').trim()
+      noteBy: String(r[18] || '').trim(),
+      riderExplain: String(r[19] || '').trim(),
+      riderExplainAt: String(r[20] || '').trim()
     });
   }
   const availableDates = Array.from(datesSet).sort((a, b) => {
@@ -16606,13 +17192,14 @@ async function chayExportGhqdLenSheet(sourceLabel = 'Thủ công') {
     });
     const ngayChotHomNay = crawled.ngayChot;
 
-    // Đọc dữ liệu cũ để bảo toàn 100% cột Note FTE & giữ lịch sử các ngày trước (tối đa 14 ngày gần nhất)
+    // Đọc dữ liệu cũ để bảo toàn 100% cột Note FTE (R:S) & Giải trình Rider (T:U) + giữ tối đa 14 ngày gần nhất
     const oldRes = await sheets.spreadsheets.values.get({
       spreadsheetId: SPREADSHEET_DOI_DES_ID,
-      range: `'${title}'!A1:S`
+      range: `'${title}'!A1:U`
     });
     const oldRaw = oldRes.data.values || [];
     const noteMapToday = new Map();
+    const explainMapToday = new Map();
     const recheckMapToday = new Map();
     const keptOlderRows = [];
     const olderDatesSet = new Set();
@@ -16624,11 +17211,12 @@ async function chayExportGhqdLenSheet(sourceLabel = 'Thủ công') {
       const dStr = String(r[13] || '').trim();
       if (dStr === ngayChotHomNay) {
         if (r[17] || r[18]) noteMapToday.set(oid, { note: String(r[17] || ''), by: String(r[18] || '') });
+        if (r[19] || r[20]) explainMapToday.set(oid, { text: String(r[19] || ''), at: String(r[20] || '') });
         if (r[14] || r[15] || r[16]) recheckMapToday.set(oid, { st: String(r[14] || ''), res: String(r[15] || ''), ts: String(r[16] || '') });
       } else if (dStr) {
         olderDatesSet.add(dStr);
         const padded = [];
-        for (let c = 0; c < 19; c++) padded.push(r[c] ?? '');
+        for (let c = 0; c < 21; c++) padded.push(r[c] ?? '');
         keptOlderRows.push(padded);
       }
     }
@@ -16646,6 +17234,7 @@ async function chayExportGhqdLenSheet(sourceLabel = 'Thủ công') {
 
     const todayRows = crawled.orders.map(o => {
       const prevNote = noteMapToday.get(o.orderId);
+      const prevExplain = explainMapToday.get(o.orderId);
       const prevRecheck = recheckMapToday.get(o.orderId);
       return [
         o.orderId,
@@ -16666,15 +17255,17 @@ async function chayExportGhqdLenSheet(sourceLabel = 'Thủ công') {
         prevRecheck ? prevRecheck.res : `⚠️ Chờ Recheck (${o.status22h})`,
         prevRecheck ? prevRecheck.ts : `Chốt ${crawled.checkedAt.slice(11, 16)}`,
         prevNote ? prevNote.note : '',
-        prevNote ? prevNote.by : ''
+        prevNote ? prevNote.by : '',
+        prevExplain ? prevExplain.text : '',
+        prevExplain ? prevExplain.at : ''
       ];
     });
 
-    const finalValues = [spxCrawler.GHQD_HEADERS_19, ...todayRows, ...prunedOlderRows];
+    const finalValues = [spxCrawler.GHQD_HEADERS_21, ...todayRows, ...prunedOlderRows];
     await damBaoDuDongSheet(SPREADSHEET_DOI_DES_ID, sheetId, finalValues.length + 20);
     await sheets.spreadsheets.values.clear({
       spreadsheetId: SPREADSHEET_DOI_DES_ID,
-      range: `'${title}'!A1:S`
+      range: `'${title}'!A1:U`
     });
     const CHUNK = 4000;
     for (let i = 0; i < finalValues.length; i += CHUNK) {
@@ -16682,7 +17273,7 @@ async function chayExportGhqdLenSheet(sourceLabel = 'Thủ công') {
       const rStart = 1 + i;
       await sheets.spreadsheets.values.update({
         spreadsheetId: SPREADSHEET_DOI_DES_ID,
-        range: `'${title}'!A${rStart}:S${rStart + slice.length - 1}`,
+        range: `'${title}'!A${rStart}:U${rStart + slice.length - 1}`,
         valueInputOption: 'RAW',
         requestBody: { values: slice }
       });
@@ -16870,6 +17461,135 @@ app.post('/api/ghqd/note', requireStaff, async (req, res) => {
     return res.json({ success: true, ...out, message: `✅ Đã lưu Note FTE cho đơn ${orderId}!` });
   } catch (err) {
     return res.status(500).json({ success: false, message: 'Lỗi lưu Note GHQĐ: ' + err.message });
+  }
+});
+
+// Rider xem các đơn Giữ Hàng Qua Đêm (GHQĐ) của chính mình để nắm cảnh báo & gửi giải trình
+app.get('/api/ghqd/my-orders', requireAuth, async (req, res) => {
+  try {
+    const rid = String(req.authAccess?.id || '').trim();
+    if (!rid) return res.status(401).json({ success: false, message: 'Chưa xác thực tài khoản!' });
+
+    if (isDemoRiderId(rid)) {
+      const list = Array.isArray(demoRiderSandbox.ghqdOrders) ? demoRiderSandbox.ghqdOrders : [];
+      return res.json({
+        success: true,
+        isDemo: true,
+        latestDate: list[0]?.ngayChot || '',
+        totalCount: list.length,
+        stillCount: list.filter(x => x.stillGhqd).length,
+        unexplainedCount: list.filter(x => x.stillGhqd && !x.riderExplain).length,
+        orders: list
+      });
+    }
+
+    const { items, availableDates } = await docDanhSachGhqdTuSheet();
+    const latestDate = availableDates[0] || '';
+    const recentDatesSet = new Set(availableDates.slice(0, 3));
+    const mine = items.filter(it => {
+      if (String(it.driverId || '').trim().toLowerCase() !== rid.toLowerCase()) return false;
+      return it.ngayChot === latestDate || (it.stillGhqd && recentDatesSet.has(it.ngayChot));
+    });
+    mine.sort((a, b) => {
+      if (a.stillGhqd !== b.stillGhqd) return a.stillGhqd ? -1 : 1;
+      if (Boolean(a.riderExplain) !== Boolean(b.riderExplain)) return a.riderExplain ? 1 : -1;
+      if ((a.highValue === 'YES') !== (b.highValue === 'YES')) return a.highValue === 'YES' ? -1 : 1;
+      return b.ngayChot.localeCompare(a.ngayChot);
+    });
+
+    return res.json({
+      success: true,
+      isDemo: false,
+      latestDate,
+      totalCount: mine.length,
+      stillCount: mine.filter(x => x.stillGhqd).length,
+      unexplainedCount: mine.filter(x => x.stillGhqd && !x.riderExplain).length,
+      orders: mine
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: 'Lỗi đọc cảnh báo GHQĐ của Rider: ' + err.message });
+  }
+});
+
+// Rider gửi giải trình cho đơn GHQĐ của chính mình -> lưu cột T:U trên DATA GHQĐ & báo về Web Điều phối
+app.post('/api/ghqd/rider-explain', requireAuth, async (req, res) => {
+  try {
+    const rid = String(req.authAccess?.id || '').trim();
+    const rName = String(req.authAccess?.name || rid).trim();
+    const orderId = String(req.body?.orderId || '').trim().toUpperCase();
+    const ngayChot = String(req.body?.ngayChot || '').trim();
+    const explanation = String(req.body?.explanation || '').trim().slice(0, 500);
+
+    if (!orderId) return res.status(400).json({ success: false, message: 'Thiếu Mã đơn cần giải trình!' });
+    if (explanation.length < 5) {
+      return res.status(400).json({ success: false, message: 'Vui lòng nhập nội dung giải trình rõ ràng (tối thiểu 5 ký tự)!' });
+    }
+
+    const vn = spxCrawler.getNowVNFormatted();
+    const explainAtStr = `${vn.hhmmss.slice(0, 5)} ${vn.ngayVN.slice(0, 5)}`;
+
+    if (isDemoRiderId(rid)) {
+      const list = Array.isArray(demoRiderSandbox.ghqdOrders) ? demoRiderSandbox.ghqdOrders : [];
+      const hit = list.find(x => x.orderId === orderId);
+      if (!hit) return res.status(404).json({ success: false, message: 'Không tìm thấy đơn GHQĐ mẫu của Acc Demo!' });
+      hit.riderExplain = explanation;
+      hit.riderExplainAt = explainAtStr;
+      recordDemoSandboxEvent({
+        category: 'GHQD',
+        title: `Rider giải trình GHQĐ (${orderId})`,
+        summary: `${DEMO_RIDER_NAME} (${DEMO_RIDER_ID}) giải trình lúc ${explainAtStr}: ${explanation}`,
+        payload: { orderId, explanation, explainAt: explainAtStr }
+      });
+      return res.json({
+        success: true,
+        isDemo: true,
+        orderId,
+        riderExplain: explanation,
+        riderExplainAt: explainAtStr,
+        message: `🧪 [TEST DEMO] Đã gửi giải trình đơn ${orderId} lên Web (Super Admin thấy ngay trong Hộp Kiểm Thử, không ghi Sheet thật)!`
+      });
+    }
+
+    const out = await withWriteLock('DATA_GHQD_WRITE', async () => {
+      const { title, items } = await docDanhSachGhqdTuSheet();
+      const target = items.find(it =>
+        it.orderId === orderId &&
+        (!ngayChot || it.ngayChot === ngayChot) &&
+        String(it.driverId || '').trim().toLowerCase() === rid.toLowerCase()
+      );
+      if (!target) return { notFound: true };
+
+      await sheets.spreadsheets.values.update({
+        spreadsheetId: SPREADSHEET_DOI_DES_ID,
+        range: `'${title}'!T${target.rowIndex}:U${target.rowIndex}`,
+        valueInputOption: 'RAW',
+        requestBody: { values: [[explanation, explainAtStr]] }
+      });
+      cachedGhqdListPack = null;
+      lastGhqdListTs = 0;
+      return { success: true, rowIndex: target.rowIndex, riderExplain: explanation, riderExplainAt: explainAtStr };
+    });
+
+    if (out.notFound) {
+      return res.status(404).json({ success: false, message: `Không tìm thấy đơn GHQĐ ${orderId} thuộc tài khoản của bạn!` });
+    }
+
+    guiThongBaoPushHaiChieu('STAFF', '', {
+      title: `💬 Rider ${rName} (${rid}) vừa giải trình GHQĐ!`,
+      body: `Đơn ${orderId}: ${explanation.slice(0, 120)}`,
+      url: '/?open=ghqd',
+      tag: `kv2-ghqd-exp-${orderId}`
+    });
+
+    return res.json({
+      success: true,
+      orderId,
+      riderExplain: out.riderExplain,
+      riderExplainAt: out.riderExplainAt,
+      message: `✅ Đã gửi giải trình đơn ${orderId} lên Web Điều Phối KV2 lúc ${explainAtStr}!`
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: 'Lỗi gửi giải trình GHQĐ: ' + err.message });
   }
 });
 

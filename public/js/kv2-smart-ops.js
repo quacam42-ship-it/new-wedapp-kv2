@@ -992,21 +992,53 @@
   };
 
   // =========================================================================
-  // 7. QUẢN LÝ DATA GIỮ HÀNG QUA ĐÊM 22H (EXPORT + RECHECK SPX + CỘT NOTE FTE)
+  // 7. QUẢN LÝ DATA GIỮ HÀNG QUA ĐÊM 22H (LÝ DO OH TIẾNG VIỆT + XUẤT BÁO CÁO EXCEL + GIẢI TRÌNH RIDER)
   // =========================================================================
+  const ONHOLD_REASON_MAP_CLIENT = {
+    '13': 'Người nhận từ chối nhận hàng',
+    '160': 'Sai địa chỉ giao hàng',
+    '169': 'Không liên hệ được người nhận',
+    '170': 'Người nhận hẹn lại ngày giao',
+    '172': 'Người nhận từ chối nhận hàng',
+    '180': 'Thất lạc đơn',
+    '184': 'Sai tuyến',
+    '185': 'Không giao kịp',
+    '187': 'Thời tiết xấu',
+    '191': 'Đơn hàng ngưng giao',
+    '232': 'Chờ nộp COD'
+  };
+
+  function giaiMaLyDoOhClient(rawVal) {
+    const s = String(rawVal ?? '').trim();
+    if (!s || s.toLowerCase() === 'normal') return { code: '', text: '', display: '' };
+    if (ONHOLD_REASON_MAP_CLIENT[s]) {
+      return { code: s, text: ONHOLD_REASON_MAP_CLIENT[s], display: `${s} - ${ONHOLD_REASON_MAP_CLIENT[s]}` };
+    }
+    const m = s.match(/^(\d{2,4})(?:\s*[-:•]\s*(.*))?$/);
+    if (m) {
+      const c = m[1];
+      const txt = ONHOLD_REASON_MAP_CLIENT[c] || (m[2] || '').trim();
+      if (txt) return { code: c, text: txt, display: `${c} - ${txt}` };
+    }
+    return { code: '', text: s, display: s };
+  }
+  window.giaiMaLyDoOhClient = giaiMaLyDoOhClient;
+
   window._kv2GhqdData = null;
+  window._kv2GhqdLastFiltered = [];
+  window._kv2RiderGhqdOrders = [];
 
   function ensureModalGhqdDOM() {
     if (document.getElementById('modalQuanLyGhqd22h')) return;
     const wrap = document.createElement('div');
     wrap.innerHTML = `
       <div class="modal fade" id="modalQuanLyGhqd22h" tabindex="-1" aria-hidden="true">
-        <div class="modal-dialog modal-xl modal-fullscreen-lg-down modal-dialog-centered modal-dialog-scrollable" style="max-width: 1380px;">
+        <div class="modal-dialog modal-xl modal-fullscreen-lg-down modal-dialog-centered modal-dialog-scrollable" style="max-width: 1460px;">
           <div class="modal-content border-0 shadow-lg" style="border-radius: 16px;">
             <div class="modal-header text-white py-2 px-3" style="background: linear-gradient(135deg, #0f172a, #9a3412);">
               <div>
                 <h6 class="modal-title fw-bold mb-0"><i class="bi bi-moon-stars-fill text-warning me-2"></i>THEO DÕI GIỮ HÀNG QUA ĐÊM 22H (DATA GHQĐ — 52-HCM SDD-01 HUB)</h6>
-                <div class="small opacity-75" id="lblGhqdAutoInfo" style="font-size:11px;">Tự động Export Delivering &amp; OnHold lúc 22:00 hằng ngày • Recheck trạng thái SPX &amp; ghi Note FTE trực tiếp lên Sheet</div>
+                <div class="small opacity-75" id="lblGhqdAutoInfo" style="font-size:11px;">Tự động Export Delivering &amp; OnHold lúc 22:00 hằng ngày • Recheck SPX • Giải trình Rider &amp; Note FTE</div>
               </div>
               <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
             </div>
@@ -1014,12 +1046,15 @@
               <div class="d-flex flex-wrap align-items-center gap-2" id="ghqdKpiSummaryBar">
                 <span class="badge bg-secondary">Đang tải dữ liệu...</span>
               </div>
-              <div class="d-flex flex-wrap align-items-center gap-2">
+              <div class="d-flex flex-wrap align-items-center gap-1">
                 <button type="button" class="btn btn-sm btn-warning text-dark fw-bold shadow-sm" id="btnExportGhqdNow" onclick="window.chayExportGhqdTuWeb(this)">
                   <i class="bi bi-cloud-arrow-down-fill me-1"></i>Export GHQĐ ngay
                 </button>
                 <button type="button" class="btn btn-sm btn-primary fw-bold shadow-sm" id="btnRecheckGhqdNow" onclick="window.chayRecheckGhqdTuWeb(this)">
                   <i class="bi bi-search me-1"></i>Recheck trạng thái SPX
+                </button>
+                <button type="button" class="btn btn-sm btn-success fw-bold shadow-sm" id="btnExportReportGhqd" onclick="window.xuatFileBaoCaoGhqd(this)" title="Xuất file Excel (.xlsx) báo cáo GHQĐ gồm Chi tiết + Tổng hợp theo Rider">
+                  <i class="bi bi-file-earmark-excel-fill me-1"></i>Xuất file báo cáo
                 </button>
                 <a id="linkOpenSheetGhqd" href="https://docs.google.com/spreadsheets/d/1fmRy9xPQhDFSVQyXCCuP9UsvbroaRMhuVLt4NGIR6Ts/edit?gid=466848728#gid=466848728" target="_blank" rel="noopener" class="btn btn-sm btn-outline-success fw-bold">
                   <i class="bi bi-file-earmark-spreadsheet me-1"></i>Mở Sheet
@@ -1028,22 +1063,24 @@
             </div>
             <div class="px-3 py-2 bg-light border-bottom d-flex flex-wrap align-items-center gap-2">
               <select id="selGhqdDate" class="form-select form-select-sm fw-bold border-primary text-primary" style="width: 145px;" onchange="window.renderBangGhqdModal()"></select>
-              <select id="selGhqdStatus22" class="form-select form-select-sm fw-semibold" style="width: 140px;" onchange="window.renderBangGhqdModal()">
+              <select id="selGhqdStatus22" class="form-select form-select-sm fw-semibold" style="width: 135px;" onchange="window.renderBangGhqdModal()">
                 <option value="ALL">Mọi TT 22h</option>
                 <option value="Delivering">🚚 Delivering</option>
                 <option value="OnHold">📦 OnHold</option>
               </select>
-              <select id="selGhqdRecheckState" class="form-select form-select-sm fw-semibold" style="width: 155px;" onchange="window.renderBangGhqdModal()">
+              <select id="selGhqdRecheckState" class="form-select form-select-sm fw-semibold" style="width: 180px;" onchange="window.renderBangGhqdModal()">
                 <option value="ALL">Mọi KQ Recheck</option>
                 <option value="STILL">⚠️ Vẫn GHQĐ</option>
                 <option value="RESOLVED">✅ Đã đổi trạng thái</option>
                 <option value="HV">🔥 Chỉ đơn HV</option>
+                <option value="EXPLAINED">💬 Đã có giải trình RD</option>
+                <option value="UNEXPLAINED">❗ Chưa giải trình RD</option>
               </select>
               <div class="form-check form-switch mb-0">
                 <input class="form-check-input" type="checkbox" id="chkGhqdOnlyKv2" checked onchange="window.renderBangGhqdModal()">
                 <label class="form-check-label small fw-bold text-primary" for="chkGhqdOnlyKv2">Chỉ Zone KV2 (Z2.)</label>
               </div>
-              <input type="text" id="txtSearchGhqd" class="form-control form-control-sm flex-grow-1" style="min-width: 210px; max-width: 340px;" placeholder="🔍 Tìm mã đơn, Rider, Zone, lý do, Note..." oninput="window.renderBangGhqdModal()">
+              <input type="text" id="txtSearchGhqd" class="form-control form-control-sm flex-grow-1" style="min-width: 200px; max-width: 320px;" placeholder="🔍 Tìm mã đơn, Rider, Zone, lý do OH, giải trình..." oninput="window.renderBangGhqdModal()">
               <button type="button" class="btn btn-xs btn-outline-secondary bg-white fw-bold py-1 px-2" onclick="window.taiDanhSachGhqdModal(true)">
                 <i class="bi bi-arrow-clockwise"></i>
               </button>
@@ -1053,18 +1090,19 @@
                 <table class="table table-sm table-hover align-middle mb-0" style="font-size: 12px;">
                   <thead class="table-dark sticky-top text-center" style="z-index: 4;">
                     <tr>
-                      <th style="width:38px;">#</th>
-                      <th class="text-start" style="min-width:145px;">Mã Đơn / HV</th>
-                      <th class="text-start" style="min-width:125px;">Zone &amp; Phường</th>
-                      <th class="text-start" style="min-width:155px;">Rider giữ đơn</th>
-                      <th style="width:110px;">TT lúc 22h</th>
-                      <th class="text-start" style="min-width:145px;">Giờ / Lý do OH</th>
-                      <th class="text-start" style="min-width:170px;">Kết quả Recheck SPX</th>
-                      <th class="text-start" style="min-width:255px;">📝 Note FTE theo dõi</th>
+                      <th style="width:36px;">#</th>
+                      <th class="text-start" style="min-width:142px;">Mã Đơn / HV</th>
+                      <th class="text-start" style="min-width:118px;">Zone &amp; Phường</th>
+                      <th class="text-start" style="min-width:148px;">Rider giữ đơn</th>
+                      <th style="width:95px;">TT lúc 22h</th>
+                      <th class="text-start" style="min-width:185px;">Giờ / Lý do OH (Chi tiết)</th>
+                      <th class="text-start" style="min-width:160px;">Kết quả Recheck SPX</th>
+                      <th class="text-start" style="min-width:195px;">💬 Giải trình của Rider</th>
+                      <th class="text-start" style="min-width:225px;">📝 Note FTE theo dõi</th>
                     </tr>
                   </thead>
                   <tbody id="tbodyGhqd22h">
-                    <tr><td colspan="8" class="text-center py-5 text-muted">Đang tải dữ liệu DATA GHQĐ...</td></tr>
+                    <tr><td colspan="9" class="text-center py-5 text-muted">Đang tải dữ liệu DATA GHQĐ...</td></tr>
                   </tbody>
                 </table>
               </div>
@@ -1087,7 +1125,7 @@
 
   window.taiDanhSachGhqdModal = async function (force = false) {
     const tbody = document.getElementById('tbodyGhqd22h');
-    if (tbody) tbody.innerHTML = '<tr><td colspan="8" class="text-center py-4 text-primary"><span class="spinner-border spinner-border-sm me-2"></span>Đang đọc dữ liệu DATA GHQĐ...</td></tr>';
+    if (tbody) tbody.innerHTML = '<tr><td colspan="9" class="text-center py-4 text-primary"><span class="spinner-border spinner-border-sm me-2"></span>Đang đọc dữ liệu DATA GHQĐ...</td></tr>';
     try {
       const res = await fetch(`${api()}/ghqd/list${force ? '?force=1' : ''}`, { credentials: 'same-origin', cache: 'no-store' });
       const data = await res.json();
@@ -1114,7 +1152,7 @@
       }
       window.renderBangGhqdModal();
     } catch (err) {
-      if (tbody) tbody.innerHTML = `<tr><td colspan="8" class="text-center py-4 text-danger fw-bold">❌ ${esc(err.message)}</td></tr>`;
+      if (tbody) tbody.innerHTML = `<tr><td colspan="9" class="text-center py-4 text-danger fw-bold">❌ ${esc(err.message)}</td></tr>`;
     }
   };
 
@@ -1142,6 +1180,7 @@
     const stillCnt = dateScoped.filter(it => it.stillGhqd).length;
     const resolvedCnt = dateScoped.length - stillCnt;
     const hvCnt = dateScoped.filter(it => it.highValue === 'YES').length;
+    const expCnt = dateScoped.filter(it => Boolean(it.riderExplain)).length;
     const notedCnt = dateScoped.filter(it => Boolean(it.noteFte)).length;
 
     if (kpiBar) {
@@ -1152,23 +1191,28 @@
         <span class="badge bg-danger-subtle text-danger border border-danger">⚠️ Vẫn GHQĐ: ${stillCnt}</span>
         <span class="badge bg-success-subtle text-success border border-success">✅ Đã đổi TT: ${resolvedCnt}</span>
         ${hvCnt > 0 ? `<span class="badge bg-danger">🔥 ${hvCnt} HV</span>` : ''}
+        <span class="badge bg-primary-subtle text-primary border border-primary-subtle">💬 Giải trình RD: ${expCnt}</span>
         <span class="badge bg-info-subtle text-primary border border-info-subtle">📝 Đã Note: ${notedCnt}</span>`;
     }
 
     const filtered = dateScoped.filter(it => {
+      const ohDec = giaiMaLyDoOhClient(it.onHoldReason);
       if (selSt22 !== 'ALL' && it.status22h.toLowerCase() !== selSt22.toLowerCase()) return false;
       if (selRc === 'STILL' && !it.stillGhqd) return false;
       if (selRc === 'RESOLVED' && it.stillGhqd) return false;
       if (selRc === 'HV' && it.highValue !== 'YES') return false;
+      if (selRc === 'EXPLAINED' && !it.riderExplain) return false;
+      if (selRc === 'UNEXPLAINED' && Boolean(it.riderExplain)) return false;
       if (kw) {
-        const blob = `${it.orderId} ${it.zoneId} ${it.wardName} ${it.driverId} ${it.driverName} ${it.onHoldReason} ${it.noteFte} ${it.recheckStatus}`.toLowerCase();
+        const blob = `${it.orderId} ${it.zoneId} ${it.wardName} ${it.driverId} ${it.driverName} ${it.onHoldReason} ${ohDec.display} ${it.riderExplain || ''} ${it.noteFte} ${it.recheckStatus}`.toLowerCase();
         if (!blob.includes(kw)) return false;
       }
       return true;
     });
+    window._kv2GhqdLastFiltered = filtered;
 
     if (filtered.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="8" class="text-center py-5 text-muted">
+      tbody.innerHTML = `<tr><td colspan="9" class="text-center py-5 text-muted">
         ${allItems.length === 0
           ? 'Chưa có dữ liệu trên tab <b>DATA GHQĐ</b>. Bấm <b>Export GHQĐ ngay</b> hoặc đợi hệ thống tự động chạy lúc <b>22:00</b>!'
           : 'Không có đơn hàng nào khớp bộ lọc hiện tại (thử tắt <b>Chỉ Zone KV2</b> để xem toàn trạm 52-HCM SDD-01 Hub).'}
@@ -1188,6 +1232,19 @@
       const safeOrderJs = esc(it.orderId).replace(/'/g, "\\'");
       const safeDateJs = esc(it.ngayChot).replace(/'/g, "\\'");
       const noteInputId = `ghqdNoteInp_${idx}`;
+      const ohDec = giaiMaLyDoOhClient(it.onHoldReason);
+      const ohHtml = ohDec.text
+        ? `<div class="text-danger fw-semibold mt-1" style="line-height:1.3;">${ohDec.code ? `<span class="badge bg-danger-subtle text-danger border border-danger-subtle font-monospace me-1" style="font-size:10px;">${esc(ohDec.code)}</span>` : ''}${esc(ohDec.text)}</div>`
+        : '';
+      const explainHtml = it.riderExplain
+        ? `<div class="p-1 px-2 rounded-3 bg-primary-subtle border border-primary-subtle text-dark" style="font-size:11px; line-height:1.35;">
+             <div class="fw-semibold">${esc(it.riderExplain)}</div>
+             ${it.riderExplainAt ? `<div class="text-primary font-monospace mt-1" style="font-size:9.5px;">🕒 ${esc(it.riderExplainAt)}</div>` : ''}
+           </div>`
+        : (it.stillGhqd
+            ? '<span class="badge bg-warning-subtle text-dark border border-warning-subtle" style="font-size:10px;">⏳ Chưa giải trình</span>'
+            : '<span class="text-muted small">—</span>');
+
       return `
         <tr class="${it.stillGhqd ? '' : 'table-success bg-opacity-25'}">
           <td class="text-center text-muted small">${idx + 1}</td>
@@ -1212,12 +1269,13 @@
           <td class="text-start small">
             ${it.deliveringTime ? `<div>🚚 <span class="font-monospace">${esc(it.deliveringTime.slice(5, 16))}</span></div>` : ''}
             ${it.onHoldTime ? `<div>📦 <span class="font-monospace">${esc(it.onHoldTime.slice(5, 16))}</span></div>` : ''}
-            ${it.onHoldReason && it.onHoldReason !== 'Normal' ? `<div class="text-danger fw-semibold">${esc(it.onHoldReason)}</div>` : ''}
+            ${ohHtml}
           </td>
           <td class="text-start">
             <span class="badge ${rcBadgeCls} text-wrap text-start" style="font-size:10.5px;">${esc(it.recheckResult || it.recheckStatus || 'Chưa Recheck')}</span>
             ${it.recheckTime ? `<div class="text-muted font-monospace mt-1" style="font-size:10px;">🕒 ${esc(it.recheckTime)}</div>` : ''}
           </td>
+          <td class="text-start">${explainHtml}</td>
           <td class="text-start">
             <div class="input-group input-group-sm">
               <input type="text" id="${noteInputId}" class="form-control form-control-sm" value="${esc(it.noteFte)}" placeholder="Nhập ghi chú FTE theo dõi..." onkeydown="if(event.key==='Enter'){ event.preventDefault(); window.luuNoteGhqd('${safeOrderJs}','${safeDateJs}','${noteInputId}',this.nextElementSibling); }">
@@ -1233,6 +1291,312 @@
     if (footer) {
       footer.innerHTML = `Hiển thị <b>${shown.length}</b> / <b>${filtered.length}</b> đơn khớp lọc (tổng <b>${dateScoped.length}</b> đơn trong ngày)${filtered.length > MAX_RENDER ? ' • Dùng ô tìm kiếm để lọc nhanh hơn' : ''}`;
     }
+  };
+
+  // XUẤT FILE BÁO CÁO GHQĐ (.XLSX 2 SHEET: CHI TIẾT + TỔNG HỢP THEO RIDER)
+  window.xuatFileBaoCaoGhqd = async function (btnEl) {
+    const rows = Array.isArray(window._kv2GhqdLastFiltered) ? window._kv2GhqdLastFiltered : [];
+    if (rows.length === 0) {
+      return toast('⚠️ Không có đơn GHQĐ nào trong bộ lọc hiện tại để xuất báo cáo!', 'warning');
+    }
+    const selDate = document.getElementById('selGhqdDate')?.value || 'TatCa';
+    const selRc = document.getElementById('selGhqdRecheckState')?.value || 'ALL';
+    const dateSlug = selDate.replace(/[^0-9A-Za-z]/g, '-');
+    const suffix = selRc === 'STILL' ? 'VanGHQD' : (selRc === 'RESOLVED' ? 'DaDoiTT' : (selRc === 'HV' ? 'HV' : 'TatCa'));
+    const fileName = `Bao_Cao_GHQD_KV2_${dateSlug}_${suffix}.xlsx`;
+
+    const origHtml = btnEl ? btnEl.innerHTML : '';
+    if (btnEl) { btnEl.disabled = true; btnEl.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Đang xuất...'; }
+
+    try {
+      const detailData = rows.map((it, i) => {
+        const oh = giaiMaLyDoOhClient(it.onHoldReason);
+        return {
+          'STT': i + 1,
+          'Ngày Chốt': it.ngayChot || '',
+          'Mã Đơn': it.orderId || '',
+          'High Value': it.highValue === 'YES' ? 'HV' : '',
+          'Zone ID': it.zoneId || '',
+          'Phường': it.wardName || '',
+          'Mã Rider': it.driverId || '',
+          'Tên Rider': it.driverName || '',
+          'TT Lúc 22h': it.status22h || '',
+          'Giờ Delivering': it.deliveringTime || '',
+          'Giờ OnHold': it.onHoldTime || '',
+          'Mã Lý Do OH': oh.code || '',
+          'Lý Do OnHold (Chi tiết)': oh.text || it.onHoldReason || '',
+          'TT Recheck SPX': it.recheckStatus || '',
+          'Kết Quả Recheck': it.recheckResult || '',
+          'Giờ Recheck': it.recheckTime || '',
+          'Giải Trình Rider': it.riderExplain || '',
+          'Giờ Giải Trình': it.riderExplainAt || '',
+          'Note FTE Theo Dõi': it.noteFte || '',
+          'FTE Cập Nhật': it.noteBy || ''
+        };
+      });
+
+      // Tổng hợp theo từng Rider
+      const byRider = new Map();
+      rows.forEach(it => {
+        const key = (it.driverId || it.driverName || 'CHUA_GAN').toUpperCase();
+        if (!byRider.has(key)) {
+          byRider.set(key, {
+            driverId: it.driverId || '',
+            driverName: it.driverName || 'Chưa gán Rider',
+            zones: new Set(),
+            total: 0,
+            still: 0,
+            resolved: 0,
+            hv: 0,
+            explained: 0,
+            reasons: new Map()
+          });
+        }
+        const g = byRider.get(key);
+        if (it.zoneId) g.zones.add(it.zoneId);
+        g.total++;
+        if (it.stillGhqd) g.still++;
+        else g.resolved++;
+        if (it.highValue === 'YES') g.hv++;
+        if (it.riderExplain) g.explained++;
+        const oh = giaiMaLyDoOhClient(it.onHoldReason);
+        const rTxt = oh.text || (it.status22h || 'Khác');
+        g.reasons.set(rTxt, (g.reasons.get(rTxt) || 0) + 1);
+      });
+
+      const summaryData = Array.from(byRider.values())
+        .sort((a, b) => b.still - a.still || b.total - a.total)
+        .map((g, idx) => ({
+          'STT': idx + 1,
+          'Mã Rider': g.driverId,
+          'Tên Rider': g.driverName,
+          'Zone': Array.from(g.zones).join(', '),
+          'Tổng Đơn GHQĐ': g.total,
+          'Vẫn GHQĐ': g.still,
+          'Đã Đổi TT': g.resolved,
+          'Đơn HV': g.hv,
+          'Đã Giải Trình': g.explained,
+          'Chưa Giải Trình': Math.max(0, g.still - g.explained),
+          'Tổng Hợp Lý Do OH': Array.from(g.reasons.entries()).map(([k, v]) => `${k} (${v})`).join('; ')
+        }));
+
+      let exportedXlsx = false;
+      try {
+        if (typeof window.ensureXlsxLoaded === 'function') await window.ensureXlsxLoaded();
+        if (typeof window.XLSX !== 'undefined') {
+          const wb = window.XLSX.utils.book_new();
+          const ws1 = window.XLSX.utils.json_to_sheet(detailData);
+          ws1['!cols'] = [
+            { wch: 5 }, { wch: 12 }, { wch: 19 }, { wch: 6 }, { wch: 14 }, { wch: 18 },
+            { wch: 10 }, { wch: 22 }, { wch: 11 }, { wch: 18 }, { wch: 18 }, { wch: 10 },
+            { wch: 30 }, { wch: 16 }, { wch: 24 }, { wch: 18 }, { wch: 32 }, { wch: 14 },
+            { wch: 28 }, { wch: 20 }
+          ];
+          const ws2 = window.XLSX.utils.json_to_sheet(summaryData);
+          ws2['!cols'] = [
+            { wch: 5 }, { wch: 11 }, { wch: 24 }, { wch: 18 }, { wch: 14 },
+            { wch: 10 }, { wch: 10 }, { wch: 9 }, { wch: 13 }, { wch: 15 }, { wch: 42 }
+          ];
+          window.XLSX.utils.book_append_sheet(wb, ws1, 'Chi_Tiet_GHQD');
+          window.XLSX.utils.book_append_sheet(wb, ws2, 'Tong_Hop_Rider');
+          window.XLSX.writeFile(wb, fileName);
+          exportedXlsx = true;
+        }
+      } catch (xErr) {
+        console.warn('Fallback CSV GHQĐ:', xErr);
+      }
+
+      if (!exportedXlsx) {
+        const headers = Object.keys(detailData[0]);
+        const csvLines = [
+          headers.join(','),
+          ...detailData.map(row => headers.map(h => `"${String(row[h] ?? '').replace(/"/g, '""')}"`).join(','))
+        ];
+        const blob = new Blob(['\uFEFF' + csvLines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = fileName.replace(/\.xlsx$/, '.csv');
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+      }
+      toast(`📥 Đã xuất file báo cáo GHQĐ (${rows.length} đơn • ${summaryData.length} Rider) thành công!`, 'success');
+    } catch (e) {
+      toast('❌ Lỗi xuất file báo cáo: ' + e.message, 'danger');
+    } finally {
+      if (btnEl) { btnEl.disabled = false; btnEl.innerHTML = origHtml; }
+    }
+  };
+
+  // =========================================================================
+  // 7B. CẢNH BÁO GHQĐ TRÊN APP RIDER + GỬI GIẢI TRÌNH LÊN WEB ĐIỀU PHỐI
+  // =========================================================================
+  function ensureModalGiaiTrinhGhqdRiderDOM() {
+    if (document.getElementById('modalGiaiTrinhGhqdRider')) return;
+    const wrap = document.createElement('div');
+    wrap.innerHTML = `
+      <div class="modal fade" id="modalGiaiTrinhGhqdRider" tabindex="-1" aria-hidden="true" style="z-index: 1115;">
+        <div class="modal-dialog modal-dialog-centered">
+          <div class="modal-content border-0 shadow-lg overflow-hidden" style="border-radius: 16px;">
+            <div class="modal-header text-white py-2 px-3" style="background: linear-gradient(135deg, #b91c1c, #ea580c);">
+              <div>
+                <h6 class="modal-title fw-bold mb-0"><i class="bi bi-chat-square-text-fill text-warning me-2"></i>GIẢI TRÌNH ĐƠN GIỮ HÀNG QUA ĐÊM</h6>
+                <div class="small opacity-85" style="font-size:11px;">Giải trình gửi trực tiếp lên Web Điều Phối KV2 &amp; Sheet DATA GHQĐ</div>
+              </div>
+              <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body p-3 bg-light">
+              <div id="boxInfoDonGiaiTrinhGhqd" class="bg-white border rounded-3 p-2 px-3 mb-2 small shadow-sm"></div>
+              <div class="small fw-bold text-dark mb-1">Chọn nhanh lý do thường gặp (chạm để điền):</div>
+              <div class="d-flex flex-wrap gap-1 mb-2">
+                <button type="button" class="btn btn-xs btn-outline-primary bg-white py-1 px-2" style="font-size:10.5px;" onclick="window.dienNhanhGiaiTrinhGhqd('Khách hẹn sáng nay giao lại, em đang đi giao trong ca sáng')">📞 Khách hẹn giao sáng nay</button>
+                <button type="button" class="btn btn-xs btn-outline-success bg-white py-1 px-2" style="font-size:10.5px;" onclick="window.dienNhanhGiaiTrinhGhqd('Đã mang hàng về kho bàn giao lại cho FTE đầu ca')">🏢 Đã bàn giao về kho</button>
+                <button type="button" class="btn btn-xs btn-outline-danger bg-white py-1 px-2" style="font-size:10.5px;" onclick="window.dienNhanhGiaiTrinhGhqd('Khách từ chối nhận hàng, chờ FTE xử lý hoàn/Return tại kho')">↩️ Khách từ chối / chờ Return</button>
+                <button type="button" class="btn btn-xs btn-outline-secondary bg-white py-1 px-2" style="font-size:10.5px;" onclick="window.dienNhanhGiaiTrinhGhqd('Không liên hệ được khách hôm qua, đã gọi lại xác nhận hôm nay')">📵 Gọi lại khách hôm nay</button>
+              </div>
+              <div class="mb-2">
+                <label class="form-label fw-bold small text-dark mb-1">Nội dung giải trình chi tiết <span class="text-danger">*</span></label>
+                <textarea id="txtRiderGiaiTrinhGhqd" class="form-control form-control-sm" rows="3" maxlength="500" placeholder="Ghi rõ tình trạng hiện tại của đơn hàng (VD: Đang ở đâu, đã trả kho lúc mấy giờ, hẹn khách giao lại mấy giờ...)"></textarea>
+              </div>
+              <input type="hidden" id="hdnGhqdOrderId">
+              <input type="hidden" id="hdnGhqdNgayChot">
+            </div>
+            <div class="modal-footer bg-white py-2 px-3 d-flex justify-content-between">
+              <button type="button" class="btn btn-sm btn-secondary fw-bold" data-bs-dismiss="modal">Đóng</button>
+              <button type="button" class="btn btn-sm btn-danger fw-bold px-4 shadow-sm" id="btnSubmitGiaiTrinhGhqd" onclick="window.guiGiaiTrinhGhqdRider()">
+                <i class="bi bi-send-fill me-1"></i>Gửi giải trình lên Web
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>`;
+    document.body.appendChild(wrap.firstElementChild);
+  }
+
+  window.dienNhanhGiaiTrinhGhqd = function (txt) {
+    const el = document.getElementById('txtRiderGiaiTrinhGhqd');
+    if (el) { el.value = txt; el.focus(); }
+  };
+
+  window.moModalGiaiTrinhGhqdRider = function (idx) {
+    const it = (window._kv2RiderGhqdOrders || [])[idx];
+    if (!it) return;
+    ensureModalGiaiTrinhGhqdRiderDOM();
+    const oh = giaiMaLyDoOhClient(it.onHoldReason);
+    document.getElementById('hdnGhqdOrderId').value = it.orderId || '';
+    document.getElementById('hdnGhqdNgayChot').value = it.ngayChot || '';
+    document.getElementById('txtRiderGiaiTrinhGhqd').value = it.riderExplain || '';
+    const infoEl = document.getElementById('boxInfoDonGiaiTrinhGhqd');
+    if (infoEl) {
+      infoEl.innerHTML = `
+        <div class="d-flex justify-content-between align-items-center gap-2">
+          <span class="font-monospace fw-bold text-primary" style="user-select:none;">${esc(it.orderId)}</span>
+          <div class="d-flex gap-1">
+            ${it.highValue === 'YES' ? '<span class="badge bg-danger">🔥 HV</span>' : ''}
+            <span class="badge ${it.status22h.toLowerCase() === 'delivering' ? 'bg-danger' : 'bg-warning text-dark'}">${esc(it.status22h)}</span>
+          </div>
+        </div>
+        <div class="text-muted mt-1" style="font-size:11px;">📍 Zone: <b>${esc(it.zoneId || '—')}</b> • Chốt 22h ngày <b>${esc(it.ngayChot)}</b></div>
+        ${oh.text ? `<div class="text-danger fw-semibold mt-1" style="font-size:11.5px;">📌 Lý do OH: <b>${esc(oh.display)}</b></div>` : ''}
+        <div class="mt-1"><span class="badge ${it.stillGhqd ? 'bg-danger-subtle text-danger border border-danger-subtle' : 'bg-success-subtle text-success border border-success-subtle'}">${esc(it.recheckResult || it.recheckStatus || 'Chờ Recheck')}</span></div>`;
+    }
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('modalGiaiTrinhGhqdRider')).show();
+  };
+
+  window.guiGiaiTrinhGhqdRider = async function () {
+    const orderId = (document.getElementById('hdnGhqdOrderId')?.value || '').trim();
+    const ngayChot = (document.getElementById('hdnGhqdNgayChot')?.value || '').trim();
+    const explanation = (document.getElementById('txtRiderGiaiTrinhGhqd')?.value || '').trim();
+    if (explanation.length < 5) return toast('⚠️ Vui lòng ghi rõ giải trình (tối thiểu 5 ký tự)!', 'warning');
+
+    const btn = document.getElementById('btnSubmitGiaiTrinhGhqd');
+    const orig = btn ? btn.innerHTML : '';
+    if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Đang gửi...'; }
+    try {
+      const res = await fetch(`${api()}/ghqd/rider-explain`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({ orderId, ngayChot, explanation })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.message || 'Lỗi gửi giải trình');
+      toast(data.message || '✅ Đã gửi giải trình lên Web!', 'success');
+      bootstrap.Modal.getInstance(document.getElementById('modalGiaiTrinhGhqdRider'))?.hide();
+      await window.taiCanhBaoGhqdChoRider(true);
+    } catch (e) {
+      toast('❌ ' + e.message, 'danger');
+    } finally {
+      if (btn) { btn.disabled = false; btn.innerHTML = orig; }
+    }
+  };
+
+  window.taiCanhBaoGhqdChoRider = async function (force = false) {
+    const wrap = document.getElementById('boxCanhBaoGhqdRider');
+    if (!wrap) return;
+    try {
+      const res = await fetch(`${api()}/ghqd/my-orders${force ? '?force=1' : ''}`, { credentials: 'same-origin', cache: 'no-store' });
+      const data = await res.json();
+      if (!res.ok || !data.success) return;
+      const list = Array.isArray(data.orders) ? data.orders : [];
+      window._kv2RiderGhqdOrders = list;
+
+      if (list.length === 0) {
+        wrap.innerHTML = '';
+        wrap.classList.add('d-none');
+        return;
+      }
+
+      const stillCnt = list.filter(x => x.stillGhqd).length;
+      const unexpCnt = list.filter(x => x.stillGhqd && !x.riderExplain).length;
+      const hvCnt = list.filter(x => x.highValue === 'YES').length;
+
+      wrap.classList.remove('d-none');
+      wrap.innerHTML = `
+        <div class="rounded-4 p-2 px-3 shadow-sm" style="background: linear-gradient(135deg, #fff1f2 0%, #ffedd5 100%); border: 1.5px solid #dc2626;">
+          <div class="d-flex justify-content-between align-items-center gap-2 mb-1">
+            <div class="fw-bold text-danger d-flex align-items-center gap-1" style="font-size:12.5px;">
+              <i class="bi bi-moon-stars-fill"></i>
+              <span>CẢNH BÁO GIỮ HÀNG QUA ĐÊM (${list.length} đơn)</span>
+            </div>
+            <div class="d-flex gap-1 flex-shrink-0">
+              ${stillCnt > 0 ? `<span class="badge bg-danger" style="font-size:9.5px;">⚠️ ${stillCnt} Vẫn GHQĐ</span>` : '<span class="badge bg-success" style="font-size:9.5px;">✅ Đã xử lý</span>'}
+              ${hvCnt > 0 ? `<span class="badge bg-dark" style="font-size:9.5px;">🔥 ${hvCnt} HV</span>` : ''}
+            </div>
+          </div>
+          <div class="text-dark mb-2" style="font-size:11px; line-height:1.35;">
+            ${unexpCnt > 0
+              ? `⚠️ Bạn còn <b class="text-danger">${unexpCnt} đơn chưa giải trình</b>. Vui lòng bấm <b>Giải trình ngay</b> để báo tình trạng đơn lên Điều Phối KV2!`
+              : '✅ Bạn đã gửi giải trình cho các đơn GHQĐ — điều phối đang theo dõi trên Web!'}
+          </div>
+          <div class="d-flex flex-column gap-2">
+            ${list.map((it, idx) => {
+              const oh = giaiMaLyDoOhClient(it.onHoldReason);
+              return `
+                <div class="bg-white rounded-3 p-2 border ${it.stillGhqd ? 'border-danger-subtle' : 'border-success-subtle'}">
+                  <div class="d-flex justify-content-between align-items-center gap-1">
+                    <span class="font-monospace fw-bold text-primary" style="font-size:11.5px; user-select:none;">${esc(it.orderId)}</span>
+                    <div class="d-flex gap-1 flex-shrink-0">
+                      ${it.highValue === 'YES' ? '<span class="badge bg-danger" style="font-size:9px;">🔥 HV</span>' : ''}
+                      <span class="badge ${it.stillGhqd ? 'bg-danger-subtle text-danger border border-danger-subtle' : 'bg-success-subtle text-success border border-success-subtle'}" style="font-size:9px;">${esc(it.recheckResult || it.status22h)}</span>
+                    </div>
+                  </div>
+                  ${oh.text ? `<div class="text-danger fw-semibold mt-1" style="font-size:10.5px;">📌 ${esc(oh.display)}</div>` : ''}
+                  ${it.riderExplain
+                    ? `<div class="mt-1 p-1 px-2 rounded bg-success-subtle border border-success-subtle d-flex justify-content-between align-items-center gap-2" style="font-size:10.5px;">
+                         <div class="text-dark"><b>✅ Giải trình (${esc(it.riderExplainAt)}):</b> ${esc(it.riderExplain)}</div>
+                         <button type="button" class="btn btn-xs btn-outline-success bg-white py-0 px-2 flex-shrink-0 fw-bold" style="font-size:10px;" onclick="window.moModalGiaiTrinhGhqdRider(${idx})">✏️ Sửa</button>
+                       </div>`
+                    : `<div class="mt-1 d-flex justify-content-between align-items-center gap-2">
+                         <span class="text-muted" style="font-size:10px;">Chốt 22h ngày ${esc(it.ngayChot)} • ${esc(it.zoneId || '')}</span>
+                         <button type="button" class="btn btn-xs btn-danger fw-bold py-1 px-2 shadow-sm" style="font-size:10.5px;" onclick="window.moModalGiaiTrinhGhqdRider(${idx})">
+                           <i class="bi bi-chat-square-text-fill me-1"></i>Giải trình ngay
+                         </button>
+                       </div>`}
+                </div>`;
+            }).join('')}
+          </div>
+        </div>`;
+    } catch (e) {}
   };
 
   window.chayExportGhqdTuWeb = async function (btnEl) {

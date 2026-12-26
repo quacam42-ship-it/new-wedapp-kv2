@@ -100,7 +100,36 @@ const SPX_EXPORT_HEADERS_52 = [
   'DELI SORTCODE'                   // 51 AZ
 ];
 
-// 19 cột tab DATA GHQĐ (A:S) — Cột R & S là Note FTE theo dõi (luôn bảo toàn!)
+// Bảng ánh xạ mã Lý Do OnHold SPX sang Tiếng Việt (chuẩn công thức SWITCH KV2)
+const ONHOLD_REASON_MAP = {
+  '13': 'Người nhận từ chối nhận hàng',
+  '160': 'Sai địa chỉ giao hàng',
+  '169': 'Không liên hệ được người nhận',
+  '170': 'Người nhận hẹn lại ngày giao',
+  '172': 'Người nhận từ chối nhận hàng',
+  '180': 'Thất lạc đơn',
+  '184': 'Sai tuyến',
+  '185': 'Không giao kịp',
+  '187': 'Thời tiết xấu',
+  '191': 'Đơn hàng ngưng giao',
+  '232': 'Chờ nộp COD'
+};
+
+function decodeOnHoldReasonVN(rawVal) {
+  const s = String(rawVal ?? '').trim();
+  if (!s || s.toLowerCase() === 'normal') return { code: '', text: '', display: '' };
+  const direct = ONHOLD_REASON_MAP[s];
+  if (direct) return { code: s, text: direct, display: `${s} - ${direct}` };
+  const m = s.match(/^(d{2,4})(?:s*[-:•]s*(.*))?$/);
+  if (m) {
+    const code = m[1];
+    const mapped = ONHOLD_REASON_MAP[code] || (m[2] || '').trim();
+    if (mapped) return { code, text: mapped, display: `${code} - ${mapped}` };
+  }
+  return { code: '', text: s, display: s };
+}
+
+// 19 cột tab DATA GHQĐ gốc (A:S) — giữ export tương thích ngược
 const GHQD_HEADERS_19 = [
   'Mã Đơn (Order ID)',              // 0  A
   'Zone ID',                        // 1  B
@@ -121,6 +150,13 @@ const GHQD_HEADERS_19 = [
   'Giờ Recheck',                    // 16 Q
   'Note FTE Theo Dõi',              // 17 R (BẢO TOÀN)
   'FTE Cập Nhật Note'               // 18 S (BẢO TOÀN)
+];
+
+// 21 cột tab DATA GHQĐ mở rộng (A:U) — thêm Cột T & U cho Giải Trình của Rider (luôn bảo toàn!)
+const GHQD_HEADERS_21 = [
+  ...GHQD_HEADERS_19,
+  'Giải Trình Của Rider',           // 19 T (BẢO TOÀN)
+  'Giờ Rider Giải Trình'            // 20 U (BẢO TOÀN)
 ];
 
 const COUNT_PER_PAGE = 1000;
@@ -587,7 +623,7 @@ async function crawlGhqdOrders({ sheets, spreadsheetId, stationIdOverride = DEFA
         receivedTime: formatTsVN(it.current_station_received_time || it.receive_time),
         deliveringTime: formatTsVN(it.delivering_time),
         onHoldTime: formatTsVN(it.on_hold_time),
-        onHoldReason: String(it.on_hold_reason || '').trim(),
+        onHoldReason: decodeOnHoldReasonVN(it.on_hold_reason).display || String(it.on_hold_reason || '').trim(),
         highValue: extractHighValueFlag(it) ? 'YES' : 'NO',
         status22h: stTxt,
         ngayChot: vn.ngayVN
@@ -732,6 +768,9 @@ module.exports = {
   GHQD_STATUS_CODES,
   SPX_EXPORT_HEADERS_52,
   GHQD_HEADERS_19,
+  GHQD_HEADERS_21,
+  ONHOLD_REASON_MAP,
+  decodeOnHoldReasonVN,
   getNowVNFormatted,
   crawlFull52ByStatuses,
   crawlGhqdOrders,
