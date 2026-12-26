@@ -1,4 +1,4 @@
-const STATIC_CACHE = 'kv2-static-v3';
+const STATIC_CACHE = 'kv2-static-v4';
 
 self.addEventListener('install', () => {
   self.skipWaiting();
@@ -51,8 +51,8 @@ self.addEventListener('push', (event) => {
   event.waitUntil(
     self.registration.showNotification(payload.title, {
       body: payload.body,
-      icon: 'https://cdn-icons-png.flaticon.com/512/1048/1048313.png',
-      badge: 'https://cdn-icons-png.flaticon.com/512/1048/1048313.png',
+      icon: '/icons/icon-192.png',
+      badge: '/icons/icon-192.png',
       vibrate: [200, 100, 200],
       data: { url: payload.url || '/' }
     })

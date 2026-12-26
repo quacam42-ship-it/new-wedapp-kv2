@@ -1,20 +1,39 @@
 {
-  "name": "Điều Phối KV2",
-  "short_name": "ĐP KV2",
-  "start_url": "/",
+  "id": "/",
+  "name": "Điều Phối KV2 — SDD-01 Hub",
+  "short_name": "Điều Phối KV2",
+  "description": "Ứng dụng Điều Phối & Lịch OFF dành cho Rider và FTE Khu Vực 2",
+  "start_url": "/?source=pwa",
+  "scope": "/",
   "display": "standalone",
+  "orientation": "portrait-primary",
   "background_color": "#0d3b66",
   "theme_color": "#0d3b66",
+  "prefer_related_applications": false,
   "icons": [
     {
-      "src": "https://cdn-icons-png.flaticon.com/512/1048/1048313.png",
+      "src": "/icons/icon-192.png",
       "sizes": "192x192",
-      "type": "image/png"
+      "type": "image/png",
+      "purpose": "any"
     },
     {
-      "src": "https://cdn-icons-png.flaticon.com/512/1048/1048313.png",
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/icons/icon-512.png",
       "sizes": "512x512",
-      "type": "image/png"
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ]
 }

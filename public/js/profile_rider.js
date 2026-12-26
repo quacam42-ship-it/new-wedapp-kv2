@@ -69,33 +69,250 @@ window.checkDonChuaDuyet = async function(showTopBanner = true) {
 };
 
 
-window.capNhatCanhBaoThieuThongTinRider = function(userObj) {
+function layDanhSachThongTinRiderConThieu(userObj) {
     let u = userObj;
     if (!u) {
         try { u = JSON.parse(localStorage.getItem('KV2_LOGGED_USER') || 'null'); } catch (e) {}
     }
-    const alertBox = document.getElementById('alertThieuThongTinRider');
-    const txtEl = document.getElementById('txtThieuThongTinRider');
-    if (!alertBox || !u || String(u.role || '').toUpperCase() !== 'RIDER') return;
-
+    if (!u || String(u.role || '').toUpperCase() !== 'RIDER') return { isRider: false, missing: [], phone: '', quanO: '', bsx: '', user: u };
     const phone = chuanHoaSdtClient(u.phone || '');
     const quanO = String(u.quanO || '').trim();
-    const bsx = String(u.bienSoXe || '').trim();
-
+    const bsx = String(u.bienSoXe || '').trim().toUpperCase();
     const missing = [];
-    let firstMissingId = 'profPhone';
-    if (!phone || phone.length < 9) { missing.push('Số điện thoại'); if (!firstMissingId) firstMissingId = 'profPhone'; }
-    if (!quanO) { missing.push('Quận ở hiện tại'); if (phone && phone.length >= 9) firstMissingId = 'profQuanO'; }
-    if (!bsx) { missing.push('Biển số xe'); if (phone && phone.length >= 9 && quanO) firstMissingId = 'profBienSoXe'; }
+    if (!phone || !/^0\d{8,10}$/.test(phone)) missing.push('Số điện thoại (đủ 9–11 số, giữ số 0 đầu)');
+    if (!quanO || quanO.length < 2) missing.push('Quận / Huyện đang ở');
+    if (!bsx || bsx.replace(/[^A-Z0-9]/g, '').length < 6) missing.push('Biển số xe');
+    return { isRider: true, missing, phone, quanO, bsx, user: u };
+}
 
-    window._riderFirstMissingFieldId = firstMissingId;
-    if (missing.length > 0) {
-        if (txtEl) {
-            txtEl.innerHTML = `Hồ sơ còn thiếu: <b>${escProfileHtml(missing.join(', '))}</b>. Vui lòng điền đầy đủ để Điều phối KV2 liên hệ hỗ trợ tuyến &amp; xử lý đơn gấp!`;
+window.laRiderThieuHoSoBatBuoc = function(userObj) {
+    const chk = layDanhSachThongTinRiderConThieu(userObj);
+    return chk.isRider && chk.missing.length > 0;
+};
+
+function damBaoOverlayBatBuocHoSoRiderDOM() {
+    let el = document.getElementById('modalBatBuocNhapHoSoRider');
+    if (el) return el;
+    const wrap = document.createElement('div');
+    const quickDistricts = ['Quận 2', 'Quận 4', 'Quận 7', 'Quận 9', 'Bình Thạnh', 'TP. Thủ Đức', 'Gò Vấp', 'Quận 8', 'Nhà Bè', 'Quận 12', 'Tân Bình', 'Bình Chánh'];
+    wrap.innerHTML = `
+      <div id="modalBatBuocNhapHoSoRider" style="display:none; position:fixed; inset:0; z-index:9999980; background:rgba(15,23,42,0.86); backdrop-filter:blur(5px); align-items:center; justify-content:center; padding:12px; overflow-y:auto;">
+        <div class="card border-0 shadow-lg rounded-4 overflow-hidden w-100" style="max-width:460px; margin:auto;">
+          <div class="card-header text-white py-3 px-3 border-0" style="background:linear-gradient(135deg,#b91c1c,#ea580c);">
+            <div class="d-flex align-items-center gap-2">
+              <div class="bg-white bg-opacity-25 rounded-circle d-flex align-items-center justify-content-center flex-shrink-0" style="width:40px;height:40px;">
+                <i class="bi bi-exclamation-triangle-fill fs-5 text-warning"></i>
+              </div>
+              <div>
+                <div class="fw-bold" style="font-size:14.5px; line-height:1.25;">BẮT BUỘC CẬP NHẬT ĐẦY ĐỦ THÔNG TIN RIDER</div>
+                <div class="small opacity-90" id="gateProfileRiderSub" style="font-size:11px;">Vui lòng điền đủ 3 thông tin bên dưới để vào sử dụng App KV2</div>
+              </div>
+            </div>
+          </div>
+          <div class="card-body p-3 bg-white">
+            <div class="alert alert-warning border-warning py-2 px-3 mb-3 small text-dark" id="gateProfileMissingBanner" style="border-radius:11px; line-height:1.4;"></div>
+
+            <div class="mb-2">
+              <label class="form-label fw-bold small text-dark mb-1">
+                1. Số điện thoại đang dùng <span class="text-danger">*</span>
+              </label>
+              <div class="input-group input-group-sm">
+                <span class="input-group-text bg-light fw-bold text-success"><i class="bi bi-telephone-fill"></i></span>
+                <input type="tel" id="gateProfPhone" inputmode="tel" class="form-control font-monospace fw-bold text-success" placeholder="VD: 0901234567 (nhập đủ số 0 đầu)">
+              </div>
+              <div class="form-text" style="font-size:10.5px;">Dùng để Điều phối gọi hỗ trợ đơn gấp/HV &amp; nhận mã 6 số khi quên mật khẩu.</div>
+            </div>
+
+            <div class="mb-2">
+              <label class="form-label fw-bold small text-dark mb-1">
+                2. Quận / Huyện đang ở hiện tại <span class="text-danger">*</span>
+              </label>
+              <div class="input-group input-group-sm mb-1">
+                <span class="input-group-text bg-light fw-bold text-primary"><i class="bi bi-geo-alt-fill"></i></span>
+                <input type="text" id="gateProfQuanO" class="form-control fw-semibold text-dark" placeholder="VD: Quận 7, Bình Thạnh, TP. Thủ Đức...">
+              </div>
+              <div class="d-flex flex-wrap gap-1" id="gateQuanQuickChips">
+                ${quickDistricts.map(q => `<button type="button" class="btn btn-xs btn-outline-secondary bg-light py-0 px-2" style="font-size:10px; border-radius:99px;" onclick="document.getElementById('gateProfQuanO').value='${q}';">${q}</button>`).join('')}
+              </div>
+            </div>
+
+            <div class="mb-3">
+              <label class="form-label fw-bold small text-dark mb-1">
+                3. Biển số xe đang chạy giao hàng <span class="text-danger">*</span>
+              </label>
+              <div class="input-group input-group-sm">
+                <span class="input-group-text bg-light fw-bold text-primary"><i class="bi bi-bicycle"></i></span>
+                <input type="text" id="gateProfBienSoXe" class="form-control font-monospace fw-bold text-uppercase text-primary" placeholder="VD: 59X3-123.45" onkeydown="if(event.key==='Enter') window.luuHoSoBatBuocRider()">
+              </div>
+            </div>
+
+            <div id="gateProfErrorBox" class="alert alert-danger py-2 px-3 small d-none mb-2" style="border-radius:10px;"></div>
+
+            <button type="button" class="btn btn-success w-100 fw-bold py-2 shadow-sm" id="btnLuuHoSoBatBuocRider" style="border-radius:11px;" onclick="window.luuHoSoBatBuocRider()">
+              <i class="bi bi-check-circle-fill me-1"></i>Lưu đầy đủ thông tin &amp; Vào App KV2
+            </button>
+          </div>
+          <div class="card-footer bg-light py-2 px-3 d-flex justify-content-between align-items-center">
+            <span class="text-muted" style="font-size:10.5px;"><i class="bi bi-shield-lock-fill text-danger me-1"></i>Bắt buộc nhập đủ mới vào được hệ thống</span>
+            <button type="button" class="btn btn-link btn-sm text-danger fw-bold text-decoration-none p-0" style="font-size:11px;" onclick="if(typeof window.dangXuat==='function') window.dangXuat();">
+              <i class="bi bi-box-arrow-right me-1"></i>Đăng xuất
+            </button>
+          </div>
+        </div>
+      </div>`;
+    document.body.appendChild(wrap.firstElementChild);
+    return document.getElementById('modalBatBuocNhapHoSoRider');
+}
+
+window.kiemTraBatBuocHoSoRider = function(userObj) {
+    const chk = layDanhSachThongTinRiderConThieu(userObj);
+    const gateEl = document.getElementById('modalBatBuocNhapHoSoRider');
+
+    // Không bật đè lên màn hình Đăng nhập hoặc màn hình Đổi mật khẩu lần đầu
+    const loginModal = document.getElementById('modalAuthLogin');
+    const isLoginVisible = loginModal && window.getComputedStyle(loginModal).display !== 'none';
+    const isChangePassOpen = document.getElementById('modalChangePassword')?.classList.contains('show');
+    if (isLoginVisible || isChangePassOpen) {
+        if (gateEl) gateEl.style.display = 'none';
+        return false;
+    }
+
+    if (!chk.isRider || chk.missing.length === 0) {
+        if (gateEl) gateEl.style.display = 'none';
+        return false;
+    }
+
+    const modalEl = damBaoOverlayBatBuocHoSoRiderDOM();
+    const u = chk.user || {};
+    const subEl = document.getElementById('gateProfileRiderSub');
+    if (subEl) subEl.innerText = `${String(u.name || '').normalize('NFC').trim()} (ID: ${u.id || ''}) — Điền đủ 1 lần duy nhất`;
+
+    const missEl = document.getElementById('gateProfileMissingBanner');
+    if (missEl) {
+        missEl.innerHTML = `<div class="fw-bold text-danger mb-1"><i class="bi bi-exclamation-octagon-fill me-1"></i>Hồ sơ của bạn đang THIẾU thông tin bắt buộc:</div>
+          <ul class="mb-0 ps-3">${chk.missing.map(m => `<li><b>${escProfileHtml(m)}</b></li>`).join('')}</ul>`;
+    }
+
+    const wasVisible = modalEl.style.display === 'flex';
+    const phInp = document.getElementById('gateProfPhone');
+    const qInp = document.getElementById('gateProfQuanO');
+    const bInp = document.getElementById('gateProfBienSoXe');
+    if (!wasVisible) {
+        if (phInp) phInp.value = chk.phone || '';
+        if (qInp) qInp.value = chk.quanO || '';
+        if (bInp) bInp.value = chk.bsx || '';
+    }
+    document.getElementById('gateProfErrorBox')?.classList.add('d-none');
+
+    modalEl.style.display = 'flex';
+    setTimeout(() => {
+        if (!chk.phone || !/^0\d{8,10}$/.test(chk.phone)) phInp?.focus();
+        else if (!chk.quanO) qInp?.focus();
+        else bInp?.focus();
+    }, 120);
+    return true;
+};
+
+window.luuHoSoBatBuocRider = async function() {
+    let user = null;
+    try { user = JSON.parse(localStorage.getItem('KV2_LOGGED_USER') || 'null'); } catch (e) {}
+    const errBox = document.getElementById('gateProfErrorBox');
+    const showErr = (msg) => {
+        if (errBox) { errBox.innerText = msg; errBox.classList.remove('d-none'); }
+        else if (typeof window.kv2Toast === 'function') window.kv2Toast(msg, 'danger');
+    };
+    if (!user) return showErr('Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại!');
+
+    const phoneInput = chuanHoaSdtClient(document.getElementById('gateProfPhone')?.value || '');
+    const quanOInput = (document.getElementById('gateProfQuanO')?.value || '').trim();
+    const bsxInput = (document.getElementById('gateProfBienSoXe')?.value || '').trim().toUpperCase();
+
+    if (!phoneInput || !/^0\d{8,10}$/.test(phoneInput)) {
+        document.getElementById('gateProfPhone')?.focus();
+        return showErr('⚠️ Vui lòng nhập đúng Số điện thoại Việt Nam (9–11 số, giữ nguyên số 0 ở đầu, VD: 0901234567)!');
+    }
+    if (!quanOInput || quanOInput.length < 2) {
+        document.getElementById('gateProfQuanO')?.focus();
+        return showErr('⚠️ Vui lòng chọn hoặc nhập Quận / Huyện bạn đang ở hiện tại!');
+    }
+    if (!bsxInput || bsxInput.replace(/[^A-Z0-9]/g, '').length < 6) {
+        document.getElementById('gateProfBienSoXe')?.focus();
+        return showErr('⚠️ Vui lòng nhập đúng Biển số xe (VD: 59X3-123.45)!');
+    }
+    if (errBox) errBox.classList.add('d-none');
+
+    const btn = document.getElementById('btnLuuHoSoBatBuocRider');
+    const orig = btn ? btn.innerHTML : '';
+    if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Đang lưu thông tin...'; }
+    try {
+        const res = await fetch(`${window.API_BASE}/auth/update-profile`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'same-origin',
+            body: JSON.stringify({ riderId: user.id, phone: phoneInput, quanO: quanOInput, bienSoXe: bsxInput })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+            return showErr('❌ ' + (data.message || 'Không lưu được thông tin hồ sơ!'));
         }
-        alertBox.classList.remove('d-none');
+
+        user.phone = data.phone || phoneInput;
+        user.quanO = quanOInput;
+        user.bienSoXe = bsxInput;
+        localStorage.setItem('KV2_LOGGED_USER', JSON.stringify(user));
+        if (window.currentUser && String(window.currentUser.id) === String(user.id)) {
+            window.currentUser.phone = user.phone;
+            window.currentUser.quanO = user.quanO;
+            window.currentUser.bienSoXe = user.bienSoXe;
+        }
+
+        const pEl = document.getElementById('profPhone'); if (pEl) pEl.value = user.phone;
+        const qEl = document.getElementById('profQuanO'); if (qEl) qEl.value = user.quanO;
+        const bEl = document.getElementById('profBienSoXe'); if (bEl) bEl.value = user.bienSoXe;
+        const sumEl = document.getElementById('profSummaryMiniLine');
+        if (sumEl) sumEl.innerText = [user.phone, user.quanO, user.bienSoXe].filter(Boolean).join(' • ');
+        if (typeof window.khoaHoSoRiderLai === 'function') window.khoaHoSoRiderLai();
+
+        const gateEl = document.getElementById('modalBatBuocNhapHoSoRider');
+        if (gateEl) gateEl.style.display = 'none';
+        window.capNhatCanhBaoThieuThongTinRider(user);
+        if (typeof window.kv2Toast === 'function') {
+            window.kv2Toast('✅ Đã lưu đầy đủ thông tin cá nhân — Chào mừng bạn vào App Điều Phối KV2!', 'success');
+        }
+    } catch (e) {
+        showErr('❌ Lỗi kết nối máy chủ, vui lòng bấm Lưu lại!');
+    } finally {
+        if (btn) { btn.disabled = false; btn.innerHTML = orig; }
+    }
+};
+
+window.capNhatCanhBaoThieuThongTinRider = function(userObj) {
+    const chk = layDanhSachThongTinRiderConThieu(userObj);
+    const alertBox = document.getElementById('alertThieuThongTinRider');
+    const txtEl = document.getElementById('txtThieuThongTinRider');
+    if (!chk.isRider) return;
+
+    const firstMissingId = (!chk.phone || !/^0\d{8,10}$/.test(chk.phone))
+        ? 'profPhone'
+        : (!chk.quanO ? 'profQuanO' : 'profBienSoXe');
+    window._riderFirstMissingFieldId = firstMissingId;
+
+    if (alertBox) {
+        if (chk.missing.length > 0) {
+            if (txtEl) {
+                txtEl.innerHTML = `Hồ sơ còn thiếu: <b>${escProfileHtml(chk.missing.join(', '))}</b>. Bắt buộc điền đầy đủ để tiếp tục sử dụng App KV2!`;
+            }
+            alertBox.classList.remove('d-none');
+        } else {
+            alertBox.classList.add('d-none');
+        }
+    }
+
+    if (chk.missing.length > 0) {
+        window.kiemTraBatBuocHoSoRider(chk.user);
     } else {
-        alertBox.classList.add('d-none');
+        const gateEl = document.getElementById('modalBatBuocNhapHoSoRider');
+        if (gateEl) gateEl.style.display = 'none';
     }
 };
 
@@ -113,6 +330,13 @@ window.diDenDienThongTinRider = function() {
 document.addEventListener('DOMContentLoaded', () => {
     const originalChuyenTab = window.chuyenTab;
     window.chuyenTab = function(tabId) {
+        if (tabId !== 'profile' && typeof window.laRiderThieuHoSoBatBuoc === 'function' && window.laRiderThieuHoSoBatBuoc()) {
+            window.kiemTraBatBuocHoSoRider();
+            if (typeof window.kv2Toast === 'function') {
+                window.kv2Toast('⚠️ Vui lòng nhập đầy đủ SĐT, Quận ở và Biển số xe trước khi sử dụng các chức năng khác!', 'warning');
+            }
+            return;
+        }
         if (typeof originalChuyenTab === 'function') {
             originalChuyenTab(tabId);
         }

@@ -5,10 +5,15 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Điều Phối KV2</title>
-  <!-- PWA Cấu hình App Điện thoại -->
-  <link rel="manifest" href="/manifest.json">
+  <!-- PWA Cấu hình App Điện thoại (Local icons chuẩn 192/512 giúp Chrome & Safari cài App mượt) -->
+  <link rel="manifest" href="/manifest.json?v=4">
   <meta name="theme-color" content="#0d3b66">
-  <link rel="apple-touch-icon" href="https://cdn-icons-png.flaticon.com/512/1048/1048313.png">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Điều Phối KV2">
+  <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png">
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -4493,6 +4498,9 @@
               <a href="javascript:void(0)" class="small text-decoration-none fw-semibold" onclick="chuyenManHinhFte('LOGIN')">Quay lại Đăng nhập</a>
             </div>
           </div>
+
+          <!-- THANH TẢI APP / XỬ LÝ MỞ TRONG ZALO NGAY TRÊN MÀN HÌNH ĐĂNG NHẬP -->
+          <div id="loginMobileInstallBox" class="mt-3 pt-2 border-top d-none"></div>
         </div>
       </div>
     </div>
@@ -5492,7 +5500,7 @@
   </script>
   <script src="/js/lich-off.js?v=20261225a"></script>
   <script src="/js/thong-tin-rider.js?v=20261225a"></script>
-  <script src="/js/profile_rider.js?v=20261226c"></script>
+  <script src="/js/profile_rider.js?v=20261226f"></script>
   <script src="/js/performance_rider.js?v=20261222a"></script>
   <script src="/js/tv-dashboard.js?v=20261221o"></script>
   <script src="/js/doi-des.js?v=20261225a"></script>
@@ -7969,36 +7977,312 @@ let currentModalAllOrders = [];
 // Đăng ký Service Worker để biến Web thành App
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('/sw.js?v=2').then(reg => {
-          console.log('App đã sẵn sàng tải về!');
-        }).catch(err => {});
+        navigator.serviceWorker.register('/sw.js?v=4').then(() => {
+          console.log('App KV2 đã sẵn sàng tải về!');
+        }).catch(() => {});
       });
     }
 
-// XỬ LÝ NÚT TẢI APP THỦ CÔNG CHỐNG TRÌNH DUYỆT CHẶN POPUP
-    let batSuKienCaiDat;
+    // =========================================================================
+    // BỘ NHẬN DIỆN ZALO IN-APP BROWSER + TẢI APP PWA 1 CHẠM + HƯỚNG DẪN MOBILE
+    // =========================================================================
+    function phanTichMoiTruongMobilePwa() {
+      const ua = navigator.userAgent || '';
+      const isZalo = /Zalo|ZaloTheme|ZaloLanguage/i.test(ua);
+      const isOtherInApp = /FBAN|FBAV|FB_IAB|Messenger|Instagram|Line\/|TikTok|BytedanceWebview|MicroMessenger/i.test(ua);
+      const isInAppBrowser = isZalo || isOtherInApp;
+      const isIOS = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      const isAndroid = /Android/i.test(ua);
+      const isMobile = isIOS || isAndroid || isInAppBrowser || /Mobile|Tablet/i.test(ua);
+      const isStandalone = Boolean(
+        (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
+        window.navigator.standalone === true ||
+        (document.referrer && document.referrer.includes('android-app://'))
+      );
+      return { ua, isZalo, isOtherInApp, isInAppBrowser, isIOS, isAndroid, isMobile, isStandalone };
+    }
+    window.phanTichMoiTruongMobilePwa = phanTichMoiTruongMobilePwa;
+
+    let batSuKienCaiDat = null;
     window.addEventListener('beforeinstallprompt', (e) => {
-      // Ngăn Chrome tự động hiện popup nhỏ ở dưới đáy
       e.preventDefault();
-      // Lưu lại sự kiện để lúc nào Rider bấm nút mới gọi ra
       batSuKienCaiDat = e;
-      // Hiện nút "Tải App" trên thanh Menu
       const btnCaiDat = document.getElementById('btnInstallApp');
       if (btnCaiDat) btnCaiDat.style.display = 'inline-block';
+      capNhatBannerTaiAppMobile();
     });
 
-    window.caiDatAppLenDienThoai = async function() {
-      if (batSuKienCaiDat) {
-        batSuKienCaiDat.prompt();
-        const { outcome } = await batSuKienCaiDat.userChoice;
-        if (outcome === 'accepted') {
-          document.getElementById('btnInstallApp').style.display = 'none';
+    window.addEventListener('appinstalled', () => {
+      batSuKienCaiDat = null;
+      const b = document.getElementById('bannerTaiAppMobileKv2');
+      if (b) b.remove();
+      const l = document.getElementById('loginMobileInstallBox');
+      if (l) l.classList.add('d-none');
+      if (typeof window.kv2Toast === 'function') window.kv2Toast('🎉 Đã cài đặt App Điều Phối KV2 lên màn hình chính thành công!', 'success');
+    });
+
+    window.moLinkBangChromeTuZalo = function() {
+      const currentUrl = window.location.href;
+      const hostPath = currentUrl.replace(/^https?:\/\//i, '');
+      const fallback = encodeURIComponent(currentUrl);
+      const intentUrl = `intent://${hostPath}#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=${fallback};end`;
+      try {
+        window.location.href = intentUrl;
+      } catch (e) {
+        window.copyLinkWebDeMoTrinhDuyet();
+      }
+      setTimeout(() => {
+        if (typeof window.kv2Toast === 'function') {
+          window.kv2Toast('💡 Nếu Zalo chưa tự chuyển sang Chrome, bấm dấu [•••] góc trên phải Zalo → Chọn "Mở bằng trình duyệt" nhé!', 'info', 5200);
         }
-        batSuKienCaiDat = null;
+      }, 1400);
+    };
+
+    window.copyLinkWebDeMoTrinhDuyet = function() {
+      const url = window.location.origin + '/';
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(url).then(() => {
+          if (typeof window.kv2Toast === 'function') window.kv2Toast('📋 Đã copy link web KV2! Mở Chrome/Safari dán vào thanh địa chỉ để tải App nhé!', 'success', 4500);
+          else alert('Đã copy link: ' + url);
+        }).catch(() => {
+          prompt('Copy đường link dưới đây để dán vào Chrome / Safari:', url);
+        });
       } else {
-        alert("💡 HƯỚNG DẪN TẢI APP LÊN MÀN HÌNH CHÍNH:\n\n📱 NẾU DÙNG ANDROID (Chrome):\nBấm dấu 3 chấm ở góc trên bên phải trình duyệt ➔ Chọn 'Thêm vào màn hình chính' (Add to Home screen) hoặc 'Cài đặt ứng dụng'.\n\n🍎 NẾU DÙNG iPHONE (Safari):\nBấm nút [Chia sẻ] (Hình vuông có mũi tên chỉ lên ở cạnh dưới) ➔ Chọn 'Thêm vào MH chính'.");
+        prompt('Copy đường link dưới đây để dán vào Chrome / Safari:', url);
       }
     };
+
+    function damBaoModalHuongDanTaiAppDOM() {
+      let el = document.getElementById('modalHuongDanTaiAppMobile');
+      if (el) return el;
+      const wrap = document.createElement('div');
+      wrap.innerHTML = `
+        <div id="modalHuongDanTaiAppMobile" style="display:none; position:fixed; inset:0; z-index:10000050; background:rgba(15,23,42,0.84); backdrop-filter:blur(4px); align-items:center; justify-content:center; padding:12px; overflow-y:auto;" onclick="if(event.target===this) window.dongModalHuongDanTaiApp();">
+          <div class="card border-0 shadow-lg rounded-4 overflow-hidden w-100" style="max-width:450px; margin:auto;">
+            <div class="card-header text-white py-3 px-3 border-0 d-flex justify-content-between align-items-center" id="hdrModalTaiAppMobile" style="background:linear-gradient(135deg,#0d3b66,#1d4ed8);">
+              <div class="d-flex align-items-center gap-2">
+                <img src="/icons/icon-192.png" alt="KV2" width="38" height="38" style="border-radius:10px; box-shadow:0 2px 8px rgba(0,0,0,0.25);">
+                <div>
+                  <div class="fw-bold" id="titleModalTaiAppMobile" style="font-size:14px; line-height:1.25;">TẢI APP ĐIỀU PHỐI KV2</div>
+                  <div class="small opacity-85" id="subModalTaiAppMobile" style="font-size:11px;">Cài 1 lần — Mở nhanh ngoài màn hình chính &amp; nhận thông báo</div>
+                </div>
+              </div>
+              <button type="button" class="btn-close btn-close-white" onclick="window.dongModalHuongDanTaiApp()"></button>
+            </div>
+            <div class="card-body p-3 bg-light" id="bodyModalTaiAppMobile"></div>
+            <div class="card-footer bg-white py-2 px-3 d-flex justify-content-between align-items-center">
+              <button type="button" class="btn btn-sm btn-outline-secondary fw-bold" onclick="window.copyLinkWebDeMoTrinhDuyet()">
+                <i class="bi bi-clipboard me-1"></i>Copy link web
+              </button>
+              <button type="button" class="btn btn-sm btn-primary fw-bold px-4" onclick="window.dongModalHuongDanTaiApp()">Đã hiểu</button>
+            </div>
+          </div>
+        </div>`;
+      document.body.appendChild(wrap.firstElementChild);
+      return document.getElementById('modalHuongDanTaiAppMobile');
+    }
+
+    window.dongModalHuongDanTaiApp = function() {
+      const el = document.getElementById('modalHuongDanTaiAppMobile');
+      if (el) el.style.display = 'none';
+    };
+
+    window.moModalHuongDanTaiApp = function(forceTab = '') {
+      const env = phanTichMoiTruongMobilePwa();
+      const modal = damBaoModalHuongDanTaiAppDOM();
+      const hdr = document.getElementById('hdrModalTaiAppMobile');
+      const title = document.getElementById('titleModalTaiAppMobile');
+      const sub = document.getElementById('subModalTaiAppMobile');
+      const body = document.getElementById('bodyModalTaiAppMobile');
+      if (!body) return;
+
+      const mode = forceTab || (env.isInAppBrowser ? (env.isIOS ? 'ZALO_IOS' : 'ZALO_ANDROID') : (env.isIOS ? 'IOS_SAFARI' : 'ANDROID_CHROME'));
+      const originUrl = window.location.origin + '/';
+
+      if (mode === 'ZALO_ANDROID' || mode === 'ZALO_IOS') {
+        if (hdr) hdr.style.background = 'linear-gradient(135deg,#b91c1c,#ea580c)';
+        if (title) title.innerText = '⚠️ KHÔNG TẢI ĐƯỢC APP TRONG ZALO!';
+        if (sub) sub.innerText = 'Zalo chặn nút cài App — chỉ cần mở sang Chrome / Safari là tải được ngay';
+      } else {
+        if (hdr) hdr.style.background = 'linear-gradient(135deg,#0d3b66,#1d4ed8)';
+        if (title) title.innerText = '📲 HƯỚNG DẪN TẢI APP ĐIỀU PHỐI KV2';
+        if (sub) sub.innerText = 'Không tốn dung lượng — không cần CH Play / App Store';
+      }
+
+      const tabsHtml = `
+        <div class="d-flex gap-1 mb-3">
+          <button type="button" class="btn btn-xs flex-fill fw-bold py-1 ${(mode === 'ZALO_ANDROID' || mode === 'ZALO_IOS') ? 'btn-danger' : 'btn-outline-danger bg-white'}" style="font-size:11px;" onclick="window.moModalHuongDanTaiApp('${env.isIOS ? 'ZALO_IOS' : 'ZALO_ANDROID'}')">💬 Mở từ Zalo</button>
+          <button type="button" class="btn btn-xs flex-fill fw-bold py-1 ${mode === 'ANDROID_CHROME' ? 'btn-primary' : 'btn-outline-primary bg-white'}" style="font-size:11px;" onclick="window.moModalHuongDanTaiApp('ANDROID_CHROME')">🤖 Android</button>
+          <button type="button" class="btn btn-xs flex-fill fw-bold py-1 ${mode === 'IOS_SAFARI' ? 'btn-dark' : 'btn-outline-dark bg-white'}" style="font-size:11px;" onclick="window.moModalHuongDanTaiApp('IOS_SAFARI')">🍎 iPhone</button>
+        </div>`;
+
+      let guideHtml = '';
+      if (mode === 'ZALO_ANDROID') {
+        guideHtml = `
+          <div class="alert alert-warning border-warning py-2 px-3 small text-dark mb-2" style="border-radius:11px; line-height:1.45;">
+            <b>Vì sao bấm Tải App trong Zalo không được?</b><br>
+            Zalo mở link bằng trình duyệt mini bên trong nên <b>khóa chức năng tải App &amp; thông báo</b>. Làm theo 1 trong 2 cách sau:
+          </div>
+          <button type="button" class="btn btn-success w-100 fw-bold py-2 mb-2 shadow-sm" style="border-radius:11px;" onclick="window.moLinkBangChromeTuZalo()">
+            <i class="bi bi-google me-1"></i>Cách 1: Mở thẳng bằng Google Chrome ngay →
+          </button>
+          <div class="bg-white border rounded-3 p-3 small" style="line-height:1.55;">
+            <div class="fw-bold text-primary mb-1">Cách 2 (Thủ công 10 giây — chắc chắn 100%):</div>
+            <div><b>Bước 1:</b> Nhìn lên <b>góc trên bên phải</b> màn hình Zalo, bấm dấu <span class="badge bg-dark">•••</span> (hoặc <span class="badge bg-dark">⋮</span>).</div>
+            <div class="mt-1"><b>Bước 2:</b> Chọn <b>"Mở bằng trình duyệt"</b> (hoặc <b>"Mở bằng Chrome"</b>).</div>
+            <div class="mt-1"><b>Bước 3:</b> Khi sang Chrome, bấm nút xanh <b>📲 Cài App KV2</b> (hoặc dấu <b>⋮ → Cài đặt ứng dụng / Thêm vào màn hình chính</b>) là có icon App ngoài màn hình!</div>
+          </div>`;
+      } else if (mode === 'ZALO_IOS') {
+        guideHtml = `
+          <div class="alert alert-warning border-warning py-2 px-3 small text-dark mb-2" style="border-radius:11px; line-height:1.45;">
+            <b>iPhone mở link trong Zalo sẽ KHÔNG tải được App!</b><br>
+            Bạn cần chuyển sang <b>Safari</b> để thêm App Điều Phối KV2 ra màn hình chính:
+          </div>
+          <div class="bg-white border rounded-3 p-3 small mb-2" style="line-height:1.6;">
+            <div><b>Bước 1:</b> Bấm dấu <span class="badge bg-dark">•••</span> ở <b>góc trên bên phải</b> Zalo → chọn <b>"Mở bằng Safari"</b> <span class="text-muted">(hoặc bấm nút Copy link bên dưới rồi dán vào Safari)</span>.</div>
+            <div class="mt-1"><b>Bước 2:</b> Trong Safari, bấm nút <b>Chia sẻ</b> <span class="badge bg-primary"><i class="bi bi-box-arrow-up"></i> ô vuông mũi tên lên</span> ở cạnh dưới màn hình.</div>
+            <div class="mt-1"><b>Bước 3:</b> Kéo xuống chọn <b>"Thêm vào Màn hình chính"</b> (Add to Home Screen) → bấm <b>Thêm</b> ở góc phải!</div>
+          </div>
+          <button type="button" class="btn btn-primary w-100 fw-bold py-2 shadow-sm" style="border-radius:11px;" onclick="window.copyLinkWebDeMoTrinhDuyet()">
+            <i class="bi bi-clipboard-check-fill me-1"></i>Copy link mở bằng Safari (${originUrl})
+          </button>`;
+      } else if (mode === 'IOS_SAFARI') {
+        guideHtml = `
+          <div class="bg-white border rounded-3 p-3 small" style="line-height:1.65;">
+            <div class="fw-bold text-dark mb-2"><i class="bi bi-apple me-1"></i>Cài App KV2 trên iPhone / iPad (3 bước trên Safari):</div>
+            <div><b>Bước 1:</b> Đảm bảo bạn đang mở web bằng trình duyệt <b>Safari</b> (nếu đang ở Zalo/Chrome, hãy copy link dán sang Safari).</div>
+            <div class="mt-2"><b>Bước 2:</b> Chạm biểu tượng <b>Chia sẻ</b> <span class="badge bg-primary"><i class="bi bi-box-arrow-up"></i></span> nằm ở giữa thanh công cụ phía dưới cùng.</div>
+            <div class="mt-2"><b>Bước 3:</b> Cuộn xuống chọn <b>"Thêm vào Màn hình chính"</b> (Add to Home Screen) → bấm <b>Thêm</b>. Icon <b>Điều Phối KV2</b> sẽ hiện ngay như App thật!</div>
+          </div>`;
+      } else {
+        const directBtn = batSuKienCaiDat
+          ? `<button type="button" class="btn btn-success w-100 fw-bold py-2 mb-2 shadow-sm" style="border-radius:11px;" onclick="window.caiDatAppLenDienThoai(true)">
+               <i class="bi bi-download me-1"></i>Cài đặt App Điều Phối KV2 ngay (1 chạm)
+             </button>`
+          : '';
+        guideHtml = `
+          ${directBtn}
+          <div class="bg-white border rounded-3 p-3 small" style="line-height:1.65;">
+            <div class="fw-bold text-primary mb-2"><i class="bi bi-android2 text-success me-1"></i>Cài App KV2 trên điện thoại Android (Chrome / Samsung):</div>
+            <div><b>Bước 1:</b> Mở đường link web bằng trình duyệt <b>Google Chrome</b> (nếu đang mở từ Zalo hãy bấm sang tab <b>💬 Mở từ Zalo</b> ở trên).</div>
+            <div class="mt-2"><b>Bước 2:</b> Bấm dấu <b>3 chấm</b> <span class="badge bg-dark">⋮</span> ở góc trên bên phải Chrome.</div>
+            <div class="mt-2"><b>Bước 3:</b> Chọn <b>"Cài đặt ứng dụng"</b> (Install app) hoặc <b>"Thêm vào màn hình chính"</b> → bấm <b>Cài đặt</b>. Xong!</div>
+          </div>`;
+      }
+
+      body.innerHTML = tabsHtml + guideHtml;
+      modal.style.display = 'flex';
+    };
+
+    window.caiDatAppLenDienThoai = async function(fromModal = false) {
+      const env = phanTichMoiTruongMobilePwa();
+      if (env.isStandalone) {
+        if (typeof window.kv2Toast === 'function') window.kv2Toast('✅ Bạn đang mở trực tiếp trong App Điều Phối KV2 rồi!', 'success');
+        return;
+      }
+      if (env.isInAppBrowser) {
+        window.moModalHuongDanTaiApp(env.isIOS ? 'ZALO_IOS' : 'ZALO_ANDROID');
+        return;
+      }
+      if (batSuKienCaiDat) {
+        try {
+          if (fromModal) window.dongModalHuongDanTaiApp();
+          batSuKienCaiDat.prompt();
+          const { outcome } = await batSuKienCaiDat.userChoice;
+          if (outcome === 'accepted') {
+            const btnCaiDat = document.getElementById('btnInstallApp');
+            if (btnCaiDat) btnCaiDat.style.display = 'none';
+          }
+          batSuKienCaiDat = null;
+          return;
+        } catch (e) {}
+      }
+      window.moModalHuongDanTaiApp(env.isIOS ? 'IOS_SAFARI' : 'ANDROID_CHROME');
+    };
+
+    window.anBannerTaiAppMobile = function() {
+      try { localStorage.setItem('KV2_HIDE_INSTALL_BANNER_UNTIL', String(Date.now() + 12 * 3600 * 1000)); } catch (e) {}
+      const b = document.getElementById('bannerTaiAppMobileKv2');
+      if (b) b.remove();
+    };
+
+    function capNhatBannerTaiAppMobile() {
+      const env = phanTichMoiTruongMobilePwa();
+      if (!env.isMobile || env.isStandalone) {
+        document.getElementById('bannerTaiAppMobileKv2')?.remove();
+        document.getElementById('loginMobileInstallBox')?.classList.add('d-none');
+        return;
+      }
+
+      // 1. Hiện dải hướng dẫn gọn ngay dưới form Đăng nhập (rất hữu ích khi bấm link trong nhóm Zalo!)
+      const loginBox = document.getElementById('loginMobileInstallBox');
+      if (loginBox) {
+        loginBox.classList.remove('d-none');
+        if (env.isInAppBrowser) {
+          loginBox.innerHTML = `
+            <div class="alert alert-warning border-danger py-2 px-2 mb-0 small d-flex align-items-center justify-content-between gap-2" style="border-radius:11px; font-size:11px;">
+              <div class="text-dark" style="line-height:1.35;">
+                <b class="text-danger">⚠️ Đang mở trong ${env.isZalo ? 'Zalo' : 'App chat'}:</b> Không tải được App tại đây!
+              </div>
+              <button type="button" class="btn btn-xs btn-danger fw-bold py-1 px-2 flex-shrink-0" style="font-size:10.5px;" onclick="window.caiDatAppLenDienThoai()">
+                Mở ${env.isIOS ? 'Safari' : 'Chrome'} →
+              </button>
+            </div>`;
+        } else {
+          loginBox.innerHTML = `
+            <button type="button" class="btn btn-sm ${batSuKienCaiDat ? 'btn-success' : 'btn-outline-primary'} w-100 fw-bold py-1" style="border-radius:10px; font-size:11.5px;" onclick="window.caiDatAppLenDienThoai()">
+              <i class="bi bi-phone-fill me-1"></i>${batSuKienCaiDat ? '📲 Tải App Điều Phối KV2 ngay (1 chạm)' : '📲 Chưa có App? Xem hướng dẫn tải lên màn hình chính'}
+            </button>`;
+        }
+      }
+
+      // 2. Banner nổi trên cùng màn hình mobile khi chưa cài App (nếu ở Zalo thì luôn hiện để tránh bị lỗi tải app!)
+      let hideUntil = 0;
+      try { hideUntil = Number(localStorage.getItem('KV2_HIDE_INSTALL_BANNER_UNTIL') || '0'); } catch (e) {}
+      if (!env.isInAppBrowser && Date.now() < hideUntil) return;
+
+      let bar = document.getElementById('bannerTaiAppMobileKv2');
+      if (!bar) {
+        bar = document.createElement('div');
+        bar.id = 'bannerTaiAppMobileKv2';
+        bar.style.cssText = 'position:sticky; top:0; z-index:1060; width:100%;';
+        document.body.prepend(bar);
+      }
+
+      if (env.isInAppBrowser) {
+        bar.innerHTML = `
+          <div class="px-2 py-2 text-white shadow-sm d-flex align-items-center justify-content-between gap-2" style="background:linear-gradient(135deg,#b91c1c,#ea580c); font-size:11.5px;">
+            <div class="d-flex align-items-center gap-2" style="min-width:0; line-height:1.3;">
+              <i class="bi bi-exclamation-triangle-fill text-warning fs-5 flex-shrink-0"></i>
+              <div><b>Đang mở bằng ${env.isZalo ? 'Zalo' : 'trình duyệt trong App'}!</b> Bấm để chuyển sang <b>${env.isIOS ? 'Safari' : 'Chrome'}</b> tải App KV2.</div>
+            </div>
+            <div class="d-flex align-items-center gap-1 flex-shrink-0">
+              ${env.isAndroid
+                ? '<button type="button" class="btn btn-xs btn-warning text-dark fw-bold py-1 px-2" style="font-size:10.5px;" onclick="window.moLinkBangChromeTuZalo()">Mở Chrome</button>'
+                : ''}
+              <button type="button" class="btn btn-xs btn-light text-danger fw-bold py-1 px-2" style="font-size:10.5px;" onclick="window.moModalHuongDanTaiApp()">Cách tải</button>
+            </div>
+          </div>`;
+      } else {
+        bar.innerHTML = `
+          <div class="px-2 py-2 text-white shadow-sm d-flex align-items-center justify-content-between gap-2" style="background:linear-gradient(135deg,#0d3b66,#1d4ed8); font-size:11.5px;">
+            <div class="d-flex align-items-center gap-2" style="min-width:0; line-height:1.3;">
+              <img src="/icons/icon-192.png" alt="KV2" width="28" height="28" style="border-radius:7px; flex-shrink:0;">
+              <div><b>Chưa có App Điều Phối KV2?</b> Cài ra màn hình chính để mở nhanh 1 chạm!</div>
+            </div>
+            <div class="d-flex align-items-center gap-1 flex-shrink-0">
+              <button type="button" class="btn btn-xs ${batSuKienCaiDat ? 'btn-success' : 'btn-warning text-dark'} fw-bold py-1 px-2" style="font-size:10.5px;" onclick="window.caiDatAppLenDienThoai()">
+                ${batSuKienCaiDat ? '📲 Cài ngay' : '📲 Tải App'}
+              </button>
+              <button type="button" class="btn btn-xs btn-outline-light py-0 px-1 border-0" onclick="window.anBannerTaiAppMobile()" title="Ẩn tạm">&times;</button>
+            </div>
+          </div>`;
+      }
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      capNhatBannerTaiAppMobile();
+    });
 
 let currentUser = null;
 
@@ -8556,8 +8840,14 @@ let currentUser = null;
         if (typeof window.taiCanhBaoGhqdChoRider === 'function') window.taiCanhBaoGhqdChoRider(false);
         if (typeof window.taiDoiOffHaiBenChoRider === 'function') window.taiDoiOffHaiBenChoRider(false);
         khoiTaoAdminControlCenter(false);
-        setTimeout(() => { if (typeof window.moTourHuongDanLanDau === 'function') window.moTourHuongDanLanDau('RIDER', false); }, 750);
-        setTimeout(() => { if (typeof window.kiemTraVaMoGopYCuoiTuanRider === 'function') window.kiemTraVaMoGopYCuoiTuanRider(false); }, 2800);
+        setTimeout(() => {
+          const blocked = typeof window.kiemTraBatBuocHoSoRider === 'function' && window.kiemTraBatBuocHoSoRider(user);
+          if (!blocked && typeof window.moTourHuongDanLanDau === 'function') window.moTourHuongDanLanDau('RIDER', false);
+        }, 750);
+        setTimeout(() => {
+          const blocked = typeof window.laRiderThieuHoSoBatBuoc === 'function' && window.laRiderThieuHoSoBatBuoc(user);
+          if (!blocked && typeof window.kiemTraVaMoGopYCuoiTuanRider === 'function') window.kiemTraVaMoGopYCuoiTuanRider(false);
+        }, 2800);
       } else {
         if (btnRiderProfile) btnRiderProfile.style.display = 'none';
         if (btnRiderXinOff) btnRiderXinOff.style.display = 'none';
