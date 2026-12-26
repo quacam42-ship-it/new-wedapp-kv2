@@ -1,4 +1,4 @@
-const STATIC_CACHE = 'kv2-static-v4';
+const STATIC_CACHE = 'kv2-static-v5';
 
 self.addEventListener('install', () => {
   self.skipWaiting();
@@ -51,8 +51,8 @@ self.addEventListener('push', (event) => {
   event.waitUntil(
     self.registration.showNotification(payload.title, {
       body: payload.body,
-      icon: '/icons/icon-192.png',
-      badge: '/icons/icon-192.png',
+      icon: '/icons/icon-192.png?v=5',
+      badge: '/icons/icon-192.png?v=5',
       vibrate: [200, 100, 200],
       data: { url: payload.url || '/' }
     })
