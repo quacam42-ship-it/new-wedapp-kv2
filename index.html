@@ -2378,6 +2378,9 @@
               <i class="bi bi-journal-check text-success me-1"></i> Log FULL &amp; Chưa điền
               <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger border border-light" id="badgeUnregNextWeekRibbon" style="display:none; font-size:10px;" title="Số Rider chưa điền OFF/FULL tuần sau">0</span>
             </button>
+            <button class="btn btn-outline-primary bg-white fw-bold shadow-sm" onclick="window.moModalTongQuanOffTuanCacNhomStaff()" id="btnTongQuanOffNhomStaff" title="Xem tổng quan lịch OFF tuần theo từng Nhóm/Quận">
+              <i class="bi bi-people-fill text-success me-1"></i> Tổng Quan OFF Nhóm
+            </button>
           </div>
         </div>
         <div class="d-none d-md-flex align-items-center gap-2 flex-shrink-0">
@@ -3389,8 +3392,11 @@
               <button type="button" class="btn btn-xs btn-outline-success bg-white fw-bold py-1 px-2" style="font-size: 11px;" onclick="window.kiemTraVaMoGopYCuoiTuanRider(true)">
                 <i class="bi bi-chat-heart-fill me-1"></i>Test Góp ý CN/T2
               </button>
-              <button type="button" class="btn btn-xs btn-outline-primary bg-white fw-bold py-1 px-2" style="font-size: 11px;" onclick="window.moTourHuongDanLanDau('RIDER', true)">
-                <i class="bi bi-stars me-1"></i>Test Tour 3 bước
+              <button type="button" class="btn btn-xs btn-outline-warning text-dark bg-white fw-bold py-1 px-2" style="font-size: 11px;" onclick="window.kiemTraBatBuocCaiAppRider && window.kiemTraBatBuocCaiAppRider(window.currentUser, true)">
+                <i class="bi bi-phone-fill me-1"></i>Test khóa cài App
+              </button>
+              <button type="button" class="btn btn-xs btn-outline-primary bg-white fw-bold py-1 px-2" style="font-size: 11px;" onclick="window.khoiChayTapSuRider ? window.khoiChayTapSuRider(true) : window.moTourHuongDanLanDau('RIDER', true)">
+                <i class="bi bi-stars me-1"></i>Test Tập sự 9 bước
               </button>
               <button type="button" class="btn btn-xs btn-outline-danger bg-white fw-bold py-1 px-2" style="font-size: 11px;" onclick="window.chuyenCheDoDemoRider('RIDER_THUONG', true)">
                 <i class="bi bi-arrow-counterclockwise me-1"></i>Reset Sandbox
@@ -3683,8 +3689,8 @@
             </div>
           </div>
           <div class="modal-footer py-2 px-3 bg-light d-flex justify-content-between align-items-center">
-            <button type="button" class="btn btn-sm btn-outline-primary fw-bold" data-bs-dismiss="modal" onclick="window.moTourHuongDanLanDau('RIDER', true)">
-              <i class="bi bi-stars me-1"></i>Xem lại Tour 3 bước
+            <button type="button" class="btn btn-sm btn-outline-primary fw-bold" data-bs-dismiss="modal" onclick="setTimeout(() => (window.khoiChayTapSuRider ? window.khoiChayTapSuRider(true) : window.moTourHuongDanLanDau('RIDER', true)), 220)">
+              <i class="bi bi-hand-index-thumb-fill me-1"></i>Thao tác thử 9 bước
             </button>
             <button type="button" class="btn btn-sm btn-primary fw-bold px-4" data-bs-dismiss="modal">Đã hiểu!</button>
           </div>
@@ -3815,9 +3821,14 @@
           </div>
           <div class="modal-body p-3 bg-light" id="bodyModalHuongDanFTE" style="min-height: 360px;"></div>
           <div class="modal-footer bg-white border-top py-2 px-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
-            <button type="button" class="btn btn-sm btn-outline-primary fw-bold" data-bs-dismiss="modal" onclick="window.moTourHuongDanLanDau('FTE', true)">
-              <i class="bi bi-stars me-1"></i>Xem lại Tour 3 bước FTE
-            </button>
+            <div class="d-flex flex-wrap gap-2">
+              <button type="button" class="btn btn-sm btn-outline-primary fw-bold" data-bs-dismiss="modal" onclick="setTimeout(() => window.moTourHuongDanLanDau('FTE', true), 220)">
+                <i class="bi bi-stars me-1"></i>Hướng dẫn mục hiện tại
+              </button>
+              <button type="button" class="btn btn-sm btn-outline-success fw-bold" onclick="window.batLaiHuongDanFteTatCaMuc && window.batLaiHuongDanFteTatCaMuc()">
+                <i class="bi bi-arrow-repeat me-1"></i>Bật lại tự động từng mục
+              </button>
+            </div>
             <button type="button" class="btn btn-sm btn-primary fw-bold px-4" data-bs-dismiss="modal">Đã hiểu</button>
           </div>
         </div>
@@ -5506,7 +5517,8 @@
   <script src="/js/doi-des.js?v=20261225a"></script>
   <script src="/js/lich-xe.js?v=20261225a"></script>
   <script src="/js/kv2-smart-ops.js?v=20261226e"></script>
-  <script src="/js/rider-off-hub.js?v=20261226d"></script>
+  <script src="/js/rider-off-hub.js?v=20261227a"></script>
+  <script src="/js/kv2-onboarding.js?v=20261227a"></script>
 
 
   <script>
@@ -8825,6 +8837,8 @@ let currentUser = null;
         if (btnDuyetOffFTE) btnDuyetOffFTE.style.display = 'none';
         const btnSwapOffRib = document.getElementById('btnAdminSwapOffRibbon');
         if (btnSwapOffRib) btnSwapOffRib.style.display = 'none';
+        const btnGrpOffStaff = document.getElementById('btnTongQuanOffNhomStaff');
+        if (btnGrpOffStaff) btnGrpOffStaff.style.display = 'none';
         if (btnTongHopDonXinPhep) btnTongHopDonXinPhep.style.display = 'none';
         if (btnTaoAnhBC) btnTaoAnhBC.style.display = 'none';
         if (btnCapNhatNgay) btnCapNhatNgay.style.display = 'none';
@@ -8841,14 +8855,20 @@ let currentUser = null;
         if (typeof window.taiDoiOffHaiBenChoRider === 'function') window.taiDoiOffHaiBenChoRider(false);
         khoiTaoAdminControlCenter(false);
         setTimeout(() => {
-          const blocked = typeof window.kiemTraBatBuocHoSoRider === 'function' && window.kiemTraBatBuocHoSoRider(user);
-          if (!blocked && typeof window.moTourHuongDanLanDau === 'function') window.moTourHuongDanLanDau('RIDER', false);
+          const installBlocked = typeof window.kiemTraBatBuocCaiAppRider === 'function' && window.kiemTraBatBuocCaiAppRider(user, false);
+          if (installBlocked) return;
+          const profileBlocked = typeof window.kiemTraBatBuocHoSoRider === 'function' && window.kiemTraBatBuocHoSoRider(user);
+          if (!profileBlocked && typeof window.moTourHuongDanLanDau === 'function') window.moTourHuongDanLanDau('RIDER', false);
         }, 750);
         setTimeout(() => {
-          const blocked = typeof window.laRiderThieuHoSoBatBuoc === 'function' && window.laRiderThieuHoSoBatBuoc(user);
-          if (!blocked && typeof window.kiemTraVaMoGopYCuoiTuanRider === 'function') window.kiemTraVaMoGopYCuoiTuanRider(false);
+          const installGate = document.getElementById('modalBatBuocCaiAppRider');
+          const installBlocked = Boolean(installGate && installGate.style.display === 'flex');
+          const profileBlocked = typeof window.laRiderThieuHoSoBatBuoc === 'function' && window.laRiderThieuHoSoBatBuoc(user);
+          if (!installBlocked && !profileBlocked && typeof window.kiemTraVaMoGopYCuoiTuanRider === 'function') window.kiemTraVaMoGopYCuoiTuanRider(false);
         }, 2800);
       } else {
+        const btnGrpOffStaff = document.getElementById('btnTongQuanOffNhomStaff');
+        if (btnGrpOffStaff) btnGrpOffStaff.style.display = 'inline-block';
         if (btnRiderProfile) btnRiderProfile.style.display = 'none';
         if (btnRiderXinOff) btnRiderXinOff.style.display = 'none';
         if (btnDuyetOffFTE) btnDuyetOffFTE.style.display = 'inline-block';

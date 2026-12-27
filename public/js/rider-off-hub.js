@@ -85,8 +85,8 @@
       .kv2-month-stat-card.is-active { box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.25); border-color: #2563eb !important; }
       .kv2-hub-tabs {
         display: grid;
-        grid-template-columns: repeat(4, 1fr);
-        gap: 4px;
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        gap: 3px;
         background: #e2e8f0;
         padding: 4px;
         border-radius: 13px;
@@ -95,14 +95,33 @@
         border: 0;
         background: transparent;
         border-radius: 9px;
-        padding: 9px 4px;
-        font-size: 11.5px;
+        padding: 8px 2px;
+        font-size: 10.5px;
         font-weight: 700;
         color: #475569;
         transition: all .15s;
         position: relative;
         line-height: 1.2;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
       }
+      .kv2-grp-day-tile {
+        border-radius: 10px;
+        padding: 6px 2px;
+        text-align: center;
+        border: 1.5px solid #cbd5e1;
+        background: #ffffff;
+        cursor: pointer;
+        transition: all .13s;
+        line-height: 1.2;
+      }
+      .kv2-grp-day-tile.is-hot { background: #fef2f2; border-color: #fca5a5; color: #b91c1c; }
+      .kv2-grp-day-tile.active { background: #1d4ed8 !important; border-color: #1e3a8a !important; color: #ffffff !important; box-shadow: 0 3px 10px rgba(29,78,216,0.28); }
+      .kv2-grp-tbl th, .kv2-grp-tbl td { padding: 5px 4px !important; font-size: 11px; vertical-align: middle; }
+      .kv2-grp-sticky { position: sticky; left: 0; z-index: 2; background: #ffffff; border-right: 1px solid #e2e8f0; min-width: 118px; max-width: 150px; }
+      .kv2-grp-tbl thead .kv2-grp-sticky { background: #1e293b; z-index: 3; }
+      .kv2-grp-tbl tbody tr.table-primary .kv2-grp-sticky { background: #dbeafe; }
       .kv2-hub-tab-btn.active {
         background: #ffffff;
         color: #1d4ed8;
@@ -387,7 +406,11 @@
     swapSubMode: 'ONE_WAY',    // ONE_WAY | TWO_WAY | CANCEL
     selectedOldOffDdMm: '',
     holidayDdMmSet: new Set(),
-    activeMonthDetail: null    // null | 'PREV' | 'CURR'
+    activeMonthDetail: null,   // null | 'PREV' | 'CURR'
+    groupWeekMode: 'THIS',     // THIS | NEXT
+    groupDayFilter: '',        // '' hoặc dd/mm
+    groupStatusFilter: 'ALL',  // ALL | OFF | PENDING | FULL
+    groupPendingCache: []
   };
 
   function detectNextWeekHolidays(days) {
@@ -646,6 +669,9 @@
               <button type="button" class="kv2-hub-tab-btn active" id="hubTabBtn_week" onclick="window.chuyenTabTrungTamOff('week')">
                 📅 Tuần sau
               </button>
+              <button type="button" class="kv2-hub-tab-btn" id="hubTabBtn_group" onclick="window.chuyenTabTrungTamOff('group')">
+                👥 Nhóm
+              </button>
               <button type="button" class="kv2-hub-tab-btn" id="hubTabBtn_special" onclick="window.chuyenTabTrungTamOff('special')">
                 📋 Phép/Gấp
               </button>
@@ -661,13 +687,62 @@
           </div>
 
           <div class="p-3 bg-light">
+            <!-- ==================== TAB 2 MỚI: TỔNG QUAN LỊCH OFF TUẦN CỦA NHÓM ==================== -->
+            <div id="hubPane_group" class="d-none">
+              <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                <div class="btn-group btn-group-sm shadow-sm">
+                  <button type="button" class="btn btn-primary fw-bold px-2" id="hubGrpBtnThis" style="font-size:11px;" onclick="window.doiTuanTongQuanNhomHub('THIS')">Tuần này</button>
+                  <button type="button" class="btn btn-outline-primary bg-white fw-bold px-2" id="hubGrpBtnNext" style="font-size:11px;" onclick="window.doiTuanTongQuanNhomHub('NEXT')">Tuần sau</button>
+                </div>
+                <div class="d-flex align-items-center gap-1">
+                  <span class="badge bg-info-subtle text-primary border" id="hubGrpTitleBadge" style="font-size:10.5px;">Nhóm của tôi</span>
+                  <button type="button" class="btn btn-xs btn-outline-secondary bg-white py-0 px-2" style="font-size:10.5px;" onclick="window.napTabTongQuanNhomHub(true)" title="Làm mới dữ liệu nhóm">
+                    <i class="bi bi-arrow-clockwise"></i>
+                  </button>
+                </div>
+              </div>
+
+              <!-- 7 ô đếm nhanh số Rider OFF từng ngày (bấm để lọc) -->
+              <div id="hubGrpDaySummaryStrip" class="d-grid mb-2" style="grid-template-columns:repeat(7,minmax(0,1fr)); gap:4px;"></div>
+
+              <!-- Lọc nhanh tên / trạng thái -->
+              <div class="d-flex flex-wrap align-items-center gap-1 mb-2">
+                <input type="text" id="hubGrpSearchInp" class="form-control form-control-sm flex-grow-1" style="min-width:140px; font-size:11.5px;" placeholder="🔍 Tìm tên Rider, phường..." oninput="window.renderBangTongQuanNhomHub()">
+                <div class="btn-group btn-group-sm">
+                  <button type="button" class="btn btn-dark py-0 px-2 fw-bold" id="hubGrpFilt_ALL" style="font-size:10px;" onclick="window.datLocTrangThaiNhomHub('ALL')">Tất cả</button>
+                  <button type="button" class="btn btn-outline-danger bg-white py-0 px-2 fw-bold" id="hubGrpFilt_OFF" style="font-size:10px;" onclick="window.datLocTrangThaiNhomHub('OFF')">Có OFF</button>
+                  <button type="button" class="btn btn-outline-warning text-dark bg-white py-0 px-2 fw-bold" id="hubGrpFilt_PENDING" style="font-size:10px;" onclick="window.datLocTrangThaiNhomHub('PENDING')">Chờ</button>
+                  <button type="button" class="btn btn-outline-success bg-white py-0 px-2 fw-bold" id="hubGrpFilt_FULL" style="font-size:10px;" onclick="window.datLocTrangThaiNhomHub('FULL')">FULL</button>
+                </div>
+              </div>
+
+              <div class="bg-white border rounded-3 shadow-sm overflow-hidden">
+                <div class="table-responsive" style="max-height: 46vh;">
+                  <table class="table table-sm table-bordered table-hover text-center mb-0 kv2-grp-tbl">
+                    <thead class="table-dark sticky-top" id="hubGrpTableHead"></thead>
+                    <tbody id="hubGrpTableBody">
+                      <tr><td class="py-4 text-muted">Đang tải tổng quan lịch OFF nhóm...</td></tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+              <div class="d-flex flex-wrap justify-content-between align-items-center gap-1 mt-2" style="font-size:10px;">
+                <div class="d-flex flex-wrap gap-2">
+                  <span><span class="badge bg-danger">OFF</span> Đã chốt Sheet</span>
+                  <span><span class="badge bg-warning text-dark">Chờ</span> Đang chờ duyệt</span>
+                  <span><span class="badge bg-success">FULL</span> ĐK làm full tuần</span>
+                </div>
+                <span class="text-muted fw-semibold" id="hubGrpFooterSummary"></span>
+              </div>
+            </div>
+
             <!-- ==================== TAB 1: LỊCH TUẦN SAU & LÀM FULL ==================== -->
             <div id="hubPane_week">
               <div id="hubWeekPortalAlert" class="alert alert-success py-2 px-3 small mb-2" style="border-radius:10px; font-size:11.5px;"></div>
 
               <div class="d-flex justify-content-between align-items-center gap-2 mb-2">
                 <div class="small fw-bold text-dark">Tuần sau: <span class="text-primary font-monospace" id="hubWeekRangeTxt">--/-- → --/--</span></div>
-                <button type="button" class="btn btn-xs btn-outline-primary bg-white fw-bold py-0 px-2" style="font-size:11px;" onclick="if(typeof window.moModalTongQuanLichOffNhomRider==='function') window.moModalTongQuanLichOffNhomRider();">
+                <button type="button" class="btn btn-xs btn-outline-primary bg-white fw-bold py-0 px-2" style="font-size:11px;" onclick="window.chuyenTabTrungTamOff('group', { groupWeek: 'NEXT' })">
                   <i class="bi bi-people-fill me-1"></i>Xem lịch nhóm
                 </button>
               </div>
@@ -1066,8 +1141,8 @@
   };
 
   window.chuyenTabTrungTamOff = function (tab, opts = {}) {
-    state.activeTab = ['week', 'special', 'swap', 'history'].includes(tab) ? tab : 'week';
-    ['week', 'special', 'swap', 'history'].forEach(k => {
+    state.activeTab = ['week', 'group', 'special', 'swap', 'history'].includes(tab) ? tab : 'week';
+    ['week', 'group', 'special', 'swap', 'history'].forEach(k => {
       document.getElementById('hubTabBtn_' + k)?.classList.toggle('active', k === state.activeTab);
       document.getElementById('hubPane_' + k)?.classList.toggle('d-none', k !== state.activeTab);
     });
@@ -1077,12 +1152,203 @@
         state.weekMode = 'OFF';
       }
       napTabTuanSauHub(opts.bannerText || '');
+    } else if (state.activeTab === 'group') {
+      if (opts.groupWeek === 'THIS' || opts.groupWeek === 'NEXT') state.groupWeekMode = opts.groupWeek;
+      window.napTabTongQuanNhomHub(Boolean(opts.forceRefresh));
     } else if (state.activeTab === 'special') {
       napTabSpecialHub(opts.specialMode || state.specialMode);
     } else if (state.activeTab === 'swap') {
       napTabSwapHub();
     } else if (state.activeTab === 'history') {
       window.napTabLichSuHub(Boolean(opts.forceRefresh));
+    }
+  };
+
+  // ==================== TAB MỚI: TỔNG QUAN LỊCH OFF TUẦN CỦA NHÓM (TUẦN NÀY & TUẦN SAU) ====================
+  window.doiTuanTongQuanNhomHub = function (wk) {
+    state.groupWeekMode = wk === 'NEXT' ? 'NEXT' : 'THIS';
+    state.groupDayFilter = '';
+    window.renderBangTongQuanNhomHub();
+  };
+
+  window.datLocTrangThaiNhomHub = function (st) {
+    state.groupStatusFilter = st || 'ALL';
+    window.renderBangTongQuanNhomHub();
+  };
+
+  window.toggleLocNgayTongQuanNhomHub = function (ddmm) {
+    state.groupDayFilter = state.groupDayFilter === ddmm ? '' : ddmm;
+    window.renderBangTongQuanNhomHub();
+  };
+
+  window.napTabTongQuanNhomHub = async function (force = false) {
+    const tbody = document.getElementById('hubGrpTableBody');
+    if (tbody && force) {
+      tbody.innerHTML = '<tr><td colspan="8" class="py-4 text-muted"><span class="spinner-border spinner-border-sm text-primary me-1"></span>Đang cập nhật lịch nhóm...</td></tr>';
+    }
+    try {
+      if ((!window.ridersData || window.ridersData.length === 0 || force) && typeof window.loadRiderData === 'function') {
+        await window.loadRiderData(force);
+      }
+      if (force || !Array.isArray(state.groupPendingCache) || state.groupPendingCache.length === 0) {
+        const res = await fetch(`${api()}/xin-off/group-next-week?_t=${Date.now()}`, { credentials: 'same-origin', cache: 'no-store' });
+        const d = await res.json();
+        if (d && d.success) {
+          window._riderNextWeekSlotInfo = d;
+          state.groupPendingCache = Array.isArray(d.groupPendingList) ? d.groupPendingList : [];
+        }
+      }
+    } catch (e) {}
+    window.renderBangTongQuanNhomHub();
+  };
+
+  window.renderBangTongQuanNhomHub = function () {
+    const user = getLoggedRider();
+    const thead = document.getElementById('hubGrpTableHead');
+    const tbody = document.getElementById('hubGrpTableBody');
+    const strip = document.getElementById('hubGrpDaySummaryStrip');
+    const badgeTitle = document.getElementById('hubGrpTitleBadge');
+    const footerEl = document.getElementById('hubGrpFooterSummary');
+    if (!user || !tbody || !thead) return;
+
+    const isNext = state.groupWeekMode === 'NEXT';
+    const bThis = document.getElementById('hubGrpBtnThis');
+    const bNext = document.getElementById('hubGrpBtnNext');
+    if (bThis) bThis.className = !isNext ? 'btn btn-primary fw-bold px-2' : 'btn btn-outline-primary bg-white fw-bold px-2';
+    if (bNext) bNext.className = isNext ? 'btn btn-primary fw-bold px-2' : 'btn btn-outline-primary bg-white fw-bold px-2';
+
+    ['ALL', 'OFF', 'PENDING', 'FULL'].forEach(k => {
+      const b = document.getElementById('hubGrpFilt_' + k);
+      if (!b) return;
+      const act = state.groupStatusFilter === k;
+      if (k === 'ALL') b.className = act ? 'btn btn-dark py-0 px-2 fw-bold' : 'btn btn-outline-secondary bg-white py-0 px-2 fw-bold';
+      else if (k === 'OFF') b.className = act ? 'btn btn-danger py-0 px-2 fw-bold' : 'btn btn-outline-danger bg-white py-0 px-2 fw-bold';
+      else if (k === 'PENDING') b.className = act ? 'btn btn-warning text-dark py-0 px-2 fw-bold' : 'btn btn-outline-warning text-dark bg-white py-0 px-2 fw-bold';
+      else b.className = act ? 'btn btn-success py-0 px-2 fw-bold' : 'btn btn-outline-success bg-white py-0 px-2 fw-bold';
+    });
+
+    const rdList = (typeof ridersData !== 'undefined' && Array.isArray(ridersData)) ? ridersData : (window.ridersData || []);
+    const dhList = (typeof dateHeadersGlobal !== 'undefined' && Array.isArray(dateHeadersGlobal)) ? dateHeadersGlobal : (window.dateHeadersGlobal || []);
+    const myRd = rdList.find(r => String(r.id).trim() === String(user.id).trim());
+    if (!myRd) {
+      tbody.innerHTML = '<tr><td colspan="8" class="py-4 text-muted">Chưa tải được dữ liệu nhóm của bạn. Bấm nút làm mới ở góc phải.</td></tr>';
+      return;
+    }
+
+    const getGroupName = (r) => {
+      if (typeof window.chuanHoaTenNhomPreview === 'function') return window.chuanHoaTenNhomPreview(r);
+      return `${r.quanDeli || 'Khác'} - ${r.ca || ''}`.trim();
+    };
+    const myGroup = getGroupName(myRd);
+    const groupRiders = rdList.filter(r => getGroupName(r) === myGroup).sort((a, b) => {
+      if (String(a.id) === String(user.id)) return -1;
+      if (String(b.id) === String(user.id)) return 1;
+      return String(a.phuongDeli || '').localeCompare(String(b.phuongDeli || ''), 'vi') || String(a.name || '').localeCompare(String(b.name || ''), 'vi');
+    });
+
+    if (badgeTitle) badgeTitle.innerText = `${myGroup} (${groupRiders.length} RD)`;
+
+    const curWeek7 = getCurrentWeek7DaysVN();
+    const nextWeek7 = (typeof lay7NgayTuanSauChuan === 'function')
+      ? lay7NgayTuanSauChuan().map(d => ({ thuNgan: d.thuNgan, ddmm: d.dateStr, iso: d.iso }))
+      : [];
+    const targetDays = isNext ? nextWeek7 : curWeek7.map(d => ({ thuNgan: d.thuNgan, ddmm: d.ddmm, iso: d.iso }));
+    if (targetDays.length !== 7) {
+      tbody.innerHTML = '<tr><td colspan="8" class="py-4 text-muted">Không xác định được 7 ngày tuần.</td></tr>';
+      return;
+    }
+    const targetDdMmSet = new Set(targetDays.map(d => d.ddmm));
+
+    // Ghép đơn Chờ duyệt / ĐK FULL tuần sau từ groupPendingCache
+    const pendingByRider = {};
+    if (isNext) {
+      (state.groupPendingCache || []).forEach(rq => {
+        const rid = String(rq.riderId || '').trim();
+        if (!rid) return;
+        const blob = `${rq.ngayNghi || ''} ${rq.lyDo || ''}`;
+        const isFull = /^full/i.test(String(rq.ngayNghi || '').trim()) || /\[làm full\]/i.test(String(rq.lyDo || ''));
+        const toks = extractDdMmTokens(blob).filter(t => targetDdMmSet.has(t));
+        if (!pendingByRider[rid]) pendingByRider[rid] = { isFull: false, dates: new Set() };
+        if (isFull) pendingByRider[rid].isFull = true;
+        toks.forEach(t => pendingByRider[rid].dates.add(t));
+      });
+    }
+
+    const dayOffCounts = Array(7).fill(0);
+    const entries = groupRiders.map(rd => {
+      const rid = String(rd.id).trim();
+      const pend = pendingByRider[rid] || { isFull: false, dates: new Set() };
+      let hasApprovedOff = false;
+      let hasPendingOff = pend.dates.size > 0;
+      const cells = targetDays.map((d, i) => {
+        const dh = dhList.find(x => String(x.date || '').startsWith(d.ddmm));
+        const rawVal = dh && rd.dailySchedule ? String(rd.dailySchedule[dh.date] || '').trim() : '';
+        const isSheetOff = rawVal.toLowerCase().includes('off');
+        const isPendOff = !isSheetOff && pend.dates.has(d.ddmm);
+        if (isSheetOff) { hasApprovedOff = true; dayOffCounts[i]++; }
+        else if (isPendOff) { dayOffCounts[i]++; }
+        return { isSheetOff, rawVal, isPendOff, ddmm: d.ddmm };
+      });
+      return { rd, rid, isMe: rid === String(user.id).trim(), isFull: pend.isFull && !hasApprovedOff && !hasPendingOff, hasApprovedOff, hasPendingOff, cells };
+    });
+
+    if (strip) {
+      strip.innerHTML = targetDays.map((d, i) => {
+        const cnt = dayOffCounts[i];
+        const act = state.groupDayFilter === d.ddmm;
+        const hot = cnt >= 3;
+        return `
+          <div class="kv2-grp-day-tile ${hot ? 'is-hot' : ''} ${act ? 'active' : ''}" onclick="window.toggleLocNgayTongQuanNhomHub('${d.ddmm}')" title="Chạm lọc danh sách Rider OFF ngày ${d.ddmm}">
+            <div class="fw-bold" style="font-size:10.5px;">${d.thuNgan}</div>
+            <div class="font-monospace" style="font-size:9px; opacity:0.85;">${d.ddmm}</div>
+            <div class="fw-bold mt-1" style="font-size:9.5px;">${cnt} OFF</div>
+          </div>`;
+      }).join('');
+    }
+
+    thead.innerHTML = `<tr>
+      <th class="text-start ps-2 kv2-grp-sticky">Rider / Phường</th>
+      ${targetDays.map(d => `<th>${d.thuNgan}<div class="font-monospace fw-normal" style="font-size:9px; opacity:0.8;">${d.ddmm}</div></th>`).join('')}
+    </tr>`;
+
+    const kw = (document.getElementById('hubGrpSearchInp')?.value || '').trim().toLowerCase();
+    const filtered = entries.filter(e => {
+      if (state.groupDayFilter) {
+        const cell = e.cells.find(c => c.ddmm === state.groupDayFilter);
+        if (!cell || (!cell.isSheetOff && !cell.isPendOff)) return false;
+      }
+      if (state.groupStatusFilter === 'OFF' && !e.hasApprovedOff && !e.hasPendingOff) return false;
+      if (state.groupStatusFilter === 'PENDING' && !e.hasPendingOff) return false;
+      if (state.groupStatusFilter === 'FULL' && !e.isFull) return false;
+      if (kw) {
+        const blob = `${e.rd.name || ''} ${e.rid} ${e.rd.phuongDeli || ''} ${e.rd.quanDeli || ''}`.toLowerCase();
+        if (!blob.includes(kw)) return false;
+      }
+      return true;
+    });
+
+    if (filtered.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="8" class="py-4 text-muted">Không có Rider nào khớp bộ lọc hiện tại${state.groupDayFilter ? ` (ngày ${state.groupDayFilter})` : ''}.</td></tr>`;
+    } else {
+      tbody.innerHTML = filtered.map(e => {
+        const nameLbl = `<div class="fw-bold text-truncate ${e.isMe ? 'text-primary' : 'text-dark'}" style="font-size:11px;">${e.isMe ? '⭐ ' : ''}${esc(e.rd.name || e.rid)}</div>
+          <div class="text-muted text-truncate" style="font-size:9.5px;">${esc(e.rd.phuongDeli ? 'P.' + e.rd.phuongDeli : (e.rd.quanDeli || ''))}</div>`;
+        if (e.isFull) {
+          return `<tr class="${e.isMe ? 'table-primary' : ''}"><td class="text-start ps-2 kv2-grp-sticky">${nameLbl}</td><td colspan="7"><span class="badge bg-success-subtle text-success border border-success-subtle w-100 py-1">💚 Đã đăng ký làm FULL tuần sau</span></td></tr>`;
+        }
+        return `<tr class="${e.isMe ? 'table-primary' : ''}">
+          <td class="text-start ps-2 kv2-grp-sticky">${nameLbl}</td>
+          ${e.cells.map(c => {
+            if (c.isSheetOff) return `<td><span class="badge bg-danger" title="${esc(c.rawVal)}">OFF</span></td>`;
+            if (c.isPendOff) return '<td><span class="badge bg-warning text-dark">Chờ</span></td>';
+            return '<td class="text-muted">·</td>';
+          }).join('')}
+        </tr>`;
+      }).join('');
+    }
+
+    if (footerEl) {
+      footerEl.innerText = `Hiển thị ${filtered.length}/${entries.length} RD (${targetDays[0].ddmm} → ${targetDays[6].ddmm})`;
     }
   };
 

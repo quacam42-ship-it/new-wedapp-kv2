@@ -657,6 +657,21 @@ async function crawlGhqdOrders({ sheets, spreadsheetId, stationIdOverride = DEFA
  *    sau đó chỉ gọi { shipment_id } cho những đơn đã rời 2,5 (giới hạn tối đa 250 đơn/lượt để phản hồi nhanh & tránh SGW block).
  *  - Nếu số đơn <= 40: gọi trực tiếp { shipment_id } cho từng đơn với concurrency 3.
  */
+function isOrderAtTargetStation(item, targetStationId = DEFAULT_STATION_ID, targetStationName = DEFAULT_STATION_NAME) {
+  if (!item || typeof item !== 'object') return false;
+  const wantId = String(targetStationId || DEFAULT_STATION_ID).trim();
+  const curIdRaw = item.current_station_id ?? item.station_id ?? item.cur_station_id;
+  const curId = curIdRaw !== undefined && curIdRaw !== null && String(curIdRaw).trim() !== '' ? String(curIdRaw).trim() : '';
+  const curName = String(item.current_station_name || item.station_name || '').trim();
+  if (curId) return curId === wantId;
+  if (curName) {
+    const normCur = curName.toLowerCase().replace(/\s+/g, ' ');
+    const normWant = String(targetStationName || DEFAULT_STATION_NAME).toLowerCase().replace(/\s+/g, ' ');
+    return normCur === normWant || normCur.includes('52-hcm sdd-01') || normCur.includes('sdd-01 hub');
+  }
+  return false;
+}
+
 async function recheckOrdersByIds({ sheets, spreadsheetId, orderIds, stationIdOverride = DEFAULT_STATION_ID, maxDirectLookup = 250 }) {
   const cleanIds = [...new Set((orderIds || []).map(x => String(x || '').trim().toUpperCase()).filter(Boolean))];
   if (cleanIds.length === 0) return { checkedAt: getNowVNFormatted().fullTime, results: {} };
@@ -675,6 +690,7 @@ async function recheckOrdersByIds({ sheets, spreadsheetId, orderIds, stationIdOv
     for (const stCode of GHQD_STATUS_CODES) {
       const items = await crawlStatusSliceItems(stCode, stationId, headers);
       for (const it of items) {
+        if (!isOrderAtTargetStation(it, stationId)) continue;
         const sid = String(it.shipment_id || it.tracking_number || '').trim().toUpperCase();
         if (sid) liveStillMap.set(sid, it);
       }
@@ -718,15 +734,35 @@ async function recheckOrdersByIds({ sheets, spreadsheetId, orderIds, stationIdOv
         }
         const stTxt = resolveStatusText(it, statusMap);
         const stLower = stTxt.toLowerCase();
-        const still = stLower === 'delivering' || stLower === 'onhold';
+        const isGhqdStatus = stLower === 'delivering' || stLower === 'onhold';
+        const atTargetStation = isOrderAtTargetStation(it, stationId);
+        const curStationName = String(it.current_station_name || it.station_name || '').trim();
+        const still = isGhqdStatus && atTargetStation;
         const timeHint = it.delivered_time ? ` (${formatTsVN(it.delivered_time).slice(11, 16)})` : '';
+
+        let statusOut = stTxt;
+        let resultTextOut = '';
+        if (still) {
+          resultTextOut = `⚠️ Vẫn GHQĐ (${stTxt})`;
+        } else if (!atTargetStation && curStationName) {
+          statusOut = `${stTxt} @ ${curStationName}`;
+          resultTextOut = `✅ Đã rời trạm → ${curStationName} (${stTxt})`;
+        } else if (!atTargetStation) {
+          statusOut = `${stTxt} (Hub khác)`;
+          resultTextOut = `✅ Đã rời trạm 52-SDD01 (${stTxt})`;
+        } else {
+          resultTextOut = `✅ Đã đổi → ${stTxt}${timeHint}`;
+        }
+
         results[id] = {
-          status: stTxt,
+          status: statusOut,
           stillGhqd: still,
-          resultText: still ? `⚠️ Vẫn GHQĐ (${stTxt})` : `✅ Đã đổi → ${stTxt}${timeHint}`,
+          atTargetStation,
+          currentStation: curStationName,
+          resultText: resultTextOut,
           checkedAt: vn.fullTime,
           driverName: String(it.driver_name || ''),
-          onHoldReason: String(it.on_hold_reason || '')
+          onHoldReason: decodeOnHoldReasonVN(it.on_hold_reason).display || String(it.on_hold_reason || '')
         };
       } catch (e) {
         if (e && e.code === 'COOKIE_EXPIRED') throw e;
@@ -771,6 +807,7 @@ module.exports = {
   GHQD_HEADERS_21,
   ONHOLD_REASON_MAP,
   decodeOnHoldReasonVN,
+  isOrderAtTargetStation,
   getNowVNFormatted,
   crawlFull52ByStatuses,
   crawlGhqdOrders,
