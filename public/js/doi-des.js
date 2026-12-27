@@ -544,7 +544,9 @@ window.batDauTuDongDownDataSpx = async function(forceExtension = false) {
     capNhatTienTrinhDoiDes(92, 'Đang nạp lại dữ liệu tra cứu Đổi Des từ HCA HCB LH...', 'bg-info', false);
     await window.loadDoiDesData(true);
     const totalTxt = Number(data.totalOrders || 0).toLocaleString('vi-VN');
-    capNhatTienTrinhDoiDes(100, `✅ [PA1 — API SPX] Hoàn tất! Đã đồng bộ ${totalTxt} đơn (full 52 cột) lên HCA HCB LH.`, 'bg-success', true);
+    const bdEntries = Object.entries(data.statusBreakdown || {}).map(([k, v]) => `${k}: ${Number(v || 0).toLocaleString('vi-VN')}`);
+    const bdSuffix = bdEntries.length > 0 ? ` (${bdEntries.join(' • ')})` : '';
+    capNhatTienTrinhDoiDes(100, `✅ [PA1 — API SPX] Hoàn tất! Đã đồng bộ ${totalTxt} đơn full 52 cột lên HCA HCB LH${bdSuffix}.`, 'bg-success', true);
     if (btn) btn.disabled = false;
   } catch (err) {
     clearInterval(simTimer);

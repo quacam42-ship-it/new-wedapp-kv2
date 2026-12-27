@@ -39,6 +39,9 @@ const DEFAULT_STATUS_MAP = {
 // 5 trạng thái Đổi Des (khớp 100% logic Extension)
 const DOI_DES_STATUS_CODES = ['39', '1', '40', '930', '591'];
 
+// Các trạng thái chưa nhập kho trạm (current_station_id = 0 trên SPX) -> TUYỆT ĐỐI KHÔNG gửi current_station_ids để tránh trả về 0 đơn!
+const PRE_INBOUND_STATUS_CODES = new Set(['39', '40', '591', '930']);
+
 // 7 trạng thái Outbound Lịch Xe + 4 trạng thái Pickup/Unloaded (union đầy đủ cho DATA OUTBOUND)
 const LICH_XE_7_STATUS_CODES = ['42', '44', '43', '1', '211', '210', '10'];
 const LICH_XE_FULL_STATUS_CODES = ['42', '44', '43', '1', '211', '210', '10', '39', '40', '930', '591'];
@@ -431,7 +434,12 @@ function mapSpxItemToRow52(item, statusMap) {
   const codRaw = item.cod_amount ?? item.cod ?? '';
   const codVal = (codRaw !== '' && codRaw !== null && codRaw !== undefined && !isNaN(Number(codRaw))) ? Number(codRaw) : '';
 
-  const orderAccMap = { 21: 'Marketplace Same Day', 1: 'Marketplace', 2: 'Open Platform' };
+  const orderAccMap = {
+    1: 'Marketplace',
+    2: 'Open Platform',
+    21: 'SPX Express Same Day',
+    22: 'Marketplace Same Day'
+  };
   const orderAcc = item.order_account_name || orderAccMap[Number(item.order_account)] || (item.order_account ?? '');
 
   const payMap = { 1: 'COD', 2: 'Non-COD', 0: 'Non-COD' };
@@ -563,26 +571,88 @@ async function crawlStatusSliceItems(statusCode, stationId, headers, createTime 
   return allItems;
 }
 
+async function crawlStatusGroupItems(statusList, stationId, headers) {
+  const cleanCodes = (statusList || []).map(x => String(x).trim()).filter(Boolean);
+  if (cleanCodes.length === 0) return [];
+  if (cleanCodes.length === 1) {
+    return crawlStatusSliceItems(cleanCodes[0], stationId, headers);
+  }
+
+  // Thử gộp 1 request cho toàn nhóm trạng thái trước (giảm 3-5x số call tới SPX -> nhanh hơn & ít bị SGW 90309999!)
+  const joinedCode = cleanCodes.join(',');
+  const payloadP1 = {
+    order_status: joinedCode,
+    count: COUNT_PER_PAGE,
+    page_no: 1
+  };
+  if (stationId) payloadP1.current_station_ids = String(stationId);
+
+  const res1 = await spxPostWithRetry(payloadP1, headers);
+  const data1 = res1.data || {};
+  const total = Number(data1.total || 0);
+  const list1 = data1.list || data1.orders || [];
+  if (total === 0) return [];
+
+  // Nếu tổng nhóm vượt 9.500 đơn -> tự tách từng trạng thái riêng lẻ (và tự tách tiếp theo create_time nếu vẫn > 9.500)
+  if (total > SAFE_STATUS_LIMIT) {
+    const splitAll = [];
+    for (const c of cleanCodes) {
+      const sub = await crawlStatusSliceItems(c, stationId, headers);
+      splitAll.push(...sub);
+    }
+    return splitAll;
+  }
+
+  const allItems = [...list1];
+  const maxPages = Math.min(Math.ceil(total / COUNT_PER_PAGE), 10);
+  if (maxPages > 1) {
+    const pages = [];
+    for (let p = 2; p <= maxPages; p++) pages.push(p);
+    for (let i = 0; i < pages.length; i += 2) {
+      const batch = pages.slice(i, i + 2);
+      const results = await Promise.all(batch.map(pNo => {
+        const pl = { ...payloadP1, page_no: pNo };
+        return spxPostWithRetry(pl, headers).then(r => (r.data?.list || r.data?.orders || []));
+      }));
+      results.forEach(arr => allItems.push(...arr));
+    }
+  }
+  return allItems;
+}
+
 /**
- * Cào đầy đủ 52 cột SPX Export (A:AZ) cho danh sách status codes tại trạm
+ * Cào đầy đủ 52 cột SPX Export (A:AZ) cho danh sách status codes.
+ * - Nếu stationIdOverride === '' hoặc null: KHÔNG lọc current_station_ids (giống 100% Extension Đổi Des -> lấy đủ cả 5 trạng thái kể cả đơn chưa nhập kho current_station_id=0!).
+ * - Nếu stationIdOverride có giá trị (VD: '4232' cho Lịch Xe): tự động bỏ current_station_ids riêng cho nhóm PRE_INBOUND_STATUS_CODES (39, 40, 591, 930) để không bị rớt về 0 đơn!
  */
 async function crawlFull52ByStatuses({ sheets, spreadsheetId, statusCodes, stationIdOverride }) {
   const creds = await readSpxCredentialsFromSheet(sheets, spreadsheetId);
-  const stationId = stationIdOverride !== undefined ? stationIdOverride : creds.stationId;
+  const stationId = stationIdOverride !== undefined ? String(stationIdOverride || '').trim() : String(creds.stationId || '').trim();
   const headers = buildSpxHeaders(creds.cookie, creds.csrfToken);
   const statusMap = await fetchStatusMapSpx(headers);
 
   const uniqueById = new Map();
   const statusBreakdown = {};
 
+  // Gom nhóm theo effectiveStationId (trong trạm vs chưa nhập kho) để gộp request tối ưu tốc độ!
+  const groupedByStation = new Map();
   for (const stCode of statusCodes) {
-    const items = await crawlStatusSliceItems(stCode, stationId, headers);
+    const codeStr = String(stCode);
+    const effectiveStationId = (!stationId || PRE_INBOUND_STATUS_CODES.has(codeStr)) ? '' : stationId;
+    const stNameDefault = statusMap[codeStr] || DEFAULT_STATUS_MAP[codeStr] || codeStr;
+    if (statusBreakdown[stNameDefault] === undefined) statusBreakdown[stNameDefault] = 0;
+    if (!groupedByStation.has(effectiveStationId)) groupedByStation.set(effectiveStationId, []);
+    groupedByStation.get(effectiveStationId).push(codeStr);
+  }
+
+  for (const [effSt, codes] of groupedByStation.entries()) {
+    const items = await crawlStatusGroupItems(codes, effSt, headers);
     for (const it of items) {
       const sid = String(it.shipment_id || it.tracking_number || it.sls_tracking_number || '').trim().toUpperCase();
       if (!sid || uniqueById.has(sid)) continue;
       const row52 = mapSpxItemToRow52(it, statusMap);
       uniqueById.set(sid, row52);
-      const stTxt = row52[16] || String(stCode);
+      const stTxt = row52[16] || resolveStatusText(it, statusMap);
       statusBreakdown[stTxt] = (statusBreakdown[stTxt] || 0) + 1;
     }
   }
@@ -593,7 +663,7 @@ async function crawlFull52ByStatuses({ sheets, spreadsheetId, statusCodes, stati
     rows,
     total: rows.length,
     statusBreakdown,
-    stationId: stationId || DEFAULT_STATION_ID
+    stationId: stationId || 'ACCOUNT_SCOPE'
   };
 }
 

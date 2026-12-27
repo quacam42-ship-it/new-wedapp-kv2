@@ -11372,7 +11372,8 @@ app.post('/api/doi-des/sync-api', requireMenuEdit('doiDes'), async (req, res) =>
       const crawled = await spxCrawler.crawlFull52ByStatuses({
         sheets,
         spreadsheetId: SPREADSHEET_DOI_DES_ID,
-        statusCodes: spxCrawler.DOI_DES_STATUS_CODES
+        statusCodes: spxCrawler.DOI_DES_STATUS_CODES,
+        stationIdOverride: '' // Khớp 100% Extension Đổi Des: KHÔNG lọc current_station_ids để lấy đủ cả 5 trạng thái (gồm 39, 40, 591, 930 có current_station_id=0 và toàn bộ 1 LMHub_Received!)
       });
       const { titleHca } = await layTenTabDoiDesTheoGid();
       const vn = spxCrawler.getNowVNFormatted();
