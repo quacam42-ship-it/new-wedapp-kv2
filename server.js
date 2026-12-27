@@ -6947,10 +6947,6 @@ app.post('/api/auth/update-phone', requireAuth, async (req, res) => {
       cachedRiderExtraMap = null;
       cachedRiderDataResponse = null;
       cachedRiderDetailPack = null;
-
-      // Nếu Rider này đang có yêu cầu Quên MK ở trạng thái "Chờ xử lý", tự động đánh dấu đã xử lý ngầm
-      const adminActorName = req.authAccess?.name || req.authAccess?.username || 'Super Admin';
-      autoResolvePendingForgotPassForRider(cleanId, storedValue === cleanId ? 'Đã cấp lại (Reset = ID)' : 'Đã cấp MK mới', adminActorName).catch(() => {});
       res.json({ success: true, phone: cleanPhone, message: 'Đã lưu số điện thoại thành công!' });
     } else {
       res.status(404).json({ success: false, message: 'Không tìm thấy tài khoản!' });
@@ -6980,30 +6976,37 @@ app.post('/api/auth/update-profile', requireAuth, async (req, res) => {
       });
       return res.json({ success: true, phone: cleanPhone, message: '[CHẾ ĐỘ TEST DEMO] Đã lưu hồ sơ thử nghiệm — Super Admin đã thấy kết quả trong Hộp Kiểm Thử (không ghi lên Google Sheets thật)!' });
     }
-    const response = await sheets.spreadsheets.values.get({
-      spreadsheetId: SPREADSHEET_ACCOUNT_ID,
-      range: "'ACCOUNT_RIDER'!A2:F"
-    });
-    const rows = response.data.values || [];
-    const index = rows.findIndex(r => (r[0] || '').toString().trim().toLowerCase() === targetRiderId.toLowerCase());
-
-    if (index !== -1) {
-      await sheets.spreadsheets.values.update({
+    const cleanQuanO = String(quanO || '').trim();
+    const cleanBsx = String(bienSoXe || '').trim().toUpperCase();
+    await withWriteLock('ACCOUNT_SHEET', async () => {
+      const response = await sheets.spreadsheets.values.get({
         spreadsheetId: SPREADSHEET_ACCOUNT_ID,
-        range: `'ACCOUNT_RIDER'!D${index + 2}:F${index + 2}`,
-        valueInputOption: 'RAW',
-        requestBody: { values: [[cleanPhone, String(quanO || '').trim(), String(bienSoXe || '').trim().toUpperCase()]] }
+        range: "'ACCOUNT_RIDER'!A2:F"
       });
+      const rows = response.data.values || [];
+      const index = rows.findIndex(r => (r[0] || '').toString().trim().toLowerCase() === targetRiderId.toLowerCase());
+
+      if (index !== -1) {
+        await sheets.spreadsheets.values.update({
+          spreadsheetId: SPREADSHEET_ACCOUNT_ID,
+          range: `'ACCOUNT_RIDER'!D${index + 2}:F${index + 2}`,
+          valueInputOption: 'RAW',
+          requestBody: { values: [[cleanPhone, cleanQuanO, cleanBsx]] }
+        });
+      } else {
+        const fallbackName = String(req.authAccess?.name || targetRiderId).trim();
+        await sheets.spreadsheets.values.append({
+          spreadsheetId: SPREADSHEET_ACCOUNT_ID,
+          range: "'ACCOUNT_RIDER'!A:F",
+          valueInputOption: 'RAW',
+          requestBody: { values: [[targetRiderId, targetRiderId, fallbackName, cleanPhone, cleanQuanO, cleanBsx]] }
+        });
+      }
       cachedRiderExtraMap = null;
       cachedRiderDataResponse = null;
       cachedRiderDetailPack = null;
-
-      // Nếu Rider này đang có yêu cầu Quên MK ở trạng thái "Chờ xử lý", tự động đánh dấu đã xử lý ngầm
-      const adminActorName = req.authAccess?.name || req.authAccess?.username || 'Super Admin';
-      autoResolvePendingForgotPassForRider(cleanId, storedValue === cleanId ? 'Đã cấp lại (Reset = ID)' : 'Đã cấp MK mới', adminActorName).catch(() => {});
-      return res.json({ success: true, phone: cleanPhone, message: 'Đã lưu SĐT, Quận ở & Biển số xe thành công!' });
-    }
-    res.status(404).json({ success: false, message: 'Không tìm thấy tài khoản Rider!' });
+    });
+    return res.json({ success: true, phone: cleanPhone, quanO: cleanQuanO, bienSoXe: cleanBsx, message: 'Đã lưu SĐT, Quận ở & Biển số xe thành công!' });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
   }
@@ -7672,10 +7675,6 @@ app.post('/api/admin/update-rider-info', requireSuperAdmin, async (req, res) => 
       cachedRiderExtraMap = null;
       cachedRiderDataResponse = null;
       cachedRiderDetailPack = null;
-
-      // Nếu Rider này đang có yêu cầu Quên MK ở trạng thái "Chờ xử lý", tự động đánh dấu đã xử lý ngầm
-      const adminActorName = req.authAccess?.name || req.authAccess?.username || 'Super Admin';
-      autoResolvePendingForgotPassForRider(cleanId, storedValue === cleanId ? 'Đã cấp lại (Reset = ID)' : 'Đã cấp MK mới', adminActorName).catch(() => {});
 
       return {
         status: 200,
