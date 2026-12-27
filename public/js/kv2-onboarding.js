@@ -349,40 +349,77 @@
   let _practiceCollapsed = false;
   let _practiceAskSkipAll = false;
   let _practiceForceMode = false;
-  let _practiceReposTimer = null;
+  let _practiceStepToken = 0;
+  let _practiceLastCardKey = '';
+  let _practiceLastRect = null;
+  let _practiceDockPos = 'bottom'; // 'top' | 'bottom' | 'center'
+  let _practiceRafId = 0;
+  let _practiceListenersBound = false;
 
   function ensureSpotlightDOM() {
     if (document.getElementById('kv2SpotOverlay')) return;
     const style = document.createElement('style');
     style.textContent = `
-      @keyframes kv2SpotPulse {
-        0% { box-shadow: 0 0 0 3px #facc15, 0 0 0 9999px rgba(15,23,42,0.72), 0 0 18px rgba(250,204,21,0.7); }
-        50% { box-shadow: 0 0 0 5px #fbbf24, 0 0 0 9999px rgba(15,23,42,0.76), 0 0 28px rgba(250,204,21,0.95); }
-        100% { box-shadow: 0 0 0 3px #facc15, 0 0 0 9999px rgba(15,23,42,0.72), 0 0 18px rgba(250,204,21,0.7); }
+      @keyframes kv2SpotBorderBreath {
+        0%, 100% { opacity: 0.72; }
+        50% { opacity: 1; }
+      }
+      @keyframes kv2CardPopIn {
+        from { opacity: 0; transform: translate3d(-50%, 8px, 0); }
+        to { opacity: 1; transform: translate3d(-50%, 0, 0); }
+      }
+      @keyframes kv2DrawerSlideUp {
+        from { opacity: 0; transform: translate3d(0, 14px, 0); }
+        to { opacity: 1; transform: translate3d(0, 0, 0); }
       }
       #kv2SpotOverlay {
-        display: none; position: fixed; inset: 0; z-index: 9999950; background: transparent;
+        display: none; position: fixed; inset: 0; z-index: 9999950;
+        background: transparent; transition: background 0.22s ease;
+      }
+      #kv2SpotOverlay.is-backdrop {
+        background: rgba(15,23,42,0.66);
       }
       #kv2SpotRing {
-        position: fixed; z-index: 9999955; border-radius: 14px; pointer-events: none;
-        animation: kv2SpotPulse 1.4s infinite ease-in-out;
-        transition: all 0.22s ease;
+        position: fixed; top: 0; left: 0; z-index: 9999955;
+        border-radius: 14px; pointer-events: none;
+        box-shadow: 0 0 0 9999px rgba(15,23,42,0.66);
+        transition: transform 0.24s cubic-bezier(0.22,1,0.36,1), width 0.24s cubic-bezier(0.22,1,0.36,1), height 0.24s cubic-bezier(0.22,1,0.36,1);
+        will-change: transform, width, height;
+      }
+      #kv2SpotRing::after {
+        content: ''; position: absolute; inset: -3px; border-radius: 16px;
+        border: 3px solid #facc15;
+        box-shadow: 0 0 14px rgba(250,204,21,0.65);
+        animation: kv2SpotBorderBreath 2.2s ease-in-out infinite;
+        will-change: opacity;
+        pointer-events: none;
       }
       #kv2SpotHitbox {
-        position: fixed; z-index: 9999960; border-radius: 14px; cursor: pointer;
-        background: rgba(250,204,21,0.1);
+        position: fixed; top: 0; left: 0; z-index: 9999960;
+        border-radius: 14px; cursor: pointer;
+        background: rgba(250,204,21,0.06);
+        will-change: transform, width, height;
       }
       #kv2SpotCard {
-        position: fixed; z-index: 9999968; left: 50%; transform: translateX(-50%);
+        position: fixed; z-index: 9999968; left: 50%;
+        transform: translate3d(-50%, 0, 0);
         width: calc(100vw - 20px); max-width: 455px;
         background: #ffffff; border: 2px solid #f59e0b; border-radius: 16px;
         box-shadow: 0 16px 38px rgba(15,23,42,0.42); padding: 12px 14px;
+        will-change: transform, opacity;
+      }
+      #kv2SpotCard.kv2-enter {
+        animation: kv2CardPopIn 0.2s cubic-bezier(0.22,1,0.36,1) both;
       }
       #kv2SpotInspectBar {
         display: none; position: fixed; z-index: 9999975;
         left: 10px; right: 10px; bottom: 10px; max-width: 520px; margin: 0 auto;
         background: #ffffff; border: 2px solid #2563eb; border-radius: 18px;
         box-shadow: 0 14px 40px rgba(15,23,42,0.42); overflow: hidden;
+        will-change: transform, opacity;
+      }
+      #kv2SpotInspectBar.kv2-enter {
+        animation: kv2DrawerSlideUp 0.22s cubic-bezier(0.22,1,0.36,1) both;
       }
       @media (min-width: 768px) {
         #kv2SpotInspectBar { left: auto; right: 18px; bottom: 18px; width: 460px; margin: 0; }
@@ -409,6 +446,28 @@
         <div id="kv2SpotInspectBar"></div>
       </div>`;
     document.body.appendChild(div.firstElementChild);
+  }
+
+  function onSpotViewportChange() {
+    if (!_practiceActive || _practicePhase !== 'spotlight') return;
+    if (_practiceRafId) return;
+    _practiceRafId = requestAnimationFrame(() => {
+      _practiceRafId = 0;
+      syncSpotlightGeometry(false);
+    });
+  }
+
+  function bindSpotlightViewportListeners(enable) {
+    if (enable && !_practiceListenersBound) {
+      window.addEventListener('scroll', onSpotViewportChange, { passive: true, capture: true });
+      window.addEventListener('resize', onSpotViewportChange, { passive: true });
+      _practiceListenersBound = true;
+    } else if (!enable && _practiceListenersBound) {
+      window.removeEventListener('scroll', onSpotViewportChange, { capture: true });
+      window.removeEventListener('resize', onSpotViewportChange);
+      if (_practiceRafId) { cancelAnimationFrame(_practiceRafId); _practiceRafId = 0; }
+      _practiceListenersBound = false;
+    }
   }
 
   function closeCurrentStepOpenedModal() {
@@ -449,59 +508,17 @@
       </div>`;
   }
 
-  function positionSpotlightForCurrentStep() {
+  function renderSpotlightCardContent(animate = false) {
     if (!_practiceActive || _practicePhase !== 'spotlight') return;
     const step = RIDER_PRACTICE_STEPS[_practiceStepIdx];
-    const overlay = document.getElementById('kv2SpotOverlay');
-    const inspectBar = document.getElementById('kv2SpotInspectBar');
-    const ring = document.getElementById('kv2SpotRing');
-    const hit = document.getElementById('kv2SpotHitbox');
     const card = document.getElementById('kv2SpotCard');
-    if (!overlay || !ring || !hit || !card || !step) return;
+    if (!card || !step) return;
 
-    if (inspectBar) inspectBar.style.display = 'none';
-    overlay.style.display = 'block';
+    const cardKey = `${_practiceStepIdx}|${_practiceAskSkipAll ? 1 : 0}`;
+    if (_practiceLastCardKey === cardKey) return;
+    _practiceLastCardKey = cardKey;
 
-    const targetEl = findVisibleStepEl(step);
     const pct = Math.round(((_practiceStepIdx + 1) / RIDER_PRACTICE_STEPS.length) * 100);
-
-    if (targetEl) {
-      const r = targetEl.getBoundingClientRect();
-      const pad = 4;
-      const top = Math.max(4, r.top - pad);
-      const left = Math.max(4, r.left - pad);
-      const width = Math.min(window.innerWidth - left - 4, r.width + pad * 2);
-      const height = r.height + pad * 2;
-
-      ring.style.display = 'block';
-      ring.style.top = top + 'px';
-      ring.style.left = left + 'px';
-      ring.style.width = width + 'px';
-      ring.style.height = height + 'px';
-
-      hit.style.display = 'block';
-      hit.style.top = top + 'px';
-      hit.style.left = left + 'px';
-      hit.style.width = width + 'px';
-      hit.style.height = height + 'px';
-
-      const midY = top + height / 2;
-      if (midY > window.innerHeight * 0.5) {
-        card.style.top = '12px';
-        card.style.bottom = 'auto';
-      } else {
-        card.style.top = 'auto';
-        card.style.bottom = '14px';
-      }
-      card.style.transform = 'translateX(-50%)';
-    } else {
-      ring.style.display = 'none';
-      hit.style.display = 'none';
-      card.style.top = '50%';
-      card.style.bottom = 'auto';
-      card.style.transform = 'translate(-50%, -50%)';
-    }
-
     card.innerHTML = `
       <div class="d-flex justify-content-between align-items-center gap-2 mb-1">
         <span class="badge bg-warning text-dark fw-bold" style="font-size:10px;">🎯 HƯỚNG DẪN CHI TIẾT • ${esc(step.phase)}</span>
@@ -511,7 +528,7 @@
         </div>
       </div>
       <div class="progress mb-2" style="height:5px; border-radius:99px;">
-        <div class="progress-bar bg-success" style="width:${pct}%;"></div>
+        <div class="progress-bar bg-success" style="width:${pct}%; transition:width 0.25s ease;"></div>
       </div>
       <div class="fw-bold text-primary mb-1" style="font-size:13px;">${step.title}</div>
       <div class="text-dark small mb-2" style="font-size:12px; line-height:1.45;">${step.tapPrompt}</div>
@@ -527,15 +544,95 @@
         </button>
       </div>
       ${_practiceAskSkipAll ? renderSkipAllConfirmHtml() : ''}`;
+
+    if (animate) {
+      card.classList.remove('kv2-enter');
+      void card.offsetWidth;
+      card.classList.add('kv2-enter');
+    }
   }
 
-  window.hienKhungXemGiaoDienChiTietRider = function () {
+  function syncSpotlightGeometry(allowDockChoose = false) {
+    if (!_practiceActive || _practicePhase !== 'spotlight') return;
+    const step = RIDER_PRACTICE_STEPS[_practiceStepIdx];
+    const overlay = document.getElementById('kv2SpotOverlay');
+    const inspectBar = document.getElementById('kv2SpotInspectBar');
+    const ring = document.getElementById('kv2SpotRing');
+    const hit = document.getElementById('kv2SpotHitbox');
+    const card = document.getElementById('kv2SpotCard');
+    if (!overlay || !ring || !hit || !card || !step) return;
+
+    if (inspectBar) inspectBar.style.display = 'none';
+    overlay.style.display = 'block';
+
+    const targetEl = findVisibleStepEl(step);
+    if (targetEl) {
+      overlay.classList.remove('is-backdrop');
+      const r = targetEl.getBoundingClientRect();
+      const pad = 4;
+      const top = Math.round(Math.max(4, r.top - pad));
+      const left = Math.round(Math.max(4, r.left - pad));
+      const width = Math.round(Math.min(window.innerWidth - left - 4, r.width + pad * 2));
+      const height = Math.round(r.height + pad * 2);
+
+      const changed = !_practiceLastRect
+        || Math.abs(_practiceLastRect.top - top) > 1
+        || Math.abs(_practiceLastRect.left - left) > 1
+        || Math.abs(_practiceLastRect.width - width) > 1
+        || Math.abs(_practiceLastRect.height - height) > 1;
+
+      if (changed) {
+        _practiceLastRect = { top, left, width, height };
+        const tf = `translate3d(${left}px, ${top}px, 0)`;
+        ring.style.display = 'block';
+        ring.style.transform = tf;
+        ring.style.width = width + 'px';
+        ring.style.height = height + 'px';
+
+        hit.style.display = 'block';
+        hit.style.transform = tf;
+        hit.style.width = width + 'px';
+        hit.style.height = height + 'px';
+      }
+
+      const midY = top + height / 2;
+      if (allowDockChoose || _practiceDockPos === 'center') {
+        _practiceDockPos = midY > window.innerHeight * 0.5 ? 'top' : 'bottom';
+      } else if (_practiceDockPos === 'bottom' && top + height > window.innerHeight - 190) {
+        _practiceDockPos = 'top';
+      } else if (_practiceDockPos === 'top' && top < 190) {
+        _practiceDockPos = 'bottom';
+      }
+
+      if (_practiceDockPos === 'top') {
+        card.style.top = '12px';
+        card.style.bottom = 'auto';
+        card.style.transform = 'translate3d(-50%, 0, 0)';
+      } else {
+        card.style.top = 'auto';
+        card.style.bottom = '14px';
+        card.style.transform = 'translate3d(-50%, 0, 0)';
+      }
+    } else {
+      overlay.classList.add('is-backdrop');
+      _practiceLastRect = null;
+      _practiceDockPos = 'center';
+      ring.style.display = 'none';
+      hit.style.display = 'none';
+      card.style.top = '50%';
+      card.style.bottom = 'auto';
+      card.style.transform = 'translate3d(-50%, -50%, 0)';
+    }
+  }
+
+  window.hienKhungXemGiaoDienChiTietRider = function (animate = false) {
     if (!_practiceActive || _practicePhase !== 'inspect') return;
     const step = RIDER_PRACTICE_STEPS[_practiceStepIdx];
     const overlay = document.getElementById('kv2SpotOverlay');
     const bar = document.getElementById('kv2SpotInspectBar');
     if (!step || !bar) return;
 
+    bindSpotlightViewportListeners(false);
     if (overlay) overlay.style.display = 'none';
     const isLast = _practiceStepIdx >= RIDER_PRACTICE_STEPS.length - 1;
     const pct = Math.round(((_practiceStepIdx + 1) / RIDER_PRACTICE_STEPS.length) * 100);
@@ -544,7 +641,7 @@
       <div class="px-3 py-2 text-white d-flex justify-content-between align-items-center gap-2" style="background:linear-gradient(135deg,#0f172a,#1d4ed8);">
         <div style="min-width:0;">
           <div class="fw-bold text-truncate" style="font-size:12.5px;">${step.openedTitle}</div>
-          <div class="opacity-85" style="font-size:10px;">Bước ${_practiceStepIdx + 1}/${RIDER_PRACTICE_STEPS.length} • Bạn có thể cuộn xem trực tiếp giao diện phía trên!</div>
+          <div class="opacity-85" style="font-size:10px;">Bước ${_practiceStepIdx + 1}/${RIDER_PRACTICE_STEPS.length} • Cuộn xem trực tiếp giao diện phía trên!</div>
         </div>
         <button type="button" class="btn btn-xs btn-light text-primary fw-bold py-0 px-2 flex-shrink-0" style="font-size:10.5px;" onclick="window.toggleThuGonKhungInspectRider()">
           ${_practiceCollapsed ? 'Mở chi tiết ▴' : 'Thu gọn ▾'}
@@ -579,11 +676,16 @@
         </div>
       </div>`;
     bar.style.display = 'block';
+    if (animate) {
+      bar.classList.remove('kv2-enter');
+      void bar.offsetWidth;
+      bar.classList.add('kv2-enter');
+    }
   };
 
   window.toggleThuGonKhungInspectRider = function () {
     _practiceCollapsed = !_practiceCollapsed;
-    window.hienKhungXemGiaoDienChiTietRider();
+    window.hienKhungXemGiaoDienChiTietRider(false);
   };
 
   window.xacNhanBoQuaHetTapSuRider = function () {
@@ -593,25 +695,31 @@
     }
     _practiceAskSkipAll = true;
     _practiceCollapsed = false;
-    if (_practicePhase === 'inspect') window.hienKhungXemGiaoDienChiTietRider();
-    else positionSpotlightForCurrentStep();
+    if (_practicePhase === 'inspect') window.hienKhungXemGiaoDienChiTietRider(false);
+    else renderSpotlightCardContent(false);
   };
 
   window.huyXacNhanBoQuaHetTapSu = function () {
     _practiceAskSkipAll = false;
-    if (_practicePhase === 'inspect') window.hienKhungXemGiaoDienChiTietRider();
-    else positionSpotlightForCurrentStep();
+    if (_practicePhase === 'inspect') window.hienKhungXemGiaoDienChiTietRider(false);
+    else renderSpotlightCardContent(false);
   };
 
   window.moGiaoDienBuocTapSuRider = function () {
     if (!_practiceActive) return;
     const step = RIDER_PRACTICE_STEPS[_practiceStepIdx];
     if (!step) return;
+    const myTok = ++_practiceStepToken;
     _practiceAskSkipAll = false;
     _practiceCollapsed = false;
     _practicePhase = 'inspect';
+    bindSpotlightViewportListeners(false);
     try { if (typeof step.onOpen === 'function') step.onOpen(); } catch (e) {}
-    setTimeout(() => window.hienKhungXemGiaoDienChiTietRider(), 220);
+    setTimeout(() => {
+      if (_practiceActive && _practiceStepToken === myTok && _practicePhase === 'inspect') {
+        window.hienKhungXemGiaoDienChiTietRider(true);
+      }
+    }, 160);
   };
 
   window.xuLyChamBuocTapSuRider = window.moGiaoDienBuocTapSuRider;
@@ -622,7 +730,7 @@
     _practiceAskSkipAll = false;
     _practiceStepIdx++;
     _practicePhase = 'spotlight';
-    setTimeout(renderCurrentPracticeStep, 220);
+    renderCurrentPracticeStep();
   };
 
   window.boQuaBuocTapSuRider = function () {
@@ -631,7 +739,7 @@
     _practiceAskSkipAll = false;
     _practiceStepIdx++;
     _practicePhase = 'spotlight';
-    setTimeout(renderCurrentPracticeStep, 180);
+    renderCurrentPracticeStep();
   };
 
   window.boQuaPhanTiepTapSuRider = function () {
@@ -640,7 +748,7 @@
     _practiceAskSkipAll = false;
     _practiceStepIdx = Math.min(RIDER_PRACTICE_STEPS.length, _practiceStepIdx + 2);
     _practicePhase = 'spotlight';
-    setTimeout(renderCurrentPracticeStep, 180);
+    renderCurrentPracticeStep();
   };
 
   window.quayLaiBuocTapSuRider = function () {
@@ -649,46 +757,75 @@
     _practiceAskSkipAll = false;
     _practiceStepIdx = Math.max(0, _practiceStepIdx - 1);
     _practicePhase = 'spotlight';
-    setTimeout(renderCurrentPracticeStep, 180);
+    renderCurrentPracticeStep();
   };
 
   function renderCurrentPracticeStep() {
     if (!_practiceActive) return;
+    const myTok = ++_practiceStepToken;
+    _practiceLastCardKey = '';
+    _practiceLastRect = null;
+
     if (_practiceStepIdx >= RIDER_PRACTICE_STEPS.length) {
       hienTheHoanThanhTapSuRider();
       return;
     }
+
     const step = RIDER_PRACTICE_STEPS[_practiceStepIdx];
-    if (step.ensureTab === 'profile' && typeof window.chuyenTab === 'function') {
-      window.chuyenTab('profile');
-    } else if (step.ensureTab === 'riderOffCenter' && document.getElementById('section-riderOffCenter') && !document.getElementById('section-riderOffCenter').classList.contains('active')) {
-      if (typeof window.moTrungTamOffRider === 'function') window.moTrungTamOffRider('week');
+    let switchedTab = false;
+    if (step.ensureTab === 'profile') {
+      const sec = document.getElementById('section-profile');
+      if (sec && !sec.classList.contains('active') && typeof window.chuyenTab === 'function') {
+        window.chuyenTab('profile');
+        switchedTab = true;
+      }
+    } else if (step.ensureTab === 'riderOffCenter') {
+      const sec = document.getElementById('section-riderOffCenter');
+      if (sec && !sec.classList.contains('active') && typeof window.moTrungTamOffRider === 'function') {
+        window.moTrungTamOffRider('week');
+        switchedTab = true;
+      }
     }
 
+    const delayMs = switchedTab ? 180 : 50;
     setTimeout(() => {
+      if (!_practiceActive || _practiceStepToken !== myTok || _practicePhase !== 'spotlight') return;
       const targetEl = findVisibleStepEl(step);
       if (targetEl) {
-        try { targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) {}
+        const r = targetEl.getBoundingClientRect();
+        const outOfView = r.top < 56 || r.bottom > window.innerHeight - 56;
+        if (outOfView) {
+          try { targetEl.scrollIntoView({ behavior: 'auto', block: 'center' }); } catch (e) {}
+        }
       }
-      setTimeout(positionSpotlightForCurrentStep, 220);
-    }, 180);
+      requestAnimationFrame(() => {
+        if (!_practiceActive || _practiceStepToken !== myTok || _practicePhase !== 'spotlight') return;
+        renderSpotlightCardContent(true);
+        syncSpotlightGeometry(true);
+        bindSpotlightViewportListeners(true);
+      });
+    }, delayMs);
   }
 
   function hienTheHoanThanhTapSuRider() {
     closeCurrentStepOpenedModal();
+    bindSpotlightViewportListeners(false);
     const overlay = document.getElementById('kv2SpotOverlay');
     const inspectBar = document.getElementById('kv2SpotInspectBar');
     const ring = document.getElementById('kv2SpotRing');
     const hit = document.getElementById('kv2SpotHitbox');
     const card = document.getElementById('kv2SpotCard');
     if (inspectBar) inspectBar.style.display = 'none';
-    if (overlay) overlay.style.display = 'block';
+    if (overlay) {
+      overlay.style.display = 'block';
+      overlay.classList.add('is-backdrop');
+    }
     if (ring) ring.style.display = 'none';
     if (hit) hit.style.display = 'none';
     if (card) {
       card.style.top = '50%';
       card.style.bottom = 'auto';
-      card.style.transform = 'translate(-50%, -50%)';
+      card.style.transform = 'translate3d(-50%, -50%, 0)';
       card.innerHTML = `
         <div class="text-center p-2">
           <div class="fs-1 mb-1">🎉</div>
@@ -705,14 +842,20 @@
   }
 
   window.ketThucTapSuRider = function (markDone = true) {
+    ++_practiceStepToken;
     closeCurrentStepOpenedModal();
+    bindSpotlightViewportListeners(false);
     _practiceActive = false;
     _practicePhase = 'spotlight';
     _practiceAskSkipAll = false;
-    if (_practiceReposTimer) { clearInterval(_practiceReposTimer); _practiceReposTimer = null; }
+    _practiceLastCardKey = '';
+    _practiceLastRect = null;
     const overlay = document.getElementById('kv2SpotOverlay');
     const inspectBar = document.getElementById('kv2SpotInspectBar');
-    if (overlay) overlay.style.display = 'none';
+    if (overlay) {
+      overlay.style.display = 'none';
+      overlay.classList.remove('is-backdrop');
+    }
     if (inspectBar) inspectBar.style.display = 'none';
     const u = getCurUser();
     if (markDone && u && u.id) {
@@ -745,16 +888,9 @@
     _practicePhase = 'spotlight';
     _practiceCollapsed = false;
     _practiceAskSkipAll = false;
-    const overlay = document.getElementById('kv2SpotOverlay');
-    if (overlay) overlay.style.display = 'block';
+    _practiceLastCardKey = '';
+    _practiceLastRect = null;
     renderCurrentPracticeStep();
-
-    if (_practiceReposTimer) clearInterval(_practiceReposTimer);
-    _practiceReposTimer = setInterval(() => {
-      if (_practiceActive && _practicePhase === 'spotlight' && _practiceStepIdx < RIDER_PRACTICE_STEPS.length) {
-        positionSpotlightForCurrentStep();
-      }
-    }, 600);
     return true;
   };
 
