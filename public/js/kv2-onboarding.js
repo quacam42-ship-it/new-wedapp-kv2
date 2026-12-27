@@ -157,109 +157,171 @@
   });
 
   // =========================================================================
-  // 2. RIDER: HƯỚNG DẪN & BẮT BUỘC THAO TÁC THỬ (9 BƯỚC TRÊN GIAO DIỆN THẬT)
+  // 2. RIDER: HƯỚNG DẪN CHI TIẾT 2 PHA (10 BƯỚC) — NHẤN VÔ MỞ HẲN GIAO DIỆN THẬT
+  //    + GIẢI THÍCH TỪNG CHI TIẾT BÊN TRONG + NÚT QUAY LẠI / BỎ QUA BƯỚC / BỎ QUA HẾT
   // =========================================================================
   const RIDER_PRACTICE_STEPS = [
     {
       id: 'don_ton',
-      phase: 'Trang chủ',
+      phase: 'Trang chủ (1/3)',
       selector: '#boxDonTonTuyenRider',
       ensureTab: 'profile',
-      title: 'Bước 1/9 — Xem Đơn Tồn Tuyến & Cảnh báo HV',
-      desc: 'Chạm thử vào ô <b>📦 Đơn tồn tuyến</b> đang sáng viền vàng! Ô này tự <b>nhấp nháy xanh</b> khi tuyến còn dưới 3 đơn và hiện cảnh báo đỏ nếu có <b>đơn HV cần quét gấp</b>.',
-      onTap: () => {
-        if (typeof window.moModalDonTonCuaRider === 'function') {
-          window.moModalDonTonCuaRider();
-          setTimeout(() => {
-            const m = document.getElementById('modalDonTonCuaRider') || document.getElementById('modalDonTonRider');
-            if (m) bootstrap.Modal.getInstance(m)?.hide();
-          }, 950);
-        }
+      title: 'Bước 1/10 — Ô "📦 Đơn tồn tuyến" & Cảnh báo HV',
+      tapPrompt: 'Chạm vào ô <b>📦 Đơn tồn tuyến</b> đang phát sáng viền vàng để <b>mở xem thẳng giao diện danh sách đơn chưa quét</b> bên trong!',
+      openedTitle: '📦 GIAO DIỆN KHI MỞ: ĐƠN TỒN TUYẾN',
+      openedDetails: [
+        { icon: '🟢', label: 'Đèn xanh nhấp nháy', text: 'Khi tuyến còn <b>dưới 3 đơn</b>, ô tự nhấp nháy xanh báo sắp xong tuyến.' },
+        { icon: '🔥', label: 'Badge đỏ HV (Giá trị cao)', text: 'Luôn hiện trên đầu để bạn <b>ưu tiên quét gấp trước mốc COT</b>.' },
+        { icon: '📋', label: 'Danh sách mã đơn + Phường/Zone', text: 'Hiển thị rõ từng mã đơn chưa quét, tách rõ <b>MP / WH</b> (khóa copy mã để bảo mật đơn).' }
+      ],
+      onOpen: () => {
+        if (typeof window.moModalDonTonCuaRider === 'function') window.moModalDonTonCuaRider();
+      },
+      onClosePreview: () => {
+        const m = document.getElementById('modalDonTonCuaRider') || document.getElementById('modalDonTonRider');
+        if (m) bootstrap.Modal.getInstance(m)?.hide();
       }
     },
     {
       id: 'nhom_hom_nay',
-      phase: 'Trang chủ',
+      phase: 'Trang chủ (2/3)',
       selector: '#boxNhomCuaToiRider',
       fallbackSelector: '#boxTuyenBackupHomNayRider',
       ensureTab: 'profile',
-      title: 'Bước 2/9 — Xem Nhóm Hôm Nay & Hub Trả Hàng',
-      desc: 'Chạm thử vào ô <b>👥 Nhóm hôm nay</b> để biết quân số đi làm/OFF trong nhóm, Backup nào đang gánh tuyến và mở <b>Google Maps tới Hub trả hàng</b>.',
-      onTap: () => {
-        if (typeof window.moModalNhomCuaToiRider === 'function') {
-          window.moModalNhomCuaToiRider();
-          setTimeout(() => {
-            const m = document.getElementById('modalNhomCuaToiRider');
-            if (m) bootstrap.Modal.getInstance(m)?.hide();
-          }, 950);
-        }
+      title: 'Bước 2/10 — Ô "👥 Nhóm hôm nay" & Hub Trả Hàng',
+      tapPrompt: 'Chạm vào ô <b>👥 Nhóm hôm nay</b> (hoặc ô Backup) để <b>mở xem giao diện quân số nhóm, Backup &amp; Hub trả hàng</b>!',
+      openedTitle: '👥 GIAO DIỆN KHI MỞ: NHÓM HÔM NAY & HUB TRẢ',
+      openedDetails: [
+        { icon: '👷', label: 'Quân số Đi làm / OFF', text: 'Biết ngay hôm nay trong nhóm ai đang đi làm, ai đang OFF.' },
+        { icon: '🛡️', label: 'Backup thế tuyến', text: 'Xem rõ Backup nào đang gánh tuyến nào (nếu bạn là Backup sẽ có riêng thẻ xanh <b>Tuyến Backup hôm nay</b>).' },
+        { icon: '📍', label: 'Hub trả hàng + Google Maps', text: 'Chạm trực tiếp vào địa chỉ Hub trả để <b>tự động mở Google Maps chỉ đường 1 chạm</b>.' }
+      ],
+      onOpen: () => {
+        if (typeof window.moModalNhomCuaToiRider === 'function') window.moModalNhomCuaToiRider();
+      },
+      onClosePreview: () => {
+        const m = document.getElementById('modalNhomCuaToiRider');
+        if (m) bootstrap.Modal.getInstance(m)?.hide();
       }
     },
     {
       id: 'mo_lich_off',
-      phase: 'Vào Lịch OFF',
+      phase: 'Trang chủ (3/3)',
       selector: '#cardTrungTamOffRider',
       fallbackSelector: '#bnav-riderOffCenter',
       ensureTab: 'profile',
-      title: 'Bước 3/9 — Mở Trung Tâm Lịch OFF & Lịch Tháng',
-      desc: 'Chạm thử vào thẻ <b>📅 Lịch OFF</b> (hoặc nút đáy Lịch OFF) để mở trang riêng quản lý toàn bộ lịch nghỉ, lịch nhóm & đơn xin OFF của bạn!',
-      onTap: () => {
+      title: 'Bước 3/10 — Mở Trang "📅 Trung Tâm Lịch OFF"',
+      tapPrompt: 'Chạm vào thẻ <b>📅 Lịch OFF</b> để <b>mở giao diện Trung tâm Lịch OFF</b> (gồm lịch tháng + 5 mục thao tác chi tiết bên trong)!',
+      openedTitle: '📅 GIAO DIỆN KHI MỞ: TRUNG TÂM LỊCH OFF',
+      openedDetails: [
+        { icon: '🏷️', label: 'Trạng thái cổng góc trên phải', text: 'Nhìn nhanh biết cổng tuần sau đang <b>🟢 Mở T5–T7</b>, <b>⚠️ Chốt CN</b> hay <b>🔒 Đang khóa</b>.' },
+        { icon: '🗓️', label: '2 thẻ Tháng trước / Tháng này', text: 'Thống kê tổng số ngày đã OFF từng tháng — chạm vào để xổ chi tiết ngày &amp; lý do.' },
+        { icon: '🗂️', label: '5 Tab thao tác bên dưới', text: 'Gồm: <b>Tuần sau • Nhóm • Phép/Gấp • Đổi/Hủy • Đơn</b> — các bước kế tiếp sẽ mở cho bạn xem từng mục!' }
+      ],
+      onOpen: () => {
         if (typeof window.moTrungTamOffRider === 'function') window.moTrungTamOffRider('week');
       }
     },
     {
       id: 'off_lich_thang',
-      phase: 'Trong Lịch OFF (1/5)',
+      phase: 'Lịch OFF (1/6)',
       selector: '#hubCardCurrMonth',
       ensureTab: 'riderOffCenter',
-      title: 'Bước 4/9 — Xem Chi Tiết Ngày OFF Trong Tháng',
-      desc: 'Bên trong Lịch OFF, chạm thử vào ô <b>Tháng này</b> (đang sáng viền vàng) để xổ ngay danh sách chi tiết từng ngày đã OFF &amp; lý do của từng ngày!',
-      onTap: () => {
+      title: 'Bước 4/10 — Xem Chi Tiết Ngày OFF Trong Tháng',
+      tapPrompt: 'Chạm vào thẻ <b>📅 Tháng này</b> đang sáng viền vàng để xem <b>giao diện xổ chi tiết từng ngày OFF &amp; lý do</b>!',
+      openedTitle: '🗓️ GIAO DIỆN KHI MỞ: CHI TIẾT NGÀY OFF THÁNG NÀY',
+      openedDetails: [
+        { icon: '📌', label: 'Liệt kê từng ngày đã OFF', text: 'Hiện rõ Thứ, Ngày/Tháng, ký hiệu OFF trên Sheet (<b>OFF / OFF Phép / Pick / Deli</b>) và lý do nghỉ.' },
+        { icon: '🔁', label: 'Đối soát 2 tháng dễ dàng', text: 'Bạn có thể chạm qua lại giữa thẻ <b>Tháng trước</b> và <b>Tháng này</b> để kiểm tra bất cứ lúc nào.' }
+      ],
+      onOpen: () => {
+        const box = document.getElementById('hubMonthDetailBox');
+        if (box && !box.classList.contains('d-none')) return;
         if (typeof window.xemChiTietThangTrongHub === 'function') window.xemChiTietThangTrongHub('CURR');
       }
     },
     {
       id: 'off_tuan_sau',
-      phase: 'Trong Lịch OFF (2/5)',
+      phase: 'Lịch OFF (2/6)',
       selector: '#hubTabBtn_week',
       ensureTab: 'riderOffCenter',
-      title: 'Bước 5/9 — Mục "📅 Tuần sau" (Đăng Ký T5 → T7)',
-      desc: 'Chạm thử vào tab <b>📅 Tuần sau</b>: Cổng mở từ <b>Thứ 5 → 23:59 Thứ 7</b> hằng tuần. Chọn chuẩn <b>1 ngày OFF</b> (ô xanh = trống, ô cam = có đồng đội ĐK trước) hoặc bấm <b>💚 Làm FULL tuần</b>.',
-      onTap: () => {
+      title: 'Bước 5/10 — Tab "📅 Tuần sau" (Đăng Ký T5 → T7)',
+      tapPrompt: 'Chạm vào tab <b>📅 Tuần sau</b> để xem <b>giao diện chọn ngày OFF tuần sau &amp; nút Làm FULL tuần</b>!',
+      openedTitle: '📅 GIAO DIỆN KHI MỞ: TAB ĐĂNG KÝ TUẦN SAU',
+      openedDetails: [
+        { icon: '⏰', label: 'Khung giờ mở cổng', text: 'Mở từ <b>Thứ 5 đến 23:59 Thứ 7</b> hằng tuần (ngoài khung giờ cổng sẽ tự khóa).' },
+        { icon: '🚦', label: 'Màu sắc ô chọn ngày (T2 → CN)', text: '<b>Ô trắng/xanh</b> = ngày trống ưu tiên chọn; <b>Ô cam/đỏ</b> = đã có đồng đội cùng phường/nhóm ĐK trước (vẫn gửi được nhưng nhớ ghi rõ lý do + ảnh bằng chứng nếu có).' },
+        { icon: '💚', label: 'Chuẩn 1 ngày OFF hoặc Làm FULL', text: 'Chọn 1 ngày muốn nghỉ rồi bấm gửi, hoặc bấm <b>💚 Đăng ký làm FULL tuần</b> để hệ thống ghi log không bị nhắc nhầm!' }
+      ],
+      onOpen: () => {
         if (typeof window.chuyenTabTrungTamOff === 'function') window.chuyenTabTrungTamOff('week');
       }
     },
     {
       id: 'off_lich_nhom',
-      phase: 'Trong Lịch OFF (3/5)',
+      phase: 'Lịch OFF (3/6)',
       selector: '#hubTabBtn_group',
       ensureTab: 'riderOffCenter',
-      title: 'Bước 6/9 — Mục "👥 Nhóm" (Tổng Quan Lịch OFF Nhóm)',
-      desc: 'Chạm thử vào tab <b>👥 Nhóm</b>: Xem tổng quan lịch OFF <b>Tuần này &amp; Tuần sau</b> của cả nhóm (bấm từng thứ T2→CN để lọc xem ai đang OFF, giúp né chọn trùng ngày cùng phường!).',
-      onTap: () => {
+      title: 'Bước 6/10 — Tab "👥 Nhóm" (Tổng Quan Lịch OFF Nhóm)',
+      tapPrompt: 'Chạm vào tab <b>👥 Nhóm</b> để xem <b>giao diện bảng lịch OFF Tuần này &amp; Tuần sau của cả nhóm</b>!',
+      openedTitle: '👥 GIAO DIỆN KHI MỞ: TỔNG QUAN LỊCH OFF NHÓM',
+      openedDetails: [
+        { icon: '📆', label: 'Đổi nhanh Tuần này / Tuần sau', text: 'Bấm 2 nút trên cùng để xem lịch tuần đang chạy hoặc lịch tuần tới.' },
+        { icon: '👆', label: '7 ô đếm số người OFF (T2 → CN)', text: '<b>Chạm vào 1 thứ bất kỳ</b> để lọc ngay danh sách đúng những đồng đội OFF ngày đó.' },
+        { icon: '🎨', label: 'Đọc nhanh trạng thái đồng đội', text: '<b>Đỏ (OFF)</b> = đã duyệt, <b>Vàng (Chờ)</b> = đang chờ duyệt, <b>Xanh lá (FULL)</b> = đi làm cả tuần — giúp bạn chọn ngày né trùng đồng đội cùng phường!' }
+      ],
+      onOpen: () => {
         if (typeof window.chuyenTabTrungTamOff === 'function') window.chuyenTabTrungTamOff('group');
       }
     },
     {
       id: 'off_phep_gap',
-      phase: 'Trong Lịch OFF (4/5)',
+      phase: 'Lịch OFF (4/6)',
       selector: '#hubTabBtn_special',
       ensureTab: 'riderOffCenter',
-      title: 'Bước 7/9 — Mục "📋 Phép/Gấp" (OFF Phép & Đột Xuất)',
-      desc: 'Chạm thử vào tab <b>📋 Phép/Gấp</b>: Dùng <b>🏖️ OFF PHÉP</b> (đã ĐK trên App Rider — gửi mọi lúc) hoặc <b>⚡ OFF Đột xuất</b> (chạm từng ô tuần này; cần chọn ngày sau thì bấm ô <b>••• Chọn sau</b> mở bảng lịch Tháng/Tuần).',
-      onTap: () => {
+      title: 'Bước 7/10 — Tab "📋 Phép/Gấp" (OFF Phép & Đột Xuất)',
+      tapPrompt: 'Chạm vào tab <b>📋 Phép/Gấp</b> để xem <b>giao diện gửi OFF Phép năm &amp; chọn ngày OFF Đột xuất</b>!',
+      openedTitle: '📋 GIAO DIỆN KHI MỞ: TAB OFF PHÉP & ĐỘT XUẤT',
+      openedDetails: [
+        { icon: '🏖️', label: 'OFF PHÉP (Phép năm)', text: 'Chọn mục này khi bạn <b>đã tạo đơn nghỉ trên App Rider</b> — gửi được <b>mọi lúc không cần đợi T5–T7</b> (nhớ đính kèm ảnh chụp App Rider).' },
+        { icon: '⚡', label: 'OFF Đột xuất (chọn ô theo ngày)', text: 'Chọn phạm vi (<b>Cả ngày / Pick / Deli</b>) → chạm trực tiếp các ô trong tuần; nếu chọn ngày <b>sau tuần hiện tại</b> bấm ô <b>••• Chọn sau</b> để mở bảng lịch Tháng/Tuần.' },
+        { icon: '🛡️', label: 'Chống gửi trùng đơn', text: 'Nếu ngày chọn đã từng gửi đơn trước đó, hệ thống tự hiện cảnh báo xác nhận tránh gửi chồng.' }
+      ],
+      onOpen: () => {
         if (typeof window.chuyenTabTrungTamOff === 'function') window.chuyenTabTrungTamOff('special');
       }
     },
     {
-      id: 'off_doi_huy_don',
-      phase: 'Trong Lịch OFF (5/5)',
+      id: 'off_doi_huy',
+      phase: 'Lịch OFF (5/6)',
       selector: '#hubTabBtn_swap',
       ensureTab: 'riderOffCenter',
-      title: 'Bước 8/9 — Mục "⇄ Đổi/Hủy" & "📜 Đơn của tôi"',
-      desc: 'Chạm thử vào tab <b>⇄ Đổi/Hủy</b>: Nơi đổi ngày OFF 1 chiều, <b>đổi 2 bên với đồng đội cùng phường</b> hoặc <b>hủy OFF đi làm bù</b>. Kế bên là tab <b>📜 Đơn</b> để xem kết quả duyệt / bổ sung thông tin!',
-      onTap: () => {
+      title: 'Bước 8/10 — Tab "⇄ Đổi/Hủy" (Đổi Ngày / Đổi 2 Bên / Hủy)',
+      tapPrompt: 'Chạm vào tab <b>⇄ Đổi/Hủy</b> để xem <b>giao diện đổi ngày OFF 1 chiều, đổi chéo 2 bên &amp; hủy OFF</b>!',
+      openedTitle: '⇄ GIAO DIỆN KHI MỞ: TAB ĐỔI / HỦY NGÀY OFF',
+      openedDetails: [
+        { icon: '⇄', label: 'Đổi ngày OFF (1 chiều)', text: 'Xin dời ngày OFF đã duyệt sang ngày khác trong tuần khi có việc đột xuất.' },
+        { icon: '🤝', label: 'Đổi OFF 2 bên với đồng đội', text: 'Chọn đồng đội cùng phường/nhóm muốn đổi chéo — khi đồng đội bấm <b>Xác nhận</b>, FTE duyệt 1 chạm là tự cập nhật Sheet cho cả 2!' },
+        { icon: '↩️', label: 'Hủy OFF đi làm bù', text: 'Hủy ngày OFF đã đăng ký nếu bạn đi làm bình thường trở lại.' }
+      ],
+      onOpen: () => {
         if (typeof window.chuyenTabTrungTamOff === 'function') window.chuyenTabTrungTamOff('swap');
+      }
+    },
+    {
+      id: 'off_don_cua_toi',
+      phase: 'Lịch OFF (6/6)',
+      selector: '#hubTabBtn_history',
+      ensureTab: 'riderOffCenter',
+      title: 'Bước 9/10 — Tab "📜 Đơn" (Theo Dõi Kết Quả Duyệt)',
+      tapPrompt: 'Chạm vào tab <b>📜 Đơn</b> để xem <b>giao diện danh sách đơn đã gửi, lý do từ chối &amp; nút bổ sung</b>!',
+      openedTitle: '📜 GIAO DIỆN KHI MỞ: TAB ĐƠN CỦA TÔI',
+      openedDetails: [
+        { icon: '📊', label: '4 trạng thái rõ ràng', text: '<b>⏳ Chờ duyệt</b> • <b>✅ Đã duyệt</b> (đã điền Sheet) • <b>❌ Từ chối</b> (hiện rõ đúng 1 lý do) • <b>📎 Cần bổ sung</b>.' },
+        { icon: '📎', label: 'Bổ sung bằng chứng tại chỗ', text: 'Khi FTE yêu cầu thêm ảnh/lý do, bấm nút <b>Bổ sung</b> ngay trên đơn đó — không cần tạo đơn mới.' }
+      ],
+      onOpen: () => {
+        if (typeof window.chuyenTabTrungTamOff === 'function') window.chuyenTabTrungTamOff('history');
       }
     },
     {
@@ -268,9 +330,14 @@
       selector: '#bnav-thongTinRider',
       fallbackSelector: '#section-profile',
       ensureTab: null,
-      title: 'Bước 9/9 — Tra Hub To Hub & Quy Định Giờ Giấc',
-      desc: 'Chạm thử vào nút đáy <b>ℹ️ Thông tin</b> (hoặc nút Hoàn tất nếu trên máy tính) để biết nơi tra <b>Hub To Hub (mở Google Maps 1 chạm)</b> &amp; đọc <b>Quy định giờ giấc COT1 / COT2</b>!',
-      onTap: () => {
+      title: 'Bước 10/10 — Menu "ℹ️ Thông tin" (Hub To Hub & Quy Định)',
+      tapPrompt: 'Chạm vào nút <b>ℹ️ Thông tin</b> để xem <b>giao diện tra cứu Hub To Hub (chỉ đường Google Maps) &amp; Quy định giờ giấc</b>!',
+      openedTitle: 'ℹ️ GIAO DIỆN KHI MỞ: TRA HUB TO HUB & QUY ĐỊNH KV2',
+      openedDetails: [
+        { icon: '🗺️', label: '1. Tra Hub To Hub siêu nhanh', text: 'Bấm <b>🎯 Tuyến của tôi</b> hoặc gõ Mã Zone (VD: <code>AK.04</code>), Phường cũ/mới không dấu → xem tên Hub trả + chạm địa chỉ <b>mở Google Maps</b> ngay.' },
+        { icon: '⏰', label: '2. Quy định & Giờ giấc COT1 / COT2', text: 'Xem chuẩn giờ chia hàng, giờ quét, giờ điểm danh và các lưu ý vận hành KV2 (cập nhật trực tiếp từ Sheet).' }
+      ],
+      onOpen: () => {
         if (typeof window.chuyenTab === 'function') window.chuyenTab('thongTinRider');
       }
     }
@@ -278,6 +345,9 @@
 
   let _practiceActive = false;
   let _practiceStepIdx = 0;
+  let _practicePhase = 'spotlight'; // 'spotlight' | 'inspect'
+  let _practiceCollapsed = false;
+  let _practiceAskSkipAll = false;
   let _practiceForceMode = false;
   let _practiceReposTimer = null;
 
@@ -300,29 +370,60 @@
       }
       #kv2SpotHitbox {
         position: fixed; z-index: 9999960; border-radius: 14px; cursor: pointer;
-        background: rgba(250,204,21,0.08);
+        background: rgba(250,204,21,0.1);
       }
       #kv2SpotCard {
         position: fixed; z-index: 9999968; left: 50%; transform: translateX(-50%);
-        width: calc(100vw - 24px); max-width: 440px;
+        width: calc(100vw - 20px); max-width: 455px;
         background: #ffffff; border: 2px solid #f59e0b; border-radius: 16px;
-        box-shadow: 0 16px 38px rgba(15,23,42,0.42); padding: 13px 15px;
+        box-shadow: 0 16px 38px rgba(15,23,42,0.42); padding: 12px 14px;
+      }
+      #kv2SpotInspectBar {
+        display: none; position: fixed; z-index: 9999975;
+        left: 10px; right: 10px; bottom: 10px; max-width: 520px; margin: 0 auto;
+        background: #ffffff; border: 2px solid #2563eb; border-radius: 18px;
+        box-shadow: 0 14px 40px rgba(15,23,42,0.42); overflow: hidden;
+      }
+      @media (min-width: 768px) {
+        #kv2SpotInspectBar { left: auto; right: 18px; bottom: 18px; width: 460px; margin: 0; }
+      }
+      #kv2SpotInspectBody {
+        max-height: 36vh; overflow-y: auto;
+      }
+      .kv2-ins-item {
+        display: flex; align-items: flex-start; gap: 8px;
+        background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px;
+        padding: 7px 9px; font-size: 11.8px; line-height: 1.42;
       }
     `;
     document.head.appendChild(style);
 
     const div = document.createElement('div');
     div.innerHTML = `
-      <div id="kv2SpotOverlay" onclick="window.nhacChamDungOThuThachRider()">
-        <div id="kv2SpotRing"></div>
-        <div id="kv2SpotHitbox" onclick="event.stopPropagation(); window.xuLyChamBuocTapSuRider();"></div>
-        <div id="kv2SpotCard" onclick="event.stopPropagation();"></div>
+      <div>
+        <div id="kv2SpotOverlay" onclick="window.nhacChamDungOThuThachRider()">
+          <div id="kv2SpotRing"></div>
+          <div id="kv2SpotHitbox" onclick="event.stopPropagation(); window.moGiaoDienBuocTapSuRider();"></div>
+          <div id="kv2SpotCard" onclick="event.stopPropagation();"></div>
+        </div>
+        <div id="kv2SpotInspectBar"></div>
       </div>`;
     document.body.appendChild(div.firstElementChild);
   }
 
+  function closeCurrentStepOpenedModal() {
+    const step = RIDER_PRACTICE_STEPS[_practiceStepIdx];
+    try { if (step && typeof step.onClosePreview === 'function') step.onClosePreview(); } catch (e) {}
+    ['modalDonTonCuaRider', 'modalDonTonRider', 'modalNhomCuaToiRider'].forEach(id => {
+      const m = document.getElementById(id);
+      if (m && m.classList.contains('show')) {
+        try { bootstrap.Modal.getInstance(m)?.hide(); } catch (e) {}
+      }
+    });
+  }
+
   window.nhacChamDungOThuThachRider = function () {
-    toast('👆 Hãy chạm trực tiếp vào ô đang phát sáng viền vàng để thao tác thử qua bước tiếp theo nhé!', 'warning', 2600);
+    toast('👆 Chạm vào ô viền vàng để mở xem giao diện thật, hoặc bấm "Bỏ qua bước" trên thẻ hướng dẫn!', 'warning', 2800);
   };
 
   function findVisibleStepEl(step) {
@@ -337,14 +438,29 @@
     return trySel(step.selector) || trySel(step.fallbackSelector);
   }
 
+  function renderSkipAllConfirmHtml() {
+    return `
+      <div class="mt-2 p-2 rounded-3 bg-warning-subtle border border-warning small">
+        <div class="fw-bold text-dark mb-1" style="font-size:11.5px;">🚀 Bạn đã nắm rõ App và muốn bỏ qua các bước hướng dẫn còn lại?</div>
+        <div class="d-flex justify-content-end gap-1">
+          <button type="button" class="btn btn-xs btn-outline-secondary bg-white fw-bold py-1 px-2" style="font-size:11px;" onclick="window.huyXacNhanBoQuaHetTapSu()">Xem tiếp</button>
+          <button type="button" class="btn btn-xs btn-danger fw-bold py-1 px-2" style="font-size:11px;" onclick="window.ketThucTapSuRider(true)">Xác nhận bỏ qua hết</button>
+        </div>
+      </div>`;
+  }
+
   function positionSpotlightForCurrentStep() {
-    if (!_practiceActive) return;
+    if (!_practiceActive || _practicePhase !== 'spotlight') return;
     const step = RIDER_PRACTICE_STEPS[_practiceStepIdx];
     const overlay = document.getElementById('kv2SpotOverlay');
+    const inspectBar = document.getElementById('kv2SpotInspectBar');
     const ring = document.getElementById('kv2SpotRing');
     const hit = document.getElementById('kv2SpotHitbox');
     const card = document.getElementById('kv2SpotCard');
     if (!overlay || !ring || !hit || !card || !step) return;
+
+    if (inspectBar) inspectBar.style.display = 'none';
+    overlay.style.display = 'block';
 
     const targetEl = findVisibleStepEl(step);
     const pct = Math.round(((_practiceStepIdx + 1) / RIDER_PRACTICE_STEPS.length) * 100);
@@ -369,15 +485,15 @@
       hit.style.width = width + 'px';
       hit.style.height = height + 'px';
 
-      // Đặt thẻ hướng dẫn ở nửa màn hình còn trống (không đè lên ô đang phát sáng!)
       const midY = top + height / 2;
-      if (midY > window.innerHeight * 0.52) {
-        card.style.top = '16px';
+      if (midY > window.innerHeight * 0.5) {
+        card.style.top = '12px';
         card.style.bottom = 'auto';
       } else {
         card.style.top = 'auto';
-        card.style.bottom = '18px';
+        card.style.bottom = '14px';
       }
+      card.style.transform = 'translateX(-50%)';
     } else {
       ring.style.display = 'none';
       hit.style.display = 'none';
@@ -385,27 +501,156 @@
       card.style.bottom = 'auto';
       card.style.transform = 'translate(-50%, -50%)';
     }
-    if (targetEl) card.style.transform = 'translateX(-50%)';
 
     card.innerHTML = `
       <div class="d-flex justify-content-between align-items-center gap-2 mb-1">
-        <span class="badge bg-warning text-dark fw-bold" style="font-size:10px;">🎯 TẬP SỰ BẮT BUỘC • ${esc(step.phase)}</span>
-        <span class="badge bg-primary font-monospace" style="font-size:10.5px;">${_practiceStepIdx + 1} / ${RIDER_PRACTICE_STEPS.length}</span>
+        <span class="badge bg-warning text-dark fw-bold" style="font-size:10px;">🎯 HƯỚNG DẪN CHI TIẾT • ${esc(step.phase)}</span>
+        <div class="d-flex align-items-center gap-2">
+          <span class="badge bg-primary font-monospace" style="font-size:10.5px;">${_practiceStepIdx + 1} / ${RIDER_PRACTICE_STEPS.length}</span>
+          <button type="button" class="btn btn-link btn-sm text-muted text-decoration-none p-0 fw-semibold" style="font-size:10.5px;" onclick="window.xacNhanBoQuaHetTapSuRider()">Bỏ qua hết</button>
+        </div>
       </div>
       <div class="progress mb-2" style="height:5px; border-radius:99px;">
         <div class="progress-bar bg-success" style="width:${pct}%;"></div>
       </div>
       <div class="fw-bold text-primary mb-1" style="font-size:13px;">${step.title}</div>
-      <div class="text-dark small mb-2" style="font-size:12px; line-height:1.45;">${step.desc}</div>
-      <div class="d-flex justify-content-between align-items-center gap-2 pt-1 border-top">
-        ${targetEl
-          ? '<span class="fw-bold text-danger" style="font-size:11px;"><i class="bi bi-hand-index-thumb-fill me-1"></i>Chạm vào ô viền vàng để thực hành!</span>'
-          : `<button type="button" class="btn btn-sm btn-primary fw-bold w-100" onclick="window.xuLyChamBuocTapSuRider()">Thao tác bước này →</button>`}
-        ${_practiceForceMode
-          ? '<button type="button" class="btn btn-xs btn-outline-secondary py-0 px-2 flex-shrink-0" style="font-size:10px;" onclick="window.ketThucTapSuRider(false)">Đóng</button>'
-          : ''}
-      </div>`;
+      <div class="text-dark small mb-2" style="font-size:12px; line-height:1.45;">${step.tapPrompt}</div>
+      <div class="d-flex flex-wrap justify-content-between align-items-center gap-1 pt-2 border-top">
+        <div class="d-flex gap-1">
+          ${_practiceStepIdx > 0
+            ? '<button type="button" class="btn btn-xs btn-outline-secondary fw-bold py-1 px-2" style="font-size:11px;" onclick="window.quayLaiBuocTapSuRider()">← Trước</button>'
+            : ''}
+          <button type="button" class="btn btn-xs btn-outline-secondary fw-bold py-1 px-2" style="font-size:11px;" onclick="window.boQuaBuocTapSuRider()">⏭️ Bỏ qua bước</button>
+        </div>
+        <button type="button" class="btn btn-sm btn-primary fw-bold py-1 px-3 shadow-sm" style="font-size:11.5px;" onclick="window.moGiaoDienBuocTapSuRider()">
+          <i class="bi bi-eye-fill me-1"></i>Mở xem giao diện →
+        </button>
+      </div>
+      ${_practiceAskSkipAll ? renderSkipAllConfirmHtml() : ''}`;
   }
+
+  window.hienKhungXemGiaoDienChiTietRider = function () {
+    if (!_practiceActive || _practicePhase !== 'inspect') return;
+    const step = RIDER_PRACTICE_STEPS[_practiceStepIdx];
+    const overlay = document.getElementById('kv2SpotOverlay');
+    const bar = document.getElementById('kv2SpotInspectBar');
+    if (!step || !bar) return;
+
+    if (overlay) overlay.style.display = 'none';
+    const isLast = _practiceStepIdx >= RIDER_PRACTICE_STEPS.length - 1;
+    const pct = Math.round(((_practiceStepIdx + 1) / RIDER_PRACTICE_STEPS.length) * 100);
+
+    bar.innerHTML = `
+      <div class="px-3 py-2 text-white d-flex justify-content-between align-items-center gap-2" style="background:linear-gradient(135deg,#0f172a,#1d4ed8);">
+        <div style="min-width:0;">
+          <div class="fw-bold text-truncate" style="font-size:12.5px;">${step.openedTitle}</div>
+          <div class="opacity-85" style="font-size:10px;">Bước ${_practiceStepIdx + 1}/${RIDER_PRACTICE_STEPS.length} • Bạn có thể cuộn xem trực tiếp giao diện phía trên!</div>
+        </div>
+        <button type="button" class="btn btn-xs btn-light text-primary fw-bold py-0 px-2 flex-shrink-0" style="font-size:10.5px;" onclick="window.toggleThuGonKhungInspectRider()">
+          ${_practiceCollapsed ? 'Mở chi tiết ▴' : 'Thu gọn ▾'}
+        </button>
+      </div>
+      <div class="progress" style="height:4px; border-radius:0;">
+        <div class="progress-bar bg-warning" style="width:${pct}%;"></div>
+      </div>
+      ${_practiceCollapsed ? '' : `
+        <div id="kv2SpotInspectBody" class="p-2 px-3 bg-white d-flex flex-column gap-1">
+          ${(step.openedDetails || []).map(d => `
+            <div class="kv2-ins-item">
+              <span class="flex-shrink-0" style="font-size:14px; line-height:1.2;">${d.icon}</span>
+              <div><b class="text-primary">${d.label}:</b> <span class="text-dark">${d.text}</span></div>
+            </div>`).join('')}
+          ${_practiceAskSkipAll ? renderSkipAllConfirmHtml() : ''}
+        </div>`}
+      <div class="px-3 py-2 bg-light border-top d-flex flex-wrap justify-content-between align-items-center gap-1">
+        <div class="d-flex gap-1">
+          ${_practiceStepIdx > 0
+            ? '<button type="button" class="btn btn-xs btn-outline-secondary bg-white fw-bold py-1 px-2" style="font-size:11px;" onclick="window.quayLaiBuocTapSuRider()">← Trước</button>'
+            : ''}
+          <button type="button" class="btn btn-xs btn-outline-danger bg-white fw-bold py-1 px-2" style="font-size:11px;" onclick="window.xacNhanBoQuaHetTapSuRider()">🚀 Bỏ qua hết</button>
+        </div>
+        <div class="d-flex gap-1">
+          ${!isLast
+            ? '<button type="button" class="btn btn-xs btn-outline-secondary bg-white fw-bold py-1 px-2" style="font-size:11px;" onclick="window.boQuaPhanTiepTapSuRider()" title="Bỏ qua bước kế tiếp và nhảy tới mục sau nữa">⏭️ Bỏ qua phần tiếp</button>'
+            : ''}
+          <button type="button" class="btn btn-sm ${isLast ? 'btn-success' : 'btn-primary'} fw-bold py-1 px-3 shadow-sm" style="font-size:11.5px;" onclick="window.tiepTucBuocTapSuRider()">
+            ${isLast ? '✅ Hoàn tất & Dùng App!' : 'Tiếp tục bước sau →'}
+          </button>
+        </div>
+      </div>`;
+    bar.style.display = 'block';
+  };
+
+  window.toggleThuGonKhungInspectRider = function () {
+    _practiceCollapsed = !_practiceCollapsed;
+    window.hienKhungXemGiaoDienChiTietRider();
+  };
+
+  window.xacNhanBoQuaHetTapSuRider = function () {
+    if (_practiceForceMode) {
+      window.ketThucTapSuRider(false);
+      return;
+    }
+    _practiceAskSkipAll = true;
+    _practiceCollapsed = false;
+    if (_practicePhase === 'inspect') window.hienKhungXemGiaoDienChiTietRider();
+    else positionSpotlightForCurrentStep();
+  };
+
+  window.huyXacNhanBoQuaHetTapSu = function () {
+    _practiceAskSkipAll = false;
+    if (_practicePhase === 'inspect') window.hienKhungXemGiaoDienChiTietRider();
+    else positionSpotlightForCurrentStep();
+  };
+
+  window.moGiaoDienBuocTapSuRider = function () {
+    if (!_practiceActive) return;
+    const step = RIDER_PRACTICE_STEPS[_practiceStepIdx];
+    if (!step) return;
+    _practiceAskSkipAll = false;
+    _practiceCollapsed = false;
+    _practicePhase = 'inspect';
+    try { if (typeof step.onOpen === 'function') step.onOpen(); } catch (e) {}
+    setTimeout(() => window.hienKhungXemGiaoDienChiTietRider(), 220);
+  };
+
+  window.xuLyChamBuocTapSuRider = window.moGiaoDienBuocTapSuRider;
+
+  window.tiepTucBuocTapSuRider = function () {
+    if (!_practiceActive) return;
+    closeCurrentStepOpenedModal();
+    _practiceAskSkipAll = false;
+    _practiceStepIdx++;
+    _practicePhase = 'spotlight';
+    setTimeout(renderCurrentPracticeStep, 220);
+  };
+
+  window.boQuaBuocTapSuRider = function () {
+    if (!_practiceActive) return;
+    closeCurrentStepOpenedModal();
+    _practiceAskSkipAll = false;
+    _practiceStepIdx++;
+    _practicePhase = 'spotlight';
+    setTimeout(renderCurrentPracticeStep, 180);
+  };
+
+  window.boQuaPhanTiepTapSuRider = function () {
+    if (!_practiceActive) return;
+    closeCurrentStepOpenedModal();
+    _practiceAskSkipAll = false;
+    _practiceStepIdx = Math.min(RIDER_PRACTICE_STEPS.length, _practiceStepIdx + 2);
+    _practicePhase = 'spotlight';
+    setTimeout(renderCurrentPracticeStep, 180);
+  };
+
+  window.quayLaiBuocTapSuRider = function () {
+    if (!_practiceActive) return;
+    closeCurrentStepOpenedModal();
+    _practiceAskSkipAll = false;
+    _practiceStepIdx = Math.max(0, _practiceStepIdx - 1);
+    _practicePhase = 'spotlight';
+    setTimeout(renderCurrentPracticeStep, 180);
+  };
 
   function renderCurrentPracticeStep() {
     if (!_practiceActive) return;
@@ -430,9 +675,14 @@
   }
 
   function hienTheHoanThanhTapSuRider() {
+    closeCurrentStepOpenedModal();
+    const overlay = document.getElementById('kv2SpotOverlay');
+    const inspectBar = document.getElementById('kv2SpotInspectBar');
     const ring = document.getElementById('kv2SpotRing');
     const hit = document.getElementById('kv2SpotHitbox');
     const card = document.getElementById('kv2SpotCard');
+    if (inspectBar) inspectBar.style.display = 'none';
+    if (overlay) overlay.style.display = 'block';
     if (ring) ring.style.display = 'none';
     if (hit) hit.style.display = 'none';
     if (card) {
@@ -442,10 +692,10 @@
       card.innerHTML = `
         <div class="text-center p-2">
           <div class="fs-1 mb-1">🎉</div>
-          <div class="fw-bold text-success fs-6 mb-1">XUẤT SẮC! BẠN ĐÃ THAO TÁC THỬ XONG 9/9 MỤC!</div>
+          <div class="fw-bold text-success fs-6 mb-1">XUẤT SẮC! BẠN ĐÃ XEM XONG HƯỚNG DẪN APP KV2!</div>
           <div class="small text-dark mb-3" style="line-height:1.5;">
-            Bạn đã nắm rõ <b>Đơn tồn tuyến</b>, <b>Nhóm hôm nay</b>, đầy đủ các mục nhỏ trong <b>Lịch OFF</b> (Lịch tháng, Tuần sau, Lịch nhóm, Phép/Gấp, Đổi/Hủy, Đơn) và <b>Tra Hub To Hub</b>.<br>
-            Từ lần sau hệ thống sẽ <b>không hiện lại nữa</b> (khi cần xem lại bấm nút <b>? Hướng dẫn</b>).
+            Bạn đã nắm rõ giao diện thật của <b>Đơn tồn tuyến</b>, <b>Nhóm hôm nay</b>, đầy đủ <b>6 mục trong Lịch OFF</b> (Lịch tháng, Tuần sau, Lịch nhóm, Phép/Gấp, Đổi/Hủy, Đơn) và <b>Tra Hub To Hub</b>.<br>
+            Từ lần sau hệ thống sẽ <b>không tự hiện lại nữa</b> (khi cần xem lại bấm nút <b>? Hướng dẫn</b>).
           </div>
           <button type="button" class="btn btn-success w-100 fw-bold py-2 shadow-sm" style="border-radius:11px;" onclick="window.ketThucTapSuRider(true)">
             <i class="bi bi-check-circle-fill me-1"></i>Bắt đầu sử dụng App KV2 ngay!
@@ -454,21 +704,16 @@
     }
   }
 
-  window.xuLyChamBuocTapSuRider = function () {
-    if (!_practiceActive) return;
-    const step = RIDER_PRACTICE_STEPS[_practiceStepIdx];
-    if (!step) return;
-    try { if (typeof step.onTap === 'function') step.onTap(); } catch (e) {}
-    _practiceStepIdx++;
-    const waitMs = (step.id === 'don_ton' || step.id === 'nhom_hom_nay') ? 1050 : 420;
-    setTimeout(renderCurrentPracticeStep, waitMs);
-  };
-
   window.ketThucTapSuRider = function (markDone = true) {
+    closeCurrentStepOpenedModal();
     _practiceActive = false;
+    _practicePhase = 'spotlight';
+    _practiceAskSkipAll = false;
     if (_practiceReposTimer) { clearInterval(_practiceReposTimer); _practiceReposTimer = null; }
     const overlay = document.getElementById('kv2SpotOverlay');
+    const inspectBar = document.getElementById('kv2SpotInspectBar');
     if (overlay) overlay.style.display = 'none';
+    if (inspectBar) inspectBar.style.display = 'none';
     const u = getCurUser();
     if (markDone && u && u.id) {
       try {
@@ -476,7 +721,7 @@
         localStorage.setItem('KV2_ONBOARDING_SEEN_RIDER_v1', '1');
       } catch (e) {}
       if (typeof window.chuyenTab === 'function') window.chuyenTab('profile');
-      toast('✅ Đã hoàn tất thao tác thử! Chúc bạn giao hàng an toàn & thuận lợi!', 'success');
+      toast('✅ Đã hoàn tất hướng dẫn! (Cần xem lại bấm nút ? Hướng dẫn bất cứ lúc nào)', 'success', 3200);
     }
   };
 
@@ -497,13 +742,16 @@
     _practiceActive = true;
     _practiceForceMode = Boolean(force);
     _practiceStepIdx = 0;
+    _practicePhase = 'spotlight';
+    _practiceCollapsed = false;
+    _practiceAskSkipAll = false;
     const overlay = document.getElementById('kv2SpotOverlay');
     if (overlay) overlay.style.display = 'block';
     renderCurrentPracticeStep();
 
     if (_practiceReposTimer) clearInterval(_practiceReposTimer);
     _practiceReposTimer = setInterval(() => {
-      if (_practiceActive && _practiceStepIdx < RIDER_PRACTICE_STEPS.length) {
+      if (_practiceActive && _practicePhase === 'spotlight' && _practiceStepIdx < RIDER_PRACTICE_STEPS.length) {
         positionSpotlightForCurrentStep();
       }
     }, 600);
