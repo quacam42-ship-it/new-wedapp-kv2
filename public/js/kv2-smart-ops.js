@@ -10,6 +10,13 @@
   const esc = (s) => (typeof window.escapeHtmlSafe === 'function'
     ? window.escapeHtmlSafe(s)
     : String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])));
+
+  // Link mở thẳng trang chi tiết mã đơn trên SPX (không cần copy dán vào ô tìm kiếm)
+  window.kv2SpxOrderDetailUrl = function (orderId) {
+    const sid = String(orderId || '').trim();
+    if (!sid) return 'https://spx.shopee.vn/#/orderTracking';
+    return `https://spx.shopee.vn/#/orderDetail/${encodeURIComponent(sid)}/order_info?originUrl=%2ForderTracking&module=am_hubDeliveryManagement&stationType=AM_HUB`;
+  };
   const toast = (msg, tone = 'info') => {
     if (typeof window.kv2Toast === 'function') window.kv2Toast(msg, tone);
     else if (typeof window.kv2Notify === 'function') window.kv2Notify(msg, tone);
@@ -1250,7 +1257,7 @@
           <td class="text-center text-muted small">${idx + 1}</td>
           <td class="text-start">
             <div class="font-monospace fw-bold text-primary">
-              <a href="https://spx.shopee.vn/#/orderTracking" target="_blank" rel="noopener" class="text-decoration-none" title="Mở SPX Order Tracking để kiểm tra">${esc(it.orderId)}</a>
+              <a href="${esc(window.kv2SpxOrderDetailUrl(it.orderId))}" target="_blank" rel="noopener" class="text-decoration-none" title="Mở thẳng chi tiết đơn ${esc(it.orderId)} trên SPX">${esc(it.orderId)} <i class="bi bi-box-arrow-up-right" style="font-size:10px;"></i></a>
             </div>
             <div class="d-flex gap-1 mt-1">
               ${it.highValue === 'YES' ? '<span class="badge bg-danger" style="font-size:9.5px;">🔥 HV</span>' : ''}
@@ -1814,6 +1821,700 @@
 
     window.hienPopupNhacPendingAttempt(shiftKey, vn.hhmm, false);
   }
+
+  // =========================================================================
+  // 9. CHỐT DATA QUÉT NGOÀI KHO (CHECK LOG LMHub_Delivery_transfer TỪ SPX)
+  // =========================================================================
+  function ensureModalChotNgoaiKhoDOM() {
+    if (document.getElementById('modalKetQuaChotNgoaiKhoSpx')) return;
+    const wrap = document.createElement('div');
+    wrap.innerHTML = `
+      <div class="modal fade" id="modalKetQuaChotNgoaiKhoSpx" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-xl modal-fullscreen-md-down modal-dialog-centered modal-dialog-scrollable">
+          <div class="modal-content border-0 shadow-lg" style="border-radius:16px; overflow:hidden;">
+            <div class="modal-header text-white py-2 px-3" style="background:linear-gradient(135deg,#0f172a,#b91c1c);">
+              <div>
+                <h6 class="modal-title fw-bold mb-0"><i class="bi bi-shield-exclamation text-warning me-2"></i>CHỐT QUÉT NGOÀI KHO — ĐỐI SOÁT LOG LMHub_Delivery_transfer</h6>
+                <div class="small opacity-85" id="subModalChotNgoaiKhoSpx" style="font-size:11px;">Đơn có LMHub_Delivery_transfer = Hợp lệ • Đơn KHÔNG có = Ghi Sheet Báo Cáo + Báo Rider vô bàn gặp FTE</div>
+              </div>
+              <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body p-3 bg-light" id="bodyModalChotNgoaiKhoSpx"></div>
+            <div class="modal-footer bg-white py-2 px-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+              <div class="d-flex flex-wrap gap-2">
+                <button type="button" class="btn btn-sm btn-danger fw-bold" data-bs-dismiss="modal" onclick="setTimeout(() => window.moModalXuLyIssueRider('Quét ngoài kho'), 180)">
+                  <i class="bi bi-clipboard2-pulse-fill me-1"></i>Mở Menu Note Xử Lý Issue Rider →
+                </button>
+                <a id="lnkSheetChotNgoaiKho" href="https://docs.google.com/spreadsheets/d/1BCDLa-tnO2iFsaJXv5K5J63djVWPr89yPcLBQQjEP4Y/edit?gid=0#gid=0" target="_blank" rel="noopener" class="btn btn-sm btn-outline-success fw-bold">
+                  <i class="bi bi-file-earmark-spreadsheet-fill me-1"></i>Mở Sheet Báo Cáo
+                </a>
+              </div>
+              <button type="button" class="btn btn-sm btn-secondary fw-bold px-4" data-bs-dismiss="modal">Đóng</button>
+            </div>
+          </div>
+        </div>
+      </div>`;
+    document.body.appendChild(wrap.firstElementChild);
+  }
+
+  window._kv2ChotNgoaiKhoResult = null;
+  window._kv2ChotNgoaiKhoTab = 'VIOLATIONS';
+
+  window.chuyenTabKetQuaChotNgoaiKho = function (tab) {
+    window._kv2ChotNgoaiKhoTab = tab === 'VALID' ? 'VALID' : 'VIOLATIONS';
+    window.renderKetQuaChotNgoaiKhoSpx();
+  };
+
+  window.renderKetQuaChotNgoaiKhoSpx = function () {
+    const body = document.getElementById('bodyModalChotNgoaiKhoSpx');
+    const d = window._kv2ChotNgoaiKhoResult;
+    if (!body || !d) return;
+
+    const isViol = window._kv2ChotNgoaiKhoTab !== 'VALID';
+    const riders = d.confirmedRiders || [];
+    const valids = d.validTransferOrders || [];
+    const mkOrderLink = (oid) => `<a href="${esc(window.kv2SpxOrderDetailUrl(oid))}" target="_blank" rel="noopener" class="badge bg-primary-subtle text-primary border border-primary-subtle font-monospace text-decoration-none me-1 mb-1" title="Mở chi tiết đơn ${esc(oid)} trên SPX">${esc(oid)} <i class="bi bi-box-arrow-up-right" style="font-size:9px;"></i></a>`;
+
+    let tableHtml = '';
+    if (isViol) {
+      if (riders.length === 0) {
+        tableHtml = `<div class="alert alert-success text-center fw-bold py-4 mb-0">✅ Toàn bộ đơn quét trễ đều có log <code>LMHub_Delivery_transfer</code> (chuyển đơn hợp lệ) — KHÔNG có Rider nào vi phạm quét ngoài kho!</div>`;
+      } else {
+        tableHtml = `
+          <div class="table-responsive bg-white border rounded-3" style="max-height:420px;">
+            <table class="table table-sm table-hover align-middle mb-0" style="font-size:12px;">
+              <thead class="table-dark sticky-top">
+                <tr>
+                  <th class="text-center" style="width:42px;">#</th>
+                  <th>Rider (ID - Họ tên)</th>
+                  <th class="text-center">Ca / Quận</th>
+                  <th class="text-center">SL Vi phạm</th>
+                  <th class="text-center">Giờ muộn</th>
+                  <th>Mã đơn KHÔNG có LMHub_Delivery_transfer (bấm mở SPX)</th>
+                  <th class="text-center">Trạng thái chốt</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${riders.map((r, i) => `
+                  <tr>
+                    <td class="text-center text-muted">${i + 1}</td>
+                    <td><div class="fw-bold text-dark">${esc(r.riderName)}</div><div class="font-monospace text-primary small">${esc(r.riderId)}</div></td>
+                    <td class="text-center"><span class="badge ${(r.ca || '').includes('2') ? 'bg-warning text-dark' : 'bg-primary'}">${esc(r.ca)}</span><div class="small text-muted">${esc(r.quan)}</div></td>
+                    <td class="text-center"><span class="badge bg-danger fs-6">${r.count}</span></td>
+                    <td class="text-center font-monospace fw-bold text-danger">${esc(r.latestScanTime || '—')}</td>
+                    <td>${(r.orderIds || []).map(mkOrderLink).join('')}</td>
+                    <td class="text-center">
+                      <span class="badge bg-danger-subtle text-danger border border-danger-subtle d-block mb-1">🔔 Đã báo vô bàn gặp FTE</span>
+                      <span class="badge bg-success-subtle text-success border border-success-subtle d-block">📄 Đã lưu Sheet Báo Cáo</span>
+                    </td>
+                  </tr>`).join('')}
+              </tbody>
+            </table>
+          </div>`;
+      }
+    } else {
+      if (valids.length === 0) {
+        tableHtml = `<div class="alert alert-light border text-center text-muted py-4 mb-0">Không có đơn nào có log <code>LMHub_Delivery_transfer</code> trong đợt đối soát này.</div>`;
+      } else {
+        tableHtml = `
+          <div class="table-responsive bg-white border rounded-3" style="max-height:420px;">
+            <table class="table table-sm table-hover align-middle mb-0" style="font-size:12px;">
+              <thead class="table-success sticky-top">
+                <tr>
+                  <th class="text-center" style="width:42px;">#</th>
+                  <th>Mã đơn (bấm mở SPX)</th>
+                  <th>Rider nhận chuyển</th>
+                  <th>Log LMHub_Delivery_transfer</th>
+                  <th>Lần quét Delivering đầu tiên</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${valids.map((o, i) => `
+                  <tr>
+                    <td class="text-center text-muted">${i + 1}</td>
+                    <td>${mkOrderLink(o.shipmentId)}</td>
+                    <td><b>${esc(o.driverName)}</b> <span class="font-monospace text-muted small">(${esc(o.driverId)})</span></td>
+                    <td class="text-success fw-semibold small">✅ ${esc(o.transferTime || 'Có log 137')}<div class="text-muted">${esc(o.transferOperator || '')}</div></td>
+                    <td class="small text-secondary">${esc(o.firstDeliveringTime || '—')}<div class="text-muted">${esc(o.firstDeliveringOperator || '')}</div></td>
+                  </tr>`).join('')}
+              </tbody>
+            </table>
+          </div>`;
+      }
+    }
+
+    body.innerHTML = `
+      <div class="row g-2 mb-3">
+        <div class="col-4">
+          <div class="bg-white border rounded-3 p-2 text-center shadow-sm">
+            <div class="small text-muted fw-bold">TỔNG ĐƠN ĐỐI SOÁT</div>
+            <div class="fs-4 fw-bold text-dark font-monospace">${d.totalChecked || 0}</div>
+          </div>
+        </div>
+        <div class="col-4">
+          <div class="bg-success-subtle border border-success-subtle rounded-3 p-2 text-center shadow-sm">
+            <div class="small text-success fw-bold">✅ HỢP LỆ (CÓ TRANSFER)</div>
+            <div class="fs-4 fw-bold text-success font-monospace">${d.validTransferCount || 0} <span class="fs-6">đơn</span></div>
+          </div>
+        </div>
+        <div class="col-4">
+          <div class="bg-danger-subtle border border-danger-subtle rounded-3 p-2 text-center shadow-sm">
+            <div class="small text-danger fw-bold">🚨 VI PHẠM THẬT (NO TRANSFER)</div>
+            <div class="fs-4 fw-bold text-danger font-monospace">${d.confirmedViolationCount || 0} <span class="fs-6">(${d.confirmedRiderCount || 0} RD)</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="alert ${riders.length > 0 ? 'alert-warning border-warning' : 'alert-success border-success'} py-2 px-3 small mb-3">
+        <b>Kết quả lúc ${esc(d.checkedAt || '')}:</b> ${esc(d.message || '')}
+      </div>
+      <div class="d-flex flex-wrap gap-2 mb-2">
+        <button type="button" class="btn btn-sm ${isViol ? 'btn-danger' : 'btn-outline-danger bg-white'} fw-bold" onclick="window.chuyenTabKetQuaChotNgoaiKho('VIOLATIONS')">
+          🚨 Vi phạm thật — Không có Transfer (${riders.length} RD / ${d.confirmedViolationCount || 0} đơn)
+        </button>
+        <button type="button" class="btn btn-sm ${!isViol ? 'btn-success' : 'btn-outline-success bg-white'} fw-bold" onclick="window.chuyenTabKetQuaChotNgoaiKho('VALID')">
+          ✅ Hợp lệ — Có LMHub_Delivery_transfer (${valids.length} đơn)
+        </button>
+      </div>
+      ${tableHtml}`;
+  };
+
+  window.chayChotNgoaiKhoSpx = async function (opts = {}) {
+    ensureModalChotNgoaiKhoDOM();
+    const modalEl = document.getElementById('modalKetQuaChotNgoaiKhoSpx');
+    const body = document.getElementById('bodyModalChotNgoaiKhoSpx');
+    if (body) {
+      body.innerHTML = `
+        <div class="text-center py-5">
+          <div class="spinner-border text-danger mb-3" style="width:2.5rem; height:2.5rem;"></div>
+          <div class="fw-bold text-dark">Đang gọi SPX kiểm tra lịch sử từng đơn tìm log <code>LMHub_Delivery_transfer</code>...</div>
+          <div class="small text-muted mt-1">Đơn có log chuyển đơn (137) sẽ tự loại bỏ • Đơn không có sẽ chốt lên Sheet Báo Cáo &amp; bật cảnh báo Rider vô bàn gặp FTE!</div>
+        </div>`;
+    }
+    bootstrap.Modal.getOrCreateInstance(modalEl).show();
+
+    try {
+      const res = await fetch(`${api()}/ngoai-kho/chot-spx`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({
+          forceRecheck: Boolean(opts.forceRecheck),
+          riderId: opts.riderId || 'ALL',
+          ca: opts.ca || 'ALL'
+        })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.message || 'Không chốt được quét ngoài kho SPX!');
+      window._kv2ChotNgoaiKhoResult = data;
+      window._kv2ChotNgoaiKhoTab = (data.confirmedRiders || []).length > 0 ? 'VIOLATIONS' : 'VALID';
+      const lnk = document.getElementById('lnkSheetChotNgoaiKho');
+      if (lnk && data.sheetUrl) lnk.href = data.sheetUrl;
+      window.renderKetQuaChotNgoaiKhoSpx();
+      window.capNhatBadgeIssueRiderStaff();
+      toast(data.message || '✅ Đã chốt quét ngoài kho theo log LMHub_Delivery_transfer!', 'success', 4500);
+    } catch (e) {
+      if (body) {
+        body.innerHTML = `<div class="alert alert-danger fw-bold mb-0"><i class="bi bi-x-circle-fill me-2"></i>${esc(e.message)}</div>`;
+      }
+      toast('❌ ' + e.message, 'danger', 4500);
+    }
+  };
+
+  // =========================================================================
+  // 10. CẢNH BÁO TRÊN MÀN HÌNH RIDER: "VÔ BÀN GẶP FTE XỬ LÝ ISSUE"
+  // =========================================================================
+  window._kv2RiderGapFteAlerts = [];
+
+  window.taiCanhBaoGapFteChoRider = async function (force = false) {
+    const box = document.getElementById('boxCanhBaoGapFteRider');
+    if (!box) return;
+    let u = window.currentUser;
+    if (!u) { try { u = JSON.parse(localStorage.getItem('KV2_LOGGED_USER') || 'null'); } catch (e) {} }
+    if (!u || String(u.role || '').toUpperCase() !== 'RIDER') {
+      box.classList.add('d-none');
+      return;
+    }
+    try {
+      const res = await fetch(`${api()}/rider-issues/my-alerts${force ? '?_t=' + Date.now() : ''}`, {
+        credentials: 'same-origin',
+        cache: 'no-store'
+      });
+      const data = await res.json();
+      const list = (res.ok && data.success && Array.isArray(data.alerts)) ? data.alerts : [];
+      window._kv2RiderGapFteAlerts = list;
+      if (list.length === 0) {
+        box.classList.add('d-none');
+        box.innerHTML = '';
+        return;
+      }
+      box.classList.remove('d-none');
+      box.innerHTML = `
+        <div class="rounded-4 border border-2 border-danger shadow-sm overflow-hidden" style="background:linear-gradient(180deg,#fff1f2 0%,#ffffff 100%);">
+          <div class="px-3 py-2 text-white d-flex justify-content-between align-items-center gap-2" style="background:linear-gradient(135deg,#b91c1c,#dc2626);">
+            <div class="fw-bold d-flex align-items-center gap-2" style="font-size:12.5px;">
+              <i class="bi bi-megaphone-fill text-warning fs-5"></i>
+              <span>🚨 YÊU CẦU VÔ BÀN GẶP FTE XỬ LÝ ISSUE (${list.length})</span>
+            </div>
+            ${data.isDemo ? '<span class="badge bg-warning text-dark" style="font-size:9.5px;">🧪 Acc Demo</span>' : '<span class="badge bg-warning text-dark" style="font-size:9.5px;">Bắt buộc</span>'}
+          </div>
+          <div class="p-2 px-3 d-flex flex-column gap-2">
+            ${list.map(it => {
+              const safeId = esc(it.issueId).replace(/'/g, "\\'");
+              const orders = it.maDonList || [];
+              return `
+                <div class="bg-white border border-danger-subtle rounded-3 p-2 px-3 shadow-sm">
+                  <div class="d-flex flex-wrap justify-content-between align-items-center gap-1 mb-1">
+                    <div>
+                      <span class="badge bg-danger me-1" style="font-size:10px;">${esc(it.loaiIssue || 'Issue')}</span>
+                      <span class="small fw-bold text-dark">Ngày ${esc(it.ngay || '')}</span>
+                      ${it.soDon > 0 ? `<span class="badge bg-warning text-dark ms-1" style="font-size:10px;">${it.soDon} đơn</span>` : ''}
+                    </div>
+                    <span class="badge bg-danger-subtle text-danger border border-danger-subtle" style="font-size:10px;">${esc(it.status || 'Chờ gặp FTE')}</span>
+                  </div>
+                  <div class="small text-dark mb-1" style="font-size:11.5px; line-height:1.45;">
+                    ${esc(it.chiTiet || 'Vui lòng vô bàn điều phối gặp FTE để trao đổi & xử lý.')}
+                  </div>
+                  ${orders.length > 0 ? `
+                    <div class="small mb-1" style="user-select:none; -webkit-user-select:none;">
+                      <span class="text-muted fw-semibold" style="font-size:10.5px;">Mã đơn liên quan:</span>
+                      <div class="d-flex flex-wrap gap-1 mt-1">
+                        ${orders.slice(0, 12).map(oid => `<span class="badge bg-light text-danger border border-danger-subtle font-monospace" style="font-size:10.5px; user-select:none;">${esc(oid)}</span>`).join('')}
+                        ${orders.length > 12 ? `<span class="badge bg-secondary" style="font-size:10px;">+${orders.length - 12} đơn khác</span>` : ''}
+                      </div>
+                    </div>` : ''}
+                  ${it.noteFte ? `<div class="p-1 px-2 rounded bg-warning-subtle border border-warning-subtle small text-dark mb-2" style="font-size:11px;"><b>💬 Ghi chú từ FTE:</b> ${esc(it.noteFte)}</div>` : ''}
+                  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 pt-1 border-top">
+                    ${it.riderAckAt
+                      ? `<span class="small fw-bold text-success"><i class="bi bi-check-circle-fill me-1"></i>${esc(it.riderAckAt)} — Vui lòng vô bàn gặp FTE để hoàn tất!</span>`
+                      : `<span class="small text-danger fw-semibold"><i class="bi bi-arrow-right-circle-fill me-1"></i>Vui lòng sắp xếp vô bàn gặp FTE ngay!</span>
+                         <button type="button" class="btn btn-sm btn-danger fw-bold py-1 px-3" style="font-size:11px;" onclick="window.xacNhanDaThayGapFteRider('${safeId}', this)">
+                           🙋 Em đã thấy — Sẽ vô bàn gặp FTE
+                         </button>`}
+                  </div>
+                </div>`;
+            }).join('')}
+          </div>
+        </div>`;
+    } catch (e) {}
+  };
+
+  window.xacNhanDaThayGapFteRider = async function (issueId, btnEl) {
+    const orig = btnEl ? btnEl.innerHTML : '';
+    if (btnEl) { btnEl.disabled = true; btnEl.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Đang gửi...'; }
+    try {
+      const res = await fetch(`${api()}/rider-issues/rider-ack`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({ issueId })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.message || 'Lỗi gửi xác nhận');
+      toast(data.message || '✅ Đã xác nhận sẽ vô bàn gặp FTE!', 'success', 3500);
+      await window.taiCanhBaoGapFteChoRider(true);
+    } catch (e) {
+      toast('❌ ' + e.message, 'danger');
+      if (btnEl) { btnEl.disabled = false; btnEl.innerHTML = orig; }
+    }
+  };
+
+  // =========================================================================
+  // 11. MENU NOTE & QUẢN LÝ XỬ LÝ ISSUE RIDER (CHO FTE / ADMIN)
+  // =========================================================================
+  window._kv2IssueRiderData = null;
+
+  function ensureModalXuLyIssueRiderDOM() {
+    if (document.getElementById('modalXuLyIssueRider')) return;
+    const wrap = document.createElement('div');
+    wrap.innerHTML = `
+      <div class="modal fade" id="modalXuLyIssueRider" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-xl modal-fullscreen-md-down modal-dialog-centered modal-dialog-scrollable">
+          <div class="modal-content border-0 shadow-lg" style="border-radius:16px; overflow:hidden;">
+            <div class="modal-header text-white py-2 px-3" style="background:linear-gradient(135deg,#0f172a,#991b1b);">
+              <div>
+                <h6 class="modal-title fw-bold mb-0"><i class="bi bi-clipboard2-pulse-fill text-warning me-2"></i>NOTE &amp; QUẢN LÝ XỬ LÝ ISSUE RIDER (KV2)</h6>
+                <div class="small opacity-85" style="font-size:11px;">Ghi nhận Quét ngoài kho (chốt SPX), GHQĐ, OH nhiều, COD, Quy định • Bật/Tắt cảnh báo vô bàn gặp FTE trên App Rider</div>
+              </div>
+              <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="px-3 py-2 bg-light border-bottom">
+              <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                <div class="d-flex flex-wrap gap-1" id="issueRiderKpiBar"></div>
+                <div class="d-flex flex-wrap gap-1">
+                  <button type="button" class="btn btn-sm btn-primary fw-bold" onclick="window.toggleFormThemIssueRider()">
+                    <i class="bi bi-plus-circle-fill me-1"></i>Thêm Issue Rider mới
+                  </button>
+                  <button type="button" class="btn btn-sm btn-danger fw-bold" onclick="window.chayChotNgoaiKhoSpx()">
+                    <i class="bi bi-shield-check me-1"></i>Chốt Ngoài Kho SPX
+                  </button>
+                  <a id="lnkSheetIssueRider" href="https://docs.google.com/spreadsheets/d/1BCDLa-tnO2iFsaJXv5K5J63djVWPr89yPcLBQQjEP4Y/edit?gid=0#gid=0" target="_blank" rel="noopener" class="btn btn-sm btn-outline-success bg-white fw-bold">
+                    <i class="bi bi-file-earmark-spreadsheet-fill me-1"></i>Mở Sheet
+                  </a>
+                  <button type="button" class="btn btn-sm btn-outline-secondary bg-white fw-bold" onclick="window.taiDanhSachIssueRider(true)" title="Tải lại từ Sheet">
+                    <i class="bi bi-arrow-clockwise"></i>
+                  </button>
+                </div>
+              </div>
+
+              <!-- FORM THÊM ISSUE RIDER MỚI (THU GỌN / MỞ RỘNG) -->
+              <div id="boxFormThemIssueRider" class="d-none bg-white border border-primary rounded-3 p-3 mb-2 shadow-sm">
+                <div class="fw-bold text-primary small mb-2"><i class="bi bi-pencil-square me-1"></i>TẠO NOTE XỬ LÝ ISSUE RIDER MỚI (Lưu thẳng lên Sheet Báo Cáo)</div>
+                <div class="row g-2 small">
+                  <div class="col-6 col-md-3">
+                    <label class="form-label fw-bold mb-1">Loại Issue:</label>
+                    <select id="inpNewIssueLoai" class="form-select form-select-sm fw-semibold">
+                      <option value="Quét ngoài kho">Quét ngoài kho</option>
+                      <option value="Giữ hàng qua đêm (GHQĐ)">Giữ hàng qua đêm (GHQĐ)</option>
+                      <option value="On-Hold nhiều">On-Hold nhiều</option>
+                      <option value="Sai tuyến / Khác KV">Sai tuyến / Khác KV</option>
+                      <option value="Thiếu / Trễ COD">Thiếu / Trễ COD</option>
+                      <option value="Quy định / Thái độ">Quy định / Thái độ</option>
+                      <option value="Issue khác">Issue khác</option>
+                    </select>
+                  </div>
+                  <div class="col-6 col-md-3">
+                    <label class="form-label fw-bold mb-1">Mã Rider (tự điền tên):</label>
+                    <input type="text" id="inpNewIssueRiderId" class="form-control form-control-sm font-monospace" placeholder="VD: 141632" oninput="window.tuDongDienTenRiderIssue(this.value)">
+                  </div>
+                  <div class="col-12 col-md-4">
+                    <label class="form-label fw-bold mb-1">Họ và tên Rider:</label>
+                    <input type="text" id="inpNewIssueRiderName" class="form-control form-control-sm" placeholder="Nhập hoặc tự điền theo Mã ID..." list="dlRiderIssueSuggest">
+                    <datalist id="dlRiderIssueSuggest"></datalist>
+                  </div>
+                  <div class="col-12 col-md-2">
+                    <label class="form-label fw-bold mb-1">Ca / Quận:</label>
+                    <input type="text" id="inpNewIssueCaQuan" class="form-control form-control-sm" placeholder="COT 1 • Q.2">
+                  </div>
+                  <div class="col-12 col-md-4">
+                    <label class="form-label fw-bold mb-1">Mã đơn liên quan (nếu có):</label>
+                    <input type="text" id="inpNewIssueOrders" class="form-control form-control-sm font-monospace" placeholder="VN26..., VN26... (cách nhau dấu phẩy)">
+                  </div>
+                  <div class="col-12 col-md-4">
+                    <label class="form-label fw-bold mb-1">Mô tả sự việc / Lý do:</label>
+                    <input type="text" id="inpNewIssueChiTiet" class="form-control form-control-sm" placeholder="VD: Quét ngoài kho sau 17h30 không có transfer...">
+                  </div>
+                  <div class="col-12 col-md-4">
+                    <label class="form-label fw-bold mb-1">Note FTE xử lý:</label>
+                    <input type="text" id="inpNewIssueNoteFte" class="form-control form-control-sm" placeholder="VD: Mời vô bàn FTE đối soát lúc đầu ca...">
+                  </div>
+                </div>
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-2 pt-2 border-top">
+                  <div class="form-check form-switch mb-0">
+                    <input class="form-check-input" type="checkbox" id="chkNewIssueAlertRider" checked>
+                    <label class="form-check-label small fw-bold text-danger" for="chkNewIssueAlertRider">
+                      🔔 Hiện cảnh báo "VÔ BÀN GẶP FTE" ngay trên App của Rider này (kèm Push thông báo)
+                    </label>
+                  </div>
+                  <div class="d-flex gap-1">
+                    <button type="button" class="btn btn-sm btn-outline-secondary fw-bold" onclick="window.toggleFormThemIssueRider(false)">Hủy</button>
+                    <button type="button" class="btn btn-sm btn-success fw-bold px-3" id="btnSubmitNewIssueRider" onclick="window.luuTaoMoiIssueRider()">
+                      <i class="bi bi-check-lg me-1"></i>Lưu Issue &amp; Gửi cảnh báo
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- BỘ LỌC DANH SÁCH ISSUE -->
+              <div class="d-flex flex-wrap align-items-center gap-2">
+                <select id="selIssueFilterStatus" class="form-select form-select-sm fw-semibold" style="width:auto;" onchange="window.renderBangXuLyIssueRider()">
+                  <option value="ALL">Mọi trạng thái</option>
+                  <option value="OPEN" selected>⏳ Đang mở (Chờ gặp FTE / Đang xử lý)</option>
+                  <option value="Chờ gặp FTE">🚨 Chờ gặp FTE</option>
+                  <option value="Đang xử lý">🔄 Đang xử lý</option>
+                  <option value="DONE">✅ Đã xử lý xong / Hợp lệ</option>
+                </select>
+                <select id="selIssueFilterLoai" class="form-select form-select-sm fw-semibold" style="width:auto;" onchange="window.renderBangXuLyIssueRider()">
+                  <option value="ALL">Mọi loại Issue</option>
+                  <option value="Quét ngoài kho">Quét ngoài kho</option>
+                  <option value="Giữ hàng qua đêm (GHQĐ)">Giữ hàng qua đêm (GHQĐ)</option>
+                  <option value="On-Hold nhiều">On-Hold nhiều</option>
+                  <option value="Sai tuyến / Khác KV">Sai tuyến / Khác KV</option>
+                  <option value="Thiếu / Trễ COD">Thiếu / Trễ COD</option>
+                  <option value="Quy định / Thái độ">Quy định / Thái độ</option>
+                  <option value="Issue khác">Issue khác</option>
+                </select>
+                <input type="text" id="txtIssueFilterSearch" class="form-control form-control-sm" style="max-width:280px;" placeholder="🔍 Tìm Rider, Mã ID, Mã đơn, Note..." oninput="window.renderBangXuLyIssueRider()">
+              </div>
+            </div>
+
+            <div class="modal-body p-2 p-md-3 bg-white">
+              <div class="table-responsive border rounded-3">
+                <table class="table table-sm table-hover align-middle mb-0" style="font-size:12px;">
+                  <thead class="table-dark sticky-top">
+                    <tr>
+                      <th class="text-center" style="width:38px;">#</th>
+                      <th style="min-width:125px;">Ngày / Loại Issue</th>
+                      <th style="min-width:165px;">Rider &amp; Cảnh báo App</th>
+                      <th style="min-width:210px;">Mã đơn (bấm mở SPX) &amp; Chi tiết</th>
+                      <th style="min-width:150px;">Trạng thái &amp; Hướng xử lý</th>
+                      <th style="min-width:240px;">Note FTE xử lý</th>
+                    </tr>
+                  </thead>
+                  <tbody id="tbodyXuLyIssueRider"></tbody>
+                </table>
+              </div>
+            </div>
+            <div class="modal-footer bg-light py-2 px-3 d-flex justify-content-between align-items-center">
+              <span class="small text-muted" id="footerIssueRiderCount">Đang tải...</span>
+              <button type="button" class="btn btn-sm btn-secondary fw-bold px-4" data-bs-dismiss="modal">Đóng</button>
+            </div>
+          </div>
+        </div>
+      </div>`;
+    document.body.appendChild(wrap.firstElementChild);
+  }
+
+  window.toggleFormThemIssueRider = function (forceState) {
+    const box = document.getElementById('boxFormThemIssueRider');
+    if (!box) return;
+    const show = typeof forceState === 'boolean' ? forceState : box.classList.contains('d-none');
+    box.classList.toggle('d-none', !show);
+    if (show) {
+      const dl = document.getElementById('dlRiderIssueSuggest');
+      const rds = (typeof ridersData !== 'undefined' && Array.isArray(ridersData)) ? ridersData : (window.ridersData || []);
+      if (dl && rds.length > 0 && dl.children.length === 0) {
+        dl.innerHTML = rds.slice(0, 500).map(r => `<option value="${esc(r.name)} (${esc(r.id)})"></option>`).join('');
+      }
+    }
+  };
+
+  window.tuDongDienTenRiderIssue = function (rawId) {
+    const id = String(rawId || '').trim();
+    if (!id) return;
+    const rds = (typeof ridersData !== 'undefined' && Array.isArray(ridersData)) ? ridersData : (window.ridersData || []);
+    const hit = rds.find(r => String(r.id || '').trim() === id);
+    if (hit) {
+      const nameEl = document.getElementById('inpNewIssueRiderName');
+      const cqEl = document.getElementById('inpNewIssueCaQuan');
+      if (nameEl) nameEl.value = hit.name || '';
+      if (cqEl) cqEl.value = `${hit.ca || ''} • ${hit.quanDeli || ''}`.replace(/^\s*•\s*|\s*•\s*$/g, '');
+    }
+  };
+
+  window.luuTaoMoiIssueRider = async function () {
+    const btn = document.getElementById('btnSubmitNewIssueRider');
+    let riderId = (document.getElementById('inpNewIssueRiderId')?.value || '').trim();
+    let riderName = (document.getElementById('inpNewIssueRiderName')?.value || '').trim();
+    const mNameId = riderName.match(/^(.*)\((\d{4,10})\)\s*$/);
+    if (mNameId) {
+      riderName = mNameId[1].trim();
+      if (!riderId) riderId = mNameId[2].trim();
+    }
+    const cqRaw = (document.getElementById('inpNewIssueCaQuan')?.value || '').trim();
+    const cqParts = cqRaw.split(/[•|/-]/).map(x => x.trim()).filter(Boolean);
+    const payload = {
+      loaiIssue: document.getElementById('inpNewIssueLoai')?.value || 'Issue khác',
+      riderId,
+      riderName,
+      ca: cqParts[0] || '—',
+      quan: cqParts.slice(1).join(' - ') || '—',
+      maDonStr: (document.getElementById('inpNewIssueOrders')?.value || '').trim(),
+      chiTiet: (document.getElementById('inpNewIssueChiTiet')?.value || '').trim(),
+      noteFte: (document.getElementById('inpNewIssueNoteFte')?.value || '').trim(),
+      alertRider: Boolean(document.getElementById('chkNewIssueAlertRider')?.checked)
+    };
+    if (!payload.riderId && !payload.riderName) {
+      toast('Vui lòng nhập Mã Rider hoặc Họ tên Rider!', 'warning');
+      return;
+    }
+    const orig = btn ? btn.innerHTML : '';
+    if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Đang lưu...'; }
+    try {
+      const res = await fetch(`${api()}/rider-issues/create`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.message || 'Không lưu được Issue');
+      toast(data.message || '✅ Đã tạo Issue Rider!', 'success', 3500);
+      ['inpNewIssueRiderId', 'inpNewIssueRiderName', 'inpNewIssueCaQuan', 'inpNewIssueOrders', 'inpNewIssueChiTiet', 'inpNewIssueNoteFte'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.value = '';
+      });
+      window.toggleFormThemIssueRider(false);
+      await window.taiDanhSachIssueRider(true);
+    } catch (e) {
+      toast('❌ ' + e.message, 'danger');
+    } finally {
+      if (btn) { btn.disabled = false; btn.innerHTML = orig; }
+    }
+  };
+
+  window.capNhatBadgeIssueRiderStaff = async function () {
+    let u = window.currentUser;
+    if (!u) { try { u = JSON.parse(localStorage.getItem('KV2_LOGGED_USER') || 'null'); } catch (e) {} }
+    if (!u || String(u.role || '').toUpperCase() === 'RIDER') return;
+    try {
+      const res = await fetch(`${api()}/rider-issues/list`, { credentials: 'same-origin', cache: 'no-store' });
+      const data = await res.json();
+      if (!res.ok || !data.success) return;
+      window._kv2IssueRiderData = data;
+      const openCnt = Number(data.stats?.waiting || 0) + Number(data.stats?.processing || 0);
+      ['badgeIssueRiderOpenSb', 'badgeIssueRiderTicker', 'badgeIssueRiderMobDrawer'].forEach(id => {
+        const b = document.getElementById(id);
+        if (!b) return;
+        if (openCnt > 0) { b.innerText = openCnt; b.classList.remove('d-none'); }
+        else b.classList.add('d-none');
+      });
+    } catch (e) {}
+  };
+
+  window.moModalXuLyIssueRider = async function (filterLoai = 'ALL') {
+    ensureModalXuLyIssueRiderDOM();
+    const selLoai = document.getElementById('selIssueFilterLoai');
+    if (selLoai) selLoai.value = filterLoai || 'ALL';
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('modalXuLyIssueRider')).show();
+    await window.taiDanhSachIssueRider(true);
+  };
+
+  window.taiDanhSachIssueRider = async function (force = false) {
+    const tbody = document.getElementById('tbodyXuLyIssueRider');
+    if (tbody) tbody.innerHTML = '<tr><td colspan="6" class="text-center py-4 text-muted"><span class="spinner-border spinner-border-sm text-primary me-2"></span>Đang tải danh sách Issue Rider từ Sheet...</td></tr>';
+    try {
+      const res = await fetch(`${api()}/rider-issues/list${force ? '?force=1&_t=' + Date.now() : ''}`, {
+        credentials: 'same-origin',
+        cache: 'no-store'
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.message || 'Lỗi tải dữ liệu');
+      window._kv2IssueRiderData = data;
+      const lnk = document.getElementById('lnkSheetIssueRider');
+      if (lnk && data.sheetUrl) lnk.href = data.sheetUrl;
+      const openCnt = Number(data.stats?.waiting || 0) + Number(data.stats?.processing || 0);
+      ['badgeIssueRiderOpenSb', 'badgeIssueRiderTicker', 'badgeIssueRiderMobDrawer'].forEach(id => {
+        const b = document.getElementById(id);
+        if (!b) return;
+        if (openCnt > 0) { b.innerText = openCnt; b.classList.remove('d-none'); }
+        else b.classList.add('d-none');
+      });
+      window.renderBangXuLyIssueRider();
+    } catch (e) {
+      if (tbody) tbody.innerHTML = `<tr><td colspan="6" class="text-center py-4 text-danger fw-bold">❌ ${esc(e.message)}</td></tr>`;
+    }
+  };
+
+  window.renderBangXuLyIssueRider = function () {
+    const d = window._kv2IssueRiderData;
+    const tbody = document.getElementById('tbodyXuLyIssueRider');
+    const kpiBar = document.getElementById('issueRiderKpiBar');
+    const footer = document.getElementById('footerIssueRiderCount');
+    if (!d || !tbody) return;
+
+    const st = d.stats || {};
+    if (kpiBar) {
+      kpiBar.innerHTML = `
+        <span class="badge bg-dark py-1 px-2">Tổng: ${st.total || 0}</span>
+        <span class="badge bg-danger py-1 px-2">🚨 Chờ gặp FTE: ${st.waiting || 0}</span>
+        <span class="badge bg-warning text-dark py-1 px-2">🔄 Đang xử lý: ${st.processing || 0}</span>
+        <span class="badge bg-success py-1 px-2">✅ Đã xong: ${st.done || 0}</span>
+        <span class="badge bg-primary py-1 px-2">🔔 Đang báo App RD: ${st.alertingRider || 0}</span>`;
+    }
+
+    const fStatus = document.getElementById('selIssueFilterStatus')?.value || 'ALL';
+    const fLoai = document.getElementById('selIssueFilterLoai')?.value || 'ALL';
+    const kw = (document.getElementById('txtIssueFilterSearch')?.value || '').trim().toLowerCase();
+
+    const filtered = (d.items || []).filter(it => {
+      const isClosed = it.status === 'Đã xử lý xong' || it.status === 'Bỏ qua / Hợp lệ';
+      if (fStatus === 'OPEN' && isClosed) return false;
+      if (fStatus === 'DONE' && !isClosed) return false;
+      if (fStatus !== 'ALL' && fStatus !== 'OPEN' && fStatus !== 'DONE' && it.status !== fStatus) return false;
+      if (fLoai !== 'ALL' && it.loaiIssue !== fLoai) return false;
+      if (kw && !`${it.riderId} ${it.riderName} ${it.loaiIssue} ${it.maDonStr} ${it.chiTiet} ${it.noteFte} ${it.quan}`.toLowerCase().includes(kw)) return false;
+      return true;
+    });
+
+    if (footer) footer.innerText = `Hiển thị ${filtered.length} / ${(d.items || []).length} trường hợp Issue Rider (Tab ${d.tabName || 'XU_LY_ISSUE_RIDER'})`;
+    if (filtered.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="6" class="text-center py-4 text-muted">Không có trường hợp Issue Rider nào khớp bộ lọc.</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = filtered.slice(0, 250).map((it, idx) => {
+      const safeId = esc(it.issueId).replace(/'/g, "\\'");
+      const isClosed = it.status === 'Đã xử lý xong' || it.status === 'Bỏ qua / Hợp lệ';
+      const orders = it.maDonList || [];
+      const orderLinks = orders.slice(0, 8).map(oid =>
+        `<a href="${esc(window.kv2SpxOrderDetailUrl(oid))}" target="_blank" rel="noopener" class="badge bg-primary-subtle text-primary border border-primary-subtle font-monospace text-decoration-none me-1 mb-1" title="Mở chi tiết đơn ${esc(oid)} trên SPX">${esc(oid)} <i class="bi bi-box-arrow-up-right" style="font-size:9px;"></i></a>`
+      ).join('') + (orders.length > 8 ? `<span class="badge bg-secondary">+${orders.length - 8} đơn</span>` : '');
+
+      const stSelId = `issSt_${idx}`;
+      const outSelId = `issOut_${idx}`;
+      const noteInpId = `issNote_${idx}`;
+      const alertChkId = `issAlert_${idx}`;
+
+      const outcomes = ['', 'Đã nhắc nhở trực tiếp', 'Yêu cầu giải trình', 'Lập biên bản vi phạm', 'Xác minh hợp lệ / Chuyển đơn', 'Khác'];
+      const statuses = ['Chờ gặp FTE', 'Đang xử lý', 'Đã xử lý xong', 'Bỏ qua / Hợp lệ'];
+
+      return `
+        <tr class="${isClosed ? 'table-success bg-opacity-25' : (it.alertRider ? 'table-danger bg-opacity-10' : '')}">
+          <td class="text-center text-muted small">${idx + 1}</td>
+          <td>
+            <div class="fw-bold text-dark">${esc(it.ngay)} <span class="text-muted font-monospace small">${esc(it.gioTao)}</span></div>
+            <span class="badge ${it.loaiIssue === 'Quét ngoài kho' ? 'bg-danger' : 'bg-warning text-dark'} mt-1">${esc(it.loaiIssue)}</span>
+          </td>
+          <td>
+            <div class="fw-bold text-dark">${esc(it.riderName)}</div>
+            <div class="small font-monospace text-primary">${esc(it.riderId)} • <span class="text-secondary">${esc(it.ca)} • ${esc(it.quan)}</span></div>
+            <div class="form-check form-switch mt-1 mb-0">
+              <input class="form-check-input" type="checkbox" id="${alertChkId}" ${it.alertRider ? 'checked' : ''} ${isClosed ? 'disabled' : ''}>
+              <label class="form-check-label small fw-bold ${it.alertRider ? 'text-danger' : 'text-muted'}" for="${alertChkId}" style="font-size:10.5px;">
+                ${it.alertRider ? '🔔 Đang báo gặp FTE' : '🔕 Đã tắt cảnh báo'}
+              </label>
+            </div>
+            ${it.riderAckAt ? `<div class="badge bg-success-subtle text-success border border-success-subtle mt-1 text-wrap text-start" style="font-size:9.5px;">🙋 ${esc(it.riderAckAt)}</div>` : ''}
+          </td>
+          <td>
+            ${orderLinks ? `<div class="mb-1">${orderLinks}</div>` : ''}
+            <div class="small text-secondary" style="line-height:1.35;">${esc(it.chiTiet || '—')}</div>
+          </td>
+          <td>
+            <select id="${stSelId}" class="form-select form-select-sm fw-bold mb-1" style="font-size:11px;">
+              ${statuses.map(s => `<option value="${esc(s)}" ${it.status === s ? 'selected' : ''}>${esc(s)}</option>`).join('')}
+            </select>
+            <select id="${outSelId}" class="form-select form-select-sm" style="font-size:11px;">
+              ${outcomes.map(o => `<option value="${esc(o)}" ${it.outcome === o ? 'selected' : ''}>${o ? esc(o) : '— Hướng xử lý —'}</option>`).join('')}
+            </select>
+          </td>
+          <td>
+            <div class="input-group input-group-sm">
+              <input type="text" id="${noteInpId}" class="form-control form-control-sm" value="${esc(it.noteFte)}" placeholder="Nhập note xử lý FTE..." onkeydown="if(event.key==='Enter'){ event.preventDefault(); window.luuCapNhatIssueRider('${safeId}','${stSelId}','${outSelId}','${noteInpId}','${alertChkId}',this.nextElementSibling); }">
+              <button type="button" class="btn btn-primary fw-bold" title="Lưu lên Sheet XU_LY_ISSUE_RIDER" onclick="window.luuCapNhatIssueRider('${safeId}','${stSelId}','${outSelId}','${noteInpId}','${alertChkId}',this)">
+                <i class="bi bi-floppy-fill"></i>
+              </button>
+            </div>
+            ${it.updatedBy ? `<div class="text-muted mt-1" style="font-size:10px;"><i class="bi bi-person-check me-1"></i>${esc(it.updatedBy)} • ${esc(it.updatedAt || '')}</div>` : ''}
+          </td>
+        </tr>`;
+    }).join('');
+  };
+
+  window.luuCapNhatIssueRider = async function (issueId, stSelId, outSelId, noteInpId, alertChkId, btnEl) {
+    const status = document.getElementById(stSelId)?.value || 'Chờ gặp FTE';
+    const outcome = document.getElementById(outSelId)?.value || '';
+    const noteFte = (document.getElementById(noteInpId)?.value || '').trim();
+    const alertRider = Boolean(document.getElementById(alertChkId)?.checked);
+
+    const orig = btnEl ? btnEl.innerHTML : '';
+    if (btnEl) { btnEl.disabled = true; btnEl.innerHTML = '<span class="spinner-border spinner-border-sm"></span>'; }
+    try {
+      const res = await fetch(`${api()}/rider-issues/update`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({ issueId, status, outcome, noteFte, alertRider })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.message || 'Lỗi lưu Issue');
+      toast(data.message || '✅ Đã lưu xử lý Issue Rider!', 'success');
+      await window.taiDanhSachIssueRider(true);
+    } catch (e) {
+      toast('❌ ' + e.message, 'danger');
+      if (btnEl) { btnEl.disabled = false; btnEl.innerHTML = orig; }
+    }
+  };
 
   // Khởi chạy watcher nhắc Pending Attempt (mỗi 25s) + hỗ trợ deep-link từ Push Notification (?open=...)
   setTimeout(() => {

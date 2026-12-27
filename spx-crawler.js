@@ -6,6 +6,7 @@
 
 const SPX_TRACKING_SEARCH_URL = 'https://spx.shopee.vn/api/fleet_order/order/tracking_list/search';
 const SPX_DISPLAY_STATUS_URL = 'https://spx.shopee.vn/api/fleet_order/admin/order/display_status_list?scenes=1,2';
+const SPX_ORDER_TRACKING_INFO_URL = 'https://spx.shopee.vn/api/fleet_order/order/detail/tracking_info';
 const DEFAULT_STATION_ID = '4232'; // 52-HCM SDD-01 Hub
 const DEFAULT_STATION_NAME = '52-HCM SDD-01 Hub';
 
@@ -27,6 +28,7 @@ const DEFAULT_STATUS_MAP = {
   '43': 'FMHub_Packing',
   '44': 'FMHub_Packed',
   '45': 'FMHub_Transporting',
+  '137': 'LMHub_Delivery_transfer',
   '210': 'LMHub_Packing',
   '211': 'LMHub_Packed',
   '212': 'LMHub_Transporting',
@@ -795,6 +797,168 @@ async function recheckOrdersByIds({ sheets, spreadsheetId, orderIds, stationIdOv
   };
 }
 
+// =========================================================================
+// KIỂM TRA LOG LMHub_Delivery_transfer (STATUS 137) ĐỂ CHỐT QUÉT NGOÀI KHO
+// =========================================================================
+function flattenTrackingNodes(nodes, out = []) {
+  if (!Array.isArray(nodes)) return out;
+  for (const ev of nodes) {
+    if (!ev || typeof ev !== 'object') continue;
+    out.push(ev);
+    if (Array.isArray(ev.children) && ev.children.length > 0) flattenTrackingNodes(ev.children, out);
+    if (Array.isArray(ev.event_children) && ev.event_children.length > 0) flattenTrackingNodes(ev.event_children, out);
+  }
+  return out;
+}
+
+function inspectTrackingListForDeliveryTransfer(trackingList, statusMap = DEFAULT_STATUS_MAP) {
+  const flat = flattenTrackingNodes(trackingList, []);
+  let hasDeliveryTransfer = false;
+  let transferEvent = null;
+  let firstDeliveringEvent = null;
+
+  for (const ev of flat) {
+    const stNum = Number(ev.status);
+    const stName = String((statusMap && statusMap[String(ev.status)]) || DEFAULT_STATUS_MAP[String(ev.status)] || ev.status_name || ev.tracking_name || '').trim();
+    const msg = String(ev.message || '').trim();
+    const stLower = stName.toLowerCase();
+    const msgLower = msg.toLowerCase();
+
+    if (stNum === 2 || stLower === 'delivering') {
+      if (!firstDeliveringEvent || (Number(ev.timestamp || 0) > 0 && Number(ev.timestamp || 0) < Number(firstDeliveringEvent.timestamp || Infinity))) {
+        firstDeliveringEvent = ev;
+      }
+    }
+
+    const isTransfer = stNum === 137
+      || stLower.includes('delivery_transfer')
+      || stLower.includes('delivery transfer')
+      || msgLower.includes('parcel transfer from');
+
+    if (isTransfer) {
+      hasDeliveryTransfer = true;
+      if (!transferEvent || Number(ev.timestamp || 0) >= Number(transferEvent.timestamp || 0)) {
+        transferEvent = ev;
+      }
+    }
+  }
+
+  return {
+    hasDeliveryTransfer,
+    transferTime: transferEvent ? formatTsVN(transferEvent.timestamp) : '',
+    transferOperator: transferEvent ? String(transferEvent.operator || '').trim() : '',
+    transferMessage: transferEvent ? String(transferEvent.message || '').trim() : '',
+    firstDeliveringTime: firstDeliveringEvent ? formatTsVN(firstDeliveringEvent.timestamp) : '',
+    firstDeliveringOperator: firstDeliveringEvent ? String(firstDeliveringEvent.operator || '').trim() : '',
+    eventCount: flat.length
+  };
+}
+
+async function fetchOrderTrackingInfoSpx(orderId, headers, maxRetries = 5) {
+  const sid = String(orderId || '').trim();
+  const url = `${SPX_ORDER_TRACKING_INFO_URL}?shipment_id=${encodeURIComponent(sid)}`;
+  let lastErr = 'Lỗi tra cứu tracking_info SPX';
+
+  for (let attempt = 0; attempt < maxRetries; attempt++) {
+    await reserveSpxSlot(180);
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 25000);
+      let resp;
+      try {
+        resp = await fetch(url, { method: 'GET', headers, signal: controller.signal });
+      } finally {
+        clearTimeout(timer);
+      }
+
+      const rawText = await resp.text();
+      let json = null;
+      try { json = JSON.parse(rawText); } catch (e) {}
+
+      if (isRateLimitSpx(resp.status, json)) {
+        lastErr = `SPX giới hạn tần suất (HTTP ${resp.status})`;
+        backoffSpxPacer(1000);
+        await sleep(Math.min(700 * Math.pow(1.4, attempt), 6000) + Math.floor(Math.random() * 250));
+        continue;
+      }
+      if (isAuthExpiredSpx(resp.status, json)) {
+        const err = new Error('Cookie SPX trong RAW COOKIE đã hết hạn — hãy cập nhật Cookie mới để chốt log LMHub_Delivery_transfer!');
+        err.code = 'COOKIE_EXPIRED';
+        throw err;
+      }
+      if (resp.status === 200 && json && (json.retcode === 0 || (json.retcode === undefined && json.code === 0))) {
+        return json.data || {};
+      }
+      lastErr = `SPX tracking_info lỗi HTTP ${resp.status}: ${json?.message || json?.msg || ''}`;
+    } catch (e) {
+      if (e && e.code === 'COOKIE_EXPIRED') throw e;
+      lastErr = e.name === 'AbortError' ? 'Timeout tracking_info (25s)' : (e.message || String(e));
+    }
+    await sleep(Math.min(600 * (attempt + 1), 3000));
+  }
+  const err = new Error(lastErr);
+  err.code = 'SPX_TRACKING_INFO_FAILED';
+  throw err;
+}
+
+async function checkDeliveryTransferForOrders(sheets, spreadsheetId, orderIds, opts = {}) {
+  const uniqueIds = Array.from(new Set((orderIds || []).map(x => String(x || '').trim()).filter(Boolean)));
+  const vn = getNowVNFormatted();
+  if (uniqueIds.length === 0) {
+    return { checkedAt: vn.fullTime, total: 0, withTransferCount: 0, withoutTransferCount: 0, errorCount: 0, results: {} };
+  }
+
+  const creds = await readSpxCredentialsFromSheet(sheets, spreadsheetId);
+  const headers = buildSpxHeaders(creds.cookie, creds.csrfToken);
+  const statusMap = await fetchStatusMapSpx(headers);
+  const concurrency = Math.max(1, Math.min(Number(opts.concurrency || 4), 6));
+  const results = {};
+  let withTransferCount = 0;
+  let withoutTransferCount = 0;
+  let errorCount = 0;
+
+  for (let i = 0; i < uniqueIds.length; i += concurrency) {
+    const chunk = uniqueIds.slice(i, i + concurrency);
+    await Promise.all(chunk.map(async (sid) => {
+      try {
+        const data = await fetchOrderTrackingInfoSpx(sid, headers, 5);
+        const list = Array.isArray(data.tracking_list) ? data.tracking_list : [];
+        const info = inspectTrackingListForDeliveryTransfer(list, statusMap);
+        results[sid] = {
+          orderId: sid,
+          checkedAt: vn.fullTime,
+          ...info,
+          error: ''
+        };
+        if (info.hasDeliveryTransfer) withTransferCount++;
+        else withoutTransferCount++;
+      } catch (e) {
+        if (e && e.code === 'COOKIE_EXPIRED') throw e;
+        errorCount++;
+        results[sid] = {
+          orderId: sid,
+          checkedAt: vn.fullTime,
+          hasDeliveryTransfer: null,
+          transferTime: '',
+          transferOperator: '',
+          firstDeliveringTime: '',
+          firstDeliveringOperator: '',
+          error: e.message || 'Lỗi tra cứu'
+        };
+      }
+    }));
+  }
+
+  return {
+    checkedAt: vn.fullTime,
+    total: uniqueIds.length,
+    withTransferCount,
+    withoutTransferCount,
+    errorCount,
+    results
+  };
+}
+
 module.exports = {
   DEFAULT_STATION_ID,
   DEFAULT_STATION_NAME,
@@ -808,6 +972,8 @@ module.exports = {
   ONHOLD_REASON_MAP,
   decodeOnHoldReasonVN,
   isOrderAtTargetStation,
+  inspectTrackingListForDeliveryTransfer,
+  checkDeliveryTransferForOrders,
   getNowVNFormatted,
   crawlFull52ByStatuses,
   crawlGhqdOrders,

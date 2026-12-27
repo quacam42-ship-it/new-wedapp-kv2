@@ -1774,9 +1774,17 @@ window.renderBangCanhBaoPerfLive = function() {
           ${mkSubChip('COT1', `COT 1 >13h30 (${nk.tongDonCot1 || 0} đơn)`)}
           ${mkSubChip('COT2', `COT 2 >17h30 (${nk.tongDonCot2 || 0} đơn)`)}
         </div>
-        <button type="button" class="btn btn-xs btn-outline-danger fw-bold py-1 px-2" style="font-size:11px;" onclick="window.xemChiTietDonPerformance('ALL', 'TẤT CẢ ĐƠN QUÉT NGOÀI KHO (TRỄ COT)', 'NGOAI_KHO')">
-          <i class="bi bi-list-ul me-1"></i>Xem tất cả ${nk.tongDon || 0} mã đơn ngoài kho
-        </button>
+        <div class="d-flex flex-wrap align-items-center gap-1">
+          <button type="button" class="btn btn-xs btn-success fw-bold py-1 px-2 shadow-sm" style="font-size:11px;" onclick="window.chayChotNgoaiKhoSpx && window.chayChotNgoaiKhoSpx()" title="Kiểm tra log LMHub_Delivery_transfer trên SPX — đơn không có transfer sẽ tự ghi Sheet Báo Cáo &amp; bật cảnh báo Rider vô bàn gặp FTE">
+            <i class="bi bi-shield-check me-1"></i>Chốt Ngoài Kho (Check Transfer)
+          </button>
+          <button type="button" class="btn btn-xs btn-outline-primary bg-white fw-bold py-1 px-2" style="font-size:11px;" onclick="window.moModalXuLyIssueRider && window.moModalXuLyIssueRider('Quét ngoài kho')">
+            <i class="bi bi-clipboard2-pulse-fill text-danger me-1"></i>Note Issue RD
+          </button>
+          <button type="button" class="btn btn-xs btn-outline-danger fw-bold py-1 px-2" style="font-size:11px;" onclick="window.xemChiTietDonPerformance('ALL', 'TẤT CẢ ĐƠN QUÉT NGOÀI KHO (TRỄ COT)', 'NGOAI_KHO')">
+            <i class="bi bi-list-ul me-1"></i>Xem tất cả ${nk.tongDon || 0} mã đơn ngoài kho
+          </button>
+        </div>
       </div>`;
 
     if (rows.length === 0) {
@@ -2570,12 +2578,17 @@ window.xemMaDonViPhamDaLuu = function(idx) {
       <table class="table table-sm table-hover align-middle mb-0" style="font-size:12.5px;">
         <thead class="table-dark sticky-top"><tr><th class="text-center" style="width:45px;">#</th><th>Mã Đơn (Shipment ID)</th><th>Lý do OH / Giờ quét chi tiết</th></tr></thead>
         <tbody>
-          ${orders.map((sid, i) => `
+          ${orders.map((sid, i) => {
+            const spxHref = typeof window.kv2SpxOrderDetailUrl === 'function'
+              ? window.kv2SpxOrderDetailUrl(sid)
+              : `https://spx.shopee.vn/#/orderDetail/${encodeURIComponent(sid)}/order_info?originUrl=%2ForderTracking&module=am_hubDeliveryManagement&stationType=AM_HUB`;
+            return `
             <tr>
               <td class="text-center text-muted">${i + 1}</td>
-              <td class="font-monospace fw-bold text-primary">${escPerfHtml(sid)}</td>
+              <td class="font-monospace fw-bold text-primary"><a href="${escPerfHtml(spxHref)}" target="_blank" rel="noopener" class="text-decoration-none" title="Mở thẳng trang chi tiết đơn ${escPerfHtml(sid)} trên SPX">${escPerfHtml(sid)} <i class="bi bi-box-arrow-up-right" style="font-size:10px;"></i></a></td>
               <td class="small text-danger fw-semibold">${escPerfHtml(detailMap[sid] || '—')}</td>
-            </tr>`).join('')}
+            </tr>`;
+          }).join('')}
         </tbody>
       </table>
     </div>`;
@@ -2803,14 +2816,29 @@ window.veBangDonTrongModalPerf = function() {
       : (o.statusBucket === 'DELIVERING' ? '<span class="badge bg-warning text-dark">Delivering</span>' : `<span class="badge bg-danger">${o.rawStatus || 'On-Hold'}</span>`);
     const loaiBadge = `<span class="badge ${o.loaiHang === 'MP' ? 'bg-success-subtle text-success border border-success-subtle' : 'bg-secondary-subtle text-secondary border'}">${o.loaiHang}</span>${isHv ? ' <span class="badge bg-danger text-white">HV</span>' : ''}`;
     const timeStr = o.statusBucket === 'ON_HOLD' ? (o.onHoldTime || o.deliveringTime || o.receivedTime) : (o.deliveringTime || o.receivedTime);
-    const nkFlagHtml = o.isNgoaiKho
-      ? `<div class="mt-1"><span class="badge bg-warning text-dark border border-danger" style="font-size:0.64rem;">⚠️ ${escPerfHtml(o.ngoaiKhoRule || 'Ngoài kho')}</span></div>`
+    const tc = o.transferCheck || null;
+    const transferBadgeHtml = tc
+      ? (tc.hasDeliveryTransfer === true
+          ? `<div class="mt-1"><span class="badge bg-success text-white" style="font-size:0.64rem;" title="Chuyển đơn lúc ${escPerfHtml(tc.transferTime || '')}">✅ Có LMHub_Delivery_transfer</span></div>`
+          : (tc.hasDeliveryTransfer === false
+              ? `<div class="mt-1"><span class="badge bg-danger text-white" style="font-size:0.64rem;">🚨 KHÔNG có Transfer — Vi phạm thật</span></div>`
+              : ''))
       : '';
+    const nkFlagHtml = o.isNgoaiKho
+      ? `<div class="mt-1"><span class="badge bg-warning text-dark border border-danger" style="font-size:0.64rem;">⚠️ ${escPerfHtml(o.ngoaiKhoRule || 'Ngoài kho')}</span></div>${transferBadgeHtml}`
+      : transferBadgeHtml;
+    const spxOrderUrl = typeof window.kv2SpxOrderDetailUrl === 'function'
+      ? window.kv2SpxOrderDetailUrl(o.shipmentId)
+      : `https://spx.shopee.vn/#/orderDetail/${encodeURIComponent(o.shipmentId || '')}/order_info?originUrl=%2ForderTracking&module=am_hubDeliveryManagement&stationType=AM_HUB`;
+    const isStaffViewer = String(window.currentUser?.role || '').toUpperCase() !== 'RIDER';
+    const orderIdCellHtml = isStaffViewer && o.shipmentId
+      ? `<a href="${escPerfHtml(spxOrderUrl)}" target="_blank" rel="noopener" class="text-decoration-none ${o.statusBucket === 'ON_HOLD' ? 'text-danger' : 'text-primary'}" title="Mở thẳng trang chi tiết đơn ${escPerfHtml(o.shipmentId)} trên SPX">${escPerfHtml(o.shipmentId)} <i class="bi bi-box-arrow-up-right" style="font-size:10px;"></i></a>`
+      : escPerfHtml(o.shipmentId);
 
     html += `
-      <tr class="${o.isNgoaiKho ? 'table-danger' : (isHv ? 'table-warning' : '')}">
+      <tr class="${tc && tc.hasDeliveryTransfer === true ? 'table-success bg-opacity-25' : (o.isNgoaiKho ? 'table-danger' : (isHv ? 'table-warning' : ''))}">
         <td class="text-muted small">${idx + 1}</td>
-        <td class="font-monospace fw-bold ${o.statusBucket === 'ON_HOLD' ? 'text-danger' : 'text-primary'}">${o.shipmentId}</td>
+        <td class="font-monospace fw-bold ${o.statusBucket === 'ON_HOLD' ? 'text-danger' : 'text-primary'}">${orderIdCellHtml}</td>
         <td>${stBadge}</td>
         <td>${loaiBadge}</td>
         <td class="font-monospace small">${o.zoneId || '—'}</td>

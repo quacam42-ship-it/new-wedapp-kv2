@@ -2006,6 +2006,10 @@
    <button class="menu-btn" id="btn-ghqd22h" onclick="window.moModalGhqd22h()" title="Theo dõi Giữ Hàng Qua Đêm 22h (DATA GHQĐ) + Recheck SPX + Note FTE">
      <i class="bi bi-moon-stars-fill text-warning"></i> <span class="kv2-sb-text">GHQĐ 22h</span>
    </button>
+   <button class="menu-btn" id="btn-xuLyIssueRider" onclick="window.moModalXuLyIssueRider()" title="Note &amp; Xử lý Issue Rider (Quét ngoài kho chốt SPX, GHQĐ, Vi phạm &amp; Báo Rider vô bàn gặp FTE)">
+     <i class="bi bi-clipboard2-pulse-fill text-danger"></i> <span class="kv2-sb-text">Xử Lý Issue RD</span>
+     <span class="badge rounded-pill bg-danger ms-auto d-none" id="badgeIssueRiderOpenSb" style="font-size:10px;">0</span>
+   </button>
 
         <!-- HỘP QUẢN TRỊ SUPER ADMIN HIỆN THẲNG NGOÀI SIDEBAR TRÁI (CHỈ SUPER ADMIN THẤY, ẨN HOÀN TOÀN VỚI FTE & RIDER) -->
         <div id="sidebarSuperAdminSection" style="display:none; width:100%;">
@@ -2190,6 +2194,10 @@
         <i class="bi bi-speedometer2 text-primary"></i>Nhân sự: <b class="font-monospace text-primary" id="tkKpiNhanSu">—</b>
       </span>
       <div class="d-flex align-items-center gap-1 ms-auto flex-wrap">
+        <button type="button" class="btn btn-xs btn-outline-danger bg-white py-0 px-2 fw-bold position-relative" style="font-size:0.7rem;" onclick="window.moModalXuLyIssueRider()" title="Note &amp; Quản lý xử lý Issue Rider (Quét ngoài kho, GHQĐ, Báo vô bàn gặp FTE)">
+          <i class="bi bi-clipboard2-pulse-fill me-1"></i>Issue RD
+          <span class="badge rounded-pill bg-danger ms-1 d-none" id="badgeIssueRiderTicker" style="font-size:9px;">0</span>
+        </button>
         <button type="button" class="btn btn-xs btn-outline-primary bg-white py-0 px-2 fw-bold position-relative" style="font-size:0.7rem;" onclick="window.moModalQuanLyBangTin()" title="Ghim bản tin đầu ca &amp; theo dõi Rider đã đọc">
           <i class="bi bi-megaphone-fill me-1"></i>Bảng tin
           <span class="badge rounded-pill bg-primary ms-1 d-none" id="badgeBroadcastActiveCount" style="font-size:9px;">0</span>
@@ -3526,6 +3534,9 @@
               <!-- TỰ ĐỘNG NHẮC RIDER ĐĂNG KÝ LỊCH OFF TUẦN SAU NẾU CHƯA ĐĂNG KÝ -->
               <div id="alertNhacDkOffTuanRider" class="d-none"></div>
 
+              <!-- CẢNH BÁO RIDER VÔ BÀN GẶP FTE XỬ LÝ ISSUE (QUÉT NGOÀI KHO CHỐT SPX / ISSUE VẬN HÀNH) -->
+              <div id="boxCanhBaoGapFteRider" class="d-none"></div>
+
               <!-- Ô CẢNH BÁO GIỮ HÀNG QUA ĐÊM (GHQĐ) + GIẢI TRÌNH LÊN WEB -->
               <div id="boxCanhBaoGhqdRider" class="d-none"></div>
 
@@ -3893,6 +3904,12 @@
               <div class="col-6">
                 <button type="button" class="btn btn-sm btn-success fw-bold w-100 py-2 shadow-sm" data-bs-dismiss="modal" onclick="window.moModalBaoCaoGiaoCaZalo()">
                   <i class="bi bi-clipboard2-data-fill me-1"></i>Báo cáo Zalo
+                </button>
+              </div>
+              <div class="col-12">
+                <button type="button" class="btn btn-sm btn-danger fw-bold w-100 py-2 shadow-sm d-flex align-items-center justify-content-center gap-2" data-bs-dismiss="modal" onclick="window.moModalXuLyIssueRider()">
+                  <i class="bi bi-clipboard2-pulse-fill text-warning"></i><span>📝 Note &amp; Xử Lý Issue Rider (Gặp FTE)</span>
+                  <span class="badge rounded-pill bg-warning text-dark d-none" id="badgeIssueRiderMobDrawer">0</span>
                 </button>
               </div>
               <div class="col-12">
@@ -5512,11 +5529,11 @@
   <script src="/js/lich-off.js?v=20261225a"></script>
   <script src="/js/thong-tin-rider.js?v=20261225a"></script>
   <script src="/js/profile_rider.js?v=20261226f"></script>
-  <script src="/js/performance_rider.js?v=20261222a"></script>
+  <script src="/js/performance_rider.js?v=20261227a"></script>
   <script src="/js/tv-dashboard.js?v=20261221o"></script>
   <script src="/js/doi-des.js?v=20261225a"></script>
   <script src="/js/lich-xe.js?v=20261225a"></script>
-  <script src="/js/kv2-smart-ops.js?v=20261226e"></script>
+  <script src="/js/kv2-smart-ops.js?v=20261227a"></script>
   <script src="/js/rider-off-hub.js?v=20261227a"></script>
   <script src="/js/kv2-onboarding.js?v=20261227c"></script>
 
@@ -7218,6 +7235,7 @@ let currentModalAllOrders = [];
         return;
       }
 
+      const isStaffModalView = String(window.currentUser?.role || '').toUpperCase() !== 'RIDER';
       let html = '';
       donList.forEach((don, idx) => {
         const isHv = (don.isHv || '').toLowerCase() === 'yes';
@@ -7225,11 +7243,17 @@ let currentModalAllOrders = [];
         const badgeLoai = isMp
           ? '<span class="badge bg-success-subtle text-success border border-success-subtle fw-bold">MP</span>'
           : '<span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle fw-bold">WH</span>';
+        const spxLink = typeof window.kv2SpxOrderDetailUrl === 'function'
+          ? window.kv2SpxOrderDetailUrl(don.shipmentId)
+          : `https://spx.shopee.vn/#/orderDetail/${encodeURIComponent(don.shipmentId || '')}/order_info?originUrl=%2ForderTracking&module=am_hubDeliveryManagement&stationType=AM_HUB`;
+        const shipHtml = isStaffModalView && don.shipmentId
+          ? `<a href="${spxLink}" target="_blank" rel="noopener" class="text-decoration-none ${isHv ? 'text-danger' : 'text-primary'}" title="Mở thẳng trang chi tiết đơn ${don.shipmentId} trên SPX">${don.shipmentId} <i class="bi bi-box-arrow-up-right" style="font-size:10px;"></i></a>`
+          : don.shipmentId;
 
         html += `
           <tr class="${isHv ? 'table-warning' : ''}">
             <td class="text-center text-muted small">${idx + 1}</td>
-            <td class="text-start font-monospace fw-bold ${isHv ? 'text-danger' : 'text-primary'}">${don.shipmentId}</td>
+            <td class="text-start font-monospace fw-bold ${isHv ? 'text-danger' : 'text-primary'}">${shipHtml}</td>
             <td class="text-center">${badgeLoai}</td>
             <td class="text-center small font-monospace fw-semibold text-secondary">${don.zoneId || '—'}</td>
             <td class="text-center">${isHv ? '<span class="badge bg-danger text-white fw-bold">HV</span>' : '<span class="text-muted small">No</span>'}</td>
@@ -8790,6 +8814,7 @@ let currentUser = null;
         if (typeof window.taiVaCapNhatTheOffDotXuat === 'function') window.taiVaCapNhatTheOffDotXuat();
         if (typeof window.taiSucKhoeRiderSom === 'function') window.taiSucKhoeRiderSom(false);
         if (typeof window.capNhatBadgeSmartOpsStaff === 'function') window.capNhatBadgeSmartOpsStaff();
+        if (typeof window.capNhatBadgeIssueRiderStaff === 'function') window.capNhatBadgeIssueRiderStaff();
         khoiTaoAdminControlCenter(true);
         tuDongDongBoPushNeuDaCapQuyen(user);
         setTimeout(() => { if (typeof window.moTourHuongDanLanDau === 'function') window.moTourHuongDanLanDau('FTE', false); }, 750);
@@ -8851,6 +8876,7 @@ let currentUser = null;
         if (typeof window.checkThongBaoRider === 'function') window.checkThongBaoRider(user.id);
         if (typeof window.khoiTaoThanhDemoRider === 'function') window.khoiTaoThanhDemoRider(user);
         if (typeof window.taiBangTinChoRider === 'function') window.taiBangTinChoRider(false);
+        if (typeof window.taiCanhBaoGapFteChoRider === 'function') window.taiCanhBaoGapFteChoRider(false);
         if (typeof window.taiCanhBaoGhqdChoRider === 'function') window.taiCanhBaoGhqdChoRider(false);
         if (typeof window.taiDoiOffHaiBenChoRider === 'function') window.taiDoiOffHaiBenChoRider(false);
         khoiTaoAdminControlCenter(false);
@@ -8885,6 +8911,7 @@ let currentUser = null;
         if (typeof window.taiVaCapNhatTheOffDotXuat === 'function') window.taiVaCapNhatTheOffDotXuat();
         if (typeof window.taiSucKhoeRiderSom === 'function') window.taiSucKhoeRiderSom(false);
         if (typeof window.capNhatBadgeSmartOpsStaff === 'function') window.capNhatBadgeSmartOpsStaff();
+        if (typeof window.capNhatBadgeIssueRiderStaff === 'function') window.capNhatBadgeIssueRiderStaff();
         khoiTaoAdminControlCenter(true);
         setTimeout(() => { if (typeof window.moTourHuongDanLanDau === 'function') window.moTourHuongDanLanDau('FTE', false); }, 750);
       }
@@ -10961,7 +10988,10 @@ loadTodayBackupDeliAssignments().then(() => veKhungAnhBaoCaoPending());
                   ${item.zoneId ? `<span class="badge bg-light text-secondary border font-monospace" style="font-size:0.67rem;">Zone: ${item.zoneId}</span>` : ''}
                   ${String(window.currentUser?.role || '').toUpperCase() !== 'RIDER' ? `<button type="button" class="btn btn-xs btn-outline-secondary py-0 px-1 btn-copy-shipment-staff-only" style="font-size:0.66rem;" onclick="copyMaDonHvPreview('${safeBaseId}', event)">
                     <i class="bi bi-clipboard"></i> Copy mã
-                  </button>` : ''}
+                  </button>
+                  <a href="${typeof window.kv2SpxOrderDetailUrl === 'function' ? window.kv2SpxOrderDetailUrl(item.baseId) : 'https://spx.shopee.vn/#/orderDetail/' + encodeURIComponent(item.baseId) + '/order_info?originUrl=%2ForderTracking&module=am_hubDeliveryManagement&stationType=AM_HUB'}" target="_blank" rel="noopener" class="btn btn-xs btn-outline-primary py-0 px-1 fw-bold" style="font-size:0.66rem;" onclick="event.stopPropagation()" title="Mở thẳng trang chi tiết đơn trên SPX">
+                    <i class="bi bi-box-arrow-up-right"></i> Mở SPX
+                  </a>` : ''}
                 </div>
                 <div class="btn-group btn-group-sm" role="group">
                   <button type="button" class="btn btn-xs py-0 px-2 fw-bold ${activeCa === 'COT1' ? 'btn-primary' : 'btn-outline-primary'}" style="font-size:0.66rem;" onclick="doiCaRdTrongHvPreview('COT1', event)">COT 1 (${c1Count})</button>
