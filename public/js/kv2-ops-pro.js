@@ -52,8 +52,8 @@
 
   // ==================== 1. HÀNG ĐỢI "VIỆC ĐỎ TRONG CA" (LIVE OPS ACTION QUEUE) ====================
   let _lastActionQueueData = null;
+  let _lastActionQueueError = '';
   let _actionQueueFilter = 'ALL';
-  let _actionQueueExpandedInline = false;
 
   function renderActionQueueStrip(data) {
     const host = document.getElementById('kv2OpsActionQueueHost');
@@ -109,15 +109,20 @@
       if (force) qs.set('force', '1');
       const res = await fetch(`${API}/ops-pro/action-queue?${qs.toString()}`, { cache: 'no-store' });
       const data = await res.json();
-      if (data && data.success) {
+      if (res.ok && data && data.success) {
+        _lastActionQueueError = '';
         _lastActionQueueData = data;
         renderActionQueueStrip(data);
         const modalBody = document.getElementById('kv2ActionQueueModalList');
         if (modalBody && document.getElementById('modalKv2OpsActionQueue')?.classList.contains('show')) {
           renderActionQueueModalBody();
         }
+      } else {
+        _lastActionQueueError = data?.message || `HTTP ${res.status}`;
       }
-    } catch (e) {}
+    } catch (e) {
+      _lastActionQueueError = e.message || 'Lỗi kết nối máy chủ';
+    }
   };
 
   window.chayHanhDongViecDo = function (actionType) {
@@ -184,8 +189,8 @@
     const chipsEl = document.getElementById('kv2AqFilterChips');
     if (chipsEl) {
       const defs = [
-        ['ALL', `Tất cả (${c.total || 0})`, 'btn-dark'],
-        ['BK_WRONG_ROUTE', `🚨 BK sai tuyến (${c.bkWrongRoute || 0})`, 'btn-danger'],
+        ['ALL', `Tất cả (${c.total || 0})`, 'btn-outline-dark'],
+        ['BK_WRONG_ROUTE', `🚨 BK sai tuyến (${c.bkWrongRoute || 0})`, 'btn-outline-danger'],
         ['NGOAI_KHO', `📡 Ngoài kho / Issue (${c.ngoaiKho || 0})`, 'btn-outline-danger'],
         ['GHQD_PENDING', `📦 GHQĐ (${c.ghqd || 0})`, 'btn-outline-warning text-dark'],
         ['HIGH_TON_NO_BK', `🛡️ Thiếu BK (${c.highTonNoBk || 0})`, 'btn-outline-primary'],
@@ -193,12 +198,16 @@
       ];
       chipsEl.innerHTML = defs.map(([k, lbl, cls]) => {
         const active = _actionQueueFilter === k;
-        return `<button type="button" class="btn btn-sm ${active ? 'btn-danger fw-bold' : cls + ' bg-white fw-semibold'}" style="font-size:11.5px;" onclick="window.chonLocViecDo('${k}')">${lbl}</button>`;
+        return `<button type="button" class="btn btn-sm ${active ? 'btn-danger text-white fw-bold' : cls + ' bg-white fw-semibold'}" style="font-size:11.5px;" onclick="window.chonLocViecDo('${k}')">${lbl}</button>`;
       }).join('');
     }
 
     const listEl = document.getElementById('kv2ActionQueueModalList');
     if (!listEl) return;
+    if (_lastActionQueueError) {
+      listEl.innerHTML = `<div class="alert alert-danger small mb-0"><i class="bi bi-exclamation-triangle-fill me-1"></i><b>Không thể tải Việc Đỏ Trong Ca:</b> ${esc(_lastActionQueueError)}</div>`;
+      return;
+    }
     const rows = (d.items || []).filter(it => _actionQueueFilter === 'ALL' || it.category === _actionQueueFilter);
     if (rows.length === 0) {
       listEl.innerHTML = `<div class="bg-white rounded-3 border p-4 text-center text-success fw-bold"><i class="bi bi-check-circle-fill fs-3 d-block mb-1"></i>Tuyệt vời! Không có việc đỏ nào trong mục này (${esc(getActiveScopeLabel())}).</div>`;
@@ -611,7 +620,7 @@
           <div class="modal-content border-0 shadow-lg">
             <div class="modal-header py-2 text-white" style="background:linear-gradient(135deg,#7f1d1d,#be123c);">
               <div>
-                <h6 class="modal-title fw-bold mb-0"><i class="bi bi-radar me-2"></i>RADAR CẢNH BÁO SỚM RIDER RỦI RO NGHỈ NGANG / TỤT HIỆU SUẤT</h6>
+                <h6 class="modal-title fw-bold mb-0"><i class="bi bi-shield-exclamation me-2"></i>RADAR CẢNH BÁO SỚM RIDER RỦI RO NGHỈ NGANG / TỤT HIỆU SUẤT</h6>
                 <div class="small opacity-75" id="kv2RiskSub" style="font-size:11.5px;">Tổng hợp OFF đột xuất • Quét ngoài kho 14 ngày • GHQĐ tồn • Issue RD • Tỷ lệ giao tụt &lt;85%</div>
               </div>
               <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>

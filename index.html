@@ -14,13 +14,24 @@
   <meta name="apple-mobile-web-app-title" content="Điều Phối KV2">
   <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png?v=5">
   <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png?v=5">
-  <!-- Bắt sớm sự kiện beforeinstallprompt ngay trong <head> để KHÔNG BAO GIỜ bị lỡ nút cài App 1 chạm trên Android -->
+  <!-- Bắt sớm sự kiện beforeinstallprompt & khôi phục giao diện Sáng/Tối ngay trong <head> (không chớp trắng khi reload) -->
   <script>
     window.__kv2DeferredInstallPrompt = null;
     window.addEventListener('beforeinstallprompt', function(e) {
       e.preventDefault();
       window.__kv2DeferredInstallPrompt = e;
     });
+    (function () {
+      try {
+        var saved = localStorage.getItem('KV2_THEME_MODE');
+        if (saved === 'dark') {
+          document.documentElement.classList.add('kv2-dark-mode');
+          document.documentElement.setAttribute('data-bs-theme', 'dark');
+          var mc = document.querySelector('meta[name="theme-color"]');
+          if (mc) mc.setAttribute('content', '#0b1120');
+        }
+      } catch (e) {}
+    })();
   </script>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css">
@@ -1887,6 +1898,148 @@
       color: var(--kv2-primary);
     }
 
+    /* ================= CHẾ ĐỘ GIAO DIỆN TỐI (DARK MODE — PC/LAPTOP + MOBILE RIDER & FTE) ================= */
+    html.kv2-dark-mode,
+    html.kv2-dark-mode body {
+      background-color: #0b1120 !important;
+      color: #e2e8f0 !important;
+      --kv2-bg: #0b1120;
+      --kv2-surface: #111827;
+      --kv2-surface-2: #1e293b;
+      --kv2-border: #334155;
+      --kv2-text: #f1f5f9;
+      --kv2-muted: #94a3b8;
+      --bs-body-bg: #0b1120;
+      --bs-body-color: #e2e8f0;
+      --bs-border-color: #334155;
+    }
+    html.kv2-dark-mode .card,
+    html.kv2-dark-mode .bg-white,
+    html.kv2-dark-mode .modal-content,
+    html.kv2-dark-mode .dropdown-menu,
+    html.kv2-dark-mode .list-group-item,
+    html.kv2-dark-mode .cc-ticker-bar,
+    html.kv2-dark-mode .rider-main-mobile-card,
+    html.kv2-dark-mode .rider-kpi-card,
+    html.kv2-dark-mode .kv2-kpi-card {
+      background-color: #111827 !important;
+      color: #f1f5f9 !important;
+      border-color: #334155 !important;
+    }
+    html.kv2-dark-mode .bg-light,
+    html.kv2-dark-mode .modal-body.bg-light,
+    html.kv2-dark-mode .card-footer.bg-light,
+    html.kv2-dark-mode .table-light,
+    html.kv2-dark-mode .table-light > th,
+    html.kv2-dark-mode .table-light > td,
+    html.kv2-dark-mode .accordion-button {
+      background-color: #1e293b !important;
+      color: #e2e8f0 !important;
+      border-color: #334155 !important;
+    }
+    html.kv2-dark-mode .text-dark { color: #f1f5f9 !important; }
+    html.kv2-dark-mode .text-secondary,
+    html.kv2-dark-mode .text-muted { color: #94a3b8 !important; }
+    html.kv2-dark-mode .border,
+    html.kv2-dark-mode .border-top,
+    html.kv2-dark-mode .border-bottom,
+    html.kv2-dark-mode .border-start,
+    html.kv2-dark-mode .border-end { border-color: #334155 !important; }
+    html.kv2-dark-mode .table {
+      color: #e2e8f0 !important;
+      --bs-table-bg: #111827;
+      --bs-table-color: #e2e8f0;
+      --bs-table-border-color: #334155;
+      --bs-table-striped-bg: #162033;
+      --bs-table-hover-bg: #1e293b;
+      --bs-table-hover-color: #ffffff;
+    }
+    html.kv2-dark-mode .table td,
+    html.kv2-dark-mode .table th {
+      border-color: #293548 !important;
+    }
+    html.kv2-dark-mode .form-control,
+    html.kv2-dark-mode .form-select,
+    html.kv2-dark-mode .input-group-text,
+    html.kv2-dark-mode textarea {
+      background-color: #0f172a !important;
+      color: #f8fafc !important;
+      border-color: #334155 !important;
+    }
+    html.kv2-dark-mode .form-control::placeholder,
+    html.kv2-dark-mode textarea::placeholder { color: #64748b !important; }
+    html.kv2-dark-mode .dropdown-item { color: #e2e8f0 !important; }
+    html.kv2-dark-mode .dropdown-item:hover,
+    html.kv2-dark-mode .dropdown-item:focus { background-color: #1e293b !important; color: #ffffff !important; }
+    html.kv2-dark-mode .btn-outline-dark,
+    html.kv2-dark-mode .btn-outline-secondary {
+      color: #cbd5e1 !important;
+      border-color: #475569 !important;
+    }
+    html.kv2-dark-mode .btn-outline-dark.bg-white,
+    html.kv2-dark-mode .btn-outline-secondary.bg-white,
+    html.kv2-dark-mode .btn-outline-primary.bg-white,
+    html.kv2-dark-mode .btn-outline-danger.bg-white,
+    html.kv2-dark-mode .btn-outline-warning.bg-white,
+    html.kv2-dark-mode .btn-outline-success.bg-white,
+    html.kv2-dark-mode .btn-outline-info.bg-white {
+      background-color: #1e293b !important;
+    }
+    html.kv2-dark-mode .btn-outline-warning.text-dark { color: #fde047 !important; }
+    html.kv2-dark-mode .btn-outline-info.text-dark { color: #38bdf8 !important; }
+    html.kv2-dark-mode .badge.bg-light,
+    html.kv2-dark-mode .badge.bg-light.text-dark {
+      background-color: #1e293b !important;
+      color: #e2e8f0 !important;
+      border-color: #475569 !important;
+    }
+    html.kv2-dark-mode #riderMobileBottomNav,
+    html.kv2-dark-mode #staffMobileBottomNav {
+      background-color: #0f172a !important;
+      border-top-color: #334155 !important;
+    }
+    html.kv2-dark-mode #riderMobileBottomNav .rider-bnav-btn,
+    html.kv2-dark-mode #staffMobileBottomNav .staff-bnav-btn {
+      color: #94a3b8 !important;
+    }
+    html.kv2-dark-mode #riderMobileBottomNav .rider-bnav-btn.active,
+    html.kv2-dark-mode #staffMobileBottomNav .staff-bnav-btn.active {
+      background-color: rgba(59, 130, 246, 0.2) !important;
+      color: #60a5fa !important;
+    }
+    html.kv2-dark-mode .kv2-chip {
+      background-color: #1e293b !important;
+      color: #e2e8f0 !important;
+      border-color: #475569 !important;
+    }
+    html.kv2-dark-mode .kv2-chip.is-active {
+      background-color: #2563eb !important;
+      color: #ffffff !important;
+      border-color: #3b82f6 !important;
+    }
+    html.kv2-dark-mode .btn-close:not(.btn-close-white) {
+      filter: invert(1) grayscale(100%) brightness(200%);
+    }
+    html.kv2-dark-mode #kv2OpsActionQueueHost > div,
+    html.kv2-dark-mode #kv2FteDistrictScopeBar > div {
+      background: #172033 !important;
+      border-color: #3b82f6 !important;
+      color: #e2e8f0 !important;
+    }
+    html.kv2-dark-mode #globalTabLoadingWrap {
+      background: rgba(15, 23, 42, 0.96) !important;
+      border-bottom-color: #334155 !important;
+    }
+    html.kv2-dark-mode .nav-tabs,
+    html.kv2-dark-mode .nav-pills {
+      border-color: #334155 !important;
+    }
+    html.kv2-dark-mode .nav-tabs .nav-link.active {
+      background-color: #1e293b !important;
+      color: #ffffff !important;
+      border-color: #334155 #334155 #1e293b !important;
+    }
+
   </style>
 </head>
 <body>
@@ -1909,6 +2062,9 @@
     <!-- CỤM THAO TÁC SIÊU GỌN CHỈ HIỆN TRÊN MOBILE CHO FTE / ADMIN -->
     <div class="mobile-staff-top-right d-none">
       <span class="badge bg-light text-dark font-monospace" id="userDisplayBadgeMobile">ADMIN</span>
+      <button type="button" class="btn btn-xs btn-outline-light py-0 px-2" id="btnKv2ThemeToggleMobStaff" style="height:26px; font-size:0.78rem;" onclick="window.kv2ToggleThemeMode()" title="Đổi giao diện Sáng / Tối">
+        <i class="bi bi-moon-stars-fill kv2-theme-ico"></i>
+      </button>
       <button type="button" class="btn btn-xs btn-outline-light py-0 px-2" style="height:26px; font-size:0.78rem;" onclick="lamMoiDuLieu()" title="Tải lại dữ liệu">
         <i class="bi bi-arrow-clockwise"></i>
       </button>
@@ -2029,7 +2185,7 @@
      <i class="bi bi-bar-chart-line-fill text-primary"></i> <span class="kv2-sb-text">KPI FTE &amp; Quận</span>
    </button>
    <button class="menu-btn" id="btn-radarRuiRoRd" onclick="window.kv2OpenOpsProModal('moModalRadarRuiRoRider')" title="Radar cảnh báo sớm Rider rủi ro nghỉ ngang / tụt hiệu suất">
-     <i class="bi bi-radar text-warning"></i> <span class="kv2-sb-text">Radar Rủi Ro RD</span>
+     <i class="bi bi-shield-exclamation text-warning"></i> <span class="kv2-sb-text">Radar Rủi Ro RD</span>
    </button>
 
         <!-- HỘP QUẢN TRỊ SUPER ADMIN HIỆN THẲNG NGOÀI SIDEBAR TRÁI (CHỈ SUPER ADMIN THẤY, ẨN HOÀN TOÀN VỚI FTE & RIDER) -->
@@ -2084,8 +2240,11 @@
         <span class="kv2-kbd">Ctrl K</span>
       </button>
 
-      <!-- Hàng 3 công cụ nhanh: TV 60s • Toàn màn hình • Làm mới -->
+      <!-- Hàng 4 công cụ nhanh: Sáng/Tối • TV 60s • Toàn màn hình • Làm mới -->
       <div class="kv2-sb-tools-row">
+        <button type="button" class="kv2-nav-icon-btn" id="btnKv2ThemeToggleSb" onclick="window.kv2ToggleThemeMode()" title="Chuyển giao diện Sáng / Tối">
+          <i class="bi bi-moon-stars-fill text-info kv2-theme-ico"></i>
+        </button>
         <button type="button" class="kv2-nav-icon-btn" id="btnOpenTvModeTop" onclick="window.kv2OpenTvDashboardLazy()" title="Bật Bảng Điều Hành TV / Màn hình lớn (Tự cập nhật 60s)">
           <i class="bi bi-tv-fill text-warning"></i>
         </button>
@@ -2107,6 +2266,11 @@
           <li class="px-2 py-1 border-bottom mb-1">
             <div class="fw-bold text-dark text-truncate" id="kv2DropdownUserTitle">Chưa đăng nhập</div>
             <div class="text-muted font-monospace" id="kv2DropdownUserSub" style="font-size:11px;">Hệ thống Điều Phối KV2</div>
+          </li>
+          <li>
+            <button type="button" class="dropdown-item" onclick="window.kv2ToggleThemeMode()">
+              <i class="bi bi-moon-stars-fill text-info kv2-theme-ico"></i><span id="lblMenuThemeState">Giao diện: Sáng (bấm đổi Tối)</span>
+            </button>
           </li>
           <li>
             <button type="button" class="dropdown-item" id="btnOpenGuideFteTop" style="display:none;" onclick="moModalHuongDanFTE()">
@@ -3503,6 +3667,9 @@
               <div class="rider-util-bar">
                 <button type="button" class="rider-util-pill" onclick="lamMoiDuLieu()" title="Tải lại dữ liệu mới nhất">
                   <i class="bi bi-arrow-clockwise"></i>Làm mới
+                </button>
+                <button type="button" class="rider-util-pill" id="btnKv2ThemeToggleRider" onclick="window.kv2ToggleThemeMode()" title="Đổi giao diện Sáng / Tối">
+                  <i class="bi bi-moon-stars-fill text-info kv2-theme-ico"></i><span class="kv2-theme-short-lbl">Tối</span>
                 </button>
                 <button type="button" class="rider-util-pill" onclick="dangKyThongBaoDienThoai()" title="Bật nhận thông báo duyệt đơn OFF về điện thoại">
                   <i class="bi bi-bell-fill text-warning"></i>Bật TB
@@ -5766,12 +5933,41 @@
     };
 
     // ================= ROLE-BASED LAZY LOADING CHO STAFF/FTE/ADMIN (RIDER KHÔNG PHẢI TẢI ~360KB JS STAFF) =================
+    // ================= CHUYỂN GIAO DIỆN SÁNG / TỐI TOÀN HỆ THỐNG =================
+    window.kv2SyncThemeUi = function() {
+      const isDark = document.documentElement.classList.contains('kv2-dark-mode');
+      document.documentElement.setAttribute('data-bs-theme', isDark ? 'dark' : 'light');
+      const mc = document.querySelector('meta[name="theme-color"]');
+      if (mc) mc.setAttribute('content', isDark ? '#0b1120' : '#0d3b66');
+      document.querySelectorAll('.kv2-theme-ico').forEach(ic => {
+        ic.classList.toggle('bi-sun-fill', isDark);
+        ic.classList.toggle('bi-moon-stars-fill', !isDark);
+        ic.classList.toggle('text-warning', isDark);
+        ic.classList.toggle('text-info', !isDark);
+      });
+      document.querySelectorAll('.kv2-theme-short-lbl').forEach(el => {
+        el.textContent = isDark ? 'Sáng' : 'Tối';
+      });
+      const lblMenu = document.getElementById('lblMenuThemeState');
+      if (lblMenu) lblMenu.textContent = isDark ? 'Giao diện: Tối (bấm đổi Sáng)' : 'Giao diện: Sáng (bấm đổi Tối)';
+    };
+    window.kv2ToggleThemeMode = function() {
+      const nextDark = !document.documentElement.classList.contains('kv2-dark-mode');
+      document.documentElement.classList.toggle('kv2-dark-mode', nextDark);
+      try { localStorage.setItem('KV2_THEME_MODE', nextDark ? 'dark' : 'light'); } catch (e) {}
+      window.kv2SyncThemeUi();
+      if (typeof window.kv2Toast === 'function') {
+        window.kv2Toast(nextDark ? '🌙 Đã bật giao diện Tối (dịu mắt ban đêm)' : '☀️ Đã chuyển về giao diện Sáng', 'info', 2000);
+      }
+    };
+    try { window.kv2SyncThemeUi(); } catch (e) {}
+
     const KV2_STAFF_BUNDLES = [
       { url: '/js/performance_rider.js?v=20261228a', check: () => typeof window.loadPerformanceData === 'function' },
       { url: '/js/tv-dashboard.js?v=20261221o', check: () => typeof window.moCheDoManHinhTvKv2 === 'function' },
       { url: '/js/doi-des.js?v=20261228a', check: () => typeof window.loadDoiDesData === 'function' },
       { url: '/js/lich-xe.js?v=20261225a', check: () => typeof window.loadLichXeData === 'function' },
-      { url: '/js/kv2-ops-pro.js?v=20261228a', check: () => typeof window.moModalViecDoTrongCa === 'function' }
+      { url: '/js/kv2-ops-pro.js?v=20261228b', check: () => typeof window.moModalViecDoTrongCa === 'function' }
     ];
     let _kv2StaffBundlesPromise = null;
     window.kv2LoadStaffBundles = function() {

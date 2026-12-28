@@ -18989,17 +18989,20 @@ async function buildLiveOpsActionQueue(districtFilter = [], force = false) {
   });
 
   // (C) Đơn GHQĐ vẫn còn tại Hub chưa đổi trạng thái (nhóm theo Rider để gọn hàng đợi)
+  const ghqdItemsArr = Array.isArray(ghqdList) ? ghqdList : (Array.isArray(ghqdList?.items) ? ghqdList.items : []);
   const ghqdByRider = new Map();
-  (ghqdList || []).forEach(it => {
+  ghqdItemsArr.forEach(it => {
     if (!laDonGhqdConCanBaoRider(it)) return;
-    const rid = String(it.riderId || '').trim();
+    const rid = String(it.driverId || it.riderId || '').trim();
+    const rNameGhqd = String(it.driverName || it.riderName || '').trim();
     const rd = riderById.get(rid);
     const q = chuanHoaQuanOpsPro(rd?.quanDeli || it.quan || '');
     if (!matchesDistrictListOps(q, districtFilter)) return;
-    if (!ghqdByRider.has(rid || it.riderName)) {
-      ghqdByRider.set(rid || it.riderName, {
+    const key = rid || rNameGhqd || it.orderId;
+    if (!ghqdByRider.has(key)) {
+      ghqdByRider.set(key, {
         riderId: rid,
-        riderName: it.riderName || rd?.name || rid,
+        riderName: rNameGhqd || rd?.name || rid,
         district: q || rd?.quanDeli || 'KV2',
         ca: rd?.ca || '',
         total: 0,
@@ -19007,9 +19010,9 @@ async function buildLiveOpsActionQueue(districtFilter = [], force = false) {
         unexplained: 0
       });
     }
-    const g = ghqdByRider.get(rid || it.riderName);
+    const g = ghqdByRider.get(key);
     g.total++;
-    if (it.isHv) g.hvCount++;
+    if (it.isHv || String(it.highValue || '').toUpperCase() === 'YES') g.hvCount++;
     if (!String(it.riderExplain || '').trim()) g.unexplained++;
   });
   Array.from(ghqdByRider.values())
@@ -19032,13 +19035,15 @@ async function buildLiveOpsActionQueue(districtFilter = [], force = false) {
     });
 
   // (D) Đơn xin OFF chờ duyệt (ưu tiên Trùng slot / Đột xuất)
-  (xinOffRows || []).forEach(r => {
-    const st = String(r[7] || r.trangThai || '').trim();
-    if (!st.toLowerCase().includes('chờ')) return;
+  (Array.isArray(xinOffRows) ? xinOffRows : []).forEach(r => {
+    const st = String(r[7] || r.trangThai || 'Chờ duyệt').trim();
+    const stL = st.toLowerCase();
+    if (!stL.includes('chờ') && !stL.includes('bổ sung')) return;
     const rid = String(r[1] || r.riderId || '').trim();
     const rName = String(r[2] || r.riderName || rid).trim();
+    if (!rid && !rName) return;
     const ngayNghi = String(r[3] || r.ngayNghi || '').trim();
-    const lyDo = String(r[4] || r.lyDo || '').trim();
+    const lyDo = String(r[5] || r.lyDo || '').trim();
     const rd = riderById.get(rid);
     const q = chuanHoaQuanOpsPro(rd?.quanDeli || rd?.quanPick || '');
     if (!matchesDistrictListOps(q, districtFilter)) return;
@@ -19386,9 +19391,11 @@ app.get('/api/ops-pro/fte-scorecard', requireStaff, async (req, res) => {
       if (q && districtStats[q]) districtStats[q].pendingOrders++;
     });
 
-    (ghqdList || []).forEach(it => {
+    const ghqdItemsSc = Array.isArray(ghqdList) ? ghqdList : (Array.isArray(ghqdList?.items) ? ghqdList.items : []);
+    ghqdItemsSc.forEach(it => {
       if (!laDonGhqdConCanBaoRider(it)) return;
-      const q = chuanHoaQuanOpsPro(riderById.get(String(it.riderId || '').trim())?.quanDeli || it.quan || '');
+      const rid = String(it.driverId || it.riderId || '').trim();
+      const q = chuanHoaQuanOpsPro(riderById.get(rid)?.quanDeli || it.quan || '');
       if (q && districtStats[q]) districtStats[q].ghqdActive++;
     });
 
@@ -19434,19 +19441,21 @@ app.get('/api/ops-pro/fte-scorecard', requireStaff, async (req, res) => {
       }
     });
 
-    // Đếm xử lý đơn OFF & thời gian phản hồi trung bình
+    // Đếm xử lý đơn OFF & thời gian phản hồi trung bình (cột L=r[11] nguoiDuyet, M=r[12] thoiGianXuLy)
     const cutoff14dMs = Date.now() - 14 * 86400000;
-    (xinOffRows || []).forEach(r => {
-      const st = String(r[7] || '').trim();
+    (Array.isArray(xinOffRows) ? xinOffRows : []).forEach(r => {
+      const st = String(r[7] || 'Chờ duyệt').trim();
+      const stL = st.toLowerCase();
       const rid = String(r[1] || '').trim();
+      if (!rid && !r[2]) return;
       const q = chuanHoaQuanOpsPro(riderById.get(rid)?.quanDeli || '');
-      if (st.toLowerCase().includes('chờ')) {
+      if (stL.includes('chờ') || stL.includes('bổ sung')) {
         if (q && districtStats[q]) districtStats[q].offPending++;
         return;
       }
-      const actor = String(r[8] || '').trim();
+      const actor = typeof chuanHoaChuoiTenFte === 'function' ? chuanHoaChuoiTenFte(r[11] || '') : String(r[11] || '').trim();
       const tsReq = parseVnDateTimeToMs(r[0]);
-      const tsDone = parseVnDateTimeToMs(r[9]);
+      const tsDone = parseVnDateTimeToMs(r[12]);
       if (tsDone && tsDone < cutoff14dMs) return;
       const f = ensureFte(actor);
       if (f) {
@@ -19573,9 +19582,10 @@ app.get('/api/ops-pro/rider-risk-radar', requireStaff, async (req, res) => {
     });
 
     const ghqdCountByRider = {};
-    (ghqdList || []).forEach(it => {
+    const ghqdItemsRk = Array.isArray(ghqdList) ? ghqdList : (Array.isArray(ghqdList?.items) ? ghqdList.items : []);
+    ghqdItemsRk.forEach(it => {
       if (!laDonGhqdConCanBaoRider(it)) return;
-      const rid = String(it.riderId || '').trim();
+      const rid = String(it.driverId || it.riderId || '').trim();
       if (rid) ghqdCountByRider[rid] = (ghqdCountByRider[rid] || 0) + 1;
     });
 
