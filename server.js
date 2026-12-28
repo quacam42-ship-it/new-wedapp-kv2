@@ -919,7 +919,7 @@ function getTuanKey(dateObj) {
 // ================= API BACKEND CHÍNH =================
 
 // Redirect tương thích cho đường dẫn JS cũ (các đường dẫn /js/*.js được phục vụ trực tiếp qua express.static kèm nén Gzip + ETag + Cache)
-app.get('/lich-off.js', (req, res) => res.redirect(301, '/js/lich-off.js'));
+app.get('/lich-off.js', (req, res) => res.redirect(301, '/js/lich-off-core.js'));
 app.get('/performance_rider.js', (req, res) => res.redirect(301, '/js/performance_rider.js'));
 
 // ================= MUTEX LOCK CHỐNG RACE CONDITION KHI NHIỀU FTE GHI CÙNG LÚC =================

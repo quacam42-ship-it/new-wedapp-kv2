@@ -75,6 +75,8 @@
       font-family: var(--kv2-font-sans);
       -webkit-text-size-adjust: 100%;
       text-size-adjust: 100%;
+      max-width: 100%;
+      overflow-x: clip;
     }
 
     body {
@@ -86,6 +88,8 @@
       letter-spacing: -0.006em;
       -webkit-font-smoothing: antialiased;
       -moz-osx-font-smoothing: grayscale;
+      max-width: 100%;
+      overflow-x: clip;
     }
 
     /* Thống nhất tuyệt đối 1 font Be Vietnam Pro trên cả PC/Laptop và Mobile (kể cả số, mã đơn, nút, ô nhập) */
@@ -683,11 +687,57 @@
       .off-matrix-table tbody td:first-child {
         background: #ffffff;
       }
-      /* Hàng Hóa Mobile */
+      /* Hàng Hóa Mobile — CHỐNG TRÀN NGANG & CHỐNG LỆCH KHUNG HOÀN TOÀN */
+      html, body, #mainAppContainer, #adminControlCenterStrip, .content-section,
+      #section-hangHoa, #vungGiaoDienPending, #canvasTabOverview, #canvasTabHv, #canvasTabWards {
+        max-width: 100% !important;
+        overflow-x: clip !important;
+      }
+      #section-hangHoa .row,
+      #canvasTabOverview .row,
+      #hangHoaKpiTopRow,
+      #hangHoaKpiRow {
+        margin-left: 0 !important;
+        margin-right: 0 !important;
+        --bs-gutter-x: 0.5rem;
+      }
+      #section-hangHoa .row > [class*="col"] {
+        padding-left: 4px !important;
+        padding-right: 4px !important;
+        min-width: 0 !important;
+        max-width: 100% !important;
+      }
+      .hh-unified-hero {
+        padding: 10px 10px !important;
+        gap: 8px !important;
+        max-width: 100% !important;
+      }
+      .hh-unified-hero .btn {
+        font-size: 0.72rem !important;
+        padding: 4px 8px !important;
+      }
+      #svgCanvasDonutWrap {
+        width: 168px !important;
+        height: 168px !important;
+        margin: 0 auto !important;
+      }
+      #legendCanvasDonut {
+        min-width: 0 !important;
+        width: 100% !important;
+        max-width: 100% !important;
+        font-size: 0.76rem !important;
+      }
+      #canvasHvPreviewList {
+        overflow-x: hidden !important;
+      }
+      #canvasHvPreviewList .flex-grow-1 {
+        min-width: 0 !important;
+        word-break: break-word !important;
+      }
       .canvas-hero-banner { padding: 11px 12px; gap: 6px; }
       .sheet-kpi-card { padding: 10px 11px !important; min-height: 78px; }
       .sheet-kpi-val { font-size: 1.35rem !important; }
-      .canvas-pill-bar { padding: 8px; gap: 8px; }
+      .canvas-pill-bar { padding: 8px; gap: 8px; max-width: 100%; }
       .canvas-pill-bar .input-group,
       .canvas-pill-bar select { width: 100% !important; }
       .sync-bar { padding: 8px 10px; font-size: 0.74rem; }
@@ -705,6 +755,18 @@
       }
     }
 
+    /* XẾP BACKUP DELI MOBILE 1 TAY (< 992px): Ẩn cột BK xếp chồng chật chội, bấm tuyến -> trượt Bottom-Sheet chọn BK */
+    @media (max-width: 991px) {
+      #modalChiTietBackup:not(.kv2-show-raw-bk-mobile) .kv2-bk-right-col {
+        display: none !important;
+      }
+      #modalChiTietBackup #vungGhepCapBackup {
+        position: sticky;
+        top: 0;
+        z-index: 25;
+      }
+    }
+
     /* THANH ĐIỀU HƯỚNG ĐÁY 5 NÚT DÀNH RIÊNG CHO FTE & ADMIN TRÊN MOBILE */
     #staffMobileBottomNav {
       display: none;
@@ -714,8 +776,11 @@
         display: grid;
         grid-template-columns: repeat(5, minmax(0, 1fr));
         position: fixed;
-        left: 0;
-        right: 0;
+        left: 0 !important;
+        right: 0 !important;
+        width: 100% !important;
+        max-width: 100vw !important;
+        box-sizing: border-box !important;
         bottom: 0;
         z-index: 1046;
         background: #ffffff;
@@ -5106,6 +5171,9 @@
         <div class="modal-header py-2 d-flex align-items-center justify-content-between" id="modalHeaderBackup" style="color: white;">
           <div class="d-flex align-items-center gap-2">
             <h6 class="modal-title fw-bold mb-0" id="titleModalBackup">CHI TIẾT BACKUP</h6>
+            <button type="button" class="btn btn-xs btn-outline-light fw-bold py-0 px-2 d-lg-none" id="btnToggleRawBkMobile" style="font-size:11px;" onclick="window.toggleHienBangBkMobileRaw && window.toggleHienBangBkMobileRaw()" title="Hiện / Ẩn bảng BK đầy đủ trên điện thoại">
+              <i class="bi bi-people me-1"></i>Xem bảng BK
+            </button>
             <button type="button" class="kv2-help-btn" onclick="moModalHuongDanFTE('BACKUP')" title="Hướng dẫn nhanh mục Xếp Backup Deli / Pick">?</button>
           </div>
           <button type="button" class="btn-close btn-close-white m-0" data-bs-dismiss="modal"></button>
@@ -5568,6 +5636,13 @@
 
     window.kv2ShowStackedModal = function(modalEl) {
       if (!modalEl || typeof bootstrap === 'undefined') return;
+      const openModals = Array.from(document.querySelectorAll('.modal.show')).filter(el => el !== modalEl);
+      // Chống chồng quá 2 tầng modal gây nặng/lag trên PC: giữ tối đa 1 modal nền gần nhất
+      if (openModals.length >= 2) {
+        openModals.slice(0, openModals.length - 1).forEach(oldEl => {
+          try { bootstrap.Modal.getInstance(oldEl)?.hide(); } catch (e) {}
+        });
+      }
       const hadOpenModal = Array.from(document.querySelectorAll('.modal.show')).some(el => el !== modalEl);
       const inst = bootstrap.Modal.getOrCreateInstance(modalEl);
       if (inst && inst._config) inst._config.backdrop = hadOpenModal ? false : true;
@@ -5575,6 +5650,8 @@
         modalEl.addEventListener('hidden.bs.modal', () => {
           if (document.querySelectorAll('.modal.show').length > 0) {
             document.body.classList.add('modal-open');
+          } else {
+            document.querySelectorAll('.modal-backdrop').forEach(b => b.remove());
           }
         }, { once: true });
       }
@@ -5723,8 +5800,8 @@
       }
     };
   </script>
-  <!-- CORE SCRIPTS (RIDER + STAFF). CÁC MODULE NẶNG DÀNH RIÊNG CHO FTE/ADMIN (~360KB: performance_rider, doi-des, lich-xe, tv-dashboard, kv2-ops-pro) ĐƯỢC ROLE-BASED LAZY LOAD KHI STAFF ĐĂNG NHẬP ĐỂ APP RIDER MỞ CỰC NHANH TRÊN 4G -->
-  <script src="/js/lich-off.js?v=20261228b"></script>
+  <!-- CORE SCRIPTS (RIDER + STAFF). ĐÃ TÁCH LICH-OFF.JS (648KB) -> LICH-OFF-CORE (203KB) + 3 MODULE STAFF LAZY-LOAD (duyet-off, xep-backup, lich-thang) + 5 MODULE STAFF KHÁC = TIẾT KIỆM ~810KB JS CHO RIDER TRÊN 4G! -->
+  <script src="/js/lich-off-core.js?v=20261228a"></script>
   <script src="/js/thong-tin-rider.js?v=20261225a"></script>
   <script src="/js/profile_rider.js?v=20261226f"></script>
   <script src="/js/kv2-smart-ops.js?v=20261228a"></script>
@@ -5963,6 +6040,9 @@
     try { window.kv2SyncThemeUi(); } catch (e) {}
 
     const KV2_STAFF_BUNDLES = [
+      { url: '/js/duyet-off.js?v=20261228a', check: () => typeof window.moBangDuyetOff === 'function' && !window.moBangDuyetOff._isKv2LazyStub },
+      { url: '/js/xep-backup.js?v=20261228a', check: () => typeof window.moXepBackupDeliHomNayNgay === 'function' && !window.moXepBackupDeliHomNayNgay._isKv2LazyStub },
+      { url: '/js/lich-thang.js?v=20261228a', check: () => typeof window.renderMaTranOff === 'function' && !window.renderMaTranOff._isKv2LazyStub },
       { url: '/js/performance_rider.js?v=20261228a', check: () => typeof window.loadPerformanceData === 'function' },
       { url: '/js/tv-dashboard.js?v=20261221o', check: () => typeof window.moCheDoManHinhTvKv2 === 'function' },
       { url: '/js/doi-des.js?v=20261228a', check: () => typeof window.loadDoiDesData === 'function' },
@@ -6144,6 +6224,7 @@
         if (tabId === 'tuyenRider') {
           if (!loadedTabs.tuyenRider || ridersData.length === 0) await loadRiderData();
         } else if (tabId === 'lichOff') {
+          await window.kv2LoadStaffBundles();
           if (!loadedTabs.tuyenRider || ridersData.length === 0 || dateHeadersGlobal.length === 0) {
             await loadRiderData();
           } else {
