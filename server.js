@@ -19806,8 +19806,78 @@ app.get('/download/app-info', async (req, res) => {
 app.get('/download/dieu-phoi-kv2.apk', async (req, res) => {
   const cfg = await docCauHinhApkTuSheet(false).catch(() => ({}));
   const apkUrl = String(cfg.apkDownloadUrl || process.env.APP_ANDROID_APK_URL || '').trim();
+  const hasLocalApk = fs.existsSync(LOCAL_ANDROID_APK_PATH);
+  const ua = String(req.headers['user-agent'] || '');
+  const isInAppBrowser = /Zalo|ZaloTheme|ZaloLanguage|FBAN|FBAV|FB_IAB|Messenger|Instagram|Line\/|TikTok|BytedanceWebview|MicroMessenger/i.test(ua);
+  const rawMode = String(req.query.raw || '') === '1';
+
+  // Zalo / Messenger / FB WebView trên Android chặn tải trực tiếp file .apk ("Định dạng tập tin không được hỗ trợ").
+  // Khi mở link .apk trong Zalo -> trả trang 1 nút "BẮT ĐẦU TẢI" tự bật Chrome Intent để tải thẳng file .apk!
+  if (isInAppBrowser && !rawMode && (apkUrl || hasLocalApk)) {
+    const proto = String(req.headers['x-forwarded-proto'] || req.protocol || 'https').split(',')[0].trim();
+    const host = String(req.headers['x-forwarded-host'] || req.get('host') || '').split(',')[0].trim();
+    const rawApkUrl = `${proto}://${host}/download/dieu-phoi-kv2.apk?raw=1`;
+    const hostPath = `${host}/download/dieu-phoi-kv2.apk?raw=1`;
+    const fallbackUrl = encodeURIComponent(`${proto}://${host}/?autoDownload=1`);
+    const intentUrl = `intent://${hostPath}#Intent;scheme=${proto};package=com.android.chrome;S.browser_fallback_url=${fallbackUrl};end`;
+    const html = `<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+  <title>Tải App Điều Phối KV2</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 18px;
+      font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+      background: linear-gradient(160deg, #0f172a 0%, #1e3a8a 100%); color: #0f172a; }
+    .card { width: 100%; max-width: 390px; background: #fff; border-radius: 24px; padding: 28px 22px 24px; text-align: center;
+      box-shadow: 0 22px 50px rgba(0,0,0,0.42); }
+    .logo { width: 86px; height: 86px; border-radius: 22px; border: 3px solid #facc15; box-shadow: 0 10px 24px rgba(15,23,42,0.22); }
+    h1 { margin: 16px 0 6px; font-size: 19px; font-weight: 800; color: #0f172a; }
+    p { margin: 0 0 22px; font-size: 13.5px; color: #475569; line-height: 1.45; }
+    .btn { display: block; width: 100%; padding: 16px 18px; border: none; border-radius: 14px; text-decoration: none;
+      background: linear-gradient(135deg, #16a34a, #15803d); color: #fff; font-size: 16px; font-weight: 800;
+      box-shadow: 0 10px 22px rgba(22,163,74,0.35); cursor: pointer; }
+    .btn:active { transform: scale(0.98); }
+    .hint { display: none; margin-top: 14px; padding: 10px 12px; border-radius: 12px; background: #fff7ed;
+      border: 1px solid #fdba74; color: #9a3412; font-size: 12px; line-height: 1.5; text-align: left; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <img class="logo" src="/icons/icon-192.png?v=5" alt="Điều Phối KV2" />
+    <h1>TẢI APP ĐIỀU PHỐI KV2</h1>
+    <p>Bắt buộc tải và cài đặt App về điện thoại để tiếp tục sử dụng hệ thống.</p>
+    <a class="btn" id="btnStartApk" href="${intentUrl}" onclick="onStartTap()">⬇️ BẮT ĐẦU TẢI</a>
+    <div class="hint" id="zaloHint">
+      Zalo đang chặn tải file trực tiếp. Bạn hãy bấm dấu <b>⋮</b> (hoặc <b>•••</b>) ở góc trên bên phải → chọn <b>"Mở bằng trình duyệt / Chrome"</b>, file App sẽ tự tải về ngay!
+    </div>
+  </div>
+  <script>
+    function onStartTap() {
+      setTimeout(function () {
+        var h = document.getElementById('zaloHint');
+        if (h) h.style.display = 'block';
+      }, 1500);
+    }
+    setTimeout(function () {
+      try { window.location.href = ${JSON.stringify(intentUrl)}; } catch (e) {}
+      setTimeout(function () {
+        var h = document.getElementById('zaloHint');
+        if (h) h.style.display = 'block';
+      }, 1800);
+    }, 350);
+  </script>
+</body>
+</html>`;
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-store');
+    return res.send(html);
+  }
+
   if (apkUrl) return res.redirect(302, apkUrl);
-  if (fs.existsSync(LOCAL_ANDROID_APK_PATH)) {
+  if (hasLocalApk) {
     res.setHeader('Content-Type', 'application/vnd.android.package-archive');
     res.setHeader('Content-Disposition', 'attachment; filename="DieuPhoiKV2.apk"');
     return res.sendFile(LOCAL_ANDROID_APK_PATH);

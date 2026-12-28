@@ -5562,7 +5562,7 @@
   <script src="/js/profile_rider.js?v=20261226f"></script>
   <script src="/js/kv2-smart-ops.js?v=20261228a"></script>
   <script src="/js/rider-off-hub.js?v=20261228a"></script>
-  <script src="/js/kv2-onboarding.js?v=20261228a"></script>
+  <script src="/js/kv2-onboarding.js?v=20261228b"></script>
 
 
   <script>
@@ -8096,14 +8096,119 @@ let currentModalAllOrders = [];
       const isIOS = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
       const isAndroid = /Android/i.test(ua);
       const isMobile = isIOS || isAndroid || isInAppBrowser || /Mobile|Tablet/i.test(ua);
+      try {
+        if (document.referrer && document.referrer.includes('android-app://')) {
+          sessionStorage.setItem('KV2_RUNNING_IN_TWA', '1');
+        }
+        if (new URLSearchParams(window.location.search).get('web') === '1') {
+          sessionStorage.setItem('KV2_WEB_MODE_BYPASS', '1');
+        }
+      } catch (e) {}
+      const inTwaSession = (() => { try { return sessionStorage.getItem('KV2_RUNNING_IN_TWA') === '1'; } catch (e) { return false; } })();
+      const webBypass = (() => { try { return sessionStorage.getItem('KV2_WEB_MODE_BYPASS') === '1'; } catch (e) { return false; } })();
       const isStandalone = Boolean(
-        (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
-        window.navigator.standalone === true ||
-        (document.referrer && document.referrer.includes('android-app://'))
+        !isInAppBrowser && (
+          (window.matchMedia && (
+            window.matchMedia('(display-mode: standalone)').matches ||
+            window.matchMedia('(display-mode: fullscreen)').matches ||
+            window.matchMedia('(display-mode: minimal-ui)').matches
+          )) ||
+          window.navigator.standalone === true ||
+          (document.referrer && document.referrer.includes('android-app://')) ||
+          inTwaSession
+        )
       );
-      return { ua, isZalo, isOtherInApp, isInAppBrowser, isIOS, isAndroid, isMobile, isStandalone };
+      return { ua, isZalo, isOtherInApp, isInAppBrowser, isIOS, isAndroid, isMobile, isStandalone, webBypass };
     }
     window.phanTichMoiTruongMobilePwa = phanTichMoiTruongMobilePwa;
+
+    // ================= MÀN HÌNH BẮT BUỘC TẢI APP TỐI GIẢN (CHỈ 1 NÚT "BẮT ĐẦU TẢI" — NHẤN LÀ TẢI NGAY) =================
+    window.batDauTaiAppNgayMotCham = function() {
+      const env = phanTichMoiTruongMobilePwa();
+      const btn = document.getElementById('btnBatDauTaiAppNgay');
+      const hint = document.getElementById('hintSauKhiBamTaiAppNgay');
+      const host = window.location.host;
+      const proto = window.location.protocol.replace(':', '') || 'https';
+      const rawApkUrl = `${window.location.origin}/download/dieu-phoi-kv2.apk?raw=1`;
+      const iosCfgUrl = `${window.location.origin}/download/dieu-phoi-kv2.mobileconfig`;
+
+      if (btn) {
+        btn.innerHTML = '<i class="bi bi-arrow-down-circle-fill me-2"></i>ĐANG TẢI APP VỀ MÁY...';
+      }
+
+      if (env.isIOS) {
+        window.location.href = iosCfgUrl;
+        if (hint) {
+          hint.style.display = 'block';
+          hint.innerHTML = env.isInAppBrowser
+            ? 'Nếu chưa tự tải trong Zalo: bấm dấu <b>•••</b> góc trên phải → chọn <b>"Mở bằng Safari"</b> rồi bấm <b>Bắt đầu tải</b>.'
+            : 'Bấm <b>Cho phép (Allow)</b> → mở <b>Cài đặt iPhone → Đã tải về hồ sơ → Cài đặt</b> để thêm App lên màn hình chính.';
+        }
+        setTimeout(() => { if (btn) btn.innerHTML = '<i class="bi bi-download me-2"></i>BẮT ĐẦU TẢI'; }, 3000);
+        return;
+      }
+
+      // Android trong Zalo / Messenger / FB -> nhảy thẳng ra Chrome để tải .APK (tránh lỗi "Định dạng tập tin không được hỗ trợ" của Zalo!)
+      if (env.isInAppBrowser) {
+        const fallback = encodeURIComponent(`${window.location.origin}/?autoDownload=1`);
+        const intentUrl = `intent://${host}/download/dieu-phoi-kv2.apk?raw=1#Intent;scheme=${proto};package=com.android.chrome;S.browser_fallback_url=${fallback};end`;
+        try { window.location.href = intentUrl; } catch (e) {}
+        setTimeout(() => {
+          if (btn) btn.innerHTML = '<i class="bi bi-download me-2"></i>BẮT ĐẦU TẢI';
+          if (hint) {
+            hint.style.display = 'block';
+            hint.innerHTML = 'Zalo đang chặn tải file trực tiếp — hãy bấm dấu <b>⋮</b> góc trên phải → chọn <b>"Mở bằng trình duyệt / Chrome"</b>, App sẽ tải về máy ngay!';
+          }
+        }, 1600);
+        return;
+      }
+
+      // Android trên Chrome / Samsung / Edge -> tải thẳng file .APK về máy NGAY LẬP TỨC!
+      window.location.href = rawApkUrl;
+      if (hint) {
+        hint.style.display = 'block';
+        hint.innerHTML = '✅ Đang tải <b>DieuPhoiKV2.apk</b> về máy — tải xong bấm mở file → chọn <b>Cài đặt</b> rồi mở App ngoài màn hình chính!';
+      }
+      setTimeout(() => { if (btn) btn.innerHTML = '<i class="bi bi-download me-2"></i>BẮT ĐẦU TẢI'; }, 3500);
+    };
+
+    window.hienBangBatBuocTaiAppMobile = function() {
+      const env = phanTichMoiTruongMobilePwa();
+      if (!env.isMobile || env.isStandalone || env.webBypass) {
+        const old = document.getElementById('modalBatBuocTaiAppNgay');
+        if (old) old.remove();
+        return false;
+      }
+      let el = document.getElementById('modalBatBuocTaiAppNgay');
+      if (!el) {
+        const wrap = document.createElement('div');
+        wrap.innerHTML = `
+          <div id="modalBatBuocTaiAppNgay" style="position:fixed; inset:0; z-index:9999999; background:linear-gradient(160deg,#0f172a 0%,#1e3a8a 100%); display:flex; align-items:center; justify-content:center; padding:18px;">
+            <div style="width:100%; max-width:380px; background:#ffffff; border-radius:24px; padding:30px 22px 26px; text-align:center; box-shadow:0 24px 55px rgba(0,0,0,0.45);">
+              <img src="/icons/icon-192.png?v=5" alt="Điều Phối KV2" width="88" height="88" style="border-radius:22px; border:3px solid #facc15; box-shadow:0 10px 24px rgba(15,23,42,0.22);">
+              <div style="margin-top:16px; font-size:19px; font-weight:800; color:#0f172a; letter-spacing:-0.2px;">BẮT BUỘC TẢI APP KV2</div>
+              <div style="margin-top:6px; margin-bottom:22px; font-size:13.5px; color:#475569; line-height:1.45;">Vui lòng tải và cài đặt App Điều Phối KV2 về điện thoại để tiếp tục sử dụng.</div>
+              <button type="button" id="btnBatDauTaiAppNgay" onclick="window.batDauTaiAppNgayMotCham()" style="width:100%; padding:16px 18px; border:none; border-radius:14px; background:linear-gradient(135deg,#16a34a,#15803d); color:#ffffff; font-size:16px; font-weight:800; letter-spacing:0.3px; box-shadow:0 10px 24px rgba(22,163,74,0.38); cursor:pointer;">
+                <i class="bi bi-download me-2"></i>BẮT ĐẦU TẢI
+              </button>
+              <div id="hintSauKhiBamTaiAppNgay" style="display:none; margin-top:14px; padding:10px 12px; border-radius:12px; background:#f8fafc; border:1px solid #cbd5e1; color:#334155; font-size:12px; line-height:1.5; text-align:left;"></div>
+            </div>
+          </div>`;
+        el = wrap.firstElementChild;
+        document.body.appendChild(el);
+      }
+      // Nếu vừa được chuyển từ Zalo sang Chrome với ?autoDownload=1 -> tự kích hoạt tải luôn!
+      try {
+        if (!env.isInAppBrowser && new URLSearchParams(window.location.search).get('autoDownload') === '1' && !window._kv2AutoDownloadedOnce) {
+          window._kv2AutoDownloadedOnce = true;
+          setTimeout(() => window.batDauTaiAppNgayMotCham(), 350);
+        }
+      } catch (e) {}
+      return true;
+    };
+
+    // Kích hoạt ngay khi mở link web trên điện thoại (chưa chạy trong App đã cài)
+    try { window.hienBangBatBuocTaiAppMobile(); } catch (e) {}
 
     let batSuKienCaiDat = window.__kv2DeferredInstallPrompt || null;
     window._kv2BatSuKienCaiDat = batSuKienCaiDat;
@@ -8336,7 +8441,7 @@ let currentModalAllOrders = [];
 
     function capNhatBannerTaiAppMobile() {
       const env = phanTichMoiTruongMobilePwa();
-      if (!env.isMobile || env.isStandalone) {
+      if (document.getElementById('modalBatBuocTaiAppNgay') || !env.isMobile || env.isStandalone) {
         document.getElementById('bannerTaiAppMobileKv2')?.remove();
         document.getElementById('loginMobileInstallBox')?.classList.add('d-none');
         return;

@@ -59,6 +59,10 @@
   window.kiemTraBatBuocCaiAppRider = function (userObj, forceDemoPreview = false) {
     const u = userObj || getCurUser();
     const gate = document.getElementById('modalBatBuocCaiAppRider');
+    if (!forceDemoPreview && document.getElementById('modalBatBuocTaiAppNgay')) {
+      if (gate) gate.style.display = 'none';
+      return true;
+    }
     if (!forceDemoPreview && isLoginOrPasswordModalVisible()) {
       if (gate) gate.style.display = 'none';
       return false;
