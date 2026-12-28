@@ -2252,6 +2252,9 @@
    <button class="menu-btn" id="btn-radarRuiRoRd" onclick="window.kv2OpenOpsProModal('moModalRadarRuiRoRider')" title="Radar cảnh báo sớm Rider rủi ro nghỉ ngang / tụt hiệu suất">
      <i class="bi bi-shield-exclamation text-warning"></i> <span class="kv2-sb-text">Radar Rủi Ro RD</span>
    </button>
+   <button class="menu-btn" id="btn-giamSatAuto" onclick="window.kv2OpenOpsProModal('moModalGiamSatAuto')" title="Kiểm tra trực tiếp trạng thái hoạt động của 7 tác vụ Auto &amp; Cookie SPX trên máy chủ">
+     <i class="bi bi-robot text-info"></i> <span class="kv2-sb-text">Giám Sát Auto</span>
+   </button>
 
         <!-- HỘP QUẢN TRỊ SUPER ADMIN HIỆN THẲNG NGOÀI SIDEBAR TRÁI (CHỈ SUPER ADMIN THẤY, ẨN HOÀN TOÀN VỚI FTE & RIDER) -->
         <div id="sidebarSuperAdminSection" style="display:none; width:100%;">
@@ -5807,7 +5810,7 @@
   <script src="/js/lich-off-core.js?v=20261228a"></script>
   <script src="/js/thong-tin-rider.js?v=20261225a"></script>
   <script src="/js/profile_rider.js?v=20261226f"></script>
-  <script src="/js/kv2-smart-ops.js?v=20261228a"></script>
+  <script src="/js/kv2-smart-ops.js?v=20261229a"></script>
   <script src="/js/rider-off-hub.js?v=20261228a"></script>
   <script src="/js/kv2-onboarding.js?v=20261228b"></script>
 
@@ -6050,7 +6053,7 @@
       { url: '/js/tv-dashboard.js?v=20261221o', check: () => typeof window.moCheDoManHinhTvKv2 === 'function' },
       { url: '/js/doi-des.js?v=20261228a', check: () => typeof window.loadDoiDesData === 'function' },
       { url: '/js/lich-xe.js?v=20261225a', check: () => typeof window.loadLichXeData === 'function' },
-      { url: '/js/kv2-ops-pro.js?v=20261228b', check: () => typeof window.moModalViecDoTrongCa === 'function' }
+      { url: '/js/kv2-ops-pro.js?v=20261229a', check: () => typeof window.moModalViecDoTrongCa === 'function' }
     ];
     let _kv2StaffBundlesPromise = null;
     window.kv2LoadStaffBundles = function() {

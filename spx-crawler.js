@@ -924,16 +924,18 @@ function inspectTrackingListForDeliveryTransfer(trackingList, statusMap = DEFAUL
   };
 }
 
-async function fetchOrderTrackingInfoSpx(orderId, headers, maxRetries = 5) {
+async function fetchOrderTrackingInfoSpx(orderId, headers, maxRetries = 2, opts = {}) {
   const sid = String(orderId || '').trim();
   const url = `${SPX_ORDER_TRACKING_INFO_URL}?shipment_id=${encodeURIComponent(sid)}`;
+  const timeoutMs = Number(opts.timeoutMs || 12000);
+  const minGapMs = Number(opts.minGapMs || 90);
   let lastErr = 'Lỗi tra cứu tracking_info SPX';
 
   for (let attempt = 0; attempt < maxRetries; attempt++) {
-    await reserveSpxSlot(180);
+    await reserveSpxSlot(minGapMs);
     try {
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 25000);
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
       let resp;
       try {
         resp = await fetch(url, { method: 'GET', headers, signal: controller.signal });
@@ -947,8 +949,8 @@ async function fetchOrderTrackingInfoSpx(orderId, headers, maxRetries = 5) {
 
       if (isRateLimitSpx(resp.status, json)) {
         lastErr = `SPX giới hạn tần suất (HTTP ${resp.status})`;
-        backoffSpxPacer(1000);
-        await sleep(Math.min(700 * Math.pow(1.4, attempt), 6000) + Math.floor(Math.random() * 250));
+        backoffSpxPacer(700);
+        await sleep(Math.min(500 * Math.pow(1.4, attempt), 2500) + Math.floor(Math.random() * 200));
         continue;
       }
       if (isAuthExpiredSpx(resp.status, json)) {
@@ -962,9 +964,9 @@ async function fetchOrderTrackingInfoSpx(orderId, headers, maxRetries = 5) {
       lastErr = `SPX tracking_info lỗi HTTP ${resp.status}: ${json?.message || json?.msg || ''}`;
     } catch (e) {
       if (e && e.code === 'COOKIE_EXPIRED') throw e;
-      lastErr = e.name === 'AbortError' ? 'Timeout tracking_info (25s)' : (e.message || String(e));
+      lastErr = e.name === 'AbortError' ? `Timeout tracking_info (${Math.round(timeoutMs / 1000)}s)` : (e.message || String(e));
     }
-    await sleep(Math.min(600 * (attempt + 1), 3000));
+    if (attempt + 1 < maxRetries) await sleep(Math.min(400 * (attempt + 1), 1500));
   }
   const err = new Error(lastErr);
   err.code = 'SPX_TRACKING_INFO_FAILED';
@@ -974,24 +976,39 @@ async function fetchOrderTrackingInfoSpx(orderId, headers, maxRetries = 5) {
 async function checkDeliveryTransferForOrders(sheets, spreadsheetId, orderIds, opts = {}) {
   const uniqueIds = Array.from(new Set((orderIds || []).map(x => String(x || '').trim()).filter(Boolean)));
   const vn = getNowVNFormatted();
+  const onProgress = typeof opts.onProgress === 'function' ? opts.onProgress : null;
+  const shouldAbort = typeof opts.shouldAbort === 'function' ? opts.shouldAbort : null;
+
   if (uniqueIds.length === 0) {
-    return { checkedAt: vn.fullTime, total: 0, withTransferCount: 0, withoutTransferCount: 0, errorCount: 0, results: {} };
+    return { checkedAt: vn.fullTime, total: 0, done: 0, aborted: false, withTransferCount: 0, withoutTransferCount: 0, errorCount: 0, results: {} };
   }
 
   const creds = await readSpxCredentialsFromSheet(sheets, spreadsheetId);
   const headers = buildSpxHeaders(creds.cookie, creds.csrfToken);
   const statusMap = await fetchStatusMapSpx(headers);
-  const concurrency = Math.max(1, Math.min(Number(opts.concurrency || 4), 6));
+  const concurrency = Math.max(1, Math.min(Number(opts.concurrency || 6), 8));
   const results = {};
   let withTransferCount = 0;
   let withoutTransferCount = 0;
   let errorCount = 0;
+  let done = 0;
+  let aborted = false;
 
-  for (let i = 0; i < uniqueIds.length; i += concurrency) {
-    const chunk = uniqueIds.slice(i, i + concurrency);
-    await Promise.all(chunk.map(async (sid) => {
+  // Worker pool động (nhanh hơn nhiều so với đợi chunk chậm nhất!)
+  let cursor = 0;
+  let fatalAuthErr = null;
+  async function worker() {
+    while (true) {
+      if (fatalAuthErr) return;
+      if (shouldAbort && shouldAbort()) {
+        aborted = true;
+        return;
+      }
+      const idx = cursor++;
+      if (idx >= uniqueIds.length) return;
+      const sid = uniqueIds[idx];
       try {
-        const data = await fetchOrderTrackingInfoSpx(sid, headers, 5);
+        const data = await fetchOrderTrackingInfoSpx(sid, headers, 2, { timeoutMs: 12000, minGapMs: 85 });
         const list = Array.isArray(data.tracking_list) ? data.tracking_list : [];
         const info = inspectTrackingListForDeliveryTransfer(list, statusMap);
         results[sid] = {
@@ -1003,7 +1020,10 @@ async function checkDeliveryTransferForOrders(sheets, spreadsheetId, orderIds, o
         if (info.hasDeliveryTransfer) withTransferCount++;
         else withoutTransferCount++;
       } catch (e) {
-        if (e && e.code === 'COOKIE_EXPIRED') throw e;
+        if (e && e.code === 'COOKIE_EXPIRED') {
+          fatalAuthErr = e;
+          return;
+        }
         errorCount++;
         results[sid] = {
           orderId: sid,
@@ -1015,13 +1035,25 @@ async function checkDeliveryTransferForOrders(sheets, spreadsheetId, orderIds, o
           firstDeliveringOperator: '',
           error: e.message || 'Lỗi tra cứu'
         };
+      } finally {
+        done++;
+        if (onProgress) {
+          try {
+            onProgress({ done, total: uniqueIds.length, withTransferCount, withoutTransferCount, errorCount, currentOrderId: sid });
+          } catch (e) {}
+        }
       }
-    }));
+    }
   }
+
+  await Promise.all(Array.from({ length: Math.min(concurrency, uniqueIds.length) }, () => worker()));
+  if (fatalAuthErr) throw fatalAuthErr;
 
   return {
     checkedAt: vn.fullTime,
     total: uniqueIds.length,
+    done,
+    aborted,
     withTransferCount,
     withoutTransferCount,
     errorCount,
@@ -1044,6 +1076,7 @@ module.exports = {
   isOrderAtTargetStation,
   inspectTrackingListForDeliveryTransfer,
   checkDeliveryTransferForOrders,
+  readSpxCredentialsFromSheet,
   getNowVNFormatted,
   crawlFull52ByStatuses,
   crawlGhqdOrders,

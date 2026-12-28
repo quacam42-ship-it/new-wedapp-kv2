@@ -1987,6 +1987,89 @@
       ${tableHtml}`;
   };
 
+  let _kv2ChotNkPollTimer = null;
+
+  function renderTienDoChotNgoaiKhoSpx(st) {
+    const body = document.getElementById('bodyModalChotNgoaiKhoSpx');
+    if (!body) return;
+    const total = Number(st.total || 0);
+    const done = Number(st.done || 0);
+    const pct = Number(st.pct || 0);
+    const phaseTxt = st.phase === 'SAVING_SHEETS'
+      ? 'Đang ghi kết quả lên Google Sheets & bật cảnh báo Rider...'
+      : `Đang đối soát SPX: ${done} / ${total} đơn (${pct}%)`;
+    const etaTxt = st.etaSec > 0 ? `Còn ~${st.etaSec} giây` : (st.phase === 'SAVING_SHEETS' ? 'Sắp hoàn tất...' : 'Đang tính tốc độ...');
+
+    body.innerHTML = `
+      <div class="py-3 px-2">
+        <div class="d-flex justify-content-between align-items-center mb-1 flex-wrap gap-2">
+          <div class="fw-bold text-dark"><i class="bi bi-cpu-fill text-danger me-1"></i>${esc(phaseTxt)}</div>
+          <span class="badge bg-danger font-monospace">${pct}% • ${esc(etaTxt)}</span>
+        </div>
+        <div class="progress mb-3" style="height:14px; border-radius:999px;">
+          <div class="progress-bar progress-bar-striped progress-bar-animated bg-danger fw-bold" role="progressbar" style="width:${Math.max(4, pct)}%;">${pct}%</div>
+        </div>
+        <div class="row g-2 text-center mb-3">
+          <div class="col-6 col-md-3"><div class="p-2 rounded-3 bg-white border"><div class="fw-bold fs-5 text-dark">${done}/${total}</div><div class="small text-muted">Đã kiểm tra</div></div></div>
+          <div class="col-6 col-md-3"><div class="p-2 rounded-3 bg-success-subtle border border-success-subtle"><div class="fw-bold fs-5 text-success">${st.withTransferCount || 0}</div><div class="small text-success">✅ Có Transfer (Hợp lệ)</div></div></div>
+          <div class="col-6 col-md-3"><div class="p-2 rounded-3 bg-danger-subtle border border-danger-subtle"><div class="fw-bold fs-5 text-danger">${st.withoutTransferCount || 0}</div><div class="small text-danger">🚨 Nghi vi phạm</div></div></div>
+          <div class="col-6 col-md-3"><div class="p-2 rounded-3 bg-warning-subtle border border-warning-subtle"><div class="fw-bold fs-5 text-dark">${st.cachedCount || 0}</div><div class="small text-muted">⚡ Sẵn trong cache</div></div></div>
+        </div>
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 bg-white rounded-3 border p-2 px-3 small">
+          <span class="text-muted">
+            ${st.currentOrderId ? `Đang tra đơn: <code class="fw-bold text-primary">${esc(st.currentOrderId)}</code>` : 'Đang chạy nền 6 luồng song song (không bị timeout Render)...'}
+          </span>
+          ${st.phase === 'CHECKING_SPX' ? `
+            <button type="button" class="btn btn-sm btn-outline-danger fw-bold" ${st.abortRequested ? 'disabled' : ''} onclick="window.dungChotNgoaiKhoSpx()">
+              <i class="bi bi-stop-circle-fill me-1"></i>${st.abortRequested ? 'Đang dừng & chốt...' : 'Dừng & Chốt phần đã xong'}
+            </button>` : ''}
+        </div>
+      </div>`;
+  }
+
+  window.dungChotNgoaiKhoSpx = async function () {
+    try {
+      const res = await fetch(`${api()}/ngoai-kho/chot-spx/cancel`, { method: 'POST', credentials: 'same-origin' });
+      const d = await res.json().catch(() => ({}));
+      toast(d.message || '⏹️ Đang dừng và lưu kết quả phần đã kiểm tra...', 'warning', 3000);
+    } catch (e) {}
+  };
+
+  async function pollTienDoChotNgoaiKhoSpx() {
+    if (_kv2ChotNkPollTimer) { clearTimeout(_kv2ChotNkPollTimer); _kv2ChotNkPollTimer = null; }
+    try {
+      const res = await fetch(`${api()}/ngoai-kho/chot-spx/status?_t=${Date.now()}`, { credentials: 'same-origin', cache: 'no-store' });
+      const st = await res.json();
+      if (!res.ok || !st.success) throw new Error(st.message || 'Lỗi đọc tiến độ chốt ngoài kho');
+
+      if (st.running) {
+        renderTienDoChotNgoaiKhoSpx(st);
+        _kv2ChotNkPollTimer = setTimeout(pollTienDoChotNgoaiKhoSpx, 1200);
+        return;
+      }
+
+      if (st.phase === 'ERROR' || st.error) {
+        const body = document.getElementById('bodyModalChotNgoaiKhoSpx');
+        if (body) body.innerHTML = `<div class="alert alert-danger fw-bold mb-0"><i class="bi bi-x-circle-fill me-2"></i>${esc(st.error || 'Lỗi chốt quét ngoài kho SPX!')}</div>`;
+        toast('❌ ' + (st.error || 'Lỗi chốt ngoài kho SPX!'), 'danger', 5000);
+        return;
+      }
+
+      const data = st.result || st;
+      window._kv2ChotNgoaiKhoResult = data;
+      window._kv2ChotNgoaiKhoTab = (data.confirmedRiders || []).length > 0 ? 'VIOLATIONS' : 'VALID';
+      const lnk = document.getElementById('lnkSheetChotNgoaiKho');
+      if (lnk && data.sheetUrl) lnk.href = data.sheetUrl;
+      window.renderKetQuaChotNgoaiKhoSpx();
+      window.capNhatBadgeIssueRiderStaff();
+      toast(data.message || '✅ Đã chốt quét ngoài kho theo log LMHub_Delivery_transfer!', 'success', 4500);
+    } catch (e) {
+      const body = document.getElementById('bodyModalChotNgoaiKhoSpx');
+      if (body) body.innerHTML = `<div class="alert alert-danger fw-bold mb-0"><i class="bi bi-x-circle-fill me-2"></i>${esc(e.message)}</div>`;
+      toast('❌ ' + e.message, 'danger', 4500);
+    }
+  }
+
   window.chayChotNgoaiKhoSpx = async function (opts = {}) {
     ensureModalChotNgoaiKhoDOM();
     const modalEl = document.getElementById('modalKetQuaChotNgoaiKhoSpx');
@@ -1994,9 +2077,8 @@
     if (body) {
       body.innerHTML = `
         <div class="text-center py-5">
-          <div class="spinner-border text-danger mb-3" style="width:2.5rem; height:2.5rem;"></div>
-          <div class="fw-bold text-dark">Đang gọi SPX kiểm tra lịch sử từng đơn tìm log <code>LMHub_Delivery_transfer</code>...</div>
-          <div class="small text-muted mt-1">Đơn có log chuyển đơn (137) sẽ tự loại bỏ • Đơn không có sẽ chốt lên Sheet Báo Cáo &amp; bật cảnh báo Rider vô bàn gặp FTE!</div>
+          <div class="spinner-border text-danger mb-3" style="width:2.2rem; height:2.2rem;"></div>
+          <div class="fw-bold text-dark">Đang khởi động phiên đối soát nền <code>LMHub_Delivery_transfer</code>...</div>
         </div>`;
     }
     bootstrap.Modal.getOrCreateInstance(modalEl).show();
@@ -2014,6 +2096,14 @@
       });
       const data = await res.json();
       if (!res.ok || !data.success) throw new Error(data.message || 'Không chốt được quét ngoài kho SPX!');
+
+      // Nếu server chạy nền -> cập nhật thanh tiến độ live mỗi 1.2s (0 timeout Render!)
+      if (data.running) {
+        renderTienDoChotNgoaiKhoSpx(data);
+        _kv2ChotNkPollTimer = setTimeout(pollTienDoChotNgoaiKhoSpx, 1000);
+        return;
+      }
+
       window._kv2ChotNgoaiKhoResult = data;
       window._kv2ChotNgoaiKhoTab = (data.confirmedRiders || []).length > 0 ? 'VIOLATIONS' : 'VALID';
       const lnk = document.getElementById('lnkSheetChotNgoaiKho');

@@ -3375,12 +3375,15 @@ function runPerformanceDataComputeJob() {
     };
 
     const tongToanTramObj = calcSum(allRiderStats, hasOfficialSheetPerf ? sheetSummary : null);
-    const tongNgoaiKhoFinal = (sheetSummary.banNgoaiKho !== null && sheetSummary.banNgoaiKho >= 0)
-      ? sheetSummary.banNgoaiKho
-      : cachedNgoaiKhoOrders.length;
-    const tongKhacKvFinal = (sheetSummary.quetCheoKV !== null && sheetSummary.quetCheoKV >= 0)
-      ? sheetSummary.quetCheoKV
-      : (sheetKhacKvTotalDon || cachedCrossAreaOrders.length);
+    const rawNkOrdersLen = cachedNgoaiKhoOrders.length;
+    const tongNgoaiKhoFinal = rawNkOrdersLen > 0
+      ? rawNkOrdersLen
+      : ((sheetSummary.banNgoaiKho !== null && sheetSummary.banNgoaiKho > 0) ? sheetSummary.banNgoaiKho : 0);
+    const tongKhacKvFinal = Math.max(
+      cachedCrossAreaOrders.length,
+      Number(sheetKhacKvTotalDon || 0),
+      (sheetSummary.quetCheoKV !== null && sheetSummary.quetCheoKV > 0) ? sheetSummary.quetCheoKV : 0
+    );
     const tongOhWarnFinal = sheetOnHoldNhieuTotalDon > 0
       ? sheetOnHoldNhieuTotalDon
       : finalOnHoldNhieuList.reduce((s, x) => s + (x.onHold || 0), 0);
@@ -10677,10 +10680,10 @@ async function computeOpsAnomaliesData(force = false) {
     return cachedOpsAnomalies.data;
   }
 
-  const nowVN = getTodayVNDateObj();
-  const todayDDMM = `${String(nowVN.getDate()).padStart(2, '0')}/${String(nowVN.getMonth() + 1).padStart(2, '0')}`;
-  const nowMins = nowVN.getHours() * 60 + nowVN.getMinutes();
-  const nowVNTime = `${String(nowVN.getHours()).padStart(2, '0')}:${String(nowVN.getMinutes()).padStart(2, '0')}`;
+  const vnNowAnom = getNowVNParts();
+  const todayDDMM = vnNowAnom.ngayVN.substring(0, 5);
+  const nowMins = vnNowAnom.hour * 60 + vnNowAnom.minute;
+  const nowVNTime = `${String(vnNowAnom.hour).padStart(2, '0')}:${String(vnNowAnom.minute).padStart(2, '0')}`;
   const goldenWindow = nowMins >= (17 * 60 + 35) ? 'COT2' : (nowMins >= (13 * 60 + 35) ? 'COT1' : 'NORMAL');
 
   // 1. Lấy danh sách Rider + lịch OFF hôm nay
@@ -11171,33 +11174,50 @@ app.get('/api/kpi-monthly-summary', requireMenuView('performance'), async (req, 
 });
 
 // ================= 4. BỘ CẢNH BÁO TỰ ĐỘNG KHUNG GIỜ VÀNG (13h35 COT 1 & 17h35 COT 2) =================
-let lastGoldenHourPushKey = '';
+// ĐÃ SỬA LỖI: Dùng getNowVNParts() thay cho getTodayVNDateObj() (vốn bị reset về 00:00:00 nên trước đây không bao giờ kích hoạt!)
+const goldenHourAutoTracker = {
+  lastSlotKey: '',
+  lastRunAt: '',
+  lastMsg: 'Chờ tới khung 13h35 (COT 1) hoặc 17h35 (COT 2)',
+  lastError: ''
+};
 const goldenHourCheckInterval = setInterval(async () => {
   try {
-    const nowVN = getTodayVNDateObj();
-    const h = nowVN.getHours();
-    const m = nowVN.getMinutes();
-    const isCot1Golden = h === 13 && m >= 35 && m <= 38;
-    const isCot2Golden = h === 17 && m >= 35 && m <= 38;
+    if (process.env.SKIP_WARMUP === '1') return;
+    const vn = getNowVNParts();
+    const h = vn.hour;
+    const m = vn.minute;
+    const isCot1Golden = h === 13 && m >= 35 && m <= 42;
+    const isCot2Golden = h === 17 && m >= 35 && m <= 42;
     if (!isCot1Golden && !isCot2Golden) return;
 
-    const ddmm = `${String(nowVN.getDate()).padStart(2, '0')}/${String(nowVN.getMonth() + 1).padStart(2, '0')}`;
+    const ddmm = vn.ngayVN.substring(0, 5);
     const slotKey = `${ddmm}_${isCot1Golden ? 'COT1' : 'COT2'}`;
-    if (lastGoldenHourPushKey === slotKey) return;
-    lastGoldenHourPushKey = slotKey;
+    if (goldenHourAutoTracker.lastSlotKey === slotKey) return;
 
     const anom = await computeOpsAnomaliesData(true).catch(() => null);
     if (!anom || !anom.summary) return;
-    const { banNgoaiKho, offButScannedCount, bkNoScanLateCount, onHoldRatCao } = anom.summary;
-    if (banNgoaiKho === 0 && offButScannedCount === 0 && bkNoScanLateCount === 0 && onHoldRatCao === 0) return;
+    goldenHourAutoTracker.lastSlotKey = slotKey;
+    goldenHourAutoTracker.lastRunAt = `${vn.gioChot} ${vn.ngayVN}`;
+    goldenHourAutoTracker.lastError = '';
 
+    const { banNgoaiKho, offButScannedCount, bkNoScanLateCount, onHoldRatCao, bkWrongRouteCount } = anom.summary;
     const shiftLbl = isCot1Golden ? 'COT 1 (sau 13h35)' : 'COT 2 (sau 17h35)';
+    if (banNgoaiKho === 0 && offButScannedCount === 0 && bkNoScanLateCount === 0 && onHoldRatCao === 0 && !bkWrongRouteCount) {
+      goldenHourAutoTracker.lastMsg = `${shiftLbl}: Không có bất thường cần báo động.`;
+      return;
+    }
+
+    const bodyTxt = `Ngoài kho: ${banNgoaiKho} đơn • OFF vẫn quét: ${offButScannedCount} RD • BK chưa quét: ${bkNoScanLateCount} • BK sai tuyến >85%: ${bkWrongRouteCount || 0} • OH rất cao: ${onHoldRatCao} RD`;
+    goldenHourAutoTracker.lastMsg = `${shiftLbl}: ${bodyTxt}`;
     guiThongBaoPushHaiChieu('ADMINS', '', {
       title: `⏰ Cảnh báo khung giờ vàng ${shiftLbl}`,
-      body: `Ngoài kho: ${banNgoaiKho} đơn • OFF vẫn quét: ${offButScannedCount} RD • BK chưa quét: ${bkNoScanLateCount} • OH rất cao: ${onHoldRatCao} RD`,
+      body: bodyTxt,
       url: '/'
     });
-  } catch (e) {}
+  } catch (e) {
+    goldenHourAutoTracker.lastError = e.message || String(e);
+  }
 }, 60000);
 goldenHourCheckInterval.unref();
 
@@ -17267,14 +17287,27 @@ async function kiemTraVaChayAutoLuuViPham() {
     }
 
     if (doneSet.has(slot)) return;
-    doneSet.add(slot);
+    autoArchiveViPhamTracker.retryBySlot = autoArchiveViPhamTracker.retryBySlot || {};
+    const retryKey = `${vn.isoDay}_${slot}`;
+    if ((autoArchiveViPhamTracker.retryBySlot[retryKey] || 0) >= 3) return;
+    if (autoArchiveViPhamTracker.inFlight) return;
 
-    const result = await luuDuLieuViPhamLenSheet(label);
-    autoArchiveViPhamTracker.lastAutoSaveAt = `${vn.gioChot} ${vn.ngayVN}`;
-    autoArchiveViPhamTracker.lastAutoSaveLabel = label;
-    autoArchiveViPhamTracker.lastAutoSaveMsg = result.message || 'OK';
-    autoArchiveViPhamTracker.lastError = result.success ? '' : (result.message || 'Lỗi không xác định');
-    console.log(`[Auto-Lưu Vi Phạm] ${label} (${vn.gioChot}):`, result.message);
+    autoArchiveViPhamTracker.inFlight = true;
+    try {
+      const result = await luuDuLieuViPhamLenSheet(label);
+      autoArchiveViPhamTracker.lastAutoSaveAt = `${vn.gioChot} ${vn.ngayVN}`;
+      autoArchiveViPhamTracker.lastAutoSaveLabel = label;
+      autoArchiveViPhamTracker.lastAutoSaveMsg = result.message || 'OK';
+      autoArchiveViPhamTracker.lastError = result.success ? '' : (result.message || 'Lỗi không xác định');
+      if (result.success) {
+        doneSet.add(slot);
+      } else {
+        autoArchiveViPhamTracker.retryBySlot[retryKey] = (autoArchiveViPhamTracker.retryBySlot[retryKey] || 0) + 1;
+      }
+      console.log(`[Auto-Lưu Vi Phạm] ${label} (${vn.gioChot}):`, result.message);
+    } finally {
+      autoArchiveViPhamTracker.inFlight = false;
+    }
   } catch (e) {
     autoArchiveViPhamTracker.lastError = e.message;
     console.warn('[Auto-Lưu Vi Phạm] Lỗi:', e.message);
@@ -17938,46 +17971,80 @@ async function chayBoLapLichTongHopVN() {
     const nowDt = new Date(Date.now() + 7 * 3600 * 1000);
     const dayOfWeekVN = nowDt.getUTCDay(); // 0=CN, 1=T2, ..., 4=T5, 5=T6, 6=T7
 
-    // 1. AUTO EXPORT DATA GHQĐ LÚC 22:00 VN HẰNG NGÀY (catch-up khung 22:00 - 23:50)
+    // 1. AUTO EXPORT DATA GHQĐ LÚC 22:00 VN HẰNG NGÀY (catch-up khung 22:00 - 23:50, tự thử lại tối đa 3 lần nếu mạng/SPX chập chờn)
     if (curMins >= 22 * 60 && curMins <= 23 * 60 + 50) {
-      if (ghqdAutoTracker.lastExportDay !== vn.ngayVN) {
-        // Kiểm tra trên Sheet xem hôm nay đã có chốt chưa (chống trùng khi Render restart)
+      ghqdAutoTracker.exportRetriesByDay = ghqdAutoTracker.exportRetriesByDay || {};
+      const expTries = ghqdAutoTracker.exportRetriesByDay[vn.isoDay] || 0;
+      if (ghqdAutoTracker.lastExportDay !== vn.ngayVN && !ghqdAutoTracker.exportInFlight && expTries < 3) {
         let alreadyOnSheet = false;
         try {
           const check = await docDanhSachGhqdTuSheet();
           if (check.availableDates.includes(vn.ngayVN)) {
             alreadyOnSheet = true;
             ghqdAutoTracker.lastExportDay = vn.ngayVN;
+            ghqdAutoTracker.lastExportMsg = `Đã có sẵn dữ liệu chốt ngày ${vn.ngayVN} trên Sheet DATA GHQĐ`;
           }
         } catch (e) {}
         if (!alreadyOnSheet) {
-          ghqdAutoTracker.lastExportDay = vn.ngayVN;
-          const out = await chayExportGhqdLenSheet('Auto 22h00');
-          console.log('[Auto-GHQĐ 22h]', out.message);
-          guiThongBaoPushHaiChieu('ADMINS', '', {
-            title: '🌙 Đã tự động chốt DATA GHQĐ 22h00',
-            body: `Tổng ${out.totalOrders} đơn (Delivering: ${out.deliveringCount}, OnHold: ${out.onHoldCount}, HV: ${out.hvCount}) tại 52-HCM SDD-01 Hub.`,
-            url: '/?open=ghqd'
-          });
+          ghqdAutoTracker.exportInFlight = true;
+          try {
+            const out = await chayExportGhqdLenSheet('Auto 22h00');
+            ghqdAutoTracker.lastExportDay = vn.ngayVN;
+            ghqdAutoTracker.lastExportAt = `${vn.gioChot} ${vn.ngayVN}`;
+            ghqdAutoTracker.lastExportMsg = out.message || `Đã chốt ${out.totalOrders || 0} đơn`;
+            ghqdAutoTracker.lastError = '';
+            console.log('[Auto-GHQĐ 22h]', out.message);
+            guiThongBaoPushHaiChieu('ADMINS', '', {
+              title: '🌙 Đã tự động chốt DATA GHQĐ 22h00',
+              body: `Tổng ${out.totalOrders} đơn (Delivering: ${out.deliveringCount}, OnHold: ${out.onHoldCount}, HV: ${out.hvCount}) tại 52-HCM SDD-01 Hub.`,
+              url: '/?open=ghqd'
+            });
+          } catch (expErr) {
+            ghqdAutoTracker.exportRetriesByDay[vn.isoDay] = expTries + 1;
+            ghqdAutoTracker.lastError = `[${vn.gioChot} ${vn.ngayVN}] ${expErr.message || String(expErr)}`;
+            console.warn('[Auto-GHQĐ 22h] Lỗi:', ghqdAutoTracker.lastError);
+            if (expErr?.code === 'COOKIE_EXPIRED' || expTries + 1 >= 3) {
+              guiThongBaoPushHaiChieu('ADMINS', '', {
+                title: '⚠️ Auto Export GHQĐ 22h bị lỗi (kiểm tra Cookie SPX)',
+                body: String(expErr.message || 'Không gọi được SPX — vui lòng cập nhật RAW COOKIE và bấm Export GHQĐ thủ công!').slice(0, 180),
+                url: '/?open=ghqd'
+              });
+            }
+          } finally {
+            ghqdAutoTracker.exportInFlight = false;
+          }
         }
       }
     }
 
-    // 2. AUTO RECHECK DATA GHQĐ LÚC 08:30 & 12:00 VN HẰNG NGÀY
+    // 2. AUTO RECHECK DATA GHQĐ LÚC 08:30 & 12:00 VN HẰNG NGÀY (có lưu trạng thái & thử lại 1 lần nếu lỗi)
     let recheckSlot = '';
-    if (curMins >= 12 * 60 && curMins <= 12 * 60 + 20) recheckSlot = '1200';
-    else if (curMins >= 8 * 60 + 30 && curMins <= 8 * 60 + 50) recheckSlot = '0830';
+    if (curMins >= 12 * 60 && curMins <= 12 * 60 + 25) recheckSlot = '1200';
+    else if (curMins >= 8 * 60 + 30 && curMins <= 8 * 60 + 55) recheckSlot = '0830';
     if (recheckSlot) {
       if (!ghqdAutoTracker.lastRecheckSlotsByDay.has(vn.isoDay)) {
         ghqdAutoTracker.lastRecheckSlotsByDay.clear();
         ghqdAutoTracker.lastRecheckSlotsByDay.set(vn.isoDay, new Set());
       }
       const rcSet = ghqdAutoTracker.lastRecheckSlotsByDay.get(vn.isoDay);
-      if (!rcSet.has(recheckSlot)) {
-        rcSet.add(recheckSlot);
+      ghqdAutoTracker.recheckRetries = ghqdAutoTracker.recheckRetries || {};
+      const rcKey = `${vn.isoDay}_${recheckSlot}`;
+      if (!rcSet.has(recheckSlot) && !ghqdAutoTracker.recheckInFlight && (ghqdAutoTracker.recheckRetries[rcKey] || 0) < 2) {
+        ghqdAutoTracker.recheckInFlight = true;
         chayRecheckGhqdTrenSheet({ onlyUnresolved: true }).then(r => {
+          rcSet.add(recheckSlot);
+          ghqdAutoTracker.lastRecheckAt = `${vn.gioChot} ${vn.ngayVN}`;
+          ghqdAutoTracker.lastRecheckSlot = recheckSlot;
+          ghqdAutoTracker.lastRecheckMsg = r.message || 'OK';
+          ghqdAutoTracker.lastRecheckError = '';
           console.log(`[Auto-Recheck GHQĐ ${recheckSlot}]`, r.message);
-        }).catch(e => console.warn('[Auto-Recheck GHQĐ] Lỗi:', e.message));
+        }).catch(e => {
+          ghqdAutoTracker.recheckRetries[rcKey] = (ghqdAutoTracker.recheckRetries[rcKey] || 0) + 1;
+          ghqdAutoTracker.lastRecheckError = `[${vn.gioChot} ${vn.ngayVN}] ${e.message || String(e)}`;
+          console.warn('[Auto-Recheck GHQĐ] Lỗi:', ghqdAutoTracker.lastRecheckError);
+        }).finally(() => {
+          ghqdAutoTracker.recheckInFlight = false;
+        });
       }
     }
 
@@ -17989,6 +18056,7 @@ async function chayBoLapLichTongHopVN() {
       const k = `${vn.isoDay}|${paShift}`;
       if (!pendingRemindPushTracker.sentKeys.has(k)) {
         pendingRemindPushTracker.sentKeys.add(k);
+        pendingRemindPushTracker.lastSentAt = `${vn.gioChot} ${vn.ngayVN} (${paShift})`;
         if (pendingRemindPushTracker.sentKeys.size > 30) pendingRemindPushTracker.sentKeys.clear();
         guiThongBaoPushHaiChieu('ADMINS', '', {
           title: `📸 Đến giờ chụp báo cáo Pending Attempt (${paShift === 'COT1' ? 'COT 1 • 13h30' : 'COT 2 • 17h30'})`,
@@ -18007,10 +18075,15 @@ async function chayBoLapLichTongHopVN() {
       const wkKey = `${vn.isoDay}|${offSlot}`;
       if (!weeklyOffRemindTracker.sentKeys.has(wkKey)) {
         weeklyOffRemindTracker.sentKeys.add(wkKey);
+        weeklyOffRemindTracker.lastSentAt = `${vn.gioChot} ${vn.ngayVN} (${offSlot})`;
         if (weeklyOffRemindTracker.sentKeys.size > 30) weeklyOffRemindTracker.sentKeys.clear();
         guiPushNhacRiderChuaDkOffTuan(`Auto ${offSlot}`).then(r => {
+          weeklyOffRemindTracker.lastMsg = r.message || 'OK';
           console.log('[Auto-Nhắc OFF Tuần]', r.message);
-        }).catch(e => console.warn('[Auto-Nhắc OFF Tuần] Lỗi:', e.message));
+        }).catch(e => {
+          weeklyOffRemindTracker.lastError = e.message || String(e);
+          console.warn('[Auto-Nhắc OFF Tuần] Lỗi:', e.message);
+        });
       }
     }
   } catch (e) {
@@ -18277,13 +18350,84 @@ async function upsertRiderIssuesBatch(payloads, actorName = 'Hệ thống SPX') 
   });
 }
 
-// API 1: CHỐT QUÉT NGOÀI KHO DỰA TRÊN LOG LMHub_Delivery_transfer (SPX API tracking_info)
+// API 1: CHỐT QUÉT NGOÀI KHO DỰA TRÊN LOG LMHub_Delivery_transfer (BACKGROUND JOB — KHÔNG BAO GIỜ TIMEOUT RENDER + TIẾN ĐỘ LIVE)
+const chotNgoaiKhoJob = {
+  running: false,
+  jobId: '',
+  startedAtMs: 0,
+  phase: 'IDLE', // IDLE | CHECKING_SPX | SAVING_SHEETS | DONE | ERROR
+  fteName: '',
+  totalSuspected: 0,
+  cachedCount: 0,
+  toFetchCount: 0,
+  doneFetch: 0,
+  withTransferCount: 0,
+  withoutTransferCount: 0,
+  errorCount: 0,
+  currentOrderId: '',
+  abortRequested: false,
+  result: null,
+  error: '',
+  errorCode: ''
+};
+
+function buildChotNgoaiKhoStatusPayload() {
+  const total = chotNgoaiKhoJob.totalSuspected || 0;
+  const doneTotal = Math.min(total, (chotNgoaiKhoJob.cachedCount || 0) + (chotNgoaiKhoJob.doneFetch || 0));
+  const pct = total > 0 ? Math.min(100, Math.round((doneTotal / total) * 100)) : (chotNgoaiKhoJob.running ? 0 : 100);
+  let etaSec = 0;
+  if (chotNgoaiKhoJob.running && chotNgoaiKhoJob.doneFetch > 0 && chotNgoaiKhoJob.toFetchCount > chotNgoaiKhoJob.doneFetch) {
+    const elapsedSec = Math.max(1, (Date.now() - chotNgoaiKhoJob.startedAtMs) / 1000);
+    const ratePerSec = chotNgoaiKhoJob.doneFetch / elapsedSec;
+    etaSec = Math.ceil((chotNgoaiKhoJob.toFetchCount - chotNgoaiKhoJob.doneFetch) / Math.max(0.2, ratePerSec));
+  }
+  return {
+    success: true,
+    running: chotNgoaiKhoJob.running,
+    jobId: chotNgoaiKhoJob.jobId,
+    phase: chotNgoaiKhoJob.phase,
+    fteName: chotNgoaiKhoJob.fteName,
+    total,
+    done: doneTotal,
+    cachedCount: chotNgoaiKhoJob.cachedCount,
+    toFetchCount: chotNgoaiKhoJob.toFetchCount,
+    doneFetch: chotNgoaiKhoJob.doneFetch,
+    pct,
+    etaSec,
+    withTransferCount: chotNgoaiKhoJob.withTransferCount,
+    withoutTransferCount: chotNgoaiKhoJob.withoutTransferCount,
+    errorCount: chotNgoaiKhoJob.errorCount,
+    currentOrderId: chotNgoaiKhoJob.currentOrderId,
+    abortRequested: chotNgoaiKhoJob.abortRequested,
+    result: chotNgoaiKhoJob.result || lastChotNgoaiKhoSummary || null,
+    error: chotNgoaiKhoJob.error || '',
+    errorCode: chotNgoaiKhoJob.errorCode || ''
+  };
+}
+
+app.get('/api/ngoai-kho/chot-spx/status', requireStaff, (req, res) => {
+  return res.json(buildChotNgoaiKhoStatusPayload());
+});
+
+app.post('/api/ngoai-kho/chot-spx/cancel', requireStaff, (req, res) => {
+  if (chotNgoaiKhoJob.running) {
+    chotNgoaiKhoJob.abortRequested = true;
+    return res.json({ success: true, message: '⏹️ Đã gửi yêu cầu dừng — đang chốt lưu các đơn đã đối soát xong...' });
+  }
+  return res.json({ success: true, message: 'Hiện không có phiên chốt ngoài kho nào đang chạy.' });
+});
+
 app.post('/api/ngoai-kho/chot-spx', requireStaff, async (req, res) => {
   try {
     const fteName = layTenFteTuSession(req, req.body?.nguoiChot);
     const forceRecheck = Boolean(req.body?.forceRecheck);
     const filterRiderId = String(req.body?.riderId || '').trim();
     const filterCa = String(req.body?.ca || 'ALL').trim().toUpperCase();
+
+    // Nếu đang có 1 tiến trình chạy dở -> trả ngay trạng thái tiến độ hiện tại (không chạy trùng gây quá tải SPX!)
+    if (chotNgoaiKhoJob.running) {
+      return res.json({ ...buildChotNgoaiKhoStatusPayload(), alreadyRunning: true });
+    }
 
     if (!lastValidPerformanceResponse || !Array.isArray(cachedNgoaiKhoOrders) || (Date.now() - lastPerfComputeTime > 90000)) {
       await runPerformanceDataComputeJob().catch(() => null);
@@ -18299,7 +18443,7 @@ app.post('/api/ngoai-kho/chot-spx', requireStaff, async (req, res) => {
     }
 
     if (suspected.length === 0) {
-      return res.json({
+      const emptyRes = {
         success: true,
         checkedAt: getNowVNParts().gioChot,
         totalChecked: 0,
@@ -18311,198 +18455,226 @@ app.post('/api/ngoai-kho/chot-spx', requireStaff, async (req, res) => {
         confirmedRiders: [],
         sheetUrl: `https://docs.google.com/spreadsheets/d/${SPREADSHEET_VI_PHAM_ID}/edit?gid=0#gid=0`,
         message: 'Hôm nay chưa có đơn nào bị nghi quét ngoài kho cần đối soát!'
-      });
+      };
+      return res.json(emptyRes);
     }
 
     const idsToCheck = suspected
       .map(o => String(o.shipmentId || '').trim())
       .filter(id => id && (forceRecheck || !ngoaiKhoTransferCache.has(id)));
 
-    if (idsToCheck.length > 0) {
-      const chkOut = await spxCrawler.checkDeliveryTransferForOrders(sheets, SPREADSHEET_DOI_DES_ID, idsToCheck, { concurrency: 4 });
-      Object.entries(chkOut.results || {}).forEach(([sid, info]) => {
-        if (info && info.hasDeliveryTransfer !== null) ngoaiKhoTransferCache.set(sid, info);
-      });
-    }
-
-    const vn = getNowVNParts();
-    const validTransferOrders = [];
-    const confirmedViolationOrders = [];
-    const errorOrders = [];
-    const byRiderMap = new Map();
-
-    suspected.forEach(o => {
-      const sid = String(o.shipmentId || '').trim();
-      const tc = ngoaiKhoTransferCache.get(sid);
-      if (!tc || tc.hasDeliveryTransfer === null) {
-        errorOrders.push({ ...o, transferCheck: tc || { error: 'Chưa tra được' } });
-        return;
-      }
-      if (tc.hasDeliveryTransfer === true) {
-        validTransferOrders.push({ ...o, transferCheck: tc });
-        return;
-      }
-      // KHÔNG có LMHub_Delivery_transfer -> VI PHẠM QUÉT NGOÀI KHO THẬT!
-      const enriched = { ...o, transferCheck: tc };
-      confirmedViolationOrders.push(enriched);
-      const rKey = String(o.driverId || o.driverName || '').trim();
-      if (!rKey) return;
-      if (!byRiderMap.has(rKey)) {
-        byRiderMap.set(rKey, {
-          riderId: String(o.driverId || '').trim(),
-          riderName: String(o.driverName || rKey).trim(),
-          ca: String(o.cotRd || '—').trim(),
-          quan: String(o.quan || '—').trim(),
-          orders: [],
-          latestScanTime: ''
-        });
-      }
-      const rec = byRiderMap.get(rKey);
-      rec.orders.push(enriched);
-      if (o.scanTimeOnly && (!rec.latestScanTime || o.scanTimeOnly > rec.latestScanTime)) {
-        rec.latestScanTime = o.scanTimeOnly;
-      }
+    const cachedCount = suspected.length - idsToCheck.length;
+    const jobId = `NK-${Date.now()}`;
+    Object.assign(chotNgoaiKhoJob, {
+      running: true,
+      jobId,
+      startedAtMs: Date.now(),
+      phase: 'CHECKING_SPX',
+      fteName,
+      totalSuspected: suspected.length,
+      cachedCount,
+      toFetchCount: idsToCheck.length,
+      doneFetch: 0,
+      withTransferCount: 0,
+      withoutTransferCount: 0,
+      errorCount: 0,
+      currentOrderId: '',
+      abortRequested: false,
+      result: null,
+      error: '',
+      errorCode: ''
     });
 
-    const confirmedRiders = Array.from(byRiderMap.values()).sort((a, b) => b.orders.length - a.orders.length);
-
-    // Ghi cố định các Rider vi phạm thật (KHÔNG có LMHub_Delivery_transfer) vào Sheet1 (DATA LƯU BÁO CÁO) + tab XU_LY_ISSUE_RIDER!
-    let vpSavedCount = 0;
-    let issueSync = { inserted: 0, updated: 0 };
-
-    if (confirmedRiders.length > 0) {
-      await withWriteLock('VI_PHAM_ARCHIVE', async () => {
-        await damBaoSheetViPhamHeaders();
-        const colMRes = await sheets.spreadsheets.values.get({
-          spreadsheetId: SPREADSHEET_VI_PHAM_ID,
-          range: `'${VI_PHAM_SHEET_TAB}'!M2:M`
-        }).catch(() => ({ data: { values: [] } }));
-        const keyToRowNum = new Map();
-        (colMRes.data.values || []).forEach((r, idx) => {
-          const k = String(r[0] || '').trim();
-          if (k) keyToRowNum.set(k, idx + 2);
-        });
-
-        const updates = [];
-        const appends = [];
-        const perfStats = lastValidPerformanceResponse?.canhBaoVanHanh?.ngoaiKho?.allList || [];
-
-        confirmedRiders.forEach(r => {
-          const refStat = perfStats.find(x => String(x.id || '') === r.riderId) || {};
-          const tongDon = Number(refStat.tongDon || r.orders.length);
-          const tyLe = tongDon > 0 ? `${((r.orders.length / tongDon) * 100).toFixed(1)}%` : '—';
-          const mucDo = r.orders.length >= 10 ? '🚨 Rất cao' : (r.orders.length >= 3 ? '⚠️ Cao' : '🟡 Trung bình');
-          const { maDonStr, chiTietDonStr } = dongGoiMaDonVaChiTietViPham(r.orders, 'Quét ngoài kho');
-          const detail = `${tyLe}${r.latestScanTime ? ` • Muộn nhất ${r.latestScanTime}` : ''} • Chốt SPX: KHÔNG có LMHub_Delivery_transfer`;
-          const dedupKey = `${vn.isoDay}|Quét ngoài kho|${r.riderId || r.riderName}`;
-          const rowVals = [
-            vn.ngayVN,
-            vn.gioChot,
-            'Quét ngoài kho',
-            r.riderId,
-            r.riderName,
-            r.ca,
-            r.quan,
-            r.orders.length,
-            tongDon,
-            detail,
-            mucDo,
-            `Chốt SPX (${fteName})`,
-            dedupKey,
-            maDonStr,
-            chiTietDonStr
-          ];
-          const hitRow = keyToRowNum.get(dedupKey);
-          if (hitRow) updates.push({ range: `'${VI_PHAM_SHEET_TAB}'!A${hitRow}:O${hitRow}`, values: [rowVals] });
-          else appends.push(rowVals);
-        });
-
-        const ops = [];
-        if (updates.length > 0) {
-          ops.push(sheets.spreadsheets.values.batchUpdate({
-            spreadsheetId: SPREADSHEET_VI_PHAM_ID,
-            requestBody: { valueInputOption: 'RAW', data: updates }
-          }));
-        }
-        if (appends.length > 0) {
-          ops.push(sheets.spreadsheets.values.append({
-            spreadsheetId: SPREADSHEET_VI_PHAM_ID,
-            range: `'${VI_PHAM_SHEET_TAB}'!A:O`,
-            valueInputOption: 'RAW',
-            requestBody: { values: appends }
-          }));
-        }
-        await Promise.all(ops);
-        vpSavedCount = confirmedRiders.length;
-        cachedViPhamHistoryPack = null;
-        lastViPhamHistoryTime = 0;
-      });
-
-      const issuePayloads = confirmedRiders.map(r => ({
-        ngay: vn.ngayVN,
-        gioTao: vn.gioChot,
-        loaiIssue: 'Quét ngoài kho',
-        riderId: r.riderId,
-        riderName: r.riderName,
-        ca: r.ca,
-        quan: r.quan,
-        soDon: r.orders.length,
-        maDonStr: r.orders.map(o => o.shipmentId).join(', '),
-        chiTiet: `Không có log LMHub_Delivery_transfer • ${r.orders.map(o => `${o.shipmentId}${o.scanTimeOnly ? ' @' + o.scanTimeOnly : ''}`).join('; ')}`,
-        alertRider: true,
-        dedupKey: `${vn.isoDay}|Quét ngoài kho|${r.riderId || r.riderName}`
-      }));
-      issueSync = await upsertRiderIssuesBatch(issuePayloads, `Chốt SPX (${fteName})`);
-
-      // Đẩy Web Push báo trực tiếp từng Rider vi phạm thật vô bàn gặp FTE!
-      confirmedRiders.forEach(r => {
-        if (r.riderId) {
-          guiThongBaoPushHaiChieu('RIDER', r.riderId, {
-            title: '🚨 Mời vô bàn gặp FTE xử lý Quét Ngoài Kho',
-            body: `Phát hiện ${r.orders.length} đơn quét trễ COT không có log chuyển đơn (LMHub_Delivery_transfer). Vui lòng vô bàn gặp FTE!`,
-            url: '/'
+    // Chạy nền ngay lập tức -> trả 200 trong 50ms để Render KHÔNG BAO GIỜ timeout HTTP!
+    (async () => {
+      try {
+        if (idsToCheck.length > 0) {
+          const chkOut = await spxCrawler.checkDeliveryTransferForOrders(sheets, SPREADSHEET_DOI_DES_ID, idsToCheck, {
+            concurrency: 6,
+            shouldAbort: () => chotNgoaiKhoJob.abortRequested,
+            onProgress: (p) => {
+              chotNgoaiKhoJob.doneFetch = p.done;
+              chotNgoaiKhoJob.withTransferCount = p.withTransferCount;
+              chotNgoaiKhoJob.withoutTransferCount = p.withoutTransferCount;
+              chotNgoaiKhoJob.errorCount = p.errorCount;
+              chotNgoaiKhoJob.currentOrderId = p.currentOrderId || '';
+            }
+          });
+          Object.entries(chkOut.results || {}).forEach(([sid, info]) => {
+            if (info && info.hasDeliveryTransfer !== null) ngoaiKhoTransferCache.set(sid, info);
           });
         }
-      });
-    }
 
-    const summary = {
-      success: true,
-      checkedAt: `${vn.gioChot} ${vn.ngayVN}`,
-      totalChecked: suspected.length,
-      validTransferCount: validTransferOrders.length,
-      confirmedViolationCount: confirmedViolationOrders.length,
-      errorCount: errorOrders.length,
-      confirmedRiderCount: confirmedRiders.length,
-      vpSavedCount,
-      issueInserted: issueSync.inserted,
-      issueUpdated: issueSync.updated,
-      sheetUrl: `https://docs.google.com/spreadsheets/d/${SPREADSHEET_VI_PHAM_ID}/edit?gid=0#gid=0`,
-      validTransferOrders: validTransferOrders.map(o => ({
-        shipmentId: o.shipmentId,
-        driverId: o.driverId,
-        driverName: o.driverName,
-        scanTimeOnly: o.scanTimeOnly,
-        transferTime: o.transferCheck?.transferTime || '',
-        transferOperator: o.transferCheck?.transferOperator || '',
-        firstDeliveringTime: o.transferCheck?.firstDeliveringTime || '',
-        firstDeliveringOperator: o.transferCheck?.firstDeliveringOperator || ''
-      })),
-      confirmedRiders: confirmedRiders.map(r => ({
-        riderId: r.riderId,
-        riderName: r.riderName,
-        ca: r.ca,
-        quan: r.quan,
-        count: r.orders.length,
-        latestScanTime: r.latestScanTime,
-        orderIds: r.orders.map(o => o.shipmentId)
-      })),
-      message: confirmedRiders.length > 0
-        ? `✅ Đã chốt ${suspected.length} đơn: loại ${validTransferOrders.length} đơn có LMHub_Delivery_transfer (hợp lệ), chốt ${confirmedViolationOrders.length} đơn vi phạm thật (${confirmedRiders.length} Rider) → Đã lưu Sheet Báo Cáo & bật cảnh báo "Vô bàn gặp FTE"!`
-        : `✅ Đã đối soát ${suspected.length} đơn: ${validTransferOrders.length} đơn đều có log LMHub_Delivery_transfer (hợp lệ) — KHÔNG có Rider nào vi phạm quét ngoài kho!`
-    };
-    lastChotNgoaiKhoSummary = summary;
-    return res.json(summary);
+        chotNgoaiKhoJob.phase = 'SAVING_SHEETS';
+        const vn = getNowVNParts();
+        const validTransferOrders = [];
+        const confirmedViolationOrders = [];
+        const errorOrders = [];
+        const byRiderMap = new Map();
+
+        suspected.forEach(o => {
+          const sid = String(o.shipmentId || '').trim();
+          const tc = ngoaiKhoTransferCache.get(sid);
+          if (!tc || tc.hasDeliveryTransfer === null) {
+            errorOrders.push({ ...o, transferCheck: tc || { error: 'Chưa tra được' } });
+            return;
+          }
+          if (tc.hasDeliveryTransfer === true) {
+            validTransferOrders.push({ ...o, transferCheck: tc });
+            return;
+          }
+          const enriched = { ...o, transferCheck: tc };
+          confirmedViolationOrders.push(enriched);
+          const rKey = String(o.driverId || o.driverName || '').trim();
+          if (!rKey) return;
+          if (!byRiderMap.has(rKey)) {
+            byRiderMap.set(rKey, {
+              riderId: String(o.driverId || '').trim(),
+              riderName: String(o.driverName || rKey).trim(),
+              ca: String(o.cotRd || '—').trim(),
+              quan: String(o.quan || '—').trim(),
+              orders: [],
+              latestScanTime: ''
+            });
+          }
+          const rec = byRiderMap.get(rKey);
+          rec.orders.push(enriched);
+          if (o.scanTimeOnly && (!rec.latestScanTime || o.scanTimeOnly > rec.latestScanTime)) {
+            rec.latestScanTime = o.scanTimeOnly;
+          }
+        });
+
+        const confirmedRiders = Array.from(byRiderMap.values()).sort((a, b) => b.orders.length - a.orders.length);
+
+        let vpSavedCount = 0;
+        let issueSync = { inserted: 0, updated: 0 };
+
+        if (confirmedRiders.length > 0) {
+          await withWriteLock('VI_PHAM_ARCHIVE', async () => {
+            await damBaoSheetViPhamHeaders();
+            const colMRes = await sheets.spreadsheets.values.get({
+              spreadsheetId: SPREADSHEET_VI_PHAM_ID,
+              range: `'${VI_PHAM_SHEET_TAB}'!M2:M`
+            }).catch(() => ({ data: { values: [] } }));
+            const keyToRowNum = new Map();
+            (colMRes.data.values || []).forEach((r, idx) => {
+              const k = String(r[0] || '').trim();
+              if (k) keyToRowNum.set(k, idx + 2);
+            });
+
+            const updates = [];
+            const appends = [];
+            const perfStats = lastValidPerformanceResponse?.canhBaoVanHanh?.ngoaiKho?.allList || [];
+
+            confirmedRiders.forEach(r => {
+              const refStat = perfStats.find(x => String(x.id || '') === r.riderId) || {};
+              const tongDon = Number(refStat.tongDon || r.orders.length);
+              const tyLe = tongDon > 0 ? `${((r.orders.length / tongDon) * 100).toFixed(1)}%` : '—';
+              const mucDo = r.orders.length >= 10 ? '🚨 Rất cao' : (r.orders.length >= 3 ? '⚠️ Cao' : '🟡 Trung bình');
+              const { maDonStr, chiTietDonStr } = dongGoiMaDonVaChiTietViPham(r.orders, 'Quét ngoài kho');
+              const detail = `${tyLe}${r.latestScanTime ? ` • Muộn nhất ${r.latestScanTime}` : ''} • Chốt SPX: KHÔNG có LMHub_Delivery_transfer`;
+              const dedupKey = `${vn.isoDay}|Quét ngoài kho|${r.riderId || r.riderName}`;
+              const rowVals = [
+                vn.ngayVN, vn.gioChot, 'Quét ngoài kho', r.riderId, r.riderName, r.ca, r.quan,
+                r.orders.length, tongDon, detail, mucDo, `Chốt SPX (${fteName})`, dedupKey, maDonStr, chiTietDonStr
+              ];
+              const hitRow = keyToRowNum.get(dedupKey);
+              if (hitRow) updates.push({ range: `'${VI_PHAM_SHEET_TAB}'!A${hitRow}:O${hitRow}`, values: [rowVals] });
+              else appends.push(rowVals);
+            });
+
+            const ops = [];
+            if (updates.length > 0) {
+              ops.push(sheets.spreadsheets.values.batchUpdate({
+                spreadsheetId: SPREADSHEET_VI_PHAM_ID,
+                requestBody: { valueInputOption: 'RAW', data: updates }
+              }));
+            }
+            if (appends.length > 0) {
+              ops.push(sheets.spreadsheets.values.append({
+                spreadsheetId: SPREADSHEET_VI_PHAM_ID,
+                range: `'${VI_PHAM_SHEET_TAB}'!A:O`,
+                valueInputOption: 'RAW',
+                requestBody: { values: appends }
+              }));
+            }
+            await Promise.all(ops);
+            vpSavedCount = confirmedRiders.length;
+            cachedViPhamHistoryPack = null;
+            lastViPhamHistoryTime = 0;
+          });
+
+          const issuePayloads = confirmedRiders.map(r => ({
+            ngay: vn.ngayVN,
+            gioTao: vn.gioChot,
+            loaiIssue: 'Quét ngoài kho',
+            riderId: r.riderId,
+            riderName: r.riderName,
+            ca: r.ca,
+            quan: r.quan,
+            soDon: r.orders.length,
+            maDonStr: r.orders.map(o => o.shipmentId).join(', '),
+            chiTiet: `Không có log LMHub_Delivery_transfer • ${r.orders.map(o => `${o.shipmentId}${o.scanTimeOnly ? ' @' + o.scanTimeOnly : ''}`).join('; ')}`,
+            alertRider: true,
+            dedupKey: `${vn.isoDay}|Quét ngoài kho|${r.riderId || r.riderName}`
+          }));
+          issueSync = await upsertRiderIssuesBatch(issuePayloads, `Chốt SPX (${fteName})`);
+
+          confirmedRiders.forEach(r => {
+            if (r.riderId) {
+              guiThongBaoPushHaiChieu('RIDER', r.riderId, {
+                title: '🚨 Mời vô bàn gặp FTE xử lý Quét Ngoài Kho',
+                body: `Phát hiện ${r.orders.length} đơn quét trễ COT không có log chuyển đơn (LMHub_Delivery_transfer). Vui lòng vô bàn gặp FTE!`,
+                url: '/'
+              });
+            }
+          });
+        }
+
+        const checkedCountActual = validTransferOrders.length + confirmedViolationOrders.length;
+        const summary = {
+          success: true,
+          aborted: chotNgoaiKhoJob.abortRequested,
+          checkedAt: `${vn.gioChot} ${vn.ngayVN}`,
+          totalChecked: suspected.length,
+          checkedCountActual,
+          validTransferCount: validTransferOrders.length,
+          confirmedViolationCount: confirmedViolationOrders.length,
+          errorCount: errorOrders.length,
+          confirmedRiderCount: confirmedRiders.length,
+          vpSavedCount,
+          issueInserted: issueSync.inserted,
+          issueUpdated: issueSync.updated,
+          sheetUrl: `https://docs.google.com/spreadsheets/d/${SPREADSHEET_VI_PHAM_ID}/edit?gid=0#gid=0`,
+          validTransferOrders: validTransferOrders.map(o => ({
+            shipmentId: o.shipmentId, driverId: o.driverId, driverName: o.driverName,
+            scanTimeOnly: o.scanTimeOnly, transferTime: o.transferCheck?.transferTime || '',
+            transferOperator: o.transferCheck?.transferOperator || '',
+            firstDeliveringTime: o.transferCheck?.firstDeliveringTime || '',
+            firstDeliveringOperator: o.transferCheck?.firstDeliveringOperator || ''
+          })),
+          confirmedRiders: confirmedRiders.map(r => ({
+            riderId: r.riderId, riderName: r.riderName, ca: r.ca, quan: r.quan,
+            count: r.orders.length, latestScanTime: r.latestScanTime,
+            orderIds: r.orders.map(o => o.shipmentId)
+          })),
+          message: confirmedRiders.length > 0
+            ? `✅ Đã đối soát ${checkedCountActual}/${suspected.length} đơn${chotNgoaiKhoJob.abortRequested ? ' (đã dừng sớm theo yêu cầu)' : ''}: loại ${validTransferOrders.length} đơn có LMHub_Delivery_transfer (hợp lệ), chốt ${confirmedViolationOrders.length} đơn vi phạm thật (${confirmedRiders.length} Rider) → Đã lưu Sheet & bật cảnh báo gặp FTE!`
+            : `✅ Đã đối soát ${checkedCountActual}/${suspected.length} đơn: ${validTransferOrders.length} đơn đều có log LMHub_Delivery_transfer (hợp lệ) — KHÔNG có Rider nào vi phạm quét ngoài kho!`
+        };
+        lastChotNgoaiKhoSummary = summary;
+        chotNgoaiKhoJob.result = summary;
+        chotNgoaiKhoJob.phase = 'DONE';
+      } catch (err) {
+        chotNgoaiKhoJob.error = err.message || 'Lỗi chốt quét ngoài kho SPX!';
+        chotNgoaiKhoJob.errorCode = err?.code || '';
+        chotNgoaiKhoJob.phase = 'ERROR';
+      } finally {
+        chotNgoaiKhoJob.running = false;
+      }
+    })();
+
+    return res.json(buildChotNgoaiKhoStatusPayload());
   } catch (err) {
     const code = err?.code || '';
     const httpCode = (code === 'COOKIE_EXPIRED' || code === 'NO_COOKIE') ? 401 : 500;
@@ -18988,10 +19160,12 @@ async function buildLiveOpsActionQueue(districtFilter = [], force = false) {
     });
   });
 
-  // (C) Đơn GHQĐ vẫn còn tại Hub chưa đổi trạng thái (nhóm theo Rider để gọn hàng đợi)
+  // (C) Đơn GHQĐ vẫn còn tại Hub chưa đổi trạng thái — chỉ lọc trong 2 ngày chốt gần nhất để tránh cộng dồn hàng trăm đơn lịch sử cũ!
   const ghqdItemsArr = Array.isArray(ghqdList) ? ghqdList : (Array.isArray(ghqdList?.items) ? ghqdList.items : []);
+  const recentGhqdDates = new Set(Array.isArray(ghqdList?.availableDates) ? ghqdList.availableDates.slice(0, 2) : []);
   const ghqdByRider = new Map();
   ghqdItemsArr.forEach(it => {
+    if (recentGhqdDates.size > 0 && it.ngayChot && !recentGhqdDates.has(it.ngayChot)) return;
     if (!laDonGhqdConCanBaoRider(it)) return;
     const rid = String(it.driverId || it.riderId || '').trim();
     const rNameGhqd = String(it.driverName || it.riderName || '').trim();
@@ -19116,6 +19290,110 @@ async function buildLiveOpsActionQueue(districtFilter = [], force = false) {
     items: items.slice(0, 80)
   };
 }
+
+app.get('/api/ops-pro/auto-health', requireStaff, async (req, res) => {
+  try {
+    const vn = getNowVNParts();
+    const vpDoneToday = Array.from(autoArchiveViPhamTracker.completedSlotsByDay.get(vn.isoDay) || []);
+    const rcDoneToday = Array.from(ghqdAutoTracker.lastRecheckSlotsByDay.get(vn.isoDay) || []);
+    const paDoneToday = Array.from(pendingRemindPushTracker.sentKeys || []).filter(k => k.startsWith(vn.isoDay));
+    const offRemDoneToday = Array.from(weeklyOffRemindTracker.sentKeys || []).filter(k => k.startsWith(vn.isoDay));
+
+    // Kiểm tra nhanh có Cookie SPX trong RAW COOKIE hay không (nhẹ, không tốn nhiều quota)
+    let spxCookieStatus = { ok: false, message: 'Chưa kiểm tra' };
+    try {
+      const creds = await spxCrawler.readSpxCredentialsFromSheet(sheets, SPREADSHEET_DOI_DES_ID);
+      spxCookieStatus = {
+        ok: Boolean(creds && creds.cookie && creds.cookie.length > 30),
+        message: creds?.cookie ? `Đã nạp Cookie SPX (${creds.cookie.length} ký tự)` : 'Thiếu Cookie SPX trong RAW COOKIE!'
+      };
+    } catch (ce) {
+      spxCookieStatus = { ok: false, message: ce.message || 'Lỗi đọc RAW COOKIE' };
+    }
+
+    const memMb = Math.round(process.memoryUsage().rss / 1024 / 1024);
+    const uptimeMins = Math.round(process.uptime() / 60);
+    const hotStats = (typeof hotStore !== 'undefined' && typeof hotStore.getStats === 'function') ? hotStore.getStats() : null;
+
+    const jobs = [
+      {
+        id: 'AUTO_VI_PHAM',
+        name: 'Auto Lưu Báo Cáo Vi Phạm (Sheet1)',
+        schedule: '14:00 (COT1) • 18:30 (COT2) • 22:45 (Chốt ngày)',
+        status: autoArchiveViPhamTracker.lastError ? 'WARN' : 'OK',
+        todayDone: vpDoneToday.length > 0 ? vpDoneToday.join(', ') : 'Chưa tới mốc hôm nay',
+        lastRun: autoArchiveViPhamTracker.lastAutoSaveAt || 'Chưa chạy trong phiên này',
+        detail: autoArchiveViPhamTracker.lastError || autoArchiveViPhamTracker.lastAutoSaveMsg || 'Sẵn sàng tự chốt + cơ chế tự thử lại 3 lần'
+      },
+      {
+        id: 'AUTO_GHQD_22H',
+        name: 'Auto Export GHQĐ 22h00 (52-HCM SDD-01 Hub)',
+        schedule: '22:00 – 23:50 hằng ngày',
+        status: ghqdAutoTracker.lastError ? 'ERROR' : (spxCookieStatus.ok ? 'OK' : 'WARN'),
+        todayDone: ghqdAutoTracker.lastExportDay === vn.ngayVN ? `Đã chốt (${vn.ngayVN})` : 'Chờ tới 22:00',
+        lastRun: ghqdAutoTracker.lastExportAt || (ghqdAutoTracker.lastExportDay ? `Ngày ${ghqdAutoTracker.lastExportDay}` : 'Chưa chạy trong phiên này'),
+        detail: ghqdAutoTracker.lastError || ghqdAutoTracker.lastExportMsg || 'Tự bắt 22h00 + thử lại tối đa 3 lần nếu SPX lỗi'
+      },
+      {
+        id: 'AUTO_GHQD_RECHECK',
+        name: 'Auto Recheck Trạng Thái GHQĐ',
+        schedule: '08:30 • 12:00 hằng ngày',
+        status: ghqdAutoTracker.lastRecheckError ? 'ERROR' : (spxCookieStatus.ok ? 'OK' : 'WARN'),
+        todayDone: rcDoneToday.length > 0 ? rcDoneToday.join(', ') : 'Chờ 08:30 / 12:00',
+        lastRun: ghqdAutoTracker.lastRecheckAt || 'Chưa chạy trong phiên này',
+        detail: ghqdAutoTracker.lastRecheckError || ghqdAutoTracker.lastRecheckMsg || 'Lọc current_station 52-HCM SDD-01 Hub, tự thử lại nếu lỗi'
+      },
+      {
+        id: 'AUTO_GOLDEN_HOUR',
+        name: 'Auto Cảnh Báo Khung Giờ Vàng (Ngoài kho / OFF quét / BK sai tuyến)',
+        schedule: '13:35 (COT1) • 17:35 (COT2)',
+        status: goldenHourAutoTracker.lastError ? 'ERROR' : 'OK',
+        todayDone: goldenHourAutoTracker.lastSlotKey || 'Chờ 13:35 / 17:35',
+        lastRun: goldenHourAutoTracker.lastRunAt || 'Chưa tới mốc',
+        detail: goldenHourAutoTracker.lastError || goldenHourAutoTracker.lastMsg
+      },
+      {
+        id: 'AUTO_PENDING_PUSH',
+        name: 'Auto Push Nhắc Chụp Báo Cáo Pending Attempt',
+        schedule: '13:30 (COT1) • 17:30 (COT2)',
+        status: 'OK',
+        todayDone: paDoneToday.length > 0 ? paDoneToday.map(x => x.split('|')[1]).join(', ') : 'Chờ 13:30 / 17:30',
+        lastRun: pendingRemindPushTracker.lastSentAt || 'Chưa tới mốc',
+        detail: 'Đẩy Push cho toàn bộ FTE/Admin đúng giờ chụp báo cáo'
+      },
+      {
+        id: 'AUTO_OFF_REMIND',
+        name: 'Auto Push Nhắc Rider Chưa ĐK OFF Tuần Sau',
+        schedule: 'T5 18:00 • T6 18:00 • T7 11:00 & 19:30',
+        status: weeklyOffRemindTracker.lastError ? 'WARN' : 'OK',
+        todayDone: offRemDoneToday.length > 0 ? offRemDoneToday.join(', ') : 'Theo lịch T5–T7',
+        lastRun: weeklyOffRemindTracker.lastSentAt || 'Chưa tới mốc T5–T7',
+        detail: weeklyOffRemindTracker.lastError || weeklyOffRemindTracker.lastMsg || 'Chỉ gửi đúng các Rider chưa đăng ký OFF tuần sau'
+      },
+      {
+        id: 'CHOT_NGOAI_KHO_JOB',
+        name: 'Tiến Trình Chốt Ngoài Kho SPX (LMHub_Delivery_transfer)',
+        schedule: 'Chạy nền theo yêu cầu (có thanh tiến độ live)',
+        status: chotNgoaiKhoJob.error ? 'ERROR' : (chotNgoaiKhoJob.running ? 'RUNNING' : 'OK'),
+        todayDone: chotNgoaiKhoJob.running ? `Đang chạy ${chotNgoaiKhoJob.doneFetch}/${chotNgoaiKhoJob.toFetchCount}` : (lastChotNgoaiKhoSummary ? `Xong ${lastChotNgoaiKhoSummary.totalChecked} đơn` : 'Đang rảnh'),
+        lastRun: lastChotNgoaiKhoSummary?.checkedAt || 'Chưa chạy',
+        detail: chotNgoaiKhoJob.error || lastChotNgoaiKhoSummary?.message || 'Chạy nền 6 luồng song song, không bao giờ timeout Render'
+      }
+    ];
+
+    return res.json({
+      success: true,
+      serverVnTime: `${vn.gioChot} ${vn.ngayVN}`,
+      uptimeMins,
+      memoryMb: memMb,
+      spxCookieStatus,
+      hotStorePending: hotStats?.pendingWrites ?? 0,
+      jobs
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: 'Lỗi kiểm tra trạng thái Auto: ' + err.message });
+  }
+});
 
 app.get('/api/ops-pro/action-queue', requireStaff, async (req, res) => {
   try {

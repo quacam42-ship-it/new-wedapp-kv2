@@ -878,6 +878,84 @@
     }
   };
 
+  // ==================== 6. GIÁM SÁT TRẠNG THÁI TẤT CẢ TÁC VỤ AUTO LIVE ====================
+  function ensureAutoHealthModal() {
+    let el = document.getElementById('modalKv2AutoHealth');
+    if (el) return el;
+    const div = document.createElement('div');
+    div.innerHTML = `
+      <div class="modal fade" id="modalKv2AutoHealth" tabindex="-1">
+        <div class="modal-dialog modal-xl modal-dialog-scrollable modal-fullscreen-md-down">
+          <div class="modal-content border-0 shadow-lg">
+            <div class="modal-header py-2 text-white" style="background:linear-gradient(135deg,#0f172a,#0369a1);">
+              <div>
+                <h6 class="modal-title fw-bold mb-0"><i class="bi bi-robot me-2 text-info"></i>GIÁM SÁT TRẠNG THÁI TẤT CẢ TÁC VỤ AUTO (LIVE)</h6>
+                <div class="small opacity-75" id="kv2AutoHealthSub" style="font-size:11.5px;">Kiểm tra đồng hồ VN, Cookie SPX, RAM, Hot-Store và 7 bộ chạy tự động trên Render</div>
+              </div>
+              <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body bg-light p-3" id="kv2AutoHealthBody">
+              <div class="text-center py-4 text-muted"><div class="spinner-border spinner-border-sm text-primary me-1"></div>Đang kiểm tra toàn bộ hệ thống Auto...</div>
+            </div>
+          </div>
+        </div>
+      </div>`;
+    el = div.firstElementChild;
+    document.body.appendChild(el);
+    return el;
+  }
+
+  window.moModalGiamSatAuto = async function () {
+    const el = ensureAutoHealthModal();
+    showModalEl(el);
+    const body = document.getElementById('kv2AutoHealthBody');
+    if (body) body.innerHTML = '<div class="text-center py-4 text-muted"><div class="spinner-border spinner-border-sm text-primary me-1"></div>Đang kiểm tra 7 tác vụ Auto &amp; Cookie SPX...</div>';
+    try {
+      const res = await fetch(`${API}/ops-pro/auto-health?_t=${Date.now()}`, { cache: 'no-store' });
+      const d = await res.json();
+      if (!res.ok || !d.success) throw new Error(d.message || 'Không tải được trạng thái Auto');
+      const sub = document.getElementById('kv2AutoHealthSub');
+      if (sub) sub.textContent = `Giờ VN máy chủ: ${d.serverVnTime} • Uptime: ${d.uptimeMins} phút • RAM: ${d.memoryMb} MB`;
+
+      const statusBadge = (st) => {
+        if (st === 'OK') return '<span class="badge bg-success">✅ Hoạt động</span>';
+        if (st === 'RUNNING') return '<span class="badge bg-primary">🔄 Đang chạy</span>';
+        if (st === 'WARN') return '<span class="badge bg-warning text-dark">⚠️ Cảnh báo</span>';
+        return '<span class="badge bg-danger">❌ Đang lỗi</span>';
+      };
+
+      const rows = (d.jobs || []).map(j => `
+        <tr>
+          <td class="fw-bold text-dark">${esc(j.name)}</td>
+          <td class="small text-secondary">${esc(j.schedule)}</td>
+          <td class="text-center">${statusBadge(j.status)}</td>
+          <td class="small fw-semibold">${esc(j.todayDone)}</td>
+          <td class="small font-monospace">${esc(j.lastRun)}</td>
+          <td class="small ${j.status === 'ERROR' ? 'text-danger fw-semibold' : 'text-muted'}">${esc(j.detail)}</td>
+        </tr>`).join('');
+
+      body.innerHTML = `
+        <div class="row g-2 mb-3">
+          <div class="col-6 col-md-3"><div class="bg-white rounded-3 border p-2 px-3"><div class="small text-muted">🕒 Giờ VN Server</div><div class="fw-bold text-primary font-monospace">${esc(d.serverVnTime)}</div></div></div>
+          <div class="col-6 col-md-3"><div class="bg-white rounded-3 border p-2 px-3"><div class="small text-muted">🍪 Cookie SPX (RAW COOKIE)</div><div class="fw-bold ${d.spxCookieStatus?.ok ? 'text-success' : 'text-danger'}" style="font-size:12px;">${d.spxCookieStatus?.ok ? '✅ Đã nạp' : '❌ Thiếu/Lỗi'}</div></div></div>
+          <div class="col-6 col-md-3"><div class="bg-white rounded-3 border p-2 px-3"><div class="small text-muted">⚡ Hot-Store WAL chờ ghi</div><div class="fw-bold text-dark">${d.hotStorePending || 0} tác vụ</div></div></div>
+          <div class="col-6 col-md-3"><div class="bg-white rounded-3 border p-2 px-3 d-flex justify-content-between align-items-center"><div><div class="small text-muted">💾 RAM / Uptime</div><div class="fw-bold text-dark">${d.memoryMb}MB • ${d.uptimeMins}p</div></div><button type="button" class="btn btn-sm btn-outline-primary fw-bold" onclick="window.moModalGiamSatAuto()"><i class="bi bi-arrow-clockwise"></i></button></div></div>
+        </div>
+        <div class="bg-white rounded-3 border overflow-hidden shadow-sm">
+          <div class="table-responsive">
+            <table class="table table-sm table-hover align-middle mb-0" style="font-size:12.5px;">
+              <thead class="table-light">
+                <tr><th>Tác vụ Auto</th><th>Lịch chạy (Giờ VN)</th><th class="text-center">Trạng thái</th><th>Hôm nay</th><th>Lần chạy gần nhất</th><th>Chi tiết / Log</th></tr>
+              </thead>
+              <tbody>${rows}</tbody>
+            </table>
+          </div>
+        </div>`;
+    } catch (e) {
+      if (body) body.innerHTML = `<div class="alert alert-danger small">${esc(e.message)}</div>`;
+    }
+  };
+
   // ==================== KHỞI TẠO TỰ ĐỘNG CHO STAFF ====================
   window.khoiTaoOpsProStaff = function () {
     const u = window.currentUser;
