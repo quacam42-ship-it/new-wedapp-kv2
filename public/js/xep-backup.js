@@ -1067,15 +1067,22 @@ function chonRiderGhep(id, name, route, type, caFilter) {
     if (window.isIsolationMode && String(id) !== String(window.activeBkId)) return;
 
     if (window.pendingLeftRoutes && window.pendingLeftRoutes.length > 0) {
+      const pairedRoutes = window.pendingLeftRoutes.map(pRoute => ({
+        id: pRoute.id, name: pRoute.name, route: pRoute.route, type: pRoute.type
+      }));
+      if (typeof window.laCheDoLuuLienBk === 'function' && window.laCheDoLuuLienBk()) {
+        window.pendingLeftRoutes = [];
+        window.activeBkId = null;
+        window.luuNhanhMotLuotGhepBk(id, name, pairedRoutes);
+        return;
+      }
       if (!window.cartGhepTuyen[id]) {
         window.cartGhepTuyen[id] = { bkId: id, bkName: name, routes: [] };
       }
-      window.pendingLeftRoutes.forEach(pRoute => {
+      pairedRoutes.forEach(pRoute => {
         const exists = window.cartGhepTuyen[id].routes.some(r => String(r.id) === String(pRoute.id));
         if (!exists) {
-          window.cartGhepTuyen[id].routes.push({
-            id: pRoute.id, name: pRoute.name, route: pRoute.route, type: pRoute.type
-          });
+          window.cartGhepTuyen[id].routes.push(pRoute);
         }
       });
       window.pendingLeftRoutes = []; 
@@ -1236,10 +1243,11 @@ window.chonBkTuMobileBottomSheet = function(bkId, bkName) {
   const st = window._kv2MobBkSheetState || {};
   const caFilter = st.caFilter || 'COT1';
   const targetName = st.target?.name || 'tuyến đã chọn';
+  const isInstant = typeof window.laCheDoLuuLienBk === 'function' && window.laCheDoLuuLienBk();
   window.dongMobileBkBottomSheet(false);
   chonRiderGhep(bkId, bkName, '', 'BK', caFilter);
-  if (typeof kv2Notify === 'function') {
-    kv2Notify(`✅ Đã ghép BK ${bkName} → ${targetName}!`, 'success', 2600);
+  if (!isInstant && typeof kv2Notify === 'function') {
+    kv2Notify(`✅ Đã ghép nháp BK ${bkName} → ${targetName}!`, 'success', 2400);
   }
 };
 
@@ -1310,17 +1318,22 @@ window.renderMobileBkBottomSheetList = function() {
 
   body.innerHTML = filtered.map(x => {
     const safeName = String(x.rd.name || '').replace(/'/g, "\\'");
-    const tagHtml = (x.aiTags || []).slice(0, 3).map(t => `<span class="badge bg-primary-subtle text-primary border border-primary-subtle me-1" style="font-size:10px;">${escapeHtmlOffTip(t)}</span>`).join('');
+    // tinhDiemGoiYBackup trả về chuỗi HTML badge -> bóc thuần chữ để không bao giờ lộ thẻ <span> thô hay tràn chữ!
+    const cleanTags = (x.aiTags || [])
+      .map(t => String(t || '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim())
+      .filter(Boolean)
+      .slice(0, 3);
+    const tagHtml = cleanTags.map(t => `<span class="badge bg-primary-subtle text-primary border border-primary-subtle" style="font-size:10px; white-space:normal; text-align:left;">${escapeHtmlOffTip(t)}</span>`).join('');
     return `
       <div class="rounded-3 border p-2 px-3 mb-2 d-flex justify-content-between align-items-center gap-2 shadow-sm" style="cursor:pointer; background:${x.isSameQuan ? '#f0fdf4' : '#ffffff'}; border-color:${x.isSameQuan ? '#86efac' : '#e2e8f0'} !important;" onclick="window.chonBkTuMobileBottomSheet('${escapeHtmlOffTip(x.bkId)}', '${safeName}')">
-        <div style="min-width:0; flex:1;">
+        <div style="min-width:0; flex:1; overflow:hidden;">
           <div class="fw-bold text-dark d-flex align-items-center flex-wrap gap-1" style="font-size:13px;">
             <span>${escapeHtmlOffTip(x.rd.name)}</span>
             <span class="badge ${x.bkGrp.isQuanBK ? 'bg-success' : 'bg-warning text-dark'}" style="font-size:10px;">${escapeHtmlOffTip(x.bkGrp.shortBadge)}</span>
             ${x.assignedCnt > 0 ? `<span class="badge bg-info text-dark" style="font-size:10px;">Đang gánh ${x.assignedCnt}</span>` : '<span class="badge bg-success-subtle text-success border border-success-subtle" style="font-size:10px;">Rảnh</span>'}
           </div>
-          <div class="small text-muted font-monospace" style="font-size:11px;">${escapeHtmlOffTip(x.bkId)} • ${escapeHtmlOffTip(x.rd.quanDeli || 'BK')}${x.bkGrp.note ? ' (' + escapeHtmlOffTip(x.bkGrp.note) + ')' : ''}</div>
-          ${tagHtml ? `<div class="mt-1">${tagHtml}</div>` : ''}
+          <div class="small text-muted font-monospace text-truncate" style="font-size:11px;">${escapeHtmlOffTip(x.bkId)} • ${escapeHtmlOffTip(x.rd.quanDeli || 'BK')}${x.bkGrp.note ? ' (' + escapeHtmlOffTip(x.bkGrp.note) + ')' : ''}</div>
+          ${tagHtml ? `<div class="d-flex flex-wrap gap-1 mt-1">${tagHtml}</div>` : ''}
         </div>
         <button type="button" class="btn btn-sm btn-success fw-bold flex-shrink-0 px-3" style="border-radius:10px;">Chọn</button>
       </div>`;
@@ -1675,7 +1688,7 @@ window.capNhatTrangThaiCotTrai = function(caFilter) {
     const isDeliMode = window.loaiBackupHienTai === 'DELI';
 
     // Tìm BK đã lưu chính thức trên Sheet cho dòng này (cả tuyến Rider lẫn tuyến Phường)
-    const savedBkNames = [];
+    const savedBkObjs = [];
     const trSearchTxt = String(tr.getAttribute('data-search') || '').toLowerCase();
     (window.lichSuGanGlobal || []).forEach(ls => {
       const hit = (ls.items || []).some(it => {
@@ -1683,8 +1696,11 @@ window.capNhatTrangThaiCotTrai = function(caFilter) {
         if (typeRoute === 'WARD' && it.tuyenGan && trSearchTxt.includes(String(it.tuyenGan).toLowerCase())) return true;
         return false;
       });
-      if (hit && ls.tenBk && !savedBkNames.includes(ls.tenBk)) savedBkNames.push(ls.tenBk);
+      if (hit && ls.tenBk && !savedBkObjs.some(b => String(b.idBk) === String(ls.idBk))) {
+        savedBkObjs.push({ idBk: ls.idBk, tenBk: ls.tenBk });
+      }
     });
+    const savedBkNames = savedBkObjs.map(b => b.tenBk);
 
     if (isPendingLeft) {
       tr.classList.remove('temp-hidden', 'd-none');
@@ -1730,12 +1746,17 @@ window.capNhatTrangThaiCotTrai = function(caFilter) {
         }
       }
     } else if (savedBkNames.length > 0 && isDeliMode) {
-      // Tuyến đã lưu BK lên Sheet hôm nay -> vẫn hiện rõ tên BK ngay trên tuyến!
+      // Tuyến đã lưu BK lên Sheet hôm nay -> hiện rõ tên BK + nút ✕ Gỡ 1 chạm ngay trên dòng!
       tr.classList.remove('temp-hidden');
       tr.classList.add('table-success');
       if (icon) icon.className = 'bi bi-shield-fill-check text-success fs-5 check-icon-left';
       if (assignedLbl) {
-        assignedLbl.innerHTML = `<span class="badge bg-success shadow-sm mt-1"><i class="bi bi-shield-check me-1"></i>✅ Đã xếp BK: ${escapeHtmlOffTip(savedBkNames.join(', '))}</span>`;
+        const pillsHtml = savedBkObjs.map(b => {
+          const safeBkId = String(b.idBk || '').replace(/'/g, "\\'");
+          const safeBkName = String(b.tenBk || '').replace(/'/g, "\\'");
+          return `<span class="badge bg-success shadow-sm mt-1 me-1 d-inline-flex align-items-center gap-1"><i class="bi bi-shield-check"></i>✅ ${escapeHtmlOffTip(b.tenBk)} <span role="button" class="ms-1 px-1 rounded bg-white bg-opacity-25" style="cursor:pointer;" onclick="event.stopPropagation(); window.goNhanhBkDaLuuTrenTuyen('${safeBkId}','${safeBkName}')" title="Gỡ lượt gán của BK này">✕</span></span>`;
+        }).join('');
+        assignedLbl.innerHTML = pillsHtml;
       }
     } else {
       tr.classList.remove('temp-hidden');
@@ -1879,73 +1900,224 @@ window.exitIsolationMode = async function(e) {
   capNhatGiaoDienGhepCap();
 };
 
-function capNhatGiaoDienGhepCap() {
-  const vungGhep = document.getElementById('vungGhepCapBackup');
-  if (!vungGhep) return;
+// ================= CHẾ ĐỘ ⚡ LƯU LIỀN (BỎ GIỎ BK PHIỀN PHỨC) + THANH DOCK NỔI GỌN Ở ĐÁY =================
+window._kv2BkDockExpanded = false;
 
-  let hasMatches = false;
-  let cartHtml = `<div class="d-flex flex-wrap gap-2 align-items-center" style="flex:1;">
-     <span class="fw-bold text-dark me-1"><i class="bi bi-cart-check-fill text-warning me-1 fs-5"></i>Giỏ Gán (${window.loaiBackupHienTai}):</span>`;
-
-  if (window.pendingLeftRoutes && window.pendingLeftRoutes.length > 0) {
-    const pNames = window.pendingLeftRoutes.map(r => `${r.name} (${r.route})`).join(', ');
-    cartHtml += `
-      <div class="badge bg-warning text-dark border border-dark p-2 d-flex align-items-center gap-2 shadow-sm" style="font-size:12px;">
-         <span><i class="bi bi-hand-index-thumb-fill me-1"></i>Đang chọn ${window.pendingLeftRoutes.length} tuyến: ${pNames} <i class="bi bi-arrow-right mx-1"></i> <b>Hãy bấm chọn 1 Rider bên phải để gán!</b></span>
-      </div>`;
+window.laCheDoLuuLienBk = function() {
+  try {
+    const v = localStorage.getItem('KV2_BK_AUTOSAVE');
+    return v === null ? true : (v === '1'); // Mặc định BẬT "Lưu liền" để không phải bấm Giỏ rườm rà!
+  } catch (e) {
+    return true;
   }
-  
-  Object.values(window.cartGhepTuyen).forEach(cartItem => {
-    if (cartItem.routes.length > 0) {
-      hasMatches = true;
-      const isActive = (String(cartItem.bkId) === String(window.activeBkId));
-      const badgeBg = isActive ? 'bg-primary' : 'bg-success';
-      const borderCls = isActive ? 'border border-2 border-dark shadow' : 'shadow-sm';
-      
-      const routeDetails = cartItem.routes.map(r => r.type === 'WARD' ? r.route : `${r.name} [${r.route}]`).join(' | ');
-      const shortRoutes = routeDetails.length > 55 ? routeDetails.substring(0, 55) + '...' : routeDetails;
+};
 
-      cartHtml += `
-        <div class="badge ${badgeBg} ${borderCls} p-2 d-flex align-items-center gap-2" style="font-size:12px; cursor:pointer; transition: 0.2s;" onclick="window.editCartItem('${cartItem.bkId}')" title="Người gánh: ${cartItem.bkName}\nSố tuyến: ${cartItem.routes.length}\nChi tiết: ${routeDetails}">
-           <span><b>${cartItem.bkName}</b> <span class="badge bg-warning text-dark mx-1">Gánh ${cartItem.routes.length} tuyến</span> (${shortRoutes})</span>
-           <i class="bi bi-pencil-square ms-1 fs-6 ${isActive ? 'text-warning' : 'text-white'}" title="Sửa ghép tuyến này"></i>
-           <i class="bi bi-x-circle-fill ms-1 fs-6 text-light" onclick="window.xoaKhoiGioGhep('${cartItem.bkId}', event)" title="Xóa khỏi giỏ"></i>
-        </div>`;
+window.capNhatNutCheDoLuuLienBk = function() {
+  const btn = document.getElementById('btnToggleBkAutoSave');
+  if (!btn) return;
+  const on = window.laCheDoLuuLienBk();
+  btn.className = on
+    ? 'btn btn-xs btn-warning text-dark fw-bold py-0 px-2 shadow-sm'
+    : 'btn btn-xs btn-outline-light fw-bold py-0 px-2';
+  btn.innerHTML = on
+    ? '<i class="bi bi-lightning-charge-fill me-1"></i>Lưu liền: BẬT'
+    : '<i class="bi bi-cart3 me-1"></i>Lưu liền: TẮT';
+};
+
+window.toggleCheDoLuuLienBk = function() {
+  const next = !window.laCheDoLuuLienBk();
+  try { localStorage.setItem('KV2_BK_AUTOSAVE', next ? '1' : '0'); } catch (e) {}
+  window.capNhatNutCheDoLuuLienBk();
+  capNhatGiaoDienGhepCap();
+  if (typeof kv2Notify === 'function') {
+    kv2Notify(next
+      ? '⚡ Đã BẬT Lưu liền: Chọn tuyến + BK là tự lưu thẳng lên Sheet (không cần giỏ)!'
+      : '🛒 Đã chuyển chế độ Gom nháp: Ghép nhiều lượt rồi bấm Lưu ở thanh đáy!', 'info', 3000);
+  }
+};
+
+window.luuNhanhMotLuotGhepBk = async function(bkId, bkName, routesList) {
+  if (typeof window.kiemTraQuyenSua === 'function' && !window.kiemTraQuyenSua('lichOff')) return;
+  if (!bkId || !Array.isArray(routesList) || routesList.length === 0) return;
+
+  const ngayXem = document.getElementById('selectNgayTongQuanOff')?.value || '';
+  const nguoiThaoTac = typeof layTenNguoiThaoTac === 'function' ? layTenNguoiThaoTac() : 'FTE / Admin';
+  const backupMatches = routesList.map(rt => ({
+    ngay: ngayXem,
+    idGoc: rt.type === 'WARD' ? 'TUYẾN TỔNG' : rt.id,
+    tenGoc: rt.name,
+    tuyenGan: rt.route,
+    idBk: bkId,
+    tenBk: bkName,
+    nguoiGan: nguoiThaoTac
+  }));
+
+  // Cập nhật UI tức thì (Optimistic) để mượt 0ms
+  if (!Array.isArray(window.lichSuGanGlobal)) window.lichSuGanGlobal = [];
+  let existLs = window.lichSuGanGlobal.find(l => String(l.idBk) === String(bkId));
+  if (!existLs) {
+    existLs = { idBk: bkId, tenBk: bkName, routes: [], originalIds: [], items: [], nguoiGan: nguoiThaoTac };
+    window.lichSuGanGlobal.push(existLs);
+  }
+  routesList.forEach(rt => {
+    const label = rt.type === 'WARD' ? rt.route : `${rt.name} (${rt.route})`;
+    if (!existLs.routes.includes(label)) existLs.routes.push(label);
+    const origId = rt.type === 'WARD' ? 'TUYẾN TỔNG' : rt.id;
+    if (!existLs.originalIds.includes(origId)) existLs.originalIds.push(origId);
+    existLs.items.push({ idGoc: origId, tenGoc: rt.name, tuyenGan: rt.route });
+    if (rt.type !== 'WARD' && !window.danhSachTuyenDaGanGlobal.includes(String(rt.id))) {
+      window.danhSachTuyenDaGanGlobal.push(String(rt.id));
     }
   });
 
-  if (window.lichSuGanGlobal && window.lichSuGanGlobal.length > 0) {
-    window.lichSuGanGlobal.forEach(ls => {
-      const routeStr = ls.routes.join(', ');
-      const shortRoutes = routeStr.length > 45 ? routeStr.substring(0, 45) + '...' : routeStr;
-      cartHtml += `
-        <div class="badge bg-secondary border border-secondary p-2 d-flex align-items-center gap-2 shadow-sm opacity-75" style="font-size:11px; cursor:pointer;" title="Đã lưu trên Sheet ${window.loaiBackupHienTai}\nTuyến gán: ${routeStr}\nThao tác bởi: ${ls.nguoiGan}" onclick="window.suaLichSuGhepTuyen('${ls.idBk}')">
-           <span><i class="bi bi-lock-fill text-warning me-1"></i>${ls.tenBk} <span class="badge bg-dark mx-1">${ls.routes.length} Tuyến</span> (${shortRoutes})</span>
-           <span class="ms-1 fst-italic fw-normal text-light border-start border-light ps-2">👤 ${ls.nguoiGan}</span>
-           <i class="bi bi-pencil-square ms-1 fs-6 text-light" title="Bấm để sửa hoặc gán thêm tuyến"></i>
-        </div>`;
+  ['COT1', 'COT2'].forEach(ca => {
+    window.capNhatTrangThaiCotPhai(ca);
+    window.capNhatTrangThaiCotTrai(ca);
+    if (window.loaiBackupHienTai === 'DELI' && typeof window.capNhatGoiYBackupThongMinh === 'function') {
+      window.capNhatGoiYBackupThongMinh(ca);
+    }
+  });
+  capNhatGiaoDienGhepCap();
+
+  try {
+    const res = await fetch(`${API_BASE}/luu-backup-ghep`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ backupMatches, loai: window.loaiBackupHienTai })
     });
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok || d.success === false) throw new Error(d.message || 'Lỗi lưu Sheet');
+    window._kv2TodayBkDeliTs = 0;
+    const sheetTb = window.loaiBackupHienTai === 'PICK' ? 'KV2 PICK' : 'KV2 DELI';
+    const rText = routesList.map(r => r.name === 'TUYẾN TỔNG' ? r.route : r.name).join(', ');
+    if (typeof kv2Notify === 'function') {
+      kv2Notify(`⚡ Đã lưu thẳng ${bkName} → ${rText} lên ${sheetTb}!`, 'success', 2800);
+    }
+  } catch (err) {
+    if (typeof kv2Notify === 'function') kv2Notify('❌ Lỗi lưu nhanh lên Sheet: ' + err.message, 'danger', 4000);
+  }
+};
+
+window.goNhanhBkDaLuuTrenTuyen = async function(bkId, bkName) {
+  if (typeof window.kiemTraQuyenSua === 'function' && !window.kiemTraQuyenSua('lichOff')) return;
+  const ok = typeof kv2AskConfirm === 'function'
+    ? await kv2AskConfirm(`Gỡ lượt xếp Backup của ${bkName} (${bkId}) khỏi danh sách đã lưu hôm nay?`)
+    : confirm(`Gỡ lượt xếp Backup của ${bkName} (${bkId})?`);
+  if (!ok) return;
+
+  const ngayXem = document.getElementById('selectNgayTongQuanOff')?.value || '';
+  const nguoiThaoTac = typeof layTenNguoiThaoTac === 'function' ? layTenNguoiThaoTac() : 'FTE / Admin';
+
+  // Xóa trong state hiện tại
+  const lsIdx = (window.lichSuGanGlobal || []).findIndex(l => String(l.idBk) === String(bkId));
+  if (lsIdx > -1) {
+    const lsItem = window.lichSuGanGlobal[lsIdx];
+    (lsItem.originalIds || []).forEach(idGoc => {
+      if (idGoc !== 'TUYẾN TỔNG') {
+        window.danhSachTuyenDaGanGlobal = (window.danhSachTuyenDaGanGlobal || []).filter(x => String(x) !== String(idGoc));
+      }
+    });
+    window.lichSuGanGlobal.splice(lsIdx, 1);
+  }
+  delete window.cartGhepTuyen[bkId];
+
+  try {
+    await fetch(`${API_BASE}/luu-backup-ghep`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        backupMatches: [{
+          ngay: ngayXem, idGoc: 'HỦY GÁN', tenGoc: 'Gỡ trực tiếp trên tuyến',
+          tuyenGan: 'HỦY GÁN', idBk: bkId, tenBk: bkName, nguoiGan: nguoiThaoTac
+        }],
+        loai: window.loaiBackupHienTai
+      })
+    });
+    window._kv2TodayBkDeliTs = 0;
+  } catch (e) {}
+
+  ['COT1', 'COT2'].forEach(ca => {
+    window.capNhatTrangThaiCotPhai(ca);
+    window.capNhatTrangThaiCotTrai(ca);
+  });
+  capNhatGiaoDienGhepCap();
+  if (typeof kv2Notify === 'function') kv2Notify(`🗑️ Đã gỡ BK ${bkName} khỏi tuyến!`, 'info', 2400);
+};
+
+window.toggleMoRongBkDock = function() {
+  window._kv2BkDockExpanded = !window._kv2BkDockExpanded;
+  capNhatGiaoDienGhepCap();
+};
+
+function capNhatGiaoDienGhepCap() {
+  window.capNhatNutCheDoLuuLienBk();
+  const vungGhep = document.getElementById('vungGhepCapBackup');
+  if (vungGhep) {
+    vungGhep.classList.add('d-none');
+    vungGhep.innerHTML = '';
   }
 
-  if (!hasMatches && (!window.pendingLeftRoutes || window.pendingLeftRoutes.length === 0) && (!window.lichSuGanGlobal || window.lichSuGanGlobal.length === 0)) {
-    cartHtml += `<span class="text-muted fst-italic ms-2">Chưa có tuyến nào được ghép... (Bạn có thể chọn bên trái hoặc bên phải trước đều được)</span>`;
+  const activeCarts = Object.values(window.cartGhepTuyen || {}).filter(c => c.routes && c.routes.length > 0);
+  const totalSavedBk = (window.lichSuGanGlobal || []).length;
+  const tongBkTrongBang = activeCarts.length + totalSavedBk;
+  const cntHdr = document.getElementById('cntHeaderTongHopBk');
+  if (cntHdr) cntHdr.innerText = String(tongBkTrongBang);
+
+  const dock = document.getElementById('kv2BkFloatingDock');
+  if (!dock) return;
+
+  const hasPending = Boolean(window.pendingLeftRoutes && window.pendingLeftRoutes.length > 0);
+  const hasDrafts = activeCarts.length > 0;
+
+  // Khi không có tuyến đang chọn dở & không có nháp chưa lưu -> ẨN HOÀN TOÀN thanh đáy để màn hình rộng 100%!
+  if (!hasPending && !hasDrafts) {
+    dock.classList.add('d-none');
+    dock.innerHTML = '';
+    return;
   }
-  
-    const tongBkTrongBang = Object.values(window.cartGhepTuyen).filter(c => c.routes && c.routes.length > 0).length +
-    (window.lichSuGanGlobal || []).length;
 
-  cartHtml += `</div>
-     <div class="d-flex align-items-center gap-2 ms-2 flex-shrink-0">
-       <button type="button" class="btn btn-info text-dark fw-bold px-3 py-2 shadow-sm" onclick="window.moModalTongHopBackupDaXep()" title="Xem bảng tổng hợp tuyến Backup đã xếp cho ai (gồm BK Bình Thạnh & BK Chung)">
-         <i class="bi bi-table me-1"></i>Xem tổng hợp (${tongBkTrongBang} BK)
-       </button>
-       <button class="btn btn-primary fw-bold px-4 py-2 shadow" id="btnThucHienGhep" onclick="thucHienGhepBackup()" ${hasMatches ? '' : 'disabled'}>
-         <i class="bi bi-cloud-arrow-up-fill me-2"></i>XÁC NHẬN TẤT CẢ
-       </button>
-     </div>`;
+  dock.classList.remove('d-none');
+  const totalDraftRoutes = activeCarts.reduce((s, c) => s + c.routes.length, 0);
 
-  
-  vungGhep.innerHTML = cartHtml;
+  let expandHtml = '';
+  if (hasDrafts && window._kv2BkDockExpanded) {
+    expandHtml = `
+      <div class="w-100 d-flex flex-wrap gap-1 pb-2 border-bottom" style="max-height:140px; overflow-y:auto;">
+        ${activeCarts.map(c => {
+          const shortR = c.routes.map(r => r.type === 'WARD' ? r.route : r.name).join(', ');
+          return `
+            <span class="badge bg-success py-1 px-2 d-inline-flex align-items-center gap-1" style="font-size:11.5px; cursor:pointer;" onclick="window.editCartItem('${c.bkId}')">
+              <b>${escapeHtmlOffTip(c.bkName)}</b> (${c.routes.length}: ${escapeHtmlOffTip(shortR.slice(0, 32))})
+              <i class="bi bi-x-circle-fill ms-1" onclick="window.xoaKhoiGioGhep('${c.bkId}', event)" title="Xóa"></i>
+            </span>`;
+        }).join('')}
+      </div>`;
+  }
+
+  const pendingMiniHtml = hasPending
+    ? `<span class="badge bg-warning text-dark border border-warning-subtle py-1 px-2 text-truncate" style="max-width:220px; font-size:11.5px;">
+         👆 Chọn ${window.pendingLeftRoutes.length} tuyến → bấm BK
+       </span>`
+    : '';
+
+  dock.innerHTML = `
+    ${expandHtml}
+    <div class="w-100 d-flex align-items-center justify-content-between gap-2 flex-wrap">
+      <div class="d-flex align-items-center gap-2 flex-wrap" style="min-width:0;">
+        ${pendingMiniHtml}
+        ${hasDrafts ? `
+          <button type="button" class="btn btn-sm btn-outline-dark fw-bold py-1 px-2" style="font-size:12px;" onclick="window.toggleMoRongBkDock()">
+            🛒 ${activeCarts.length} BK chưa lưu (${totalDraftRoutes} tuyến) <i class="bi ${window._kv2BkDockExpanded ? 'bi-chevron-down' : 'bi-chevron-up'} ms-1"></i>
+          </button>` : ''}
+      </div>
+      <div class="d-flex align-items-center gap-2 flex-shrink-0 ms-auto">
+        ${hasPending ? `<button type="button" class="btn btn-sm btn-outline-secondary fw-bold py-1 px-2" style="font-size:12px;" onclick="window.dongMobileBkBottomSheet(true)">Hủy chọn</button>` : ''}
+        ${hasDrafts ? `
+          <button type="button" class="btn btn-sm btn-primary fw-bold py-1 px-3 shadow-sm" id="btnThucHienGhep" onclick="thucHienGhepBackup()">
+            <i class="bi bi-cloud-arrow-up-fill me-1"></i>Lưu ${activeCarts.length} BK ngay
+          </button>` : ''}
+      </div>
+    </div>`;
 }
 
 // KHI BẤM "XÁC NHẬN TẤT CẢ" -> HIỂN THỊ BẢNG XÁC NHẬN LẠI RÕ RÀNG TRƯỚC KHI LƯU

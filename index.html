@@ -5168,24 +5168,25 @@
   <div class="modal fade" id="modalChiTietBackup" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-xl modal-fullscreen-md-down modal-dialog-centered modal-dialog-scrollable">
       <div class="modal-content bg-light">
-        <div class="modal-header py-2 d-flex align-items-center justify-content-between" id="modalHeaderBackup" style="color: white;">
-          <div class="d-flex align-items-center gap-2">
+        <div class="modal-header py-2 d-flex align-items-center justify-content-between gap-2 flex-wrap" id="modalHeaderBackup" style="color: white;">
+          <div class="d-flex align-items-center gap-2 flex-wrap">
             <h6 class="modal-title fw-bold mb-0" id="titleModalBackup">CHI TIẾT BACKUP</h6>
+            <button type="button" class="btn btn-xs btn-warning text-dark fw-bold py-0 px-2 shadow-sm" id="btnToggleBkAutoSave" style="font-size:11px;" onclick="window.toggleCheDoLuuLienBk && window.toggleCheDoLuuLienBk()" title="Bật: Chọn tuyến + BK là lưu thẳng lên Sheet ngay (không cần giỏ). Tắt: Gom nhiều lượt rồi bấm Lưu ở thanh đáy.">
+              <i class="bi bi-lightning-charge-fill me-1"></i>Lưu liền: BẬT
+            </button>
+            <button type="button" class="btn btn-xs btn-info text-dark fw-bold py-0 px-2 shadow-sm" id="btnHeaderTongHopBk" style="font-size:11px;" onclick="window.moModalTongHopBackupDaXep && window.moModalTongHopBackupDaXep()" title="Xem bảng tổng hợp tuyến Backup đã xếp cho ai">
+              <i class="bi bi-table me-1"></i>Tổng hợp (<span id="cntHeaderTongHopBk">0</span>)
+            </button>
             <button type="button" class="btn btn-xs btn-outline-light fw-bold py-0 px-2 d-lg-none" id="btnToggleRawBkMobile" style="font-size:11px;" onclick="window.toggleHienBangBkMobileRaw && window.toggleHienBangBkMobileRaw()" title="Hiện / Ẩn bảng BK đầy đủ trên điện thoại">
-              <i class="bi bi-people me-1"></i>Xem bảng BK
+              <i class="bi bi-people me-1"></i>Bảng BK
             </button>
             <button type="button" class="kv2-help-btn" onclick="moModalHuongDanFTE('BACKUP')" title="Hướng dẫn nhanh mục Xếp Backup Deli / Pick">?</button>
           </div>
           <button type="button" class="btn-close btn-close-white m-0" data-bs-dismiss="modal"></button>
         </div>
         <div class="modal-body p-2">
-          <div id="vungGhepCapBackup" class="alert alert-warning py-2 mb-2 d-none shadow-sm border-warning align-items-center justify-content-between" style="font-size: 13px;">
-            <div>
-              <span class="fw-bold"><i class="bi bi-link-45deg me-1"></i>Đang chọn ghép:</span>
-              <span class="badge bg-danger ms-2" id="lblRiderOffSelected">Chưa chọn Rider OFF</span><i class="bi bi-arrow-right mx-2 text-muted"></i><span class="badge bg-success" id="lblRiderBkSelected">Chưa chọn Backup</span>
-            </div>
-            <button class="btn btn-sm btn-primary fw-bold px-3 py-1 shadow-sm" id="btnThucHienGhep" onclick="thucHienGhepBackup()" disabled><i class="bi bi-check-circle-fill me-1"></i>Xác nhận Gán Tuyến</button>
-          </div>
+          <!-- Ẩn mặc định hộp vàng cũ (chỉ dùng thanh Dock gọn ở đáy modal khi tắt Lưu liền hoặc đang chọn dở tuyến) -->
+          <div id="vungGhepCapBackup" class="d-none"></div>
           <div class="accordion" id="accordionBackupCa">
             <div class="accordion-item border-0 shadow-sm mb-2 rounded overflow-hidden">
               <h2 class="accordion-header" id="headingCot1">
@@ -5209,6 +5210,8 @@
             </div>
           </div>
         </div>
+        <!-- THANH DOCK NỔI SIÊU GỌN Ở ĐÁY MODAL (CHỈ HIỆN KHI CÓ TUYẾN ĐANG CHỌN DỞ HOẶC NHÁP CHƯA LƯU) -->
+        <div id="kv2BkFloatingDock" class="modal-footer py-2 px-3 bg-white border-top shadow-lg d-none flex-column align-items-stretch gap-2" style="z-index: 30;"></div>
       </div>
     </div>
   </div>
@@ -6041,7 +6044,7 @@
 
     const KV2_STAFF_BUNDLES = [
       { url: '/js/duyet-off.js?v=20261228a', check: () => typeof window.moBangDuyetOff === 'function' && !window.moBangDuyetOff._isKv2LazyStub },
-      { url: '/js/xep-backup.js?v=20261228a', check: () => typeof window.moXepBackupDeliHomNayNgay === 'function' && !window.moXepBackupDeliHomNayNgay._isKv2LazyStub },
+      { url: '/js/xep-backup.js?v=20261228b', check: () => typeof window.moXepBackupDeliHomNayNgay === 'function' && !window.moXepBackupDeliHomNayNgay._isKv2LazyStub },
       { url: '/js/lich-thang.js?v=20261228a', check: () => typeof window.renderMaTranOff === 'function' && !window.renderMaTranOff._isKv2LazyStub },
       { url: '/js/performance_rider.js?v=20261228a', check: () => typeof window.loadPerformanceData === 'function' },
       { url: '/js/tv-dashboard.js?v=20261221o', check: () => typeof window.moCheDoManHinhTvKv2 === 'function' },
