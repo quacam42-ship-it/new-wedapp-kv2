@@ -1225,7 +1225,15 @@ window.renderBangDuyetOffDaLoc = function() {
     : (window.ridersData || []);
   const rdByIdMap = new Map();
   rdListRef.forEach(r => rdByIdMap.set(String(r.id || '').trim(), r));
-  const allItems = window._duyetOffAllList || [];
+  const rawAllItems = window._duyetOffAllList || [];
+  const fteScopeActive = Boolean(window.kv2FteDistrictScope && typeof window.kv2FteDistrictScope.isScopeActive === 'function' && window.kv2FteDistrictScope.isScopeActive());
+  const allItems = fteScopeActive
+    ? rawAllItems.filter(it => {
+        const rdInfo = rdByIdMap.get(String(it.riderId || '').trim());
+        const qVal = rdInfo ? (rdInfo.quanDeli || rdInfo.quanPick || '') : (it.quanDeli || '');
+        return !qVal || window.kv2FteDistrictScope.matchesDistrict(qVal);
+      })
+    : rawAllItems;
   const { thisSet: thisWeekDDMMSet, nextSet: nextWeekDDMMSet } = layTapNgayTuanHienTaiVaTuanSauVN();
 
   const isItemNeedInfo = (it) => String(it.trangThai || '').toLowerCase().includes('bổ sung');
@@ -2951,16 +2959,16 @@ function renderNoiDungCaAccordion(containerId, listOff, loaiBackup, caFilter) {
         ? workList.map((m, idx) => {
             const tonPill = m.tonTotal > 0
               ? `<span class="badge ${m.tonTotal >= 15 ? 'bg-danger text-white' : (m.tonTotal >= 5 ? 'bg-warning text-dark' : 'bg-success-subtle text-success border border-success-subtle')} font-monospace" style="font-size:9.5px;">📦 ${m.tonTotal}${m.tonHv > 0 ? ` • 🔥${m.tonHv}` : ''}</span>`
-              : '<span class="badge bg-light text-muted border font-monospace" style="font-size:9.5px;">0 đơn</span>';
+              : (m.isBk ? `<span class="badge ${m.bkSource === 'SAVED' ? 'bg-success' : 'bg-primary'} text-white" style="font-size:9px;">${m.bkSource === 'SAVED' ? '✅ Đã xếp BK' : '🛡️ BK đang xếp'}</span>` : '<span class="badge bg-light text-muted border font-monospace" style="font-size:9.5px;">0 đơn</span>');
             return `
-              <div class="d-flex justify-content-between align-items-start gap-2 py-1 px-2 rounded-3 ${idx % 2 === 0 ? 'bg-light' : 'bg-white'} border border-light-subtle">
+              <div class="d-flex justify-content-between align-items-start gap-2 py-1 px-2 rounded-3 ${m.isBk ? 'bg-success-subtle border border-success-subtle' : (idx % 2 === 0 ? 'bg-light border border-light-subtle' : 'bg-white border border-light-subtle')}">
                 <div style="min-width:0;">
                   <div class="fw-bold text-dark" style="font-size:11.5px; line-height:1.3;">
-                    <span class="text-success me-1">●</span>${escapeHtmlOffTip(m.name)}
+                    <span class="${m.isBk ? 'text-primary' : 'text-success'} me-1">${m.isBk ? '🛡️' : '●'}</span>${escapeHtmlOffTip(m.name)}
                     <span class="text-primary font-monospace fw-semibold ms-1" style="font-size:10px;">(${escapeHtmlOffTip(m.id)})</span>
                   </div>
                   <div class="text-muted" style="font-size:10px; line-height:1.3;">
-                    ${m.zone ? `<span class="font-monospace fw-semibold text-secondary">${escapeHtmlOffTip(m.zone)}</span> • ` : ''}${escapeHtmlOffTip(m.phuong || info.wardLabel)}
+                    ${m.isBk ? `<span class="text-success fw-semibold">${escapeHtmlOffTip(m.bkTargetLabel || 'Backup hỗ trợ phường')}</span>` : `${m.zone ? `<span class="font-monospace fw-semibold text-secondary">${escapeHtmlOffTip(m.zone)}</span> • ` : ''}${escapeHtmlOffTip(m.phuong || info.wardLabel)}`}
                   </div>
                 </div>
                 <div class="flex-shrink-0 text-end">${tonPill}</div>
@@ -3067,10 +3075,10 @@ function renderNoiDungCaAccordion(containerId, listOff, loaiBackup, caFilter) {
     const matched = allMainDeliInCa.filter(item =>
       item.normQuan === normQuan && item.wardTokens.some(t => targetTokens.includes(t))
     );
-    if (matched.length === 0) return null;
 
     const workingList = [];
     const offList = [];
+    const matchedOffIds = new Set();
     matched.forEach(item => {
       const r = item.rd;
       const tonInfo = getTonQuickForRider(r);
@@ -3080,26 +3088,133 @@ function renderNoiDungCaAccordion(containerId, listOff, loaiBackup, caFilter) {
         phuong: r.phuongDeli ? `P.${r.phuongDeli}` : '',
         zone: tonInfo.zone,
         tonTotal: tonInfo.tonTotal,
-        tonHv: tonInfo.tonHv
+        tonHv: tonInfo.tonHv,
+        isBk: false
       };
-      if (item.isOff) offList.push(entry);
+      if (item.isOff) { offList.push(entry); matchedOffIds.add(String(r.id)); }
       else workingList.push(entry);
     });
+
+    // CỘNG THẲNG BACKUP ĐANG XẾP (TRONG GIỎ) & ĐÃ XẾP (TRÊN SHEET HÔM NAY) VÀO QUÂN SỐ CHUNG PHƯỜNG ĐI LÀM!
+    const bkAssignedMap = new Map(); // bkId -> { id, name, bkSource, bkTargetLabel }
+    const checkRouteMatchesWard = (idGoc, tuyenGan, tenGoc) => {
+      if (idGoc && idGoc !== 'TUYẾN TỔNG' && matchedOffIds.has(String(idGoc))) return true;
+      const origRd = (idGoc && idGoc !== 'TUYẾN TỔNG') ? ridersData.find(x => String(x.id) === String(idGoc)) : null;
+      if (origRd) {
+        if (chuanHoaQuanFilterBk(origRd.quanDeli) === normQuan && tachTokenPhuongDeliChuan(origRd.phuongDeli).some(t => targetTokens.includes(t))) {
+          return true;
+        }
+      }
+      const tg = String(tuyenGan || '').trim();
+      if (tg) {
+        const mP = tg.match(/^([^(]+)\(([^)]+)\)/);
+        const qPart = mP ? mP[1].trim() : tg;
+        const wPart = mP ? mP[2].trim() : '';
+        if (chuanHoaQuanFilterBk(qPart) === normQuan && tachTokenPhuongDeliChuan(wPart).some(t => targetTokens.includes(t))) {
+          return true;
+        }
+      }
+      return false;
+    };
+
+    const isBkInCa = (bkId) => {
+      const bRd = ridersData.find(x => String(x.id) === String(bkId));
+      if (!bRd) return true;
+      return String(bRd.ca || '').includes(caFilter === 'COT1' ? '1' : '2');
+    };
+
+    (window.lichSuGanGlobal || []).forEach(ls => {
+      if (!isBkInCa(ls.idBk)) return;
+      (ls.items || []).forEach(it => {
+        if (checkRouteMatchesWard(it.idGoc, it.tuyenGan, it.tenGoc)) {
+          if (!bkAssignedMap.has(String(ls.idBk))) {
+            bkAssignedMap.set(String(ls.idBk), {
+              id: ls.idBk,
+              name: ls.tenBk || ls.idBk,
+              phuong: wardRaw ? `P.${wardRaw}` : '',
+              zone: '',
+              tonTotal: 0,
+              tonHv: 0,
+              isBk: true,
+              bkSource: 'SAVED',
+              bkTargetLabel: it.idGoc === 'TUYẾN TỔNG' ? `BK hỗ trợ ${it.tuyenGan}` : `BK thế tuyến ${it.tenGoc || it.idGoc}`
+            });
+          }
+        }
+      });
+    });
+
+    Object.values(window.cartGhepTuyen || {}).forEach(cart => {
+      if (!cart || !isBkInCa(cart.bkId)) return;
+      (cart.routes || []).forEach(rt => {
+        if (checkRouteMatchesWard(rt.type === 'WARD' ? 'TUYẾN TỔNG' : rt.id, rt.route, rt.name)) {
+          bkAssignedMap.set(String(cart.bkId), {
+            id: cart.bkId,
+            name: cart.bkName || cart.bkId,
+            phuong: wardRaw ? `P.${wardRaw}` : '',
+            zone: '',
+            tonTotal: 0,
+            tonHv: 0,
+            isBk: true,
+            bkSource: 'CART',
+            bkTargetLabel: rt.type === 'WARD' ? `BK đang xếp vào ${rt.route}` : `BK đang xếp thế ${rt.name}`
+          });
+        }
+      });
+    });
+
+    const bkEntries = Array.from(bkAssignedMap.values());
+    if (matched.length === 0 && bkEntries.length === 0) return null;
+
     workingList.sort((a, b) => a.tonTotal - b.tonTotal || a.name.localeCompare(b.name, 'vi'));
+    const allWorkingCombined = [...bkEntries, ...workingList];
     offList.sort((a, b) => a.name.localeCompare(b.name, 'vi'));
 
     return {
       quanLabel: quanRaw || normQuan,
       wardLabel: wardRaw ? (String(wardRaw).toLowerCase().startsWith('p') ? wardRaw : `P.${wardRaw}`) : '—',
+      quanRaw,
+      wardRaw,
       caFilter,
       focusRiderId,
       total: matched.length,
-      working: workingList.length,
+      working: allWorkingCombined.length,
+      bkWorkingCount: bkEntries.length,
       off: offList.length,
-      workingList,
+      workingList: allWorkingCombined,
       offList
     };
   };
+
+  if (!window._kv2DeliWardStatBuilders) window._kv2DeliWardStatBuilders = {};
+  if (loaiBackup === 'DELI') {
+    window._kv2DeliWardStatBuilders[caFilter] = buildSameWardDetailStat;
+  }
+
+  if (typeof window.capNhatDemChungPhuongDeliLive !== 'function') {
+    window.capNhatDemChungPhuongDeliLive = function (targetCa) {
+      if (window.loaiBackupHienTai !== 'DELI') return;
+      const builder = window._kv2DeliWardStatBuilders && window._kv2DeliWardStatBuilders[targetCa];
+      if (typeof builder !== 'function') return;
+      const root = document.getElementById(targetCa === 'COT1' ? 'vungBangCot1' : 'vungBangCot2');
+      if (!root) return;
+      root.querySelectorAll('.kv2-ward-working-badge[data-ward-pop-key]').forEach(el => {
+        const popKey = el.getAttribute('data-ward-pop-key');
+        const old = window._kv2DeliWardPopoverData && window._kv2DeliWardPopoverData[popKey];
+        if (!old) return;
+        const fresh = builder(old.quanRaw || old.quanLabel, old.wardRaw || old.wardLabel.replace(/^P\./i, ''), old.focusRiderId || '');
+        if (!fresh) return;
+        window._kv2DeliWardPopoverData[popKey] = fresh;
+        const denom = Math.max(1, fresh.total);
+        const ratio = fresh.working / denom;
+        const gCls = (fresh.working === 0 || ratio <= 0.5)
+          ? 'bg-danger-subtle text-danger border border-danger'
+          : (ratio < 0.75 ? 'bg-warning-subtle text-dark border border-warning' : (fresh.bkWorkingCount > 0 ? 'bg-success-subtle text-success border border-success' : 'bg-info-subtle text-primary border border-info-subtle'));
+        el.className = `badge ${gCls} fw-bold kv2-ward-working-badge`;
+        el.innerHTML = `👥 Chung phường đi làm: ${fresh.working}/${fresh.total} RD${fresh.bkWorkingCount > 0 ? ` (+${fresh.bkWorkingCount} BK)` : ''} <i class="bi bi-chevron-down ms-1" style="font-size:8.5px;"></i>`;
+      });
+    };
+  }
 
   const buildDeliMetricsBadgesHtml = (rd) => {
     if (loaiBackup !== 'DELI') return '';
@@ -3121,19 +3236,19 @@ function renderNoiDungCaAccordion(containerId, listOff, loaiBackup, caFilter) {
 
     const wStat = buildSameWardDetailStat(rd.quanDeli, rd.phuongDeli, rd.id);
     let wardBadgeHtml = '';
-    if (wStat && wStat.total > 0) {
+    if (wStat && (wStat.total > 0 || wStat.bkWorkingCount > 0)) {
       const popKey = `rd_${caFilter}_${rd.id}`;
       window._kv2DeliWardPopoverData[popKey] = wStat;
-      const ratio = wStat.working / wStat.total;
+      const ratio = wStat.working / Math.max(1, wStat.total);
       const gCls = (wStat.working === 0 || ratio <= 0.5)
         ? 'bg-danger-subtle text-danger border border-danger'
-        : (ratio < 0.75 ? 'bg-warning-subtle text-dark border border-warning' : 'bg-info-subtle text-primary border border-info-subtle');
+        : (ratio < 0.75 ? 'bg-warning-subtle text-dark border border-warning' : (wStat.bkWorkingCount > 0 ? 'bg-success-subtle text-success border border-success' : 'bg-info-subtle text-primary border border-info-subtle'));
       const safeKey = popKey.replace(/'/g, "\\'");
-      wardBadgeHtml = `<span class="badge ${gCls} fw-bold kv2-ward-working-badge" style="font-size:10px; cursor:pointer;"
+      wardBadgeHtml = `<span class="badge ${gCls} fw-bold kv2-ward-working-badge" data-ward-pop-key="${escapeHtmlOffTip(popKey)}" style="font-size:10px; cursor:pointer;"
         onmouseenter="window.moChiTietChungPhuongDeli(event, this, '${safeKey}', false)"
         onmouseleave="window.henDongChiTietChungPhuongDeli()"
         onclick="window.moChiTietChungPhuongDeli(event, this, '${safeKey}', true)">
-        👥 Chung phường đi làm: ${wStat.working}/${wStat.total} RD <i class="bi bi-chevron-down ms-1" style="font-size:8.5px;"></i>
+        👥 Chung phường đi làm: ${wStat.working}/${wStat.total} RD${wStat.bkWorkingCount > 0 ? ` (+${wStat.bkWorkingCount} BK)` : ''} <i class="bi bi-chevron-down ms-1" style="font-size:8.5px;"></i>
       </span>`;
     }
     const zoneTag = zones.length > 0
@@ -3159,19 +3274,19 @@ function renderNoiDungCaAccordion(containerId, listOff, loaiBackup, caFilter) {
     const wStat = buildSameWardDetailStat(quanName, wardName, '');
     const tonCls = tonTotal >= 15 ? 'bg-danger text-white' : (tonTotal > 0 ? 'bg-warning-subtle text-dark border border-warning' : 'bg-light text-muted border');
     let wardBadgeHtml = '';
-    if (wStat && wStat.total > 0) {
+    if (wStat && (wStat.total > 0 || wStat.bkWorkingCount > 0)) {
       const popKey = `wd_${caFilter}_${chuanHoaQuanFilterBk(quanName)}_${wTokens.join('_')}`;
       window._kv2DeliWardPopoverData[popKey] = wStat;
-      const ratio = wStat.working / wStat.total;
+      const ratio = wStat.working / Math.max(1, wStat.total);
       const gCls = (wStat.working === 0 || ratio <= 0.5)
         ? 'bg-danger-subtle text-danger border border-danger'
-        : (ratio < 0.75 ? 'bg-warning-subtle text-dark border border-warning' : 'bg-info-subtle text-primary border border-info-subtle');
+        : (ratio < 0.75 ? 'bg-warning-subtle text-dark border border-warning' : (wStat.bkWorkingCount > 0 ? 'bg-success-subtle text-success border border-success' : 'bg-info-subtle text-primary border border-info-subtle'));
       const safeKey = popKey.replace(/'/g, "\\'");
-      wardBadgeHtml = `<span class="badge ${gCls} fw-bold kv2-ward-working-badge" style="font-size:10px; cursor:pointer;"
+      wardBadgeHtml = `<span class="badge ${gCls} fw-bold kv2-ward-working-badge" data-ward-pop-key="${escapeHtmlOffTip(popKey)}" style="font-size:10px; cursor:pointer;"
         onmouseenter="window.moChiTietChungPhuongDeli(event, this, '${safeKey}', false)"
         onmouseleave="window.henDongChiTietChungPhuongDeli()"
         onclick="window.moChiTietChungPhuongDeli(event, this, '${safeKey}', true)">
-        👥 Chung phường đi làm: ${wStat.working}/${wStat.total} RD <i class="bi bi-chevron-down ms-1" style="font-size:8.5px;"></i>
+        👥 Chung phường đi làm: ${wStat.working}/${wStat.total} RD${wStat.bkWorkingCount > 0 ? ` (+${wStat.bkWorkingCount} BK)` : ''} <i class="bi bi-chevron-down ms-1" style="font-size:8.5px;"></i>
       </span>`;
     }
     return `<div class="d-flex flex-wrap gap-1 mt-1">
@@ -3252,7 +3367,8 @@ function renderNoiDungCaAccordion(containerId, listOff, loaiBackup, caFilter) {
       const safeRoute = routeChuan.replace(/'/g, "\\'");
       const searchTxt = `${rd.name} ${rd.id} ${labelHienThi}`.toLowerCase();
       const isLocked = window.danhSachTuyenDaGanGlobal.includes(rd.id);
-      const lockedClass = isLocked ? 'locked-route d-none' : '';
+      // Riêng Xếp BK DELI: KHÔNG ẩn tuyến đã xếp BK để FTE luôn thấy rõ tên BK đang gánh!
+      const lockedClass = isLocked ? (loaiBackup === 'DELI' ? 'locked-route kv2-deli-assigned-saved' : 'locked-route d-none') : '';
 
       htmlOff += `
         <tr id="tr_left_${rd.id}" class="tr-left-OFF-${caFilter} search-row ${lockedClass}" data-quan="${quanKey}" data-search="${searchTxt}" style="cursor:pointer;" onclick="chonRiderGhep('${rd.id}', '${safeName}', '${safeRoute}', 'OFF', '${caFilter}')">
@@ -3506,13 +3622,15 @@ window.apDungBoLocCotTrai = function(ca) {
   const selectedQuan = window.activeLeftQuanFilter?.[ca] || 'ALL';
 
   if (activeType === 'WARD') {
+    const isDeliMode = window.loaiBackupHienTai === 'DELI';
+    const wardSelector = isDeliMode ? `.tr-left-WARD-${ca}:not(.temp-hidden)` : `.tr-left-WARD-${ca}:not(.locked-route):not(.temp-hidden)`;
     if (kwRaw === '') {
-      document.querySelectorAll(`.tr-left-WARD-${ca}:not(.locked-route):not(.temp-hidden)`).forEach(tr => {
+      document.querySelectorAll(wardSelector).forEach(tr => {
         tr.classList.remove('d-none');
-        if (!tr.hasAttribute('data-bs-toggle')) tr.classList.remove('show');
+        // GIỮ NGUYÊN trạng thái mở (.show) của nhóm Quận/Phường khi đang xếp BK (KHÔNG tự đóng lại!)
       });
     } else {
-      document.querySelectorAll(`.tr-left-WARD-${ca}:not(.locked-route):not(.temp-hidden)`).forEach(tr => {
+      document.querySelectorAll(wardSelector).forEach(tr => {
         if (tr.hasAttribute('data-bs-toggle')) { tr.classList.add('d-none'); return; }
         const txt = (tr.getAttribute('data-search') || '').normalize('NFC').toLowerCase();
         if (txt.includes(kwRaw) || (kwNoAcc !== '' && chuanHoaTimKiemKhongDauBk(txt).includes(kwNoAcc))) { tr.classList.remove('d-none'); tr.classList.add('show'); }
@@ -3523,16 +3641,20 @@ window.apDungBoLocCotTrai = function(ca) {
   }
 
   const counts = { ALL: 0, 'Quận 2': 0, 'Quận 4': 0, 'Quận 7': 0, 'Quận 9': 0, 'Bình Thạnh': 0 };
-  const rows = document.querySelectorAll(`.tr-left-${activeType}-${ca}:not(.locked-route):not(.temp-hidden)`);
+  const isDeliKeepVisible = window.loaiBackupHienTai === 'DELI';
+  const rows = document.querySelectorAll(isDeliKeepVisible ? `.tr-left-${activeType}-${ca}:not(.temp-hidden)` : `.tr-left-${activeType}-${ca}:not(.locked-route):not(.temp-hidden)`);
   rows.forEach(tr => {
     const isRealRider = tr.id && tr.id.startsWith('tr_left_');
     const qRow = tr.getAttribute('data-quan') || '';
-    if (isRealRider) {
+    const matchFteScope = (typeof window.kv2FteDistrictScope?.matchesDistrict === 'function')
+      ? window.kv2FteDistrictScope.matchesDistrict(qRow)
+      : true;
+    if (isRealRider && matchFteScope) {
       counts.ALL++;
       if (counts[qRow] !== undefined) counts[qRow]++;
     }
 
-    const matchQuan = !isRealRider ? (selectedQuan === 'ALL' && kwRaw === '') : (selectedQuan === 'ALL' || qRow === selectedQuan);
+    const matchQuan = !isRealRider ? (selectedQuan === 'ALL' && kwRaw === '') : (matchFteScope && (selectedQuan === 'ALL' || qRow === selectedQuan));
     const txt = (tr.getAttribute('data-search') || '').normalize('NFC').toLowerCase();
     const matchKw = kwRaw === '' || txt.includes(kwRaw) || (kwNoAcc !== '' && chuanHoaTimKiemKhongDauBk(txt).includes(kwNoAcc));
 
@@ -3994,6 +4116,19 @@ window.capNhatTrangThaiCotTrai = function(caFilter) {
     const isPendingLeft = (window.pendingLeftRoutes || []).some(r => String(r.id) === String(rtId));
     const allOwners = window.timDanhSachNguoiDangGanhTuyen(rtId);
     const typeRoute = tr.classList.contains(`tr-left-OFF-${caFilter}`) ? 'OFF' : (tr.classList.contains(`tr-left-WORK-${caFilter}`) ? 'WORK' : 'WARD');
+    const isDeliMode = window.loaiBackupHienTai === 'DELI';
+
+    // Tìm BK đã lưu chính thức trên Sheet cho dòng này (cả tuyến Rider lẫn tuyến Phường)
+    const savedBkNames = [];
+    const trSearchTxt = String(tr.getAttribute('data-search') || '').toLowerCase();
+    (window.lichSuGanGlobal || []).forEach(ls => {
+      const hit = (ls.items || []).some(it => {
+        if (typeRoute !== 'WARD' && it.idGoc && String(it.idGoc) === String(rtId)) return true;
+        if (typeRoute === 'WARD' && it.tuyenGan && trSearchTxt.includes(String(it.tuyenGan).toLowerCase())) return true;
+        return false;
+      });
+      if (hit && ls.tenBk && !savedBkNames.includes(ls.tenBk)) savedBkNames.push(ls.tenBk);
+    });
 
     if (isPendingLeft) {
       tr.classList.remove('temp-hidden', 'd-none');
@@ -4005,13 +4140,20 @@ window.capNhatTrangThaiCotTrai = function(caFilter) {
     } else if (allOwners.length > 0) {
       const isCurrentActiveOwner = window.activeBkId && allOwners.some(c => String(c.bkId) === String(window.activeBkId));
       const ownerNames = allOwners.map(c => c.bkName).join(', ');
+      const savedTagHtml = savedBkNames.length > 0 ? ` <span class="badge bg-success-subtle text-success border border-success ms-1">✅ Đã lưu: ${escapeHtmlOffTip(savedBkNames.join(', '))}</span>` : '';
 
       if (typeRoute === 'OFF') {
         if (isCurrentActiveOwner) {
           tr.classList.remove('temp-hidden', 'd-none');
           tr.classList.add('table-success');
           if (icon) icon.className = 'bi bi-check-circle-fill text-success fs-5 check-icon-left';
-          if (assignedLbl) assignedLbl.innerHTML = `<span class="badge bg-success shadow-sm mt-1"><i class="bi bi-person-check-fill me-1"></i>Đang gán cho: ${ownerNames} (Bấm để gỡ)</span>`;
+          if (assignedLbl) assignedLbl.innerHTML = `<span class="badge bg-success shadow-sm mt-1"><i class="bi bi-person-check-fill me-1"></i>🛡️ Đang xếp BK: ${escapeHtmlOffTip(ownerNames)} (Bấm để gỡ)</span>${savedTagHtml}`;
+        } else if (isDeliMode) {
+          // DELI: KHÔNG ẩn tuyến đã xếp BK -> hiện luôn tên BK đang xếp ngay trên tuyến!
+          tr.classList.remove('temp-hidden', 'd-none');
+          tr.classList.add('table-success');
+          if (icon) icon.className = 'bi bi-check-circle-fill text-success fs-5 check-icon-left';
+          if (assignedLbl) assignedLbl.innerHTML = `<span class="badge bg-primary shadow-sm mt-1"><i class="bi bi-shield-check me-1"></i>🛡️ Đang xếp BK: ${escapeHtmlOffTip(ownerNames)}</span>${savedTagHtml}`;
         } else {
           tr.classList.add('d-none', 'temp-hidden');
         }
@@ -4021,18 +4163,23 @@ window.capNhatTrangThaiCotTrai = function(caFilter) {
           tr.classList.add('table-success', 'flash-tick');
           if (icon) icon.className = 'bi bi-check-circle-fill text-success fs-5 check-icon-left icon-pulse';
           if (assignedLbl) {
-            assignedLbl.innerHTML = `<span class="badge bg-success shadow-sm mt-1"><i class="bi bi-person-check-fill me-1"></i>Đã gán (${allOwners.length} BK): ${ownerNames} (Bấm để gỡ)</span>`;
+            assignedLbl.innerHTML = `<span class="badge bg-success shadow-sm mt-1"><i class="bi bi-person-check-fill me-1"></i>🛡️ Đang xếp (${allOwners.length} BK): ${escapeHtmlOffTip(ownerNames)} (Bấm để gỡ)</span>${savedTagHtml}`;
           }
         } else {
-          if (icon) {
-            icon.className = typeRoute === 'WARD' 
-              ? 'bi bi-square text-primary fs-5 check-icon-left' 
-              : 'bi bi-circle text-primary fs-5 check-icon-left';
-          }
+          tr.classList.add('table-info');
+          if (icon) icon.className = 'bi bi-check-circle-fill text-primary fs-5 check-icon-left';
           if (assignedLbl) {
-            assignedLbl.innerHTML = `<span class="badge bg-info text-dark border border-info shadow-sm mt-1"><i class="bi bi-people-fill me-1"></i>Đã có ${allOwners.length} BK: ${ownerNames} (Bấm để gán thêm)</span>`;
+            assignedLbl.innerHTML = `<span class="badge bg-primary shadow-sm mt-1"><i class="bi bi-shield-check me-1"></i>🛡️ Đang xếp (${allOwners.length} BK): ${escapeHtmlOffTip(ownerNames)}</span>${savedTagHtml}`;
           }
         }
+      }
+    } else if (savedBkNames.length > 0 && isDeliMode) {
+      // Tuyến đã lưu BK lên Sheet hôm nay -> vẫn hiện rõ tên BK ngay trên tuyến!
+      tr.classList.remove('temp-hidden');
+      tr.classList.add('table-success');
+      if (icon) icon.className = 'bi bi-shield-fill-check text-success fs-5 check-icon-left';
+      if (assignedLbl) {
+        assignedLbl.innerHTML = `<span class="badge bg-success shadow-sm mt-1"><i class="bi bi-shield-check me-1"></i>✅ Đã xếp BK: ${escapeHtmlOffTip(savedBkNames.join(', '))}</span>`;
       }
     } else {
       tr.classList.remove('temp-hidden');
@@ -4048,7 +4195,10 @@ window.capNhatTrangThaiCotTrai = function(caFilter) {
     }
   }
 
-    window.apDungBoLocCotTrai(caFilter);
+  window.apDungBoLocCotTrai(caFilter);
+  if (typeof window.capNhatDemChungPhuongDeliLive === 'function') {
+    window.capNhatDemChungPhuongDeliLive(caFilter);
+  }
 };
 
 window.xoaKhoiGioGhep = function(bkId, e) {
@@ -4425,15 +4575,20 @@ if (typeof window.kiemTraQuyenSua === 'function' && !window.kiemTraQuyenSua('lic
     window._kv2TodayBkDeliTs = 0;
   } catch (error) {}
 
-  // 1. Chỉ khóa các tuyến thuộc RD OFF bên trái đã lưu xong (RD ĐI LÀM vẫn giữ lại để gán thêm nếu cần)
+  // 1. Đánh dấu tuyến đã lưu (Riêng DELI giữ nguyên hiển thị kèm tên BK, KHÔNG ẩn d-none!)
   backupMatches.forEach(m => {
     if (m.idGoc !== 'TUYẾN TỔNG') {
       const tr = document.getElementById(`tr_left_${m.idGoc}`);
       const isOffRow = tr && (tr.classList.contains('tr-left-OFF-COT1') || tr.classList.contains('tr-left-OFF-COT2'));
       if (isOffRow && !window.danhSachTuyenDaGanGlobal.includes(m.idGoc)) {
         window.danhSachTuyenDaGanGlobal.push(m.idGoc);
-        tr.classList.add('locked-route', 'd-none');
-        tr.classList.remove('table-danger', 'table-primary', 'table-secondary', 'table-success', 'table-warning');
+        if (window.loaiBackupHienTai === 'DELI') {
+          tr.classList.add('locked-route', 'kv2-deli-assigned-saved');
+          tr.classList.remove('d-none', 'temp-hidden');
+        } else {
+          tr.classList.add('locked-route', 'd-none');
+          tr.classList.remove('table-danger', 'table-primary', 'table-secondary', 'table-success', 'table-warning');
+        }
       }
     }
   });
@@ -5420,6 +5575,7 @@ function renderTableNewOff(skipSaveCurrent) {
   const baseWeekDates = dateHeadersGlobal.slice(startIdx, startIdx + 7);
   const baseDateSet = new Set(baseWeekDates.map(d => String(d && d.date ? d.date : d)));
 
+  const fteScopeActiveNewOff = Boolean(window.kv2FteDistrictScope && typeof window.kv2FteDistrictScope.isScopeActive === 'function' && window.kv2FteDistrictScope.isScopeActive());
   const filtered = ridersData.filter(r => {
     const matchCa = (ca === "Tất cả" || r.ca.includes(ca));
     let matchQuan = false;
@@ -5429,8 +5585,9 @@ function renderTableNewOff(skipSaveCurrent) {
     else if (quan === "BK") matchQuan = laRiderBackupBatKy(r);
     else matchQuan = qDeli.includes(quan.toUpperCase());
 
+    const matchFteScope = !fteScopeActiveNewOff || window.kv2FteDistrictScope.matchesDistrict(r.quanDeli || r.quanPick || '');
     const matchSearch = !searchKeyword || (r.id + " " + r.name + " " + r.quanPick + " " + r.ca).toLowerCase().includes(searchKeyword);
-    return matchCa && matchQuan && matchSearch;
+    return matchCa && matchQuan && matchFteScope && matchSearch;
   });
 
   const elCount = document.getElementById("txtCountNewOff");

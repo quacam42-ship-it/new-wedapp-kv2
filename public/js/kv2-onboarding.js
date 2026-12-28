@@ -70,7 +70,8 @@
       ? window.phanTichMoiTruongMobilePwa()
       : { isMobile: false, isStandalone: true, isInAppBrowser: false, isIOS: false, isAndroid: false, isZalo: false };
 
-    const mustBlock = forceDemoPreview || (isRider && !isDemo && env.isMobile && !env.isStandalone);
+    const webFallbackAllowed = (() => { try { return sessionStorage.getItem('KV2_ALLOW_WEB_FALLBACK_SESSION') === '1'; } catch (e) { return false; } })();
+    const mustBlock = forceDemoPreview || (isRider && !isDemo && env.isMobile && !env.isStandalone && !webFallbackAllowed);
     if (!mustBlock) {
       if (gate) gate.style.display = 'none';
       return false;
@@ -82,6 +83,8 @@
     if (demoCloseBtn) demoCloseBtn.classList.toggle('d-none', !forceDemoPreview);
 
     const originUrl = window.location.origin + '/';
+    const appInfo = window._kv2AppDownloadInfo || { hasAndroidApk: false, androidApkUrl: '', iosMobileConfigUrl: '/download/dieu-phoi-kv2.mobileconfig' };
+    const hasNativePrompt = Boolean(window.__kv2DeferredInstallPrompt || window._kv2BatSuKienCaiDat);
     let html = '';
 
     if (env.isInAppBrowser) {
@@ -89,29 +92,33 @@
         html = `
           <div class="alert alert-danger border-danger py-2 px-3 small mb-2" style="border-radius:11px; line-height:1.45;">
             <b>⚠️ Bạn đang mở link trong ${env.isZalo ? 'Zalo' : 'App chat'} trên iPhone!</b><br>
-            Zalo khóa nút cài App — hãy làm đúng 3 bước sau để cài App trong 10 giây:
+            Zalo khóa nút cài App — bấm <b>Mở bằng Safari</b> ở góc trên phải Zalo (<span class="badge bg-dark">•••</span>), rồi bấm nút <b>🍎 Tải thẳng App iPhone (1 chạm)</b>!
           </div>
-          <div class="bg-light border rounded-3 p-2 px-3 small mb-2" style="line-height:1.6;">
-            <div><b>Bước 1:</b> Bấm dấu <span class="badge bg-dark">•••</span> ở <b>góc trên phải Zalo</b> → chọn <b>"Mở bằng Safari"</b>.</div>
-            <div class="mt-1"><b>Bước 2:</b> Trong Safari bấm nút <b>Chia sẻ</b> <span class="badge bg-primary"><i class="bi bi-box-arrow-up"></i></span> ở cạnh dưới màn hình.</div>
-            <div class="mt-1"><b>Bước 3:</b> Chọn <b>"Thêm vào Màn hình chính"</b> → bấm <b>Thêm</b> → Mở lại bằng Icon <b>Mũ bảo hiểm KV2</b>!</div>
+          <a href="${esc(appInfo.iosMobileConfigUrl || '/download/dieu-phoi-kv2.mobileconfig')}" class="btn btn-success w-100 fw-bold py-2 mb-2 shadow-sm text-decoration-none" style="border-radius:11px;">
+            <i class="bi bi-apple me-1"></i>🍎 Thử tải thẳng App iPhone (.mobileconfig)
+          </a>
+          <div class="bg-light border rounded-3 p-2 px-3 small mb-2" style="line-height:1.55;">
+            <div><b>Bước 1:</b> Bấm dấu <span class="badge bg-dark">•••</span> góc trên phải Zalo → chọn <b>"Mở bằng Safari"</b>.</div>
+            <div><b>Bước 2:</b> Bấm <b>🍎 Tải thẳng App iPhone</b> (hoặc nút Chia sẻ → <b>Thêm vào Màn hình chính</b>).</div>
           </div>
-          <button type="button" class="btn btn-primary w-100 fw-bold py-2 shadow-sm" style="border-radius:11px;" onclick="window.copyLinkWebDeMoTrinhDuyet && window.copyLinkWebDeMoTrinhDuyet()">
+          <button type="button" class="btn btn-outline-primary btn-sm w-100 fw-bold" onclick="window.copyLinkWebDeMoTrinhDuyet && window.copyLinkWebDeMoTrinhDuyet()">
             <i class="bi bi-clipboard-check-fill me-1"></i>Copy link mở bằng Safari
           </button>`;
       } else {
         html = `
           <div class="alert alert-danger border-danger py-2 px-3 small mb-2" style="border-radius:11px; line-height:1.45;">
             <b>⚠️ Bạn đang mở link trong ${env.isZalo ? 'Zalo' : 'App chat'}!</b><br>
-            Zalo chặn tải App KV2 — bấm nút xanh bên dưới để chuyển ngay sang <b>Google Chrome</b>:
+            Bấm nút xanh bên dưới để <b>tải thẳng App về máy</b> hoặc mở trực tiếp Google Chrome cài 1 chạm:
           </div>
-          <button type="button" class="btn btn-success w-100 fw-bold py-2 mb-2 shadow-sm" style="border-radius:11px;" onclick="window.moLinkBangChromeTuZalo && window.moLinkBangChromeTuZalo()">
-            <i class="bi bi-google me-1"></i>Mở thẳng bằng Google Chrome ngay →
+          ${appInfo.hasAndroidApk ? `
+            <a href="${esc(appInfo.androidApkUrl)}" class="btn btn-success w-100 fw-bold py-2 mb-2 shadow-sm text-decoration-none" style="border-radius:11px;">
+              <i class="bi bi-android2 me-1"></i>📲 Tải thẳng App Android (.APK) về máy ngay
+            </a>` : ''}
+          <button type="button" class="btn ${appInfo.hasAndroidApk ? 'btn-primary' : 'btn-success'} w-100 fw-bold py-2 mb-2 shadow-sm" style="border-radius:11px;" onclick="window.moLinkBangChromeTuZalo && window.moLinkBangChromeTuZalo()">
+            <i class="bi bi-google me-1"></i>Mở thẳng Google Chrome để Cài App 1 chạm →
           </button>
           <div class="bg-light border rounded-3 p-2 px-3 small mb-2" style="line-height:1.55;">
-            <div class="fw-bold text-primary mb-1">Hoặc mở thủ công (nếu máy không tự nhảy):</div>
-            <div><b>Bước 1:</b> Bấm dấu <span class="badge bg-dark">•••</span> góc trên phải Zalo → chọn <b>"Mở bằng trình duyệt / Chrome"</b>.</div>
-            <div><b>Bước 2:</b> Trên Chrome bấm nút xanh <b>📲 Cài App KV2</b> rồi thoát ra bấm Icon ngoài màn hình chính!</div>
+            <div><b>Nếu Zalo chưa tự nhảy Chrome:</b> Bấm <span class="badge bg-dark">•••</span> góc trên phải Zalo → chọn <b>"Mở bằng trình duyệt / Chrome"</b> → bấm <b>📲 Tải App ngay</b>!</div>
           </div>
           <button type="button" class="btn btn-outline-secondary btn-sm w-100 fw-bold" onclick="window.copyLinkWebDeMoTrinhDuyet && window.copyLinkWebDeMoTrinhDuyet()">
             <i class="bi bi-clipboard me-1"></i>Copy link web (${esc(originUrl)})
@@ -119,35 +126,60 @@
       }
     } else if (env.isIOS) {
       html = `
-        <div class="alert alert-primary py-2 px-3 small mb-2" style="border-radius:11px; line-height:1.45;">
-          <b>🍎 Cài App Điều Phối KV2 trên iPhone (3 bước — 10 giây):</b>
-        </div>
-        <div class="bg-light border rounded-3 p-3 small mb-2" style="line-height:1.65;">
-          <div><b>Bước 1:</b> Đảm bảo bạn đang mở bằng <b>Safari</b> (nếu đang mở Chrome trên iPhone, bấm Copy link dán sang Safari).</div>
-          <div class="mt-1"><b>Bước 2:</b> Chạm nút <b>Chia sẻ</b> <span class="badge bg-primary"><i class="bi bi-box-arrow-up"></i> ô vuông mũi tên lên</span> ở cạnh dưới màn hình.</div>
-          <div class="mt-1"><b>Bước 3:</b> Kéo xuống chọn <b>"Thêm vào Màn hình chính"</b> → bấm <b>Thêm</b> → Sau đó thoát Safari và bấm mở từ Icon <b>Mũ bảo hiểm KV2</b>!</div>
-        </div>
-        <button type="button" class="btn btn-outline-primary btn-sm w-100 fw-bold" onclick="window.copyLinkWebDeMoTrinhDuyet && window.copyLinkWebDeMoTrinhDuyet()">
-          <i class="bi bi-clipboard me-1"></i>Copy link web để mở trên Safari
-        </button>`;
+        <a href="${esc(appInfo.iosMobileConfigUrl || '/download/dieu-phoi-kv2.mobileconfig')}" class="btn btn-success w-100 fw-bold py-2 mb-2 shadow-sm text-decoration-none" style="border-radius:11px;">
+          <i class="bi bi-download me-1"></i>🍎 Tải thẳng App iPhone về máy (1 chạm)
+        </a>
+        <div class="bg-light border rounded-3 p-2 px-3 small mb-2" style="line-height:1.55;">
+          <div class="fw-bold text-primary mb-1">Sau khi bấm nút xanh trên (10 giây):</div>
+          <div>1. Chọn <b>Cho phép (Allow)</b> để tải hồ sơ App KV2.</div>
+          <div>2. Mở <b>Cài đặt iPhone → Đã tải về hồ sơ → Cài đặt</b> (là có ngay icon App ngoài màn hình chính!).</div>
+          <div class="mt-1 pt-1 border-top text-muted"><b>Hoặc cách Safari:</b> Bấm nút Chia sẻ <span class="badge bg-primary">↑</span> → <b>Thêm vào Màn hình chính</b>.</div>
+        </div>`;
     } else {
       html = `
-        <button type="button" class="btn btn-success w-100 fw-bold py-2 mb-2 shadow-sm" style="border-radius:11px;" onclick="window.caiDatAppLenDienThoai && window.caiDatAppLenDienThoai(false)">
-          <i class="bi bi-download me-1"></i>📲 Cài đặt App Điều Phối KV2 ngay (1 chạm)
+        ${appInfo.hasAndroidApk ? `
+          <a href="${esc(appInfo.androidApkUrl)}" class="btn btn-success w-100 fw-bold py-2 mb-2 shadow-sm text-decoration-none" style="border-radius:11px;">
+            <i class="bi bi-android2 me-1"></i>📲 Tải thẳng file App Android (.APK) về máy
+          </a>` : ''}
+        <button type="button" class="btn ${appInfo.hasAndroidApk ? 'btn-primary' : 'btn-success'} w-100 fw-bold py-2 mb-2 shadow-sm" style="border-radius:11px;" onclick="window.caiDatAppLenDienThoai && window.caiDatAppLenDienThoai(false)">
+          <i class="bi bi-download me-1"></i>${hasNativePrompt ? '📲 Cài đặt App Điều Phối KV2 ngay (1 chạm!)' : '📲 Tải &amp; Cài App Điều Phối KV2 ngay'}
         </button>
-        <div class="bg-light border rounded-3 p-3 small mb-2" style="line-height:1.6;">
-          <div class="fw-bold text-primary mb-1">🤖 Nếu bấm nút trên chưa hiện hộp Cài đặt:</div>
-          <div><b>Bước 1:</b> Bấm dấu <b>3 chấm</b> <span class="badge bg-dark">⋮</span> ở góc trên bên phải trình duyệt Chrome.</div>
-          <div class="mt-1"><b>Bước 2:</b> Chọn <b>"Cài đặt ứng dụng"</b> (hoặc <b>"Thêm vào màn hình chính"</b>) → bấm <b>Cài đặt</b>.</div>
-          <div class="mt-1"><b>Bước 3:</b> Thoát Chrome, bấm mở trực tiếp từ Icon <b>Mũ bảo hiểm KV2</b> ngoài màn hình chính!</div>
-        </div>
-        <div class="small text-muted text-center" style="font-size:10.5px;">App siêu nhẹ (&lt;1MB), chạy mượt &amp; nhận được thông báo lịch OFF / đơn gấp!</div>`;
+        <div class="bg-light border rounded-3 p-2 px-3 small mb-2" style="line-height:1.55;">
+          <div class="fw-bold text-primary mb-1">🤖 Nếu điện thoại Xiaomi / Oppo / Vivo chưa bật hộp cài:</div>
+          <div>1. Bấm dấu <span class="badge bg-dark">⋮</span> góc trên phải Chrome → <b>"Cài đặt ứng dụng"</b> hoặc <b>"Thêm vào màn hình chính"</b>.</div>
+          <div>2. Hoặc bấm <a href="#" class="fw-bold" onclick="event.preventDefault(); window.moLinkBangChromeTuZalo && window.moLinkBangChromeTuZalo();">mở lại bằng Google Chrome chuẩn</a>.</div>
+        </div>`;
     }
+
+    html += `
+      <div class="text-center mt-2 pt-2 border-top">
+        <button type="button" class="btn btn-link btn-sm text-muted text-decoration-none p-0" style="font-size:10.5px;" onclick="window.tamBoQuaKhoaAppMayLoi && window.tamBoQuaKhoaAppMayLoi()">
+          Điện thoại bị lỗi trình duyệt không cài được? Vào tạm bản Web →
+        </button>
+      </div>`;
 
     if (bodyEl) bodyEl.innerHTML = html;
     modalEl.style.display = 'flex';
     return true;
   };
+
+  window.tamBoQuaKhoaAppMayLoi = function () {
+    try { sessionStorage.setItem('KV2_ALLOW_WEB_FALLBACK_SESSION', '1'); } catch (e) {}
+    const gate = document.getElementById('modalBatBuocCaiAppRider');
+    if (gate) gate.style.display = 'none';
+    toast('⚠️ Bạn đang dùng tạm bản Web — vui lòng nhờ FTE hỗ trợ cài icon App khi rảnh để nhận thông báo nhé!', 'warning', 4500);
+    const u = getCurUser();
+    if (u && typeof window.kiemTraBatBuocHoSoRider === 'function') {
+      const blocked = window.kiemTraBatBuocHoSoRider(u);
+      if (!blocked && typeof window.khoiChayTapSuRider === 'function') window.khoiChayTapSuRider(false);
+    }
+  };
+
+  // Nạp sẵn thông tin file cài đặt trực tiếp (APK / iOS mobileconfig)
+  fetch('/download/app-info', { cache: 'no-store' })
+    .then(r => r.json())
+    .then(d => { if (d && d.success) window._kv2AppDownloadInfo = d; })
+    .catch(() => {});
 
   window.addEventListener('beforeinstallprompt', () => {
     const gate = document.getElementById('modalBatBuocCaiAppRider');

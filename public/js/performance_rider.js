@@ -1778,6 +1778,9 @@ window.renderBangCanhBaoPerfLive = function() {
           <button type="button" class="btn btn-xs btn-success fw-bold py-1 px-2 shadow-sm" style="font-size:11px;" onclick="window.chayChotNgoaiKhoSpx && window.chayChotNgoaiKhoSpx()" title="Kiểm tra log LMHub_Delivery_transfer trên SPX — đơn không có transfer sẽ tự ghi Sheet Báo Cáo &amp; bật cảnh báo Rider vô bàn gặp FTE">
             <i class="bi bi-shield-check me-1"></i>Chốt Ngoài Kho (Check Transfer)
           </button>
+          <button type="button" class="btn btn-xs btn-outline-success bg-white fw-bold py-1 px-2" style="font-size:11px;" onclick="window.xuatExcelQuetTreCotPerf && window.xuatExcelQuetTreCotPerf()" title="Xuất file Excel chi tiết từng mã đơn quét trễ COT kèm giờ quét &amp; kết quả đối soát Transfer">
+            <i class="bi bi-file-earmark-excel-fill text-success me-1"></i>Xuất Excel Trễ COT
+          </button>
           <button type="button" class="btn btn-xs btn-outline-primary bg-white fw-bold py-1 px-2" style="font-size:11px;" onclick="window.moModalXuLyIssueRider && window.moModalXuLyIssueRider('Quét ngoài kho')">
             <i class="bi bi-clipboard2-pulse-fill text-danger me-1"></i>Note Issue RD
           </button>
@@ -1899,11 +1902,53 @@ window.renderBangCanhBaoPerfLive = function() {
     }
     const offScan = anom.offButScanned || [];
     const bkNoScan = anom.bkAssignedNoScan || [];
+    const bkWrong = (anom.bkWrongRouteAlerts || []).filter(b => {
+      if (typeof window.kv2FteDistrictScope?.matchesDistrict !== 'function' || !window.kv2FteDistrictScope.isScopeActive()) return true;
+      return (b.quanList || []).length === 0 || (b.quanList || []).some(q => window.kv2FteDistrictScope.matchesDistrict(q));
+    });
     const gwLabel = anom.goldenWindow === 'COT2'
       ? '<span class="badge bg-danger">⏰ Đang trong khung giờ vàng COT 2 (sau 17h35)</span>'
       : (anom.goldenWindow === 'COT1'
           ? '<span class="badge bg-warning text-dark">⏰ Đang trong khung giờ vàng COT 1 (sau 13h35)</span>'
           : `<span class="badge bg-light text-dark border">🕒 Giờ VN: ${escPerfHtml(anom.nowVNTime || '--:--')} • Cảnh báo tự động lúc 13h35 &amp; 17h35</span>`);
+
+    let bkWrongBoxHtml = '';
+    if (bkWrong.length > 0) {
+      bkWrongBoxHtml = `
+        <div class="bg-white rounded-3 border border-2 border-danger overflow-hidden mb-2 shadow-sm">
+          <div class="px-3 py-2 bg-danger text-white fw-bold small d-flex justify-content-between align-items-center">
+            <span>🚨 CẢNH BÁO NÓNG: RIDER BACKUP QUÉT SAI TUYẾN TRÊN 85% (CẦN FTE XỬ LÝ NGAY!)</span>
+            <span class="badge bg-warning text-dark">${bkWrong.length} BK</span>
+          </div>
+          <div class="table-responsive" style="max-height:230px;">
+            <table class="table table-sm table-hover perf-alert-table align-middle mb-0 text-center">
+              <thead class="table-dark sticky-top">
+                <tr>
+                  <th class="text-start">Backup (ID • Ca)</th>
+                  <th class="text-start">Tuyến được xếp</th>
+                  <th class="text-start">Khu vực đang quét thực tế</th>
+                  <th>Tỷ lệ sai tuyến</th>
+                  <th>Thao tác</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${bkWrong.map(b => {
+                  const safeT = `${b.id} - ${b.name} (BK quét sai tuyến ${b.wrongPct}%)`.replace(/'/g, "\\'");
+                  return `<tr class="table-danger">
+                    <td class="text-start"><div class="fw-bold text-danger">${escPerfHtml(b.name)}</div><div class="text-dark font-monospace" style="font-size:0.68rem;">${escPerfHtml(b.id)} • ${escPerfHtml(b.ca)}</div></td>
+                    <td class="text-start small fw-bold text-primary">${escPerfHtml((b.assignedRoutes || []).join(', ') || '—')}</td>
+                    <td class="text-start small text-danger fw-semibold">${escPerfHtml(b.actualAreasSummary || '—')}</td>
+                    <td><span class="badge bg-danger fs-6">${b.wrongPct}%</span><div class="small text-muted">${b.wrongCount}/${b.totalScanned} đơn</div></td>
+                    <td>
+                      <button type="button" class="btn btn-xs btn-outline-danger bg-white fw-bold py-0 px-2" style="font-size:10.5px;" onclick="window.xemChiTietDonPerformance('${escPerfHtml(b.id)}', '${safeT}', 'ALL')">Xem đơn</button>
+                    </td>
+                  </tr>`;
+                }).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>`;
+    }
 
     let html = `
       <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2 px-1">
@@ -1915,6 +1960,7 @@ window.renderBangCanhBaoPerfLive = function() {
           <i class="bi bi-arrow-repeat me-1"></i>Đối soát lại ngay
         </button>
       </div>
+      ${bkWrongBoxHtml}
       <div class="row g-2">
         <div class="col-12 col-lg-6">
           <div class="bg-white rounded-3 border ${offScan.length > 0 ? 'border-danger' : 'border-success-subtle'} overflow-hidden h-100">
@@ -2114,24 +2160,138 @@ window.copyCanhBaoPerfZalo = function(tabOverride) {
   const anom = globalOpsAnomaliesData || {};
   const offScan = anom.offButScanned || [];
   const bkNo = anom.bkAssignedNoScan || [];
+  const bkWrong = anom.bkWrongRouteAlerts || [];
   const lines = [
     `🔍 ĐỐI SOÁT BẤT THƯỜNG VẬN HÀNH KV2 (${todayStr} • ${anom.nowVNTime || ''})`,
-    `1) Rider lịch OFF nhưng vẫn quét hàng (${offScan.length} RD):`,
+    `1) 🚨 Backup quét sai tuyến trên 85% (${bkWrong.length} BK):`,
+    ...(bkWrong.length ? bkWrong.map(b => `   - ${b.name} (${b.id} • ${b.ca}): Sai ${b.wrongPct}% (${b.wrongCount}/${b.totalScanned} đơn) | Xếp: ${(b.assignedRoutes || []).join(', ')} | Thực tế: ${b.actualAreasSummary}`) : ['   - Không có']),
+    `2) Rider lịch OFF nhưng vẫn quét hàng (${offScan.length} RD):`,
     ...(offScan.length ? offScan.map((r, i) => `   - ${r.name} (${r.id} • ${r.ca}): Lịch ${r.offType} nhưng quét ${r.assigned} đơn`) : ['   - Không có']),
-    `2) Backup đã xếp tuyến nhưng chưa quét đơn (${bkNo.length} BK):`,
+    `3) Backup đã xếp tuyến nhưng chưa quét đơn (${bkNo.length} BK):`,
     ...(bkNo.length ? bkNo.map((b, i) => `   - ${b.name} (${b.id} • ${b.ca}): Tuyến ${(b.routes || []).join(', ')}${b.isPastThreshold ? ' 🚨 QUÁ GIỜ' : ''}`) : ['   - Không có'])
   ];
   return saoChepTextAnToanPerf(lines.join('\n'), '✅ Đã sao chép báo cáo Đối soát OFF/BK — Dán thẳng vào Zalo!');
 };
 
-// ===== Ý TƯỞNG 2: NẠP ĐỐI SOÁT OFF/BK + CẢNH BÁO KHUNG GIỜ VÀNG 13h35 / 17h35 =====
+// ===== XUẤT FILE EXCEL QUÉT TRỄ COT (MÃ ĐƠN + GIỜ QUÉT + TỔNG HỢP THEO RIDER) =====
+window.xuatExcelQuetTreCotPerf = async function() {
+  try {
+    const caParam = currentPerfWarnNkFilter === 'COT1' ? 'COT 1' : (currentPerfWarnNkFilter === 'COT2' ? 'COT 2' : 'ALL');
+    const url = `${window.API_BASE}/performance-rider-orders?mode=NGOAI_KHO&riderId=ALL&ca=${encodeURIComponent(caParam)}&_t=${Date.now()}`;
+    if (typeof kv2Notify === 'function') kv2Notify('📥 Đang gom danh sách mã đơn & giờ quét trễ COT để xuất Excel...', 'info', 2500);
+    const res = await fetch(url, { credentials: 'same-origin', cache: 'no-store' });
+    const data = await res.json();
+    let orders = (res.ok && data.success && Array.isArray(data.orders)) ? data.orders : [];
+
+    // Áp dụng phạm vi Quận của FTE nếu đang bật
+    if (typeof window.kv2FteDistrictScope?.matchesDistrict === 'function' && window.kv2FteDistrictScope.isScopeActive()) {
+      orders = orders.filter(o => window.kv2FteDistrictScope.matchesDistrict(o.quan));
+    }
+
+    if (orders.length === 0) {
+      if (typeof kv2Notify === 'function') kv2Notify('Không có mã đơn quét trễ COT nào trong bộ lọc hiện tại!', 'warning');
+      else alert('Không có mã đơn quét trễ COT nào để xuất!');
+      return;
+    }
+
+    const now = new Date();
+    const ngayStr = now.toLocaleDateString('vi-VN');
+    const isoTag = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    const fileTag = caParam === 'ALL' ? 'AllCOT' : caParam.replace(/\s+/g, '');
+
+    const detailRows = orders.map((o, idx) => {
+      const tc = o.transferCheck || null;
+      const trStatus = !tc ? 'Chưa đối soát SPX' : (tc.hasDeliveryTransfer === true ? 'Hợp lệ (Có LMHub_Delivery_transfer)' : (tc.hasDeliveryTransfer === false ? 'VI PHẠM THẬT (Không có Transfer)' : 'Lỗi tra cứu'));
+      const trNote = tc && tc.hasDeliveryTransfer === true ? `Transfer lúc ${tc.transferTime || ''} • Quét gốc ${tc.firstDeliveringTime || ''} (${tc.firstDeliveringOperator || ''})` : '';
+      return {
+        'STT': idx + 1,
+        'Ngày': ngayStr,
+        'Mã Đơn (Order ID)': o.shipmentId || '',
+        'Mã Rider': o.driverId || '',
+        'Họ Tên Rider': o.driverName || '',
+        'Ca (COT)': o.cotRd || '',
+        'Quận': o.quan || '',
+        'Phường': o.phuong || '',
+        'Mã Zone': o.zoneId || '',
+        'Giờ Quét (Delivering Time)': o.deliveringTime || o.scanTimeOnly || '',
+        'Giờ Nhập Kho': o.receivedTime || '',
+        'Quy Chuẩn Trễ': o.ngoaiKhoRule || '',
+        'Trạng Thái Hiện Tại': o.rawStatus || '',
+        'Check LMHub_Delivery_transfer': trStatus,
+        'Ghi Chú Transfer': trNote
+      };
+    });
+
+    // Sheet 2: Tổng hợp theo từng Rider
+    const byRiderMap = new Map();
+    orders.forEach(o => {
+      const k = String(o.driverId || o.driverName || 'UNKNOWN').trim();
+      if (!byRiderMap.has(k)) {
+        byRiderMap.set(k, {
+          id: o.driverId || '',
+          name: o.driverName || k,
+          ca: o.cotRd || '',
+          quan: o.quan || '',
+          orders: [],
+          latestTime: ''
+        });
+      }
+      const r = byRiderMap.get(k);
+      r.orders.push(o.shipmentId);
+      const tStr = o.scanTimeOnly || o.deliveringTime || '';
+      if (tStr && (!r.latestTime || tStr > r.latestTime)) r.latestTime = tStr;
+    });
+    const summaryRows = Array.from(byRiderMap.values())
+      .sort((a, b) => b.orders.length - a.orders.length)
+      .map((r, idx) => ({
+        'STT': idx + 1,
+        'Ngày': ngayStr,
+        'Mã Rider': r.id,
+        'Họ Tên Rider': r.name,
+        'Ca': r.ca,
+        'Quận': r.quan,
+        'Số Đơn Trễ COT': r.orders.length,
+        'Giờ Quét Muộn Nhất': r.latestTime,
+        'Danh Sách Mã Đơn': r.orders.join(', ')
+      }));
+
+    if (typeof XLSX !== 'undefined' && XLSX.utils) {
+      const wb = XLSX.utils.book_new();
+      const ws1 = XLSX.utils.json_to_sheet(detailRows);
+      ws1['!cols'] = [
+        { wch: 5 }, { wch: 11 }, { wch: 20 }, { wch: 10 }, { wch: 24 },
+        { wch: 8 }, { wch: 13 }, { wch: 16 }, { wch: 15 }, { wch: 22 },
+        { wch: 20 }, { wch: 18 }, { wch: 16 }, { wch: 30 }, { wch: 36 }
+      ];
+      const ws2 = XLSX.utils.json_to_sheet(summaryRows);
+      ws2['!cols'] = [{ wch: 5 }, { wch: 11 }, { wch: 10 }, { wch: 24 }, { wch: 8 }, { wch: 13 }, { wch: 14 }, { wch: 18 }, { wch: 60 }];
+      XLSX.utils.book_append_sheet(wb, ws1, 'ChiTiet_MaDon_TreCOT');
+      XLSX.utils.book_append_sheet(wb, ws2, 'TongHop_TheoRider');
+      XLSX.writeFile(wb, `QuetTreCOT_KV2_${fileTag}_${isoTag}.xlsx`);
+    } else {
+      const headers = Object.keys(detailRows[0]);
+      const csvLines = [headers.join(','), ...detailRows.map(r => headers.map(h => `"${String(r[h] ?? '').replace(/"/g, '""')}"`).join(','))];
+      const blob = new Blob(['\uFEFF' + csvLines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `QuetTreCOT_KV2_${fileTag}_${isoTag}.csv`;
+      a.click();
+    }
+    if (typeof kv2Notify === 'function') kv2Notify(`✅ Đã xuất Excel ${orders.length} mã đơn quét trễ COT (${summaryRows.length} Rider)!`, 'success', 4000);
+  } catch (e) {
+    if (typeof kv2Notify === 'function') kv2Notify('❌ Lỗi xuất file Quét Trễ COT: ' + e.message, 'danger');
+    else alert('Lỗi xuất file: ' + e.message);
+  }
+};
+
+// ===== Ý TƯỞNG 2: NẠP ĐỐI SOÁT OFF/BK + CẢNH BÁO BK SAI TUYẾN >85% + KHUNG GIỜ VÀNG 13h35 / 17h35 =====
 window.taiDuLieuDoiSoatBatThuongPerf = async function(force = false) {
   try {
     const res = await fetch(`${window.API_BASE}/ops-anomalies?${force ? 'force=1&' : ''}_t=${Date.now()}`, { cache: 'no-store' });
     const data = await res.json();
     if (!data || !data.success) return;
     globalOpsAnomaliesData = data;
-    const totalAnom = (data.offButScanned?.length || 0) + (data.bkAssignedNoScan?.length || 0);
+    const totalAnom = (data.offButScanned?.length || 0) + (data.bkAssignedNoScan?.length || 0) + (data.bkWrongRouteAlerts?.length || 0);
     const bEl = document.getElementById('badgePerfWarnAnom');
     if (bEl) {
       bEl.innerText = `${totalAnom}`;
@@ -2139,6 +2299,16 @@ window.taiDuLieuDoiSoatBatThuongPerf = async function(force = false) {
     }
     if (currentPerfWarnTab === 'ANOMALIES') {
       window.renderBangCanhBaoPerfLive();
+    }
+    // Cảnh báo nóng tức thì cho FTE nếu phát hiện BK quét sai tuyến trên 85%!
+    const wrongBks = data.bkWrongRouteAlerts || [];
+    if (wrongBks.length > 0) {
+      const bkKey = `KV2_BK_WRONG_ROUTE_TOAST_${data.todayDDMM}_${wrongBks.map(x => x.id).join(',')}`;
+      if (!sessionStorage.getItem(bkKey) && typeof kv2Notify === 'function') {
+        sessionStorage.setItem(bkKey, '1');
+        const first = wrongBks[0];
+        kv2Notify(`🚨 BK QUÉT SAI TUYẾN ${first.wrongPct}%: ${first.name} (${first.wrongCount}/${first.totalScanned} đơn sai tuyến ${first.assignedRoutes.join(', ')})! Bấm Đối soát OFF/BK để xem ngay!`, 'danger', 9000);
+      }
     }
     // Tự động nhắc 1 lần mỗi ca khi đang ở khung giờ vàng (13h35 COT1 hoặc 17h35 COT2)
     if (data.goldenWindow === 'COT1' || data.goldenWindow === 'COT2') {

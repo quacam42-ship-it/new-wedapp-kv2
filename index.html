@@ -14,6 +14,14 @@
   <meta name="apple-mobile-web-app-title" content="Điều Phối KV2">
   <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png?v=5">
   <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png?v=5">
+  <!-- Bắt sớm sự kiện beforeinstallprompt ngay trong <head> để KHÔNG BAO GIỜ bị lỡ nút cài App 1 chạm trên Android -->
+  <script>
+    window.__kv2DeferredInstallPrompt = null;
+    window.addEventListener('beforeinstallprompt', function(e) {
+      e.preventDefault();
+      window.__kv2DeferredInstallPrompt = e;
+    });
+  </script>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -2010,6 +2018,19 @@
      <i class="bi bi-clipboard2-pulse-fill text-danger"></i> <span class="kv2-sb-text">Xử Lý Issue RD</span>
      <span class="badge rounded-pill bg-danger ms-auto d-none" id="badgeIssueRiderOpenSb" style="font-size:10px;">0</span>
    </button>
+   <button class="menu-btn" id="btn-viecDoCa" onclick="window.kv2OpenOpsProModal('moModalViecDoTrongCa','ALL')" title="Hàng đợi Việc Đỏ Trong Ca (BK sai tuyến &gt;85%, Ngoài kho, GHQĐ, OFF trùng slot, Thiếu BK)">
+     <i class="bi bi-fire text-danger"></i> <span class="kv2-sb-text">Việc Đỏ Ca</span>
+     <span class="badge rounded-pill bg-danger ms-auto d-none" id="badgeOpsActionQueueSb" style="font-size:10px;">0</span>
+   </button>
+   <button class="menu-btn" id="btn-banGiaoCa" onclick="window.kv2OpenOpsProModal('moModalBanGiaoCa')" title="Biên bản Bàn Giao Ca tự động COT1 → COT2 &amp; Xác nhận nhận ca">
+     <i class="bi bi-arrow-left-right text-info"></i> <span class="kv2-sb-text">Bàn Giao Ca</span>
+   </button>
+   <button class="menu-btn" id="btn-kpiFteQuan" onclick="window.kv2OpenOpsProModal('moModalKpiFteVaQuan')" title="KPI Sức khỏe 5 Quận &amp; Nhật ký xử lý từng FTE">
+     <i class="bi bi-bar-chart-line-fill text-primary"></i> <span class="kv2-sb-text">KPI FTE &amp; Quận</span>
+   </button>
+   <button class="menu-btn" id="btn-radarRuiRoRd" onclick="window.kv2OpenOpsProModal('moModalRadarRuiRoRider')" title="Radar cảnh báo sớm Rider rủi ro nghỉ ngang / tụt hiệu suất">
+     <i class="bi bi-radar text-warning"></i> <span class="kv2-sb-text">Radar Rủi Ro RD</span>
+   </button>
 
         <!-- HỘP QUẢN TRỊ SUPER ADMIN HIỆN THẲNG NGOÀI SIDEBAR TRÁI (CHỈ SUPER ADMIN THẤY, ẨN HOÀN TOÀN VỚI FTE & RIDER) -->
         <div id="sidebarSuperAdminSection" style="display:none; width:100%;">
@@ -2033,6 +2054,10 @@
             <i class="bi bi-lightning-charge-fill text-warning"></i>
             <span class="kv2-sb-text">Hot-Store RAM &lt; 5ms</span>
             <span class="badge rounded-pill bg-warning text-dark ms-auto d-none" id="badgeSbHotStorePending" style="font-size:10px;" title="Tác vụ đang chờ đồng bộ Google Sheets">0</span>
+          </button>
+          <button type="button" class="menu-btn kv2-sb-admin-btn" id="sbBtnAdminApkManager" onclick="window.kv2OpenOpsProModal('moModalQuanLyApkApp')" title="Quản lý link cài App Android (.APK / TWA Asset Links) &amp; cấu hình Sheet Log">
+            <i class="bi bi-android2 text-success"></i>
+            <span class="kv2-sb-text">Quản Lý APK App</span>
           </button>
         </div>
 
@@ -2061,7 +2086,7 @@
 
       <!-- Hàng 3 công cụ nhanh: TV 60s • Toàn màn hình • Làm mới -->
       <div class="kv2-sb-tools-row">
-        <button type="button" class="kv2-nav-icon-btn" id="btnOpenTvModeTop" onclick="window.moCheDoManHinhTvKv2()" title="Bật Bảng Điều Hành TV / Màn hình lớn (Tự cập nhật 60s)">
+        <button type="button" class="kv2-nav-icon-btn" id="btnOpenTvModeTop" onclick="window.kv2OpenTvDashboardLazy()" title="Bật Bảng Điều Hành TV / Màn hình lớn (Tự cập nhật 60s)">
           <i class="bi bi-tv-fill text-warning"></i>
         </button>
         <button type="button" class="kv2-nav-icon-btn" id="btnDesktopWidthToggle" onclick="window.toggleDesktopWidthKv2()" title="Bật / Tắt chế độ Toàn màn hình (100%)">
@@ -2159,6 +2184,11 @@
       <i class="bi bi-eye-fill me-1"></i>Xem ngay →
     </button>
   </div>
+  <!-- THANH PHẠM VI QUẬN PHỤ TRÁCH CỦA FTE (CHỈ HIỆN KHI SUPER ADMIN PHÂN QUYỀN QUẬN CHO FTE) -->
+  <div id="kv2FteDistrictScopeBar" class="d-none"></div>
+  <!-- HÀNG ĐỢI "VIỆC ĐỎ TRONG CA" (LIVE OPS ACTION QUEUE THEO QUẬN FTE — TỰ ẨN VỚI RIDER) -->
+  <div id="kv2OpsActionQueueHost" class="d-none"></div>
+
   <!-- BANNER THÔNG BÁO ĐƠN XIN OFF CHỜ DUYỆT TỰ ĐỘNG HIỆN NGAY KHI MỞ TRANG -->
   <div id="bannerDuyetOffDauTrang" class="alert alert-warning border-warning shadow-sm mx-2 mx-md-3 mb-2 py-2 px-3 align-items-center justify-content-between gap-2" style="display:none; border-radius:12px;">
     <div class="d-flex align-items-center gap-2 small text-dark">
@@ -3892,7 +3922,7 @@
             <div class="small fw-bold text-secondary text-uppercase mb-2" style="font-size:11px;">Tiện ích hệ thống</div>
             <div class="row g-2">
               <div class="col-12">
-                <button type="button" class="btn btn-sm btn-dark text-warning fw-bold w-100 py-2 shadow-sm" data-bs-dismiss="modal" onclick="window.moCheDoManHinhTvKv2()">
+                <button type="button" class="btn btn-sm btn-dark text-warning fw-bold w-100 py-2 shadow-sm" data-bs-dismiss="modal" onclick="window.kv2OpenTvDashboardLazy()">
                   <i class="bi bi-tv-fill me-1"></i>📺 Bảng Điều Hành TV / Màn hình lớn (Auto 60s)
                 </button>
               </div>
@@ -5526,16 +5556,13 @@
       }
     };
   </script>
-  <script src="/js/lich-off.js?v=20261228a"></script>
+  <!-- CORE SCRIPTS (RIDER + STAFF). CÁC MODULE NẶNG DÀNH RIÊNG CHO FTE/ADMIN (~360KB: performance_rider, doi-des, lich-xe, tv-dashboard, kv2-ops-pro) ĐƯỢC ROLE-BASED LAZY LOAD KHI STAFF ĐĂNG NHẬP ĐỂ APP RIDER MỞ CỰC NHANH TRÊN 4G -->
+  <script src="/js/lich-off.js?v=20261228b"></script>
   <script src="/js/thong-tin-rider.js?v=20261225a"></script>
   <script src="/js/profile_rider.js?v=20261226f"></script>
-  <script src="/js/performance_rider.js?v=20261227a"></script>
-  <script src="/js/tv-dashboard.js?v=20261221o"></script>
-  <script src="/js/doi-des.js?v=20261228a"></script>
-  <script src="/js/lich-xe.js?v=20261225a"></script>
-  <script src="/js/kv2-smart-ops.js?v=20261227a"></script>
-  <script src="/js/rider-off-hub.js?v=20261227a"></script>
-  <script src="/js/kv2-onboarding.js?v=20261227c"></script>
+  <script src="/js/kv2-smart-ops.js?v=20261228a"></script>
+  <script src="/js/rider-off-hub.js?v=20261228a"></script>
+  <script src="/js/kv2-onboarding.js?v=20261228a"></script>
 
 
   <script>
@@ -5738,6 +5765,40 @@
       return window.ensureExternalScript('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js', () => typeof html2canvas !== 'undefined');
     };
 
+    // ================= ROLE-BASED LAZY LOADING CHO STAFF/FTE/ADMIN (RIDER KHÔNG PHẢI TẢI ~360KB JS STAFF) =================
+    const KV2_STAFF_BUNDLES = [
+      { url: '/js/performance_rider.js?v=20261228a', check: () => typeof window.loadPerformanceData === 'function' },
+      { url: '/js/tv-dashboard.js?v=20261221o', check: () => typeof window.moCheDoManHinhTvKv2 === 'function' },
+      { url: '/js/doi-des.js?v=20261228a', check: () => typeof window.loadDoiDesData === 'function' },
+      { url: '/js/lich-xe.js?v=20261225a', check: () => typeof window.loadLichXeData === 'function' },
+      { url: '/js/kv2-ops-pro.js?v=20261228a', check: () => typeof window.moModalViecDoTrongCa === 'function' }
+    ];
+    let _kv2StaffBundlesPromise = null;
+    window.kv2LoadStaffBundles = function() {
+      if (_kv2StaffBundlesPromise) return _kv2StaffBundlesPromise;
+      _kv2StaffBundlesPromise = Promise.all(
+        KV2_STAFF_BUNDLES.map(b => window.ensureExternalScript(b.url, b.check))
+      ).catch(err => {
+        _kv2StaffBundlesPromise = null;
+        throw err;
+      });
+      return _kv2StaffBundlesPromise;
+    };
+    window.kv2OpenOpsProModal = async function(fnName, ...args) {
+      try {
+        await window.kv2LoadStaffBundles();
+        if (typeof window[fnName] === 'function') return window[fnName](...args);
+      } catch (e) {
+        if (typeof window.kv2Toast === 'function') window.kv2Toast('Lỗi tải module Ops Pro: ' + e.message, 'danger');
+      }
+    };
+    window.kv2OpenTvDashboardLazy = async function() {
+      try {
+        await window.kv2LoadStaffBundles();
+        if (typeof window.moCheDoManHinhTvKv2 === 'function') return window.moCheDoManHinhTvKv2();
+      } catch (e) {}
+    };
+
     let ridersData = [], dateHeadersGlobal = [], listQ2 = [], listQ4 = [], listQ7 = [], listQ9 = [], listBT = [], cachedInboundOrders = [], currentModalShipmentIds = [];
     let currentTab = 'tuyenRider';
     let loadedTabs = { tuyenRider: false, lichOff: false, performance: false, hangHoa: false };
@@ -5898,6 +5959,7 @@
             if (typeof filterOffData === 'function') filterOffData();
           }
         } else if (tabId === 'performance') {
+          await window.kv2LoadStaffBundles();
           if (typeof window.loadPerformanceData === 'function') await window.loadPerformanceData();
         } else if (tabId === 'hangHoa') {
           if (currentKieuHangHoa === 'INBOUND') await fetchDataInboundThucTe();
@@ -5908,9 +5970,11 @@
           if (typeof loadThongTinChungData === 'function') await loadThongTinChungData();
                 } else if (tabId === 'doiDes') {
           window.ensureXlsxLoaded().catch(() => {});
+          await window.kv2LoadStaffBundles();
           if (typeof window.loadDoiDesData === 'function') await window.loadDoiDesData();
         } else if (tabId === 'lichXe') {
           window.ensureXlsxLoaded().catch(() => {});
+          await window.kv2LoadStaffBundles();
           if (typeof window.loadLichXeData === 'function') await window.loadLichXeData();
         } else if (tabId === 'profile') {
           if (typeof window.taiDuLieuHoSoBoSungRider === 'function') await window.taiDuLieuHoSoBoSungRider(false);
@@ -6006,14 +6070,16 @@
       const tbody = document.getElementById('riderTableBody');
       if (!tbody) return;
 
+      const fteScopeActive = Boolean(window.kv2FteDistrictScope && typeof window.kv2FteDistrictScope.isScopeActive === 'function' && window.kv2FteDistrictScope.isScopeActive());
       const filtered = ridersData.filter(rd => {
         const matchKw = !kw || rd.id.toLowerCase().includes(kw) || rd.name.toLowerCase().includes(kw) || (rd.quanPick || '').toLowerCase().includes(kw) || (rd.tuyenPick || '').toLowerCase().includes(kw) || (rd.phuongDeli || '').toLowerCase().includes(kw);
         const matchCa = !ca || rd.ca.includes(ca);
         const matchQuan = !quan || rd.quanDeli.trim() === quan;
+        const matchFteScope = !fteScopeActive || window.kv2FteDistrictScope.matchesDistrict(rd.quanDeli || rd.quanPick || '');
         const hFilter = window.riderHealthFilter || 'ALL';
         const hObj = (window.riderHealthMap || {})[String(rd.id || '').trim()];
         const matchHealth = hFilter === 'ALL' || (hObj && hObj.level === hFilter);
-        return matchKw && matchCa && matchQuan && matchHealth;
+        return matchKw && matchCa && matchQuan && matchFteScope && matchHealth;
       });
 
       const lblCount = document.getElementById('riderCountLabel');
@@ -8039,10 +8105,13 @@ let currentModalAllOrders = [];
     }
     window.phanTichMoiTruongMobilePwa = phanTichMoiTruongMobilePwa;
 
-    let batSuKienCaiDat = null;
+    let batSuKienCaiDat = window.__kv2DeferredInstallPrompt || null;
+    window._kv2BatSuKienCaiDat = batSuKienCaiDat;
     window.addEventListener('beforeinstallprompt', (e) => {
       e.preventDefault();
       batSuKienCaiDat = e;
+      window.__kv2DeferredInstallPrompt = e;
+      window._kv2BatSuKienCaiDat = e;
       const btnCaiDat = document.getElementById('btnInstallApp');
       if (btnCaiDat) btnCaiDat.style.display = 'inline-block';
       capNhatBannerTaiAppMobile();
@@ -8050,6 +8119,8 @@ let currentModalAllOrders = [];
 
     window.addEventListener('appinstalled', () => {
       batSuKienCaiDat = null;
+      window.__kv2DeferredInstallPrompt = null;
+      window._kv2BatSuKienCaiDat = null;
       const b = document.getElementById('bannerTaiAppMobileKv2');
       if (b) b.remove();
       const l = document.getElementById('loginMobileInstallBox');
@@ -8058,9 +8129,9 @@ let currentModalAllOrders = [];
     });
 
     window.moLinkBangChromeTuZalo = function() {
-      const currentUrl = window.location.href;
-      const hostPath = currentUrl.replace(/^https?:\/\//i, '');
-      const fallback = encodeURIComponent(currentUrl);
+      const targetHref = window.location.origin + '/?autoInstall=1';
+      const hostPath = targetHref.replace(/^https?:\/\//i, '');
+      const fallback = encodeURIComponent(targetHref);
       const intentUrl = `intent://${hostPath}#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=${fallback};end`;
       try {
         window.location.href = intentUrl;
@@ -8184,25 +8255,34 @@ let currentModalAllOrders = [];
           </button>`;
       } else if (mode === 'IOS_SAFARI') {
         guideHtml = `
+          <a href="/download/dieu-phoi-kv2.mobileconfig" class="btn btn-success w-100 fw-bold py-2 mb-2 shadow-sm text-decoration-none" style="border-radius:11px;">
+            <i class="bi bi-download me-1"></i>🍎 Tải thẳng App iPhone về máy (1 chạm)
+          </a>
           <div class="bg-white border rounded-3 p-3 small" style="line-height:1.65;">
-            <div class="fw-bold text-dark mb-2"><i class="bi bi-apple me-1"></i>Cài App KV2 trên iPhone / iPad (3 bước trên Safari):</div>
-            <div><b>Bước 1:</b> Đảm bảo bạn đang mở web bằng trình duyệt <b>Safari</b> (nếu đang ở Zalo/Chrome, hãy copy link dán sang Safari).</div>
-            <div class="mt-2"><b>Bước 2:</b> Chạm biểu tượng <b>Chia sẻ</b> <span class="badge bg-primary"><i class="bi bi-box-arrow-up"></i></span> nằm ở giữa thanh công cụ phía dưới cùng.</div>
-            <div class="mt-2"><b>Bước 3:</b> Cuộn xuống chọn <b>"Thêm vào Màn hình chính"</b> (Add to Home Screen) → bấm <b>Thêm</b>. Icon <b>Điều Phối KV2</b> sẽ hiện ngay như App thật!</div>
+            <div class="fw-bold text-primary mb-1">Cách 1 (1 chạm nhanh nhất):</div>
+            <div>Bấm nút xanh <b>Tải thẳng App iPhone</b> ở trên → chọn <b>Cho phép</b> → vào <b>Cài đặt iPhone → Đã tải về hồ sơ → Cài đặt</b> là có ngay icon App ngoài màn hình chính!</div>
+            <div class="fw-bold text-dark mt-2 mb-1 pt-2 border-top"><i class="bi bi-apple me-1"></i>Cách 2 (Trực tiếp trên Safari):</div>
+            <div>Chạm nút <b>Chia sẻ</b> <span class="badge bg-primary"><i class="bi bi-box-arrow-up"></i></span> ở cạnh dưới → chọn <b>"Thêm vào Màn hình chính"</b> → bấm <b>Thêm</b>.</div>
           </div>`;
       } else {
-        const directBtn = batSuKienCaiDat
+        const promptEvt = batSuKienCaiDat || window.__kv2DeferredInstallPrompt;
+        const appInfo = window._kv2AppDownloadInfo || {};
+        const apkBtn = appInfo.hasAndroidApk
+          ? `<a href="${appInfo.androidApkUrl}" class="btn btn-success w-100 fw-bold py-2 mb-2 shadow-sm text-decoration-none" style="border-radius:11px;"><i class="bi bi-android2 me-1"></i>📲 Tải thẳng file App Android (.APK) về máy</a>`
+          : '';
+        const directBtn = promptEvt
           ? `<button type="button" class="btn btn-success w-100 fw-bold py-2 mb-2 shadow-sm" style="border-radius:11px;" onclick="window.caiDatAppLenDienThoai(true)">
                <i class="bi bi-download me-1"></i>Cài đặt App Điều Phối KV2 ngay (1 chạm)
              </button>`
           : '';
         guideHtml = `
+          ${apkBtn}
           ${directBtn}
           <div class="bg-white border rounded-3 p-3 small" style="line-height:1.65;">
-            <div class="fw-bold text-primary mb-2"><i class="bi bi-android2 text-success me-1"></i>Cài App KV2 trên điện thoại Android (Chrome / Samsung):</div>
-            <div><b>Bước 1:</b> Mở đường link web bằng trình duyệt <b>Google Chrome</b> (nếu đang mở từ Zalo hãy bấm sang tab <b>💬 Mở từ Zalo</b> ở trên).</div>
-            <div class="mt-2"><b>Bước 2:</b> Bấm dấu <b>3 chấm</b> <span class="badge bg-dark">⋮</span> ở góc trên bên phải Chrome.</div>
-            <div class="mt-2"><b>Bước 3:</b> Chọn <b>"Cài đặt ứng dụng"</b> (Install app) hoặc <b>"Thêm vào màn hình chính"</b> → bấm <b>Cài đặt</b>. Xong!</div>
+            <div class="fw-bold text-primary mb-2"><i class="bi bi-android2 text-success me-1"></i>Cài App KV2 trên điện thoại Android (Chrome / Samsung / Xiaomi):</div>
+            <div><b>Bước 1:</b> Mở bằng <b>Google Chrome</b> (<a href="#" class="fw-bold" onclick="event.preventDefault(); window.moLinkBangChromeTuZalo();">bấm đây mở thẳng Chrome</a>).</div>
+            <div class="mt-2"><b>Bước 2:</b> Bấm dấu <b>3 chấm</b> <span class="badge bg-dark">⋮</span> góc trên bên phải Chrome.</div>
+            <div class="mt-2"><b>Bước 3:</b> Chọn <b>"Cài đặt ứng dụng"</b> hoặc <b>"Thêm vào màn hình chính"</b> → bấm <b>Cài đặt</b>!</div>
           </div>`;
       }
 
@@ -8216,22 +8296,34 @@ let currentModalAllOrders = [];
         if (typeof window.kv2Toast === 'function') window.kv2Toast('✅ Bạn đang mở trực tiếp trong App Điều Phối KV2 rồi!', 'success');
         return;
       }
-      if (env.isInAppBrowser) {
-        window.moModalHuongDanTaiApp(env.isIOS ? 'ZALO_IOS' : 'ZALO_ANDROID');
-        return;
-      }
-      if (batSuKienCaiDat) {
+      const promptEvt = batSuKienCaiDat || window.__kv2DeferredInstallPrompt;
+      if (promptEvt) {
         try {
           if (fromModal) window.dongModalHuongDanTaiApp();
-          batSuKienCaiDat.prompt();
-          const { outcome } = await batSuKienCaiDat.userChoice;
+          promptEvt.prompt();
+          const { outcome } = await promptEvt.userChoice;
           if (outcome === 'accepted') {
             const btnCaiDat = document.getElementById('btnInstallApp');
             if (btnCaiDat) btnCaiDat.style.display = 'none';
           }
           batSuKienCaiDat = null;
+          window.__kv2DeferredInstallPrompt = null;
+          window._kv2BatSuKienCaiDat = null;
           return;
         } catch (e) {}
+      }
+      const appInfo = window._kv2AppDownloadInfo || {};
+      if (env.isAndroid && appInfo.hasAndroidApk && !fromModal) {
+        window.location.href = appInfo.androidApkUrl;
+        return;
+      }
+      if (env.isIOS && !env.isInAppBrowser && !fromModal) {
+        window.moModalHuongDanTaiApp('IOS_SAFARI');
+        return;
+      }
+      if (env.isInAppBrowser) {
+        window.moModalHuongDanTaiApp(env.isIOS ? 'ZALO_IOS' : 'ZALO_ANDROID');
+        return;
       }
       window.moModalHuongDanTaiApp(env.isIOS ? 'IOS_SAFARI' : 'ANDROID_CHROME');
     };
@@ -8815,6 +8907,10 @@ let currentUser = null;
         if (typeof window.taiSucKhoeRiderSom === 'function') window.taiSucKhoeRiderSom(false);
         if (typeof window.capNhatBadgeSmartOpsStaff === 'function') window.capNhatBadgeSmartOpsStaff();
         if (typeof window.capNhatBadgeIssueRiderStaff === 'function') window.capNhatBadgeIssueRiderStaff();
+        if (window.kv2FteDistrictScope && typeof window.kv2FteDistrictScope.init === 'function') window.kv2FteDistrictScope.init(user);
+        if (typeof window.kv2LoadStaffBundles === 'function') {
+          window.kv2LoadStaffBundles().then(() => { if (typeof window.khoiTaoOpsProStaff === 'function') window.khoiTaoOpsProStaff(); }).catch(() => {});
+        }
         khoiTaoAdminControlCenter(true);
         tuDongDongBoPushNeuDaCapQuyen(user);
         setTimeout(() => { if (typeof window.moTourHuongDanLanDau === 'function') window.moTourHuongDanLanDau('FTE', false); }, 750);
@@ -8912,6 +9008,10 @@ let currentUser = null;
         if (typeof window.taiSucKhoeRiderSom === 'function') window.taiSucKhoeRiderSom(false);
         if (typeof window.capNhatBadgeSmartOpsStaff === 'function') window.capNhatBadgeSmartOpsStaff();
         if (typeof window.capNhatBadgeIssueRiderStaff === 'function') window.capNhatBadgeIssueRiderStaff();
+        if (window.kv2FteDistrictScope && typeof window.kv2FteDistrictScope.init === 'function') window.kv2FteDistrictScope.init(user);
+        if (typeof window.kv2LoadStaffBundles === 'function') {
+          window.kv2LoadStaffBundles().then(() => { if (typeof window.khoiTaoOpsProStaff === 'function') window.khoiTaoOpsProStaff(); }).catch(() => {});
+        }
         khoiTaoAdminControlCenter(true);
         setTimeout(() => { if (typeof window.moTourHuongDanLanDau === 'function') window.moTourHuongDanLanDau('FTE', false); }, 750);
       }
@@ -9401,7 +9501,14 @@ let currentUser = null;
       if (!tbody || !thead) return;
 
       const menus = layDanhSachMenuHeThong();
-      const totalCols = 4 + menus.length * 2;
+      const totalCols = 5 + menus.length * 2;
+      const distChoices = [
+        { val: 'Quận 2', lbl: 'Q2' },
+        { val: 'Quận 4', lbl: 'Q4' },
+        { val: 'Quận 7', lbl: 'Q7' },
+        { val: 'Quận 9', lbl: 'Q9' },
+        { val: 'Bình Thạnh', lbl: 'BT' }
+      ];
 
       const menuGroupHeaders = menus.map((m, i) => `<th colspan="2" title="${window.escapeHtmlSafe(m.label)}">${i + 1}. ${window.escapeHtmlSafe(m.label)}</th>`).join('');
       const subHeaders = menus.map(() => `<th class="admin-sub-th" title="Quyền Xem">Xem</th><th class="admin-sub-th" title="Quyền Sửa">Sửa</th>`).join('');
@@ -9415,6 +9522,30 @@ let currentUser = null;
         const isFteOtherDefault = u.role === 'FTE_OTHER_DEFAULT';
         const isFteOtherUser = u.role === 'FTE_OTHER_KV';
         const p = u.permissions || {};
+        const dScope = p._districtScope || { districts: [], strict: false };
+        const assignedDists = Array.isArray(dScope.districts) ? dScope.districts : [];
+
+        let districtCellHtml = '<span class="text-muted small">—</span>';
+        if (isSuperAdmin) {
+          districtCellHtml = '<span class="badge bg-dark">🌐 Toàn KV2</span>';
+        } else if (!isRiderDefault && !isFteOtherDefault && !isFteOtherUser) {
+          const isAll = assignedDists.length === 0;
+          districtCellHtml = `
+            <div class="d-flex flex-wrap justify-content-center gap-1" style="min-width:118px;">
+              ${distChoices.map(dc => {
+                const checked = assignedDists.includes(dc.val);
+                return `<label class="badge ${checked ? 'bg-primary text-white' : 'bg-light text-dark border'} mb-0" style="font-size:9.5px; cursor:pointer; user-select:none;">
+                  <input type="checkbox" class="d-none chk-fte-dist-${u.rowIndex}" value="${dc.val}" ${checked ? 'checked' : ''} onchange="this.parentElement.className='badge '+(this.checked?'bg-primary text-white':'bg-light text-dark border')+' mb-0'">
+                  ${dc.lbl}
+                </label>`;
+              }).join('')}
+            </div>
+            <div class="mt-1 d-flex align-items-center justify-content-center gap-1" style="font-size:9.5px;">
+              <input type="checkbox" class="form-check-input mt-0" id="chk_dist_strict_${u.rowIndex}" ${dScope.strict ? 'checked' : ''} style="width:12px; height:12px;">
+              <label for="chk_dist_strict_${u.rowIndex}" class="text-danger fw-bold mb-0" title="Khóa cứng FTE chỉ xem &amp; duyệt đúng quận được giao">🔒 Khóa cứng</label>
+            </div>
+            ${isAll ? '<div class="text-muted" style="font-size:9px;">(Bỏ trống = Toàn KV2)</div>' : ''}`;
+        }
 
         let checkColsHtml = '';
         menus.forEach(m => {
@@ -9470,6 +9601,7 @@ let currentUser = null;
             <td class="text-start">${userTitleHtml}</td>
             <td>${roleCellHtml}</td>
             <td>${statusCellHtml}</td>
+            <td>${districtCellHtml}</td>
             ${checkColsHtml}
             <td>
               ${!isSuperAdmin
@@ -9482,11 +9614,12 @@ let currentUser = null;
       // Đặt Header + 2 dòng cấu hình chung vào <thead> để ghim cố định (không cần cuộn ngang)
       thead.innerHTML = `
         <tr>
-          <th rowspan="2" style="width: 14%;">Tài khoản / Họ Tên</th>
-          <th rowspan="2" style="width: 9.5%;">Vai Trò</th>
-          <th rowspan="2" style="width: 8.5%;">Trạng Thái</th>
+          <th rowspan="2" style="width: 13%;">Tài khoản / Họ Tên</th>
+          <th rowspan="2" style="width: 8%;">Vai Trò</th>
+          <th rowspan="2" style="width: 7.5%;">Trạng Thái</th>
+          <th rowspan="2" style="width: 10.5%;" title="Chọn 1 hoặc nhiều quận FTE phụ trách (bỏ trống = Toàn KV2)">📍 Quản Quận</th>
           ${menuGroupHeaders}
-          <th rowspan="2" style="width: 6.5%;">Lưu</th>
+          <th rowspan="2" style="width: 5.5%;">Lưu</th>
         </tr>
         <tr>${subHeaders}</tr>
         ${pinnedUsers.map(buildRowHtml).join('')}`;
@@ -9516,6 +9649,11 @@ let currentUser = null;
           edit: (roleType === 'RIDER_DEFAULT') ? false : (chkEdit ? chkEdit.checked : false)
         };
       });
+      if (!isCommonRow && newRole === 'FTE') {
+        const checkedDists = Array.from(document.querySelectorAll(`.chk-fte-dist-${rowIndex}:checked`)).map(el => el.value);
+        const isStrict = Boolean(document.getElementById(`chk_dist_strict_${rowIndex}`)?.checked);
+        newPermissions._districtScope = { districts: checkedDists, strict: isStrict && checkedDists.length > 0 };
+      }
 
       try {
         const res = await fetch(`${API_BASE}/admin/save-user-permissions`, {

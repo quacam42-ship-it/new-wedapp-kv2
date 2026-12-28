@@ -1544,7 +1544,13 @@
       const res = await fetch(`${api()}/ghqd/my-orders${force ? '?force=1' : ''}`, { credentials: 'same-origin', cache: 'no-store' });
       const data = await res.json();
       if (!res.ok || !data.success) return;
-      const list = Array.isArray(data.orders) ? data.orders : [];
+      const rawList = Array.isArray(data.orders) ? data.orders : [];
+      // Lọc chặt: đơn đã rời hub hoặc đã đổi trạng thái KHÔNG báo về Rider nữa!
+      const list = rawList.filter(o => {
+        if (!o || o.stillGhqd !== true) return false;
+        const rc = `${o.recheckResult || ''} ${o.recheckStatus || ''}`.toLowerCase();
+        return !(rc.includes('đã rời trạm') || rc.includes('da roi tram') || rc.includes('đã đổi') || rc.includes('delivered') || rc.includes('lmhub_received') || rc.includes('fmhub_received'));
+      });
       window._kv2RiderGhqdOrders = list;
 
       if (list.length === 0) {
@@ -1844,6 +1850,9 @@
               <div class="d-flex flex-wrap gap-2">
                 <button type="button" class="btn btn-sm btn-danger fw-bold" data-bs-dismiss="modal" onclick="setTimeout(() => window.moModalXuLyIssueRider('Quét ngoài kho'), 180)">
                   <i class="bi bi-clipboard2-pulse-fill me-1"></i>Mở Menu Note Xử Lý Issue Rider →
+                </button>
+                <button type="button" class="btn btn-sm btn-success fw-bold" onclick="window.xuatExcelQuetTreCotPerf && window.xuatExcelQuetTreCotPerf()">
+                  <i class="bi bi-file-earmark-excel-fill me-1"></i>Xuất Excel Trễ COT
                 </button>
                 <a id="lnkSheetChotNgoaiKho" href="https://docs.google.com/spreadsheets/d/1BCDLa-tnO2iFsaJXv5K5J63djVWPr89yPcLBQQjEP4Y/edit?gid=0#gid=0" target="_blank" rel="noopener" class="btn btn-sm btn-outline-success fw-bold">
                   <i class="bi bi-file-earmark-spreadsheet-fill me-1"></i>Mở Sheet Báo Cáo
@@ -2422,6 +2431,9 @@
       if (fStatus === 'DONE' && !isClosed) return false;
       if (fStatus !== 'ALL' && fStatus !== 'OPEN' && fStatus !== 'DONE' && it.status !== fStatus) return false;
       if (fLoai !== 'ALL' && it.loaiIssue !== fLoai) return false;
+      if (typeof window.kv2FteDistrictScope?.matchesDistrict === 'function' && window.kv2FteDistrictScope.isScopeActive()) {
+        if (it.quan && it.quan !== '—' && !window.kv2FteDistrictScope.matchesDistrict(it.quan)) return false;
+      }
       if (kw && !`${it.riderId} ${it.riderName} ${it.loaiIssue} ${it.maDonStr} ${it.chiTiet} ${it.noteFte} ${it.quan}`.toLowerCase().includes(kw)) return false;
       return true;
     });
@@ -2513,6 +2525,127 @@
     } catch (e) {
       toast('❌ ' + e.message, 'danger');
       if (btnEl) { btnEl.disabled = false; btnEl.innerHTML = orig; }
+    }
+  };
+
+  // =========================================================================
+  // 12. HỆ THỐNG PHÂN QUYỀN QUẢN QUẬN CHO FTE (GIẢM TẢI KHỐI LƯỢNG CÔNG VIỆC)
+  // =========================================================================
+  const ALL_KV2_DISTRICTS = ['Quận 2', 'Quận 4', 'Quận 7', 'Quận 9', 'Bình Thạnh'];
+  function normDistrictName(raw) {
+    const s = String(raw || '').trim().toLowerCase();
+    if (!s || s === 'all' || s === 'tất cả') return '';
+    if (s.includes('bình thạnh') || s.includes('binh thanh') || s === 'bt' || s.includes('b.thạnh')) return 'Bình Thạnh';
+    if (s.includes('quận 2') || s.includes('quan 2') || /\bq\.?\s*2\b/.test(s)) return 'Quận 2';
+    if (s.includes('quận 4') || s.includes('quan 4') || /\bq\.?\s*4\b/.test(s)) return 'Quận 4';
+    if (s.includes('quận 7') || s.includes('quan 7') || /\bq\.?\s*7\b/.test(s)) return 'Quận 7';
+    if (s.includes('quận 9') || s.includes('quan 9') || /\bq\.?\s*9\b/.test(s)) return 'Quận 9';
+    return String(raw || '').trim();
+  }
+
+  let _fteScopePausedAllView = false;
+
+  window.kv2FteDistrictScope = {
+    ALL_DISTRICTS: ALL_KV2_DISTRICTS,
+    normDistrictName,
+    getAssignedDistricts() {
+      const u = window.currentUser;
+      if (!u) return [];
+      const role = String(u.role || '').toUpperCase();
+      if (role === 'SUPER_ADMIN' || role === 'RIDER') return [];
+      const sc = u.permissions && u.permissions._districtScope;
+      if (!sc || !Array.isArray(sc.districts)) return [];
+      return [...new Set(sc.districts.map(normDistrictName).filter(Boolean))];
+    },
+    isStrict() {
+      const u = window.currentUser;
+      if (!u || String(u.role || '').toUpperCase() === 'SUPER_ADMIN') return false;
+      return Boolean(u.permissions?._districtScope?.strict === true);
+    },
+    isScopeActive() {
+      const assigned = this.getAssignedDistricts();
+      if (assigned.length === 0) return false;
+      if (this.isStrict()) return true;
+      return !_fteScopePausedAllView;
+    },
+    matchesDistrict(rawQuan) {
+      if (!this.isScopeActive()) return true;
+      const assigned = this.getAssignedDistricts();
+      if (assigned.length === 0) return true;
+      const norm = normDistrictName(rawQuan);
+      if (!norm) return true;
+      return assigned.includes(norm);
+    },
+    toggleAllView() {
+      if (this.isStrict()) {
+        toast('🔒 Tài khoản của bạn đang ở chế độ khóa cứng theo Quận được Super Admin giao!', 'warning', 3200);
+        return;
+      }
+      _fteScopePausedAllView = !_fteScopePausedAllView;
+      this.renderBar();
+      this.applyToActiveViews();
+      toast(_fteScopePausedAllView ? '🌐 Đã mở rộng xem Toàn KV2 (hỗ trợ đồng đội)' : `📍 Đã bật lại lọc theo Quận phụ trách (${this.getAssignedDistricts().join(', ')})`, 'info', 2800);
+    },
+    applyToActiveViews() {
+      try {
+        const assigned = this.getAssignedDistricts();
+        const active = this.isScopeActive();
+        // Đồng bộ bộ lọc Quận ở Tuyến Rider, Lịch OFF, Duyệt đơn OFF, Xếp BK Deli, Performance & Issue RD
+        const selQ1 = document.getElementById('riderFilterQuanDeli');
+        if (selQ1) {
+          if (active && assigned.length === 1) {
+            const optExists = Array.from(selQ1.options || []).some(o => o.value === assigned[0]);
+            if (optExists) selQ1.value = assigned[0];
+          } else if (!active) {
+            selQ1.value = '';
+          }
+        }
+        if (typeof window.filterRiderData === 'function') window.filterRiderData();
+        if (typeof window.renderBangDuyetOffDaLoc === 'function') window.renderBangDuyetOffDaLoc();
+        if (typeof window.renderTableNewOff === 'function') window.renderTableNewOff(true);
+        if (typeof window.renderBangCanhBaoPerfLive === 'function') window.renderBangCanhBaoPerfLive();
+        if (typeof window.renderBangXuLyIssueRider === 'function') window.renderBangXuLyIssueRider();
+        if (typeof window.apDungBoLocCotTrai === 'function') {
+          window.apDungBoLocCotTrai('COT1');
+          window.apDungBoLocCotTrai('COT2');
+        }
+        if (typeof window.taiHangDoiViecDoTrongCa === 'function') {
+          window.taiHangDoiViecDoTrongCa(false);
+        }
+      } catch (e) {}
+    },
+    renderBar() {
+      const bar = document.getElementById('kv2FteDistrictScopeBar');
+      if (!bar) return;
+      const assigned = this.getAssignedDistricts();
+      if (assigned.length === 0) {
+        bar.classList.add('d-none');
+        bar.innerHTML = '';
+        return;
+      }
+      const strict = this.isStrict();
+      const active = this.isScopeActive();
+      const shortLabels = assigned.map(q => q.replace('Quận ', 'Q.')).join(', ');
+      bar.classList.remove('d-none');
+      bar.innerHTML = `
+        <div class="mx-2 mx-md-3 mb-2 py-1 px-3 rounded-3 border d-flex flex-wrap align-items-center justify-content-between gap-2 shadow-sm" style="background:${active ? 'linear-gradient(90deg,#eff6ff,#f0fdf4)' : '#fffbeb'}; border-color:${active ? '#93c5fd' : '#fcd34d'} !important; font-size:12px;">
+          <div class="d-flex align-items-center flex-wrap gap-2">
+            <span class="badge ${active ? 'bg-primary' : 'bg-warning text-dark'} fw-bold"><i class="bi bi-geo-alt-fill me-1"></i>PHÂN QUYỀN QUẬN FTE</span>
+            <span class="fw-bold text-dark">Phụ trách: <span class="text-primary">${esc(shortLabels)}</span></span>
+            ${strict
+              ? '<span class="badge bg-danger-subtle text-danger border border-danger-subtle" style="font-size:10px;">🔒 Khóa cứng theo quận</span>'
+              : `<span class="badge ${active ? 'bg-success-subtle text-success border border-success-subtle' : 'bg-warning-subtle text-dark border border-warning'}" style="font-size:10px;">${active ? '✅ Đang lọc gọn theo quận phụ trách' : '🌐 Đang mở rộng xem Toàn KV2'}</span>`}
+          </div>
+          ${!strict ? `
+            <button type="button" class="btn btn-xs ${active ? 'btn-outline-primary bg-white' : 'btn-primary'} fw-bold py-0 px-2" style="font-size:11px;" onclick="window.kv2FteDistrictScope.toggleAllView()">
+              ${active ? '🌐 Xem toàn KV2 (Hỗ trợ)' : '📍 Quay về Quận của tôi'}
+            </button>` : ''}
+        </div>`;
+    },
+    init(user) {
+      _fteScopePausedAllView = false;
+      this.renderBar();
+      setTimeout(() => this.applyToActiveViews(), 600);
     }
   };
 

@@ -1,15 +1,33 @@
 {
   "id": "/",
+  "lang": "vi",
+  "dir": "ltr",
   "name": "Điều Phối KV2 — SDD-01 Hub",
   "short_name": "Điều Phối KV2",
-  "description": "Ứng dụng Điều Phối & Lịch OFF dành cho Rider và FTE Khu Vực 2",
+  "description": "Ứng dụng Điều Phối, Xếp Backup & Lịch OFF dành cho Rider và FTE Khu Vực 2 (52-HCM SDD-01 Hub)",
   "start_url": "/?source=pwa",
   "scope": "/",
   "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
   "orientation": "portrait-primary",
   "background_color": "#0d3b66",
   "theme_color": "#0d3b66",
+  "categories": ["business", "productivity", "utilities"],
   "prefer_related_applications": false,
+  "shortcuts": [
+    {
+      "name": "Đăng Ký OFF",
+      "short_name": "ĐK OFF",
+      "description": "Mở nhanh mục Đăng Ký OFF và Lịch OFF tuần",
+      "url": "/?open=weeklyOff&source=pwa"
+    },
+    {
+      "name": "Bàn Giao Ca & Việc Đỏ",
+      "short_name": "Bàn giao ca",
+      "description": "Mở nhanh biên bản bàn giao ca cho FTE/Admin",
+      "url": "/?open=handover&source=pwa"
+    }
+  ],
   "icons": [
     {
       "src": "/icons/icon-192.png?v=5",

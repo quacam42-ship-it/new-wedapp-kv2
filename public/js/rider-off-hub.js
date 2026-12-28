@@ -398,7 +398,7 @@
     activeTab: 'week',         // week | special | swap | history
     weekMode: 'OFF',           // OFF | FULL
     selectedWeekIsos: [],
-    specialMode: 'PHEP',       // PHEP | DOT_XUAT
+    specialMode: 'DOT_XUAT',  // Mặc định mở thẳng ô "📝 Đăng Ký OFF" (DOT_XUAT | PHEP)
     specialSubType: 'OFF',     // OFF | OFF PICK | OFF DELI
     specialSelectedIsos: [],   // Danh sách ngày chọn theo ô (1 hoặc nhiều ngày đều dùng chung!)
     specialShowMoreAfterWeek: false, // Trạng thái mở modal lịch tháng theo tuần khi bấm "..."
@@ -666,14 +666,14 @@
         <div class="card border-0 shadow-sm rounded-4 overflow-hidden bg-white">
           <div class="p-2 px-3 bg-white border-bottom sticky-top" style="z-index: 5;">
             <div class="kv2-hub-tabs">
-              <button type="button" class="kv2-hub-tab-btn active" id="hubTabBtn_week" onclick="window.chuyenTabTrungTamOff('week')">
+              <button type="button" class="kv2-hub-tab-btn active" id="hubTabBtn_special" onclick="window.chuyenTabTrungTamOff('special')">
+                📝 ĐK OFF
+              </button>
+              <button type="button" class="kv2-hub-tab-btn" id="hubTabBtn_week" onclick="window.chuyenTabTrungTamOff('week')">
                 📅 Tuần sau
               </button>
               <button type="button" class="kv2-hub-tab-btn" id="hubTabBtn_group" onclick="window.chuyenTabTrungTamOff('group')">
                 👥 Nhóm
-              </button>
-              <button type="button" class="kv2-hub-tab-btn" id="hubTabBtn_special" onclick="window.chuyenTabTrungTamOff('special')">
-                📋 Phép/Gấp
               </button>
               <button type="button" class="kv2-hub-tab-btn" id="hubTabBtn_swap" onclick="window.chuyenTabTrungTamOff('swap')">
                 ⇄ Đổi/Hủy
@@ -835,8 +835,12 @@
               </div>
             </div>
 
-            <!-- ==================== TAB 2: OFF PHÉP / ĐỘT XUẤT (HỖ TRỢ CHỌN NGÀY LẺ + AUTO NHẢY TUẦN SAU) ==================== -->
+            <!-- ==================== TAB 1 (MẶC ĐỊNH): ĐĂNG KÝ OFF / OFF PHÉP ==================== -->
             <div id="hubPane_special" class="d-none">
+              <div id="hubSpWeeklyShortcutBar" class="d-none alert alert-success border-success py-1 px-2 mb-2 d-flex justify-content-between align-items-center gap-2" style="border-radius:10px; font-size:11px;">
+                <span><b>🟢 Cổng ĐK lịch tuần sau (T5–T7) đang MỞ!</b></span>
+                <button type="button" class="btn btn-xs btn-success fw-bold py-0 px-2" style="font-size:10.5px;" onclick="window.chuyenTabTrungTamOff('week')">Qua Tuần sau →</button>
+              </div>
               <div class="small fw-bold text-dark mb-2">Bước 1: Chọn đúng mục đích nghỉ của bạn</div>
               <div class="row g-2 mb-2">
                 <div class="col-6">
@@ -847,8 +851,8 @@
                 </div>
                 <div class="col-6">
                   <div class="kv2-hub-mode-card" id="hubSpCardDotXuat" onclick="window.chonCheDoSpecialHub('DOT_XUAT')">
-                    <div class="fw-bold text-danger" style="font-size:12px;">⚡ OFF Đột xuất</div>
-                    <div class="text-dark mt-1" style="font-size:10px; line-height:1.3;">Nghỉ gấp trong tuần, OFF Pick/Deli, nhiều ngày liên tiếp hoặc <b>ngày lẻ</b></div>
+                    <div class="fw-bold text-danger" style="font-size:12px;">📝 Đăng Ký OFF</div>
+                    <div class="text-dark mt-1" style="font-size:10px; line-height:1.3;">Đăng ký nghỉ trong tuần, OFF Pick/Deli, nhiều ngày hoặc <b>ngày lẻ</b></div>
                   </div>
                 </div>
               </div>
@@ -1110,9 +1114,11 @@
     if (!targetTab || targetTab === 'auto') {
       const swaps = window._kv2RiderSwapData?.swaps || [];
       const hasIncomingSwap = swaps.some(s => s.status === 'Chờ đồng đội xác nhận' && (String(s.riderBId) === String(user.id) || s.isDemo));
-      if (hasIncomingSwap) targetTab = 'swap';
-      else targetTab = portal.isOpen ? 'week' : 'special';
+      // Mặc định bấm vô Lịch OFF tự mở thẳng tab "📝 Đăng Ký OFF" (trừ khi có lời mời đổi 2 bên cần xác nhận ngay)
+      targetTab = hasIncomingSwap ? 'swap' : 'special';
     }
+    const wkShort = document.getElementById('hubSpWeeklyShortcutBar');
+    if (wkShort) wkShort.classList.toggle('d-none', !portal.isOpen);
 
     if (Array.isArray(opts.preselectIsos) && opts.preselectIsos.length > 0) {
       state.selectedWeekIsos = [...new Set(opts.preselectIsos)];
@@ -1930,7 +1936,7 @@
     const isPhep = state.specialMode === 'PHEP';
     if (modeBadge) {
       modeBadge.className = isPhep ? 'badge bg-success py-1 px-2' : 'badge bg-danger py-1 px-2';
-      modeBadge.innerText = isPhep ? '🏖️ Đang chọn: OFF PHÉP' : '⚡ Đang chọn: OFF Đột xuất';
+      modeBadge.innerText = isPhep ? '🏖️ Đang chọn: OFF PHÉP' : '📝 Đang chọn: Đăng Ký OFF';
     }
     if (legendPicked) legendPicked.style.background = isPhep ? '#16a34a' : '#dc2626';
     if (subEl && user) subEl.innerText = `${user.name || ''} (${user.id}) • Chạm vào từng ô ngày để chọn hoặc bỏ chọn`;
@@ -2054,8 +2060,8 @@
     }
   }
 
-  function napTabSpecialHub(mode = 'PHEP') {
-    window.chonCheDoSpecialHub(mode || 'PHEP');
+  function napTabSpecialHub(mode = 'DOT_XUAT') {
+    window.chonCheDoSpecialHub(mode || 'DOT_XUAT');
     renderChonNgayTheoOHub();
     window.kiemTraNgaySpecialHub(false);
   }
@@ -2077,7 +2083,7 @@
       btn.className = isPhep ? 'btn btn-success w-100 fw-bold py-2 shadow-sm' : 'btn btn-danger w-100 fw-bold py-2 shadow-sm';
       btn.innerHTML = isPhep
         ? '<i class="bi bi-send-fill me-1"></i>Gửi đơn OFF PHÉP ngay'
-        : '<i class="bi bi-send-fill me-1"></i>Gửi đơn OFF Đột xuất';
+        : '<i class="bi bi-send-fill me-1"></i>Gửi Đăng Ký OFF';
     }
     renderChonNgayTheoOHub();
     window.kiemTraNgaySpecialHub(false);

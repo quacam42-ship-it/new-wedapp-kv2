@@ -1,0 +1,27 @@
+{
+  "packageId": "vn.spx.kv2.dieuphoi",
+  "host": "YOUR-RENDER-DOMAIN.onrender.com",
+  "name": "Điều Phối KV2 — SDD-01 Hub",
+  "launcherName": "Điều Phối KV2",
+  "display": "standalone",
+  "themeColor": "#0D3B66",
+  "themeColorDark": "#0D3B66",
+  "navigationColor": "#0D3B66",
+  "navigationColorDark": "#0D3B66",
+  "backgroundColor": "#0D3B66",
+  "enableNotifications": true,
+  "startUrl": "/?source=pwa",
+  "iconUrl": "https://YOUR-RENDER-DOMAIN.onrender.com/icons/icon-512.png?v=5",
+  "maskableIconUrl": "https://YOUR-RENDER-DOMAIN.onrender.com/icons/icon-512.png?v=5",
+  "appVersionName": "1.0.0",
+  "appVersionCode": 1,
+  "signingKey": {
+    "path": "./android.keystore",
+    "alias": "kv2"
+  },
+  "fallbackType": "customtabs",
+  "features": {
+    "locationDelegation": { "enabled": false }
+  },
+  "orientation": "portrait"
+}
