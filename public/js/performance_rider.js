@@ -14,6 +14,7 @@ let currentPerfWarnTcFilter = 'ALL'; // 'ALL' | 'COT1' | 'COT2'
 let currentPerfWarnOhLevel = 'ALL'; // 'ALL' | 'RAT_CAO' | 'CAO' | 'TRUNG_BINH' | 'THAP'
 let isPerfWarnPanelCollapsed = false;
 let globalOpsAnomaliesData = null;
+let currentOpsAnomDateParam = ''; // '' = Hôm nay, hoặc 'YYYY-MM-DD' / 'DD/MM'
 let globalMonthlyKpiData = null;
 let monthlyKpiFilter = { month: '', quan: 'ALL', rank: 'ALL', ca: 'ALL', violation: 'ALL', kw: '' };
 let globalViPhamHistData = null;
@@ -300,6 +301,7 @@ function khoiTaoGiaoDienPerformanceDOM() {
         <div class="d-flex align-items-center flex-wrap gap-2">
           <span class="badge bg-primary py-1 px-2"><i class="bi bi-speedometer2 me-1"></i>PERFORMANCE LIVE (COT 1 &amp; 2)</span>
           <span class="text-muted small">Nạp lúc: <strong class="text-primary font-monospace" id="perfLastUpdateTime">—</strong></span>
+          <span id="perfStaleDateBadge" class="badge bg-warning text-dark border border-warning d-none" style="font-size:11px;"></span>
           <span class="small text-muted d-none d-xl-inline" id="perfRateInlineSummary">Hoàn thành: <b>0.0%</b></span>
         </div>
         <div class="d-flex align-items-center gap-2 flex-wrap">
@@ -688,6 +690,13 @@ function khoiTaoGiaoDienPerformanceDOM() {
       <!-- BỘ LỌC ĐA CHIỀU: NGÀY / THÁNG / LOẠI VI PHẠM / QUẬN / CA / MỨC ĐỘ / TÌM KIẾM -->
       <div class="card border-0 shadow-sm mb-2">
         <div class="card-body py-2 px-3 d-flex flex-column gap-2">
+          <div class="d-flex flex-wrap align-items-center gap-1 pb-1 border-bottom">
+            <span class="small fw-bold text-secondary me-1" style="font-size:11px;"><i class="bi bi-calendar3 text-primary me-1"></i>Chọn nhanh ngày đối soát:</span>
+            <button type="button" class="btn btn-xs btn-outline-primary bg-white fw-bold py-0 px-2" style="font-size:11px;" onclick="window.chonNhanhNgayLichSuViPham('TODAY')">Hôm nay</button>
+            <button type="button" class="btn btn-xs btn-outline-primary bg-white fw-bold py-0 px-2" style="font-size:11px;" onclick="window.chonNhanhNgayLichSuViPham('YESTERDAY')">Hôm qua</button>
+            <button type="button" class="btn btn-xs btn-outline-primary bg-white fw-bold py-0 px-2" style="font-size:11px;" onclick="window.chonNhanhNgayLichSuViPham('LAST7')">7 ngày gần nhất</button>
+            <button type="button" class="btn btn-xs btn-outline-secondary bg-white fw-bold py-0 px-2" style="font-size:11px;" onclick="window.chonNhanhNgayLichSuViPham('ALL')">Tất cả ngày</button>
+          </div>
           <div class="row g-2 align-items-center">
             <div class="col-6 col-md-2">
               <label class="small text-muted fw-bold mb-0" style="font-size:10.5px;">Từ ngày</label>
@@ -1751,6 +1760,15 @@ window.capNhatGiaoDienPerformance = function() {
   if (elTime) elTime.innerText = updStr;
   const elTimeDed = document.getElementById('perfDedWarnLastUpdate');
   if (elTimeDed) elTimeDed.innerText = updStr;
+  const elStale = document.getElementById('perfStaleDateBadge');
+  if (elStale) {
+    if (d.isStalePrevDayData && d.dataDateDDMM) {
+      elStale.innerText = `📅 Dữ liệu ngày ${d.dataDateDDMM} (Chưa có đơn ngày ${d.todayDDMM || ''})`;
+      elStale.classList.remove('d-none');
+    } else {
+      elStale.classList.add('d-none');
+    }
+  }
 
   const pct = (val) => t.assigned > 0 ? `${((val / t.assigned) * 100).toFixed(1)}%` : '0.0%';
 
@@ -2120,30 +2138,43 @@ window.renderBangCanhBaoPerfLive = function() {
       ? '<span class="badge bg-danger">⏰ Đang trong khung giờ vàng COT 2 (sau 17h35)</span>'
       : (anom.goldenWindow === 'COT1'
           ? '<span class="badge bg-warning text-dark">⏰ Đang trong khung giờ vàng COT 1 (sau 13h35)</span>'
-          : `<span class="badge bg-light text-dark border">🕒 Giờ VN: ${escPerfHtml(anom.nowVNTime || '--:--')} • Cảnh báo tự động lúc 13h35 &amp; 17h35</span>`);
+          : (anom.goldenWindow === 'HISTORY'
+              ? `<span class="badge bg-info text-dark">📅 Đang đối soát ngày cũ: ${escPerfHtml(anom.targetDDMM || '')}</span>`
+              : `<span class="badge bg-light text-dark border">🕒 Giờ VN: ${escPerfHtml(anom.nowVNTime || '--:--')} • Tự động nhắc 13h35 &amp; 17h35</span>`));
+
+    const mismatchBannerHtml = anom.isPerfDateMismatch ? `
+      <div class="alert alert-info border-primary py-2 px-3 mb-2 d-flex flex-wrap justify-content-between align-items-center gap-2 shadow-sm" style="border-radius:11px; font-size:12px;">
+        <div class="text-dark">
+          <i class="bi bi-shield-fill-check text-primary me-1"></i>
+          <b>Đã chặn báo oan lệch ngày:</b> ${escPerfHtml(anom.mismatchMessage || `Dữ liệu Performance trên Sheet đang là ngày ${anom.perfDataDateDDMM}, chưa có đơn quét ngày ${anom.targetDDMM}.`)}
+        </div>
+        <button type="button" class="btn btn-sm btn-primary fw-bold py-1 px-3 flex-shrink-0" onclick="window.chonNgayDoiSoatBatThuongPerf('${escPerfHtml(anom.perfDataDateDDMM || '')}')">
+          <i class="bi bi-calendar-check me-1"></i>Đối soát đúng ngày ${escPerfHtml(anom.perfDataDateDDMM || '')} →
+        </button>
+      </div>` : '';
 
     let bkWrongBoxHtml = '';
     if (bkWrong.length > 0) {
       bkWrongBoxHtml = `
         <div class="bg-white rounded-3 border border-2 border-danger overflow-hidden mb-2 shadow-sm">
           <div class="px-3 py-2 bg-danger text-white fw-bold small d-flex justify-content-between align-items-center">
-            <span>🚨 CẢNH BÁO NÓNG: RIDER BACKUP QUÉT SAI TUYẾN TRÊN 85% (CẦN FTE XỬ LÝ NGAY!)</span>
+            <span>🚨 CẢNH BÁO NÓNG: RIDER BACKUP QUÉT SAI TUYẾN TRÊN 85% — NGÀY QUÉT ${escPerfHtml(anom.targetDDMM || anom.todayDDMM || '')}</span>
             <span class="badge bg-warning text-dark">${bkWrong.length} BK</span>
           </div>
-          <div class="table-responsive" style="max-height:230px;">
+          <div class="table-responsive" style="max-height:260px;">
             <table class="table table-sm table-hover perf-alert-table align-middle mb-0 text-center">
               <thead class="table-dark sticky-top">
                 <tr>
                   <th class="text-start">Backup (ID • Ca)</th>
-                  <th class="text-start">Tuyến được xếp</th>
-                  <th class="text-start">Khu vực đang quét thực tế</th>
+                  <th class="text-start">Tuyến được xếp (${escPerfHtml(anom.targetDDMM || '')})</th>
+                  <th class="text-start">Khu vực quét thực tế (${escPerfHtml(anom.targetDDMM || '')})</th>
                   <th>Tỷ lệ sai tuyến</th>
                   <th>Thao tác</th>
                 </tr>
               </thead>
               <tbody>
                 ${bkWrong.map(b => {
-                  const safeT = `${b.id} - ${b.name} (BK quét sai tuyến ${b.wrongPct}%)`.replace(/'/g, "\\'");
+                  const safeT = `${b.id} - ${b.name} (BK quét sai tuyến ${b.wrongPct}% ngày ${b.scanDateDDMM || anom.targetDDMM || ''})`.replace(/'/g, "\\'");
                   return `<tr class="table-danger">
                     <td class="text-start"><div class="fw-bold text-danger">${escPerfHtml(b.name)}</div><div class="text-dark font-monospace" style="font-size:0.68rem;">${escPerfHtml(b.id)} • ${escPerfHtml(b.ca)}</div></td>
                     <td class="text-start small fw-bold text-primary">${escPerfHtml((b.assignedRoutes || []).join(', ') || '—')}</td>
@@ -2161,15 +2192,22 @@ window.renderBangCanhBaoPerfLive = function() {
     }
 
     let html = `
-      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2 px-1">
+      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2 p-2 bg-white rounded-3 border shadow-sm">
         <div class="d-flex flex-wrap align-items-center gap-2">
+          <span class="small fw-bold text-primary"><i class="bi bi-calendar3 me-1"></i>Ngày đối soát:</span>
+          <div class="btn-group btn-group-sm">
+            <button type="button" class="btn ${anom.isViewingToday ? 'btn-primary' : 'btn-outline-primary bg-white'} fw-bold py-0 px-2" style="font-size:11.5px;" onclick="window.chonNgayDoiSoatBatThuongPerf('TODAY')">Hôm nay (${escPerfHtml(anom.realTodayDDMM || anom.todayDDMM || '')})</button>
+            <button type="button" class="btn ${!anom.isViewingToday ? 'btn-primary' : 'btn-outline-primary bg-white'} fw-bold py-0 px-2" style="font-size:11.5px;" onclick="window.chonNgayDoiSoatBatThuongPerf('YESTERDAY')">Hôm qua</button>
+          </div>
+          <input type="date" id="inpAnomFilterDate" value="${escPerfHtml(anom.targetIso || '')}" class="form-control form-control-sm fw-bold" style="width:142px; font-size:11.5px;" onchange="window.chonNgayDoiSoatBatThuongPerf(this.value)" title="Chọn bất kỳ ngày nào để đối soát chéo Lịch OFF &amp; Backup">
           ${gwLabel}
-          <span class="small text-muted">Ngày đối soát: <b>${escPerfHtml(anom.todayDDMM || '')}</b></span>
+          ${anom.perfDataDateDDMM ? `<span class="badge bg-secondary-subtle text-dark border" style="font-size:10.5px;">Data đơn trên Sheet: <b>${escPerfHtml(anom.perfDataDateDDMM)}</b></span>` : ''}
         </div>
-        <button type="button" class="btn btn-xs btn-outline-primary bg-white fw-bold py-0 px-2" style="font-size:11px;" onclick="window.taiDuLieuDoiSoatBatThuongPerf(true)">
+        <button type="button" class="btn btn-xs btn-outline-primary bg-white fw-bold py-1 px-2" style="font-size:11px;" onclick="window.taiDuLieuDoiSoatBatThuongPerf(true, currentOpsAnomDateParam)">
           <i class="bi bi-arrow-repeat me-1"></i>Đối soát lại ngay
         </button>
       </div>
+      ${mismatchBannerHtml}
       ${bkWrongBoxHtml}
       <div class="row g-2">
         <div class="col-12 col-lg-6">
@@ -2518,30 +2556,77 @@ window.xuatExcelQuetTreCotPerf = async function(exportScope = 'ALL') {
   }
 };
 
-// ===== Ý TƯỞNG 2: NẠP ĐỐI SOÁT OFF/BK + CẢNH BÁO BK SAI TUYẾN >85% + KHUNG GIỜ VÀNG 13h35 / 17h35 =====
-window.taiDuLieuDoiSoatBatThuongPerf = async function(force = false) {
+// ===== Ý TƯỞNG 2: NẠP ĐỐI SOÁT OFF/BK + CẢNH BÁO BK SAI TUYẾN >85% + BỘ LỌC NGÀY CHỐNG BÁO SAI NGÀY =====
+window.chonNgayDoiSoatBatThuongPerf = function(val) {
+  const vnNow = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Ho_Chi_Minh' }));
+  const fmtIso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  if (!val || val === 'TODAY') {
+    currentOpsAnomDateParam = '';
+  } else if (val === 'YESTERDAY') {
+    const y = new Date(vnNow.getTime() - 86400000);
+    currentOpsAnomDateParam = fmtIso(y);
+  } else {
+    currentOpsAnomDateParam = String(val).trim();
+  }
+  window.taiDuLieuDoiSoatBatThuongPerf(true, currentOpsAnomDateParam);
+};
+
+window.chonNhanhNgayLichSuViPham = function(preset) {
+  const vnNow = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Ho_Chi_Minh' }));
+  const fmtIso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const elFrom = document.getElementById('inpVpFromDate');
+  const elTo = document.getElementById('inpVpToDate');
+  const elM = document.getElementById('selVpMonth');
+  if (elM) elM.value = 'ALL';
+  if (preset === 'TODAY') {
+    const t = fmtIso(vnNow);
+    if (elFrom) elFrom.value = t;
+    if (elTo) elTo.value = t;
+  } else if (preset === 'YESTERDAY') {
+    const y = fmtIso(new Date(vnNow.getTime() - 86400000));
+    if (elFrom) elFrom.value = y;
+    if (elTo) elTo.value = y;
+  } else if (preset === 'LAST7') {
+    const s = fmtIso(new Date(vnNow.getTime() - 6 * 86400000));
+    if (elFrom) elFrom.value = s;
+    if (elTo) elTo.value = fmtIso(vnNow);
+  } else {
+    if (elFrom) elFrom.value = '';
+    if (elTo) elTo.value = '';
+  }
+  if (typeof window.locVaVeLichSuViPham === 'function') window.locVaVeLichSuViPham();
+};
+
+window.taiDuLieuDoiSoatBatThuongPerf = async function(force = false, dateOverride = undefined) {
   try {
-    const res = await fetch(`${window.API_BASE}/ops-anomalies?${force ? 'force=1&' : ''}_t=${Date.now()}`, { cache: 'no-store' });
+    if (dateOverride !== undefined) currentOpsAnomDateParam = String(dateOverride || '').trim();
+    const qs = new URLSearchParams();
+    if (force) qs.set('force', '1');
+    if (currentOpsAnomDateParam) qs.set('date', currentOpsAnomDateParam);
+    qs.set('_t', String(Date.now()));
+    const res = await fetch(`${window.API_BASE}/ops-anomalies?${qs.toString()}`, { cache: 'no-store' });
     const data = await res.json();
     if (!data || !data.success) return;
     globalOpsAnomaliesData = data;
     const totalAnom = (data.offButScanned?.length || 0) + (data.bkAssignedNoScan?.length || 0) + (data.bkWrongRouteAlerts?.length || 0);
-    capNhatBadgeCanhBaoPerfSidebar(undefined, undefined, undefined, undefined, totalAnom);
+    if (data.isViewingToday) {
+      capNhatBadgeCanhBaoPerfSidebar(undefined, undefined, undefined, undefined, totalAnom);
+    }
     if (currentPerfWarnTab === 'ANOMALIES' && currentPerfMainMode === 'ANOMALIES') {
       window.renderBangCanhBaoPerfLive();
     }
-    // Cảnh báo nóng tức thì cho FTE nếu phát hiện BK quét sai tuyến trên 85%!
-    const wrongBks = data.bkWrongRouteAlerts || [];
+    // Cảnh báo nóng tức thì cho FTE CHỈ KHI đang đối soát ĐÚNG NGÀY HÔM NAY và KHÔNG lệch ngày Performance!
+    const wrongBks = (data.isViewingToday && !data.isPerfDateMismatch) ? (data.bkWrongRouteAlerts || []) : [];
     if (wrongBks.length > 0) {
       const bkKey = `KV2_BK_WRONG_ROUTE_TOAST_${data.todayDDMM}_${wrongBks.map(x => x.id).join(',')}`;
       if (!sessionStorage.getItem(bkKey) && typeof kv2Notify === 'function') {
         sessionStorage.setItem(bkKey, '1');
         const first = wrongBks[0];
-        kv2Notify(`🚨 BK QUÉT SAI TUYẾN ${first.wrongPct}%: ${first.name} (${first.wrongCount}/${first.totalScanned} đơn sai tuyến ${first.assignedRoutes.join(', ')})! Bấm Đối soát OFF/BK để xem ngay!`, 'danger', 9000);
+        kv2Notify(`🚨 BK QUÉT SAI TUYẾN ${first.wrongPct}% (${data.targetDDMM}): ${first.name} (${first.wrongCount}/${first.totalScanned} đơn sai tuyến ${first.assignedRoutes.join(', ')})! Bấm Đối soát OFF/BK để xem ngay!`, 'danger', 9000);
       }
     }
     // Tự động nhắc 1 lần mỗi ca khi đang ở khung giờ vàng (13h35 COT1 hoặc 17h35 COT2)
-    if (data.goldenWindow === 'COT1' || data.goldenWindow === 'COT2') {
+    if (data.isViewingToday && !data.isPerfDateMismatch && (data.goldenWindow === 'COT1' || data.goldenWindow === 'COT2')) {
       const keyShown = `KV2_GOLDEN_ALERT_${data.todayDDMM}_${data.goldenWindow}`;
       const s = data.summary || {};
       if (!sessionStorage.getItem(keyShown) && (s.banNgoaiKho > 0 || s.offButScannedCount > 0 || s.bkNoScanLateCount > 0)) {

@@ -2326,8 +2326,20 @@
                 </div>
               </div>
 
-              <!-- BỘ LỌC DANH SÁCH ISSUE (THEO QUẬN + CA + TRẠNG THÁI + LOẠI) -->
+              <!-- BỘ LỌC DANH SÁCH ISSUE (THEO NGÀY + QUẬN + CA + TRẠNG THÁI + LOẠI) -->
               <div class="d-flex flex-wrap align-items-center gap-2">
+                <select id="selIssueFilterDateMode" class="form-select form-select-sm fw-bold border-success text-success" style="width:auto;" onchange="window.onChangeIssueDateFilterMode()">
+                  <option value="ALL">📅 Tất cả ngày</option>
+                  <option value="TODAY">📅 Hôm nay</option>
+                  <option value="YESTERDAY">📅 Hôm qua</option>
+                  <option value="LAST7">📅 7 ngày gần nhất</option>
+                  <option value="CUSTOM">🗓️ Chọn khoảng ngày...</option>
+                </select>
+                <div id="wrapIssueCustomDateRange" class="d-none align-items-center gap-1">
+                  <input type="date" id="inpIssueFromDate" class="form-control form-control-sm" style="width:132px;" onchange="window.renderBangXuLyIssueRider()" title="Từ ngày">
+                  <span class="small text-muted">→</span>
+                  <input type="date" id="inpIssueToDate" class="form-control form-control-sm" style="width:132px;" onchange="window.renderBangXuLyIssueRider()" title="Đến ngày">
+                </div>
                 <select id="selIssueFilterQuan" class="form-select form-select-sm fw-bold border-primary text-primary" style="width:auto;" onchange="window.renderBangXuLyIssueRider()">
                   <option value="ALL">📍 Tất cả Quận</option>
                   <option value="Quận 2">Quận 2</option>
@@ -2532,6 +2544,29 @@
     }
   };
 
+  window.onChangeIssueDateFilterMode = function () {
+    const mode = document.getElementById('selIssueFilterDateMode')?.value || 'ALL';
+    const wrap = document.getElementById('wrapIssueCustomDateRange');
+    if (wrap) {
+      wrap.classList.toggle('d-none', mode !== 'CUSTOM');
+      wrap.classList.toggle('d-flex', mode === 'CUSTOM');
+    }
+    window.renderBangXuLyIssueRider();
+  };
+
+  function parseIssueItemIsoDate(it) {
+    const raw = String(it?.ngayGhiNhan || it?.timestamp || '').trim();
+    if (!raw) return '';
+    let m = raw.match(/(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})/);
+    if (m) return `${m[1]}-${String(parseInt(m[2], 10)).padStart(2, '0')}-${String(parseInt(m[3], 10)).padStart(2, '0')}`;
+    m = raw.match(/(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})/);
+    if (m) {
+      const y = m[3].length === 2 ? `20${m[3]}` : m[3];
+      return `${y}-${String(parseInt(m[2], 10)).padStart(2, '0')}-${String(parseInt(m[1], 10)).padStart(2, '0')}`;
+    }
+    return '';
+  }
+
   window.renderBangXuLyIssueRider = function () {
     const d = window._kv2IssueRiderData;
     const tbody = document.getElementById('tbodyXuLyIssueRider');
@@ -2549,6 +2584,15 @@
         <span class="badge bg-primary py-1 px-2">🔔 Đang báo App RD: ${st.alertingRider || 0}</span>`;
     }
 
+    const fDateMode = document.getElementById('selIssueFilterDateMode')?.value || 'ALL';
+    const fFromIso = (document.getElementById('inpIssueFromDate')?.value || '').trim();
+    const fToIso = (document.getElementById('inpIssueToDate')?.value || '').trim();
+    const vnNow = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Ho_Chi_Minh' }));
+    const fmtIsoVn = (dt) => `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+    const isoToday = fmtIsoVn(vnNow);
+    const isoYesterday = fmtIsoVn(new Date(vnNow.getTime() - 86400000));
+    const isoLast7 = fmtIsoVn(new Date(vnNow.getTime() - 6 * 86400000));
+
     const fQuan = document.getElementById('selIssueFilterQuan')?.value || 'ALL';
     const fCa = document.getElementById('selIssueFilterCa')?.value || 'ALL';
     const fStatus = document.getElementById('selIssueFilterStatus')?.value || 'ALL';
@@ -2556,6 +2600,16 @@
     const kw = (document.getElementById('txtIssueFilterSearch')?.value || '').trim().toLowerCase();
 
     const filtered = (d.items || []).filter(it => {
+      if (fDateMode !== 'ALL') {
+        const itemIso = parseIssueItemIsoDate(it);
+        if (fDateMode === 'TODAY' && itemIso !== isoToday) return false;
+        if (fDateMode === 'YESTERDAY' && itemIso !== isoYesterday) return false;
+        if (fDateMode === 'LAST7' && (!itemIso || itemIso < isoLast7 || itemIso > isoToday)) return false;
+        if (fDateMode === 'CUSTOM') {
+          if (fFromIso && (!itemIso || itemIso < fFromIso)) return false;
+          if (fToIso && (!itemIso || itemIso > fToIso)) return false;
+        }
+      }
       const isClosed = it.status === 'Đã xử lý xong' || it.status === 'Bỏ qua / Hợp lệ';
       if (fStatus === 'OPEN' && isClosed) return false;
       if (fStatus === 'DONE' && !isClosed) return false;

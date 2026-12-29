@@ -78,27 +78,27 @@
     host.classList.remove('d-none');
     host.innerHTML = `
       <div class="mx-2 mx-md-3 mb-2 rounded-3 border shadow-sm overflow-hidden" style="background:${hasCritical ? 'linear-gradient(90deg,#fef2f2,#fff7ed)' : '#f0fdf4'}; border-color:${hasCritical ? '#fca5a5' : '#86efac'} !important;">
-        <div class="px-3 py-2 d-flex flex-wrap align-items-center justify-content-between gap-2" style="font-size:12px;">
-          <div class="d-flex align-items-center flex-wrap gap-2">
-            <span class="badge ${hasCritical ? 'bg-danger' : 'bg-success'} fw-bold">
-              <i class="bi bi-fire me-1"></i>VIỆC ĐỎ TRONG CA (${c.total})
+        <div class="px-2 px-md-3 py-1 d-flex flex-wrap flex-lg-nowrap align-items-center justify-content-between gap-2" style="font-size:11.5px; min-height:34px;">
+          <div class="d-flex align-items-center flex-nowrap gap-1 overflow-auto flex-grow-1" style="min-width:0; scrollbar-width:none; -ms-overflow-style:none;">
+            <span class="badge ${hasCritical ? 'bg-danger' : 'bg-success'} fw-bold flex-shrink-0">
+              <i class="bi bi-fire me-1"></i>VIỆC ĐỎ (${c.total})
             </span>
-            <span class="badge bg-white text-primary border border-primary-subtle fw-semibold">📍 ${esc(scopeLbl)}</span>
-            ${c.bkWrongRoute > 0 ? `<button type="button" class="btn btn-xs btn-danger py-0 px-2 fw-bold" style="font-size:11px;" onclick="window.moModalViecDoTrongCa('BK_WRONG_ROUTE')">🚨 BK sai tuyến: ${c.bkWrongRoute}</button>` : ''}
-            ${c.ngoaiKhoSpx > 0 ? `<button type="button" class="btn btn-xs btn-danger py-0 px-2 fw-bold" style="font-size:11px;" onclick="window.moModalViecDoTrongCa('NGOAI_KHO_SPX')">🚨 Ngoài kho SPX: ${c.ngoaiKhoSpx}</button>` : ''}
-            ${c.ngoaiKhoLive > 0 ? `<button type="button" class="btn btn-xs btn-outline-danger bg-white py-0 px-2 fw-bold" style="font-size:11px;" onclick="window.moModalViecDoTrongCa('NGOAI_KHO_LIVE')">🚨 Nghi ngoài kho (&gt;13h45/&gt;17h45): ${c.ngoaiKhoLive}</button>` : ''}
-            ${c.treCot1 > 0 ? `<button type="button" class="btn btn-xs btn-outline-warning text-dark bg-white py-0 px-2 fw-bold" style="font-size:11px;" onclick="window.moModalViecDoTrongCa('TRE_COT1')">☀️ Trễ COT1 (13h30–13h45): ${c.treCot1}</button>` : ''}
-            ${c.treCot2 > 0 ? `<button type="button" class="btn btn-xs btn-outline-primary bg-white py-0 px-2 fw-bold" style="font-size:11px;" onclick="window.moModalViecDoTrongCa('TRE_COT2')">🌙 Trễ COT2 (17h30–17h45): ${c.treCot2}</button>` : ''}
-            ${c.otherIssue > 0 ? `<button type="button" class="btn btn-xs btn-outline-danger bg-white py-0 px-2 fw-bold" style="font-size:11px;" onclick="window.moModalViecDoTrongCa('OTHER_ISSUE')">📋 Issue RD: ${c.otherIssue}</button>` : ''}
-            ${c.ghqd > 0 ? `<button type="button" class="btn btn-xs btn-outline-warning text-dark bg-white py-0 px-2 fw-bold" style="font-size:11px;" onclick="window.moModalViecDoTrongCa('GHQD_PENDING')">📦 GHQĐ tồn: ${c.ghqd}</button>` : ''}
-            ${c.highTonNoBk > 0 ? `<button type="button" class="btn btn-xs btn-outline-primary bg-white py-0 px-2 fw-bold" style="font-size:11px;" onclick="window.moModalViecDoTrongCa('HIGH_TON_NO_BK')">🛡️ Thiếu BK: ${c.highTonNoBk}</button>` : ''}
-            ${c.offPending > 0 ? `<button type="button" class="btn btn-xs btn-outline-secondary bg-white py-0 px-2 fw-bold" style="font-size:11px;" onclick="window.moModalViecDoTrongCa('OFF_CONFLICT')">📝 OFF chờ: ${c.offPending}</button>` : ''}
-            ${c.total === 0 ? `<span class="text-success fw-semibold">✅ Không có điểm đỏ tồn đọng trong phạm vi ${esc(scopeLbl)}!</span>` : ''}
+            <span class="badge bg-white text-primary border border-primary-subtle fw-semibold flex-shrink-0">📍 ${esc(scopeLbl)}</span>
+            ${c.bkWrongRoute > 0 ? `<button type="button" class="btn btn-xs btn-danger py-0 px-2 fw-bold text-nowrap flex-shrink-0" style="font-size:10.5px;" onclick="window.moModalViecDoTrongCa('BK_WRONG_ROUTE')">🚨 BK sai tuyến: ${c.bkWrongRoute}</button>` : ''}
+            ${c.ngoaiKhoSpx > 0 ? `<button type="button" class="btn btn-xs btn-danger py-0 px-2 fw-bold text-nowrap flex-shrink-0" style="font-size:10.5px;" onclick="window.moModalViecDoTrongCa('NGOAI_KHO_SPX')">🚨 Ngoài kho SPX: ${c.ngoaiKhoSpx}</button>` : ''}
+            ${c.ngoaiKhoLive > 0 ? `<button type="button" class="btn btn-xs btn-outline-danger bg-white py-0 px-2 fw-bold text-nowrap flex-shrink-0" style="font-size:10.5px;" onclick="window.moModalViecDoTrongCa('NGOAI_KHO_LIVE')">🚨 Nghi ngoài kho: ${c.ngoaiKhoLive}</button>` : ''}
+            ${c.treCot1 > 0 ? `<button type="button" class="btn btn-xs btn-outline-warning text-dark bg-white py-0 px-2 fw-bold text-nowrap flex-shrink-0" style="font-size:10.5px;" onclick="window.moModalViecDoTrongCa('TRE_COT1')">☀️ Trễ COT1: ${c.treCot1}</button>` : ''}
+            ${c.treCot2 > 0 ? `<button type="button" class="btn btn-xs btn-outline-primary bg-white py-0 px-2 fw-bold text-nowrap flex-shrink-0" style="font-size:10.5px;" onclick="window.moModalViecDoTrongCa('TRE_COT2')">🌙 Trễ COT2: ${c.treCot2}</button>` : ''}
+            ${c.otherIssue > 0 ? `<button type="button" class="btn btn-xs btn-outline-danger bg-white py-0 px-2 fw-bold text-nowrap flex-shrink-0" style="font-size:10.5px;" onclick="window.moModalViecDoTrongCa('OTHER_ISSUE')">📋 Issue RD: ${c.otherIssue}</button>` : ''}
+            ${c.ghqd > 0 ? `<button type="button" class="btn btn-xs btn-outline-warning text-dark bg-white py-0 px-2 fw-bold text-nowrap flex-shrink-0" style="font-size:10.5px;" onclick="window.moModalViecDoTrongCa('GHQD_PENDING')">📦 GHQĐ: ${c.ghqd}</button>` : ''}
+            ${c.highTonNoBk > 0 ? `<button type="button" class="btn btn-xs btn-outline-primary bg-white py-0 px-2 fw-bold text-nowrap flex-shrink-0" style="font-size:10.5px;" onclick="window.moModalViecDoTrongCa('HIGH_TON_NO_BK')">🛡️ Thiếu BK: ${c.highTonNoBk}</button>` : ''}
+            ${c.offPending > 0 ? `<button type="button" class="btn btn-xs btn-outline-secondary bg-white py-0 px-2 fw-bold text-nowrap flex-shrink-0" style="font-size:10.5px;" onclick="window.moModalViecDoTrongCa('OFF_CONFLICT')">📝 OFF chờ: ${c.offPending}</button>` : ''}
+            ${c.total === 0 ? `<span class="text-success fw-semibold text-nowrap">✅ Không có điểm đỏ tồn đọng trong phạm vi ${esc(scopeLbl)}!</span>` : ''}
           </div>
-          <div class="d-flex align-items-center gap-1 flex-wrap">
-            ${c.total > 0 ? `<button type="button" class="btn btn-xs btn-danger py-0 px-2 fw-bold" style="font-size:11px;" onclick="window.moModalViecDoTrongCa('ALL')"><i class="bi bi-list-task me-1"></i>Xử lý (${c.total})</button>` : ''}
-            <button type="button" class="btn btn-xs btn-primary py-0 px-2 fw-bold" style="font-size:11px;" onclick="window.moModalBanGiaoCa()" title="Chốt biên bản bàn giao ca COT1 → COT2"><i class="bi bi-arrow-left-right me-1"></i>Bàn giao ca</button>
-            <button type="button" class="btn btn-xs btn-outline-dark bg-white py-0 px-2 fw-semibold" style="font-size:11px;" onclick="window.taiHangDoiViecDoTrongCa(true)" title="Quét lại dữ liệu mới nhất"><i class="bi bi-arrow-clockwise"></i></button>
+          <div class="d-flex align-items-center gap-1 flex-shrink-0">
+            ${c.total > 0 ? `<button type="button" class="btn btn-xs btn-danger py-0 px-2 fw-bold text-nowrap" style="font-size:10.5px;" onclick="window.moModalViecDoTrongCa('ALL')"><i class="bi bi-list-task me-1"></i>Xử lý (${c.total})</button>` : ''}
+            <button type="button" class="btn btn-xs btn-primary py-0 px-2 fw-bold text-nowrap" style="font-size:10.5px;" onclick="window.moModalBanGiaoCa()" title="Chốt biên bản bàn giao ca COT1 → COT2"><i class="bi bi-arrow-left-right me-1"></i>Bàn giao ca</button>
+            <button type="button" class="btn btn-xs btn-outline-dark bg-white py-0 px-2 fw-semibold" style="font-size:10.5px;" onclick="window.taiHangDoiViecDoTrongCa(true)" title="Quét lại dữ liệu mới nhất"><i class="bi bi-arrow-clockwise"></i></button>
           </div>
         </div>
       </div>

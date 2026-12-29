@@ -4108,7 +4108,12 @@
                   <div class="text-muted fw-semibold" style="font-size: 0.72rem;" id="lblNgayDiemDanhHomNay">--/--/----</div>
                 </div>
               </div>
-              <div class="d-flex align-items-center gap-1">
+              <div class="d-flex flex-wrap align-items-center gap-2">
+                <div class="btn-group btn-group-sm">
+                  <button type="button" class="btn btn-primary fw-bold py-0 px-2" id="btnDdDateToday" style="font-size:0.74rem;" onclick="window.chonNhanhNgayDiemDanh('TODAY')">Hôm nay</button>
+                  <button type="button" class="btn btn-outline-primary bg-white fw-bold py-0 px-2" id="btnDdDateYesterday" style="font-size:0.74rem;" onclick="window.chonNhanhNgayDiemDanh('YESTERDAY')">Hôm qua</button>
+                </div>
+                <input type="date" id="inpDiemDanhFilterDate" class="form-control form-control-sm fw-bold" style="width:142px; height:28px; font-size:0.74rem;" onchange="window.chonNhanhNgayDiemDanh(this.value)" title="Chọn ngày cũ để đối soát lại lịch sử điểm danh">
                 <button class="btn btn-sm btn-outline-success bg-white fw-bold py-0 px-2" style="font-size: 0.75rem;" onclick="loadLichSuDiemDanh()" title="Làm mới">
                   <i class="bi bi-arrow-clockwise me-1"></i>Làm mới
                 </button>
@@ -6465,7 +6470,7 @@
   <script src="/js/lich-off-core.js?v=20261229b"></script>
   <script src="/js/thong-tin-rider.js?v=20261229g"></script>
   <script src="/js/profile_rider.js?v=20261226f"></script>
-  <script src="/js/kv2-smart-ops.js?v=20261229b"></script>
+  <script src="/js/kv2-smart-ops.js?v=20261230a"></script>
   <script src="/js/rider-off-hub.js?v=20261228a"></script>
   <script src="/js/kv2-onboarding.js?v=20261229h"></script>
 
@@ -6704,11 +6709,11 @@
       { url: '/js/duyet-off.js?v=20261229b', check: () => typeof window.moBangDuyetOff === 'function' && !window.moBangDuyetOff._isKv2LazyStub },
       { url: '/js/xep-backup.js?v=20261229c', check: () => typeof window.moXepBackupDeliHomNayNgay === 'function' && !window.moXepBackupDeliHomNayNgay._isKv2LazyStub },
       { url: '/js/lich-thang.js?v=20261228a', check: () => typeof window.renderMaTranOff === 'function' && !window.renderMaTranOff._isKv2LazyStub },
-      { url: '/js/performance_rider.js?v=20261229e', check: () => typeof window.loadPerformanceData === 'function' },
+      { url: '/js/performance_rider.js?v=20261230a', check: () => typeof window.loadPerformanceData === 'function' },
       { url: '/js/tv-dashboard.js?v=20261221o', check: () => typeof window.moCheDoManHinhTvKv2 === 'function' },
       { url: '/js/doi-des.js?v=20261229f', check: () => typeof window.loadDoiDesData === 'function' },
       { url: '/js/lich-xe.js?v=20261229h', check: () => typeof window.loadLichXeData === 'function' },
-      { url: '/js/kv2-ops-pro.js?v=20261229e', check: () => typeof window.moModalViecDoTrongCa === 'function' }
+      { url: '/js/kv2-ops-pro.js?v=20261230a', check: () => typeof window.moModalViecDoTrongCa === 'function' }
     ];
     let _kv2StaffBundlesPromise = null;
     window.kv2LoadStaffBundles = function() {
@@ -8385,14 +8390,45 @@ let currentModalAllOrders = [];
       return { isTre, isNgoai, phutTre };
     }
 
-    async function loadLichSuDiemDanh() {
+    let currentDiemDanhDateIso = '';
+    function getVnIsoTodayOffset(daysDelta = 0) {
+      const vnNow = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Ho_Chi_Minh' }));
+      const dt = new Date(vnNow.getTime() + daysDelta * 86400000);
+      return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+    }
+
+    window.chonNhanhNgayDiemDanh = function(val) {
+      const isoToday = getVnIsoTodayOffset(0);
+      const isoYest = getVnIsoTodayOffset(-1);
+      if (!val || val === 'TODAY') currentDiemDanhDateIso = '';
+      else if (val === 'YESTERDAY') currentDiemDanhDateIso = isoYest;
+      else currentDiemDanhDateIso = String(val).trim() === isoToday ? '' : String(val).trim();
+      loadLichSuDiemDanh(currentDiemDanhDateIso);
+    };
+
+    async function loadLichSuDiemDanh(dateIsoOverride) {
       try {
-        const res = await fetch(`${API_BASE}/lich-su-diem-danh`);
+        if (dateIsoOverride !== undefined) currentDiemDanhDateIso = String(dateIsoOverride || '').trim();
+        const isoToday = getVnIsoTodayOffset(0);
+        const isoYest = getVnIsoTodayOffset(-1);
+        const activeIso = currentDiemDanhDateIso || isoToday;
+        const inpDate = document.getElementById('inpDiemDanhFilterDate');
+        if (inpDate && inpDate.value !== activeIso) inpDate.value = activeIso;
+        const bToday = document.getElementById('btnDdDateToday');
+        const bYest = document.getElementById('btnDdDateYesterday');
+        if (bToday) bToday.className = activeIso === isoToday ? 'btn btn-primary fw-bold py-0 px-2' : 'btn btn-outline-primary bg-white fw-bold py-0 px-2';
+        if (bYest) bYest.className = activeIso === isoYest ? 'btn btn-primary fw-bold py-0 px-2' : 'btn btn-outline-primary bg-white fw-bold py-0 px-2';
+
+        const url = currentDiemDanhDateIso
+          ? `${API_BASE}/lich-su-diem-danh?date=${encodeURIComponent(currentDiemDanhDateIso)}&_t=${Date.now()}`
+          : `${API_BASE}/lich-su-diem-danh?_t=${Date.now()}`;
+        const res = await fetch(url);
         const list = await res.json();
         danhSachDiemDanhHomNay = Array.isArray(list) ? list : [];
-        const dStr = new Date().toLocaleDateString('vi-VN');
+        const parts = activeIso.split('-');
+        const dStr = parts.length === 3 ? `${parts[2]}/${parts[1]}/${parts[0]}` : new Date().toLocaleDateString('vi-VN');
         const lbl = document.getElementById('lblNgayDiemDanhHomNay');
-        if (lbl) lbl.innerText = `Ngày: ${dStr} (${danhSachDiemDanhHomNay.length} lượt)`;
+        if (lbl) lbl.innerText = `Ngày: ${dStr} (${danhSachDiemDanhHomNay.length} lượt)${activeIso !== isoToday ? ' • Đang xem ngày cũ' : ''}`;
 
         let dungGio = 0, tre = 0, ngoai = 0;
         danhSachDiemDanhHomNay.forEach(item => {
@@ -8404,7 +8440,7 @@ let currentModalAllOrders = [];
         const elDung = document.getElementById('ddCountDungGio'); if (elDung) elDung.innerText = dungGio;
         const elTre = document.getElementById('ddCountTre'); if (elTre) elTre.innerText = tre;
         const elNgoai = document.getElementById('ddCountNgoai'); if (elNgoai) elNgoai.innerText = ngoai;
-        if (typeof window.capNhatKpiAdminControlCenter === 'function') {
+        if (activeIso === isoToday && typeof window.capNhatKpiAdminControlCenter === 'function') {
           window.capNhatKpiAdminControlCenter({ ddTotal: danhSachDiemDanhHomNay.length, ddTre: tre, ddNgoai: ngoai });
         }
 
@@ -9046,7 +9082,7 @@ let currentModalAllOrders = [];
 // Đăng ký Service Worker để biến Web thành App
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('/sw.js?v=5').then(() => {
+        navigator.serviceWorker.register('/sw.js?v=6').then(() => {
           console.log('App KV2 đã sẵn sàng tải về!');
         }).catch(() => {});
       });

@@ -2908,6 +2908,23 @@ function runPerformanceDataComputeJob() {
       const cotRd = cleanZeroVal(r[15] || r[20] || r[16]).toUpperCase();
       const scanTimeCot = cleanZeroVal(r[21]);
       const { mins: delivMins, secs: delivSecs, hhmmss: delivHhmmss } = parseTimeMinutesVN(deliveringTime);
+      const extractDDMMOrder = (tStr) => {
+        const s = String(tStr || '').trim();
+        if (!s) return '';
+        let m = s.match(/(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})/);
+        if (m) return `${String(parseInt(m[3], 10)).padStart(2, '0')}/${String(parseInt(m[2], 10)).padStart(2, '0')}`;
+        m = s.match(/(\d{1,2})[\/\-](\d{1,2})(?:[\/\-](\d{2,4}))?/);
+        if (m) {
+          let p1 = parseInt(m[1], 10);
+          let p2 = parseInt(m[2], 10);
+          if (p1 <= 12 && p2 > 12) { const tmp = p1; p1 = p2; p2 = tmp; }
+          if (p1 >= 1 && p1 <= 31 && p2 >= 1 && p2 <= 12) {
+            return `${String(p1).padStart(2, '0')}/${String(p2).padStart(2, '0')}`;
+          }
+        }
+        return '';
+      };
+      const scanDateDDMM = extractDDMMOrder(deliveringTime) || extractDDMMOrder(onHoldTime) || extractDDMMOrder(receivedTime) || '';
       const caForRule = (driverId && (sheetPerfFallback[driverId]?.ca || riderDirectory[driverId]?.ca)) || (cotRd.includes('2') ? 'COT 2' : 'COT 1');
       const isCa2Rule = caForRule.includes('2');
       // Quy chuẩn tách 2 mốc thời gian rõ ràng:
@@ -2939,7 +2956,8 @@ function runPerformanceDataComputeJob() {
         shipmentId, zoneId, driverId, driverName, receivedTime,
         onHoldTime, onHoldReason, loaiHang, rawStatus, deliveringTime,
         isHv, quan, phuong, cotRd: caForRule,
-        scanTimeCot, isNgoaiKho, isTreCot, scanCategory, ngoaiKhoRule, scanTimeOnly: delivHhmmss
+        scanTimeCot, isNgoaiKho, isTreCot, scanCategory, ngoaiKhoRule, scanTimeOnly: delivHhmmss,
+        scanDateDDMM
       };
       allInboundOrderLookup.set(shipmentId, ordBase);
 
@@ -3105,6 +3123,7 @@ function runPerformanceDataComputeJob() {
           rawStatus: 'On-Hold',
           statusBucket: 'ON_HOLD',
           deliveringTime: delivTimeOh,
+          scanDateDDMM: `${String(todayParts.dInt).padStart(2, '0')}/${String(todayParts.mInt).padStart(2, '0')}`,
           isHv: inboundRef.isHv || 'No',
           quan: quanStr,
           phuong: phuongStr,
@@ -3185,8 +3204,12 @@ function runPerformanceDataComputeJob() {
     const treCotByRiderMap = {};
     const crossAreaOrdersMap = new Map();
     const crossAreaByRiderMap = {};
+    const scanDateFreqMap = new Map();
 
     mergedRiderOrdersMap.forEach(ord => {
+      if (ord.scanDateDDMM) {
+        scanDateFreqMap.set(ord.scanDateDDMM, (scanDateFreqMap.get(ord.scanDateDDMM) || 0) + 1);
+      }
       const stObj = ensureRiderStat(ord.driverId, ord.driverName, ord.cotRd, ord.quan);
       if (!stObj) return;
 
@@ -3460,6 +3483,19 @@ function runPerformanceDataComputeJob() {
       : finalOnHoldNhieuList.reduce((s, x) => s + (x.onHold || 0), 0);
 
     const todayVnKey = `${todayParts.yInt}-${String(todayParts.mInt).padStart(2, '0')}-${String(todayParts.dInt).padStart(2, '0')}`;
+    const todayDDMMStr = `${String(todayParts.dInt).padStart(2, '0')}/${String(todayParts.mInt).padStart(2, '0')}`;
+    let perfDataDateDDMM = '';
+    let totalDatedOrdersCount = 0;
+    scanDateFreqMap.forEach(c => { totalDatedOrdersCount += c; });
+    if (scanDateFreqMap.size > 0) {
+      perfDataDateDDMM = Array.from(scanDateFreqMap.entries()).sort((a, b) => b[1] - a[1])[0][0];
+    }
+    const todayDateOrdersCount = scanDateFreqMap.get(todayDDMMStr) || 0;
+    const isStalePrevDayData = Boolean(
+      perfDataDateDDMM
+      && perfDataDateDDMM !== todayDDMMStr
+      && (todayDateOrdersCount === 0 || (totalDatedOrdersCount >= 50 && todayDateOrdersCount < Math.max(10, Math.floor(totalDatedOrdersCount * 0.03))))
+    );
     const isBrokenMidSyncSnapshot = (!hasOfficialSheetPerf && tongToanTramObj.delivered === 0 && (sheetSummary.delivered > 0 || (lastValidPerformanceResponse && lastValidPerformanceResponse._vnDay === todayVnKey && (lastValidPerformanceResponse.tongToanTram?.delivered || 0) > 0)));
     if (isBrokenMidSyncSnapshot && lastValidPerformanceResponse && lastValidPerformanceResponse._vnDay === todayVnKey) {
       return buildJsonPack({ ...lastValidPerformanceResponse, restoredFromCache: true });
@@ -3468,6 +3504,9 @@ function runPerformanceDataComputeJob() {
     const payload = {
       success: true,
       _vnDay: todayVnKey,
+      todayDDMM: todayDDMMStr,
+      dataDateDDMM: perfDataDateDDMM || todayDDMMStr,
+      isStalePrevDayData,
       lastUpdate: sheetSummary.lastUpdate || new Date().toLocaleTimeString('vi-VN'),
       fetchedAt: new Date().toLocaleTimeString('vi-VN'),
       sourceSheet: rawSheetTitle,
@@ -6089,21 +6128,45 @@ app.get('/api/lich-su-diem-danh', requireMenuView('diemDanh'), async (req, res) 
   try {
     recheckKhoangCachDiemDanhSheet(); // Đã throttle tối đa 1 lần / 10 phút
 
+    const todayInfo = getTodayVNInfo();
+    const rawReqDate = String(req.query.date || '').trim();
+    let targetIso = todayInfo.iso;
+    let targetVn = todayInfo.vn;
+    let targetVnNoZero = todayInfo.vnNoZero;
+    let isViewingTodayDD = true;
+
+    if (rawReqDate) {
+      const mIso = rawReqDate.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+      const mVn = rawReqDate.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+      if (mIso) {
+        const y = parseInt(mIso[1], 10), mo = parseInt(mIso[2], 10), d = parseInt(mIso[3], 10);
+        targetIso = `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+        targetVn = `${String(d).padStart(2, '0')}/${String(mo).padStart(2, '0')}/${y}`;
+        targetVnNoZero = `${d}/${mo}/${y}`;
+        isViewingTodayDD = (targetIso === todayInfo.iso);
+      } else if (mVn) {
+        const d = parseInt(mVn[1], 10), mo = parseInt(mVn[2], 10), y = parseInt(mVn[3], 10);
+        targetIso = `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+        targetVn = `${String(d).padStart(2, '0')}/${String(mo).padStart(2, '0')}/${y}`;
+        targetVnNoZero = `${d}/${mo}/${y}`;
+        isViewingTodayDD = (targetIso === todayInfo.iso);
+      }
+    }
+
     const nowMs = Date.now();
-    if (!req.query.force && cachedLichSuDiemDanhPack && (nowMs - lastLichSuDiemDanhTime < 15000)) {
+    if (isViewingTodayDD && !req.query.force && cachedLichSuDiemDanhPack && (nowMs - lastLichSuDiemDanhTime < 15000)) {
       return sendJsonPack(req, res, cachedLichSuDiemDanhPack);
     }
-    if (!req.query.force && lichSuDiemDanhInFlight) {
+    if (isViewingTodayDD && !req.query.force && lichSuDiemDanhInFlight) {
       const sharedPack = await lichSuDiemDanhInFlight;
       return sendJsonPack(req, res, sharedPack);
     }
 
     const computeJob = (async () => {
-    const todayInfo = getTodayVNInfo();
-    resetCheckinRegistryIfNewDay(todayInfo.iso);
-    const homNayChuan = todayInfo.vn;
-    const homNayKhongSo0 = todayInfo.vnNoZero;
-    const homNayIso = todayInfo.iso;
+    if (isViewingTodayDD) resetCheckinRegistryIfNewDay(todayInfo.iso);
+    const homNayChuan = targetVn;
+    const homNayKhongSo0 = targetVnNoZero;
+    const homNayIso = targetIso;
 
     const [resLuu, resRd, pickTheMapToday] = await Promise.all([
       sheets.spreadsheets.values.get({
@@ -6114,7 +6177,7 @@ app.get('/api/lich-su-diem-danh', requireMenuView('diemDanh'), async (req, res) 
         spreadsheetId: SPREADSHEET_TONG_QUAN_ID,
         range: "'TỔNG QUAN RD'!M1:W"
       }).catch(() => ({ data: { values: [] } })),
-      layVaLuuPickTheHomNay(homNayChuan, false)
+      isViewingTodayDD ? layVaLuuPickTheHomNay(homNayChuan, false) : Promise.resolve({})
     ]);
 
     const allRowsLuu = resLuu?.data?.values || [];
@@ -6154,30 +6217,34 @@ app.get('/api/lich-su-diem-danh', requireMenuView('diemDanh'), async (req, res) 
 
     // Đồng bộ sổ chống trùng + gộp các dòng đang nằm trong hàng đợi Batch Queue để FTE thấy ngay lập tức
     const seenSheetKeys = new Set();
-    sheetTodayRows.forEach((r) => {
-      const rId = (r[3] || '').toString().trim();
-      if (!rId) return;
-      const caTag = (r[5] || '').toString().toUpperCase().includes('2') ? 'COT2' : 'COT1';
-      const k = `${rId}|${caTag}`;
-      seenSheetKeys.add(k);
-      if (!todayCheckinRegistry.keys.has(k)) {
-        todayCheckinRegistry.keys.set(k, {
-          id: rId,
-          name: (r[4] || '').toString().trim(),
-          ca: caTag === 'COT2' ? 'COT 2' : 'COT 1',
-          gio: (r[2] || '').toString().trim()
-        });
-      }
-    });
-    todayCheckinRegistry.loadedFromSheet = true;
+    if (isViewingTodayDD) {
+      sheetTodayRows.forEach((r) => {
+        const rId = (r[3] || '').toString().trim();
+        if (!rId) return;
+        const caTag = (r[5] || '').toString().toUpperCase().includes('2') ? 'COT2' : 'COT1';
+        const k = `${rId}|${caTag}`;
+        seenSheetKeys.add(k);
+        if (!todayCheckinRegistry.keys.has(k)) {
+          todayCheckinRegistry.keys.set(k, {
+            id: rId,
+            name: (r[4] || '').toString().trim(),
+            ca: caTag === 'COT2' ? 'COT 2' : 'COT 1',
+            gio: (r[2] || '').toString().trim()
+          });
+        }
+      });
+      todayCheckinRegistry.loadedFromSheet = true;
+    }
 
     const mergedRows = [...sheetTodayRows];
-    todayCheckinRegistry.pendingRows.forEach((pItem) => {
-      if (!seenSheetKeys.has(pItem.key)) {
-        mergedRows.push(pItem.row);
-        seenSheetKeys.add(pItem.key);
-      }
-    });
+    if (isViewingTodayDD) {
+      todayCheckinRegistry.pendingRows.forEach((pItem) => {
+        if (!seenSheetKeys.has(pItem.key)) {
+          mergedRows.push(pItem.row);
+          seenSheetKeys.add(pItem.key);
+        }
+      });
+    }
 
     let list = mergedRows
       .map((r, idx) => {
@@ -6227,14 +6294,16 @@ app.get('/api/lich-su-diem-danh', requireMenuView('diemDanh'), async (req, res) 
       .reverse();
 
     const pack = buildJsonPack(list);
-    cachedLichSuDiemDanhPack = pack;
-    lastLichSuDiemDanhTime = Date.now();
+    if (isViewingTodayDD) {
+      cachedLichSuDiemDanhPack = pack;
+      lastLichSuDiemDanhTime = Date.now();
+    }
     return pack;
     })().finally(() => {
-      lichSuDiemDanhInFlight = null;
+      if (isViewingTodayDD) lichSuDiemDanhInFlight = null;
     });
 
-    lichSuDiemDanhInFlight = computeJob;
+    if (isViewingTodayDD) lichSuDiemDanhInFlight = computeJob;
     const finalPack = await computeJob;
     return sendJsonPack(req, res, finalPack);
   } catch (e) {
@@ -10867,28 +10936,52 @@ app.get('/api/performance-history', requireMenuView('performance'), async (req, 
   }
 });
 
-// ================= 2. API ĐỐI SOÁT BẤT THƯỜNG VẬN HÀNH (RIDER OFF VẪN QUÉT + BK CHƯA QUÉT + KHUNG GIỜ VÀNG 13h35/17h35) =================
-let cachedOpsAnomalies = { ts: 0, data: null };
+// ================= 2. API ĐỐI SOÁT BẤT THƯỜNG VẬN HÀNH (CHUẨN KHỚP NGÀY QUÉT + HỖ TRỢ LỌC NGÀY CŨ!) =================
+let cachedOpsAnomalies = { ts: 0, data: null, targetDDMM: '' };
 
-async function computeOpsAnomaliesData(force = false) {
-  if (!force && cachedOpsAnomalies.data && (Date.now() - cachedOpsAnomalies.ts < 20000)) {
+function chuanHoaThamSoNgayDoiSoat(rawDate, vnNowParts) {
+  const todayDDMM = vnNowParts.ngayVN.substring(0, 5);
+  const todayIso = vnNowParts.isoDay;
+  const s = String(rawDate || '').trim();
+  if (!s) return { targetDDMM: todayDDMM, targetIso: todayIso, isViewingToday: true };
+  let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  if (m) {
+    const y = m[1], mo = String(parseInt(m[2], 10)).padStart(2, '0'), d = String(parseInt(m[3], 10)).padStart(2, '0');
+    const ddmm = `${d}/${mo}`;
+    return { targetDDMM: ddmm, targetIso: `${y}-${mo}-${d}`, isViewingToday: ddmm === todayDDMM };
+  }
+  m = s.match(/^(\d{1,2})[\/\-](\d{1,2})(?:[\/\-](\d{2,4}))?$/);
+  if (m) {
+    const d = String(parseInt(m[1], 10)).padStart(2, '0');
+    const mo = String(parseInt(m[2], 10)).padStart(2, '0');
+    const y = m[3] ? (m[3].length === 2 ? `20${m[3]}` : m[3]) : String(vnNowParts.year);
+    const ddmm = `${d}/${mo}`;
+    return { targetDDMM: ddmm, targetIso: `${y}-${mo}-${d}`, isViewingToday: ddmm === todayDDMM };
+  }
+  return { targetDDMM: todayDDMM, targetIso: todayIso, isViewingToday: true };
+}
+
+async function computeOpsAnomaliesData(force = false, rawTargetDate = '') {
+  const vnNowAnom = getNowVNParts();
+  const todayDDMM = vnNowAnom.ngayVN.substring(0, 5);
+  const { targetDDMM, targetIso, isViewingToday } = chuanHoaThamSoNgayDoiSoat(rawTargetDate, vnNowAnom);
+
+  if (!force && isViewingToday && cachedOpsAnomalies.data && cachedOpsAnomalies.targetDDMM === targetDDMM && (Date.now() - cachedOpsAnomalies.ts < 20000)) {
     return cachedOpsAnomalies.data;
   }
 
-  const vnNowAnom = getNowVNParts();
-  const todayDDMM = vnNowAnom.ngayVN.substring(0, 5);
   const nowMins = vnNowAnom.hour * 60 + vnNowAnom.minute;
   const nowVNTime = `${String(vnNowAnom.hour).padStart(2, '0')}:${String(vnNowAnom.minute).padStart(2, '0')}`;
-  const goldenWindow = nowMins >= (17 * 60 + 35) ? 'COT2' : (nowMins >= (13 * 60 + 35) ? 'COT1' : 'NORMAL');
+  const goldenWindow = isViewingToday ? (nowMins >= (17 * 60 + 35) ? 'COT2' : (nowMins >= (13 * 60 + 35) ? 'COT1' : 'NORMAL')) : 'HISTORY';
 
-  // 1. Lấy danh sách Rider + lịch OFF hôm nay
+  // 1. Lấy danh sách Rider + lịch OFF đúng ngày targetDDMM
   const rPack = await fetchRiderDataCached(false).catch(() => null);
   const allRiders = rPack?.data?.riders || [];
   const dateHeaders = rPack?.data?.dateHeaders || [];
-  const todayHeaderObj = dateHeaders.find(dh => chuanHoaNgayDDMM(dh.date) === todayDDMM);
-  const todayKey = todayHeaderObj ? todayHeaderObj.date : todayDDMM;
+  const targetHeaderObj = dateHeaders.find(dh => chuanHoaNgayDDMM(dh.date) === targetDDMM);
+  const targetKey = targetHeaderObj ? targetHeaderObj.date : targetDDMM;
 
-  // 2. Lấy dữ liệu Performance Live đang lưu trong RAM (nếu có)
+  // 2. Xác định ngày thực tế của dữ liệu đơn hàng đang nằm trên Sheet Performance Live (CHỐNG BÁO SAI KHI QUA 00:00!)
   const perf = lastValidPerformanceResponse || null;
   const perfRiderMap = {};
   if (perf) {
@@ -10897,31 +10990,81 @@ async function computeOpsAnomaliesData(force = false) {
     });
   }
 
-  // 3. Đối soát 1: Rider đang có lịch OFF hôm nay trên TỔNG QUAN RD nhưng vẫn phát sinh quét hàng!
-  const offButScanned = [];
-  allRiders.forEach(rd => {
-    const rId = String(rd.id || '').trim();
-    if (!rId || isDemoRiderId(rId)) return;
-    const schedToday = String((rd.dailySchedule && (rd.dailySchedule[todayKey] || rd.dailySchedule[todayDDMM])) || '').trim();
-    if (!schedToday.toLowerCase().includes('off')) return;
-    const pInfo = perfRiderMap[rId];
-    if (pInfo && pInfo.assigned > 0) {
-      offButScanned.push({
-        id: rId,
-        name: rd.name || pInfo.name,
-        ca: rd.ca || pInfo.ca,
-        quanGiao: rd.quanDeli || pInfo.quanGiao || '—',
-        offType: schedToday,
-        assigned: pInfo.assigned,
-        delivered: pInfo.delivered,
-        delivering: pInfo.delivering,
-        onHold: pInfo.onHold
-      });
-    }
+  // Kiểm tra ngày quét thực tế của toàn bộ đơn trong RAM
+  const dateFreqCheck = new Map();
+  let totalOrdersMatchingTargetDate = 0;
+  Object.values(cachedPerfOrdersByRider || {}).forEach(arr => {
+    if (!Array.isArray(arr)) return;
+    arr.forEach(o => {
+      const sd = String(o.scanDateDDMM || '').trim();
+      if (sd) {
+        dateFreqCheck.set(sd, (dateFreqCheck.get(sd) || 0) + 1);
+        if (sd === targetDDMM) totalOrdersMatchingTargetDate++;
+      }
+    });
   });
+  let perfDataDateDDMM = (perf && perf.dataDateDDMM) || '';
+  if (dateFreqCheck.size > 0) {
+    perfDataDateDDMM = Array.from(dateFreqCheck.entries()).sort((a, b) => b[1] - a[1])[0][0];
+  }
+  const hasAnyDatedOrders = dateFreqCheck.size > 0;
+  const isPerfDateMismatch = Boolean(perfDataDateDDMM && perfDataDateDDMM !== targetDDMM && totalOrdersMatchingTargetDate === 0);
+  const mismatchMessage = isPerfDateMismatch
+    ? `Dữ liệu đơn quét trên Sheet Performance hiện đang là của ngày ${perfDataDateDDMM} (chưa có đơn quét nào mang ngày ${targetDDMM}). Hệ thống đã tự động chặn đối soát chéo sai ngày để KHÔNG báo oan BK sai tuyến & OFF sai lịch!`
+    : '';
+
+  // Helper lọc đơn hàng CHỈ LẤY CÁC ĐƠN QUÉT ĐÚNG NGÀY targetDDMM
+  const layDonQuetDungNgay = (rId) => {
+    const rawList = Array.isArray(cachedPerfOrdersByRider[rId]) ? cachedPerfOrdersByRider[rId] : [];
+    if (rawList.length === 0) return [];
+    if (!hasAnyDatedOrders) {
+      return isPerfDateMismatch ? [] : rawList;
+    }
+    return rawList.filter(o => {
+      const sd = String(o.scanDateDDMM || '').trim();
+      if (sd) return sd === targetDDMM;
+      return perfDataDateDDMM === targetDDMM;
+    });
+  };
+
+  // 3. Đối soát 1: Rider đang có lịch OFF ngày targetDDMM trên TỔNG QUAN RD nhưng VẪN PHÁT SINH QUÉT HÀNG ĐÚNG NGÀY targetDDMM!
+  const offButScanned = [];
+  if (!isPerfDateMismatch) {
+    allRiders.forEach(rd => {
+      const rId = String(rd.id || '').trim();
+      if (!rId || isDemoRiderId(rId)) return;
+      const schedTarget = String((rd.dailySchedule && (rd.dailySchedule[targetKey] || rd.dailySchedule[targetDDMM])) || '').trim();
+      if (!schedTarget.toLowerCase().includes('off')) return;
+
+      const datedOrders = layDonQuetDungNgay(rId);
+      const pInfo = perfRiderMap[rId];
+      // Chỉ tính khi có đơn thực sự quét đúng ngày targetDDMM (hoặc toàn bộ bảng Performance đúng ngày targetDDMM)
+      const assignedExact = datedOrders.length > 0
+        ? datedOrders.length
+        : ((!hasAnyDatedOrders || perfDataDateDDMM === targetDDMM) && pInfo ? (pInfo.assigned || 0) : 0);
+
+      if (assignedExact > 0) {
+        const delivCnt = datedOrders.length > 0 ? datedOrders.filter(x => x.statusBucket === 'DELIVERED').length : (pInfo?.delivered || 0);
+        const ingCnt = datedOrders.length > 0 ? datedOrders.filter(x => x.statusBucket === 'DELIVERING').length : (pInfo?.delivering || 0);
+        const ohCnt = datedOrders.length > 0 ? datedOrders.filter(x => x.statusBucket === 'ON_HOLD').length : (pInfo?.onHold || 0);
+        offButScanned.push({
+          id: rId,
+          name: rd.name || pInfo?.name || rId,
+          ca: rd.ca || pInfo?.ca || 'COT 1',
+          quanGiao: rd.quanDeli || pInfo?.quanGiao || '—',
+          offType: schedTarget,
+          scanDateDDMM: targetDDMM,
+          assigned: assignedExact,
+          delivered: delivCnt,
+          delivering: ingCnt,
+          onHold: ohCnt
+        });
+      }
+    });
+  }
   offButScanned.sort((a, b) => b.assigned - a.assigned);
 
-  // 4. Đối soát 2: Backup đã được xếp tuyến DELI hôm nay trên KV2 DELI nhưng có 0 đơn quét (cảnh báo đỏ sau 09h30 COT1 / 14h30 COT2)
+  // 4. Đối soát 2: Backup đã được xếp tuyến DELI đúng ngày targetDDMM trên KV2 DELI
   const SPREADSHEET_BACKUP_ID = '1S9kl-xKSygGsjQeQOUZD_7o42gBE34psk6lXFje57xw';
   let bkRows = cachedBkSheetRows.DELI.rows;
   if (force || !bkRows || (Date.now() - cachedBkSheetRows.DELI.ts > 20000)) {
@@ -10945,7 +11088,7 @@ async function computeOpsAnomaliesData(force = false) {
     const tuyenGan = String(r[3] || '').trim();
     const idBk = String(r[4] || '').trim();
     const tenBk = String(r[5] || '').trim();
-    if (!khopNgayBackup(rNgay, todayDDMM) || !idBk) return;
+    if (!khopNgayBackup(rNgay, targetDDMM) || !idBk) return;
     if (idGoc === 'HỦY GÁN' || tuyenGan === 'HỦY GÁN') {
       delete assignedBkMap[idBk];
       return;
@@ -10985,17 +11128,22 @@ async function computeOpsAnomaliesData(force = false) {
 
   const bkAssignedNoScan = [];
   const bkWrongRouteAlerts = [];
-  const vnNowKey = getNowVNParts().isoDay;
+  const vnNowKey = vnNowAnom.isoDay;
   if (!global._kv2BkWrongRoutePushSentSet) global._kv2BkWrongRoutePushSentSet = new Set();
 
   Object.values(assignedBkMap).forEach(bk => {
+    const datedOrders = layDonQuetDungNgay(bk.id);
     const pInfo = perfRiderMap[bk.id];
-    const assignedCount = pInfo ? pInfo.assigned : 0;
+    const assignedCount = isPerfDateMismatch
+      ? 0
+      : (datedOrders.length > 0 ? datedOrders.length : ((!hasAnyDatedOrders || perfDataDateDDMM === targetDDMM) && pInfo ? (pInfo.assigned || 0) : 0));
     const rdMeta = riderById[bk.id] || {};
     const caStr = String(rdMeta.ca || 'COT 1').toUpperCase().includes('2') ? 'COT 2' : 'COT 1';
 
     if (assignedCount === 0) {
-      const isPastThreshold = caStr === 'COT 2' ? nowMins >= (14 * 60 + 30) : nowMins >= (9 * 60 + 30);
+      const isPastThreshold = !isPerfDateMismatch && (isViewingToday
+        ? (caStr === 'COT 2' ? nowMins >= (14 * 60 + 30) : nowMins >= (9 * 60 + 30))
+        : true);
       bkAssignedNoScan.push({
         id: bk.id,
         name: rdMeta.name || bk.name,
@@ -11003,13 +11151,13 @@ async function computeOpsAnomaliesData(force = false) {
         routes: bk.routes,
         routeCount: bk.routes.length,
         isPastThreshold,
-        thresholdLabel: caStr === 'COT 2' ? 'Sau 14h30 (COT 2)' : 'Sau 09h30 (COT 1)'
+        thresholdLabel: isPerfDateMismatch ? `Chưa có data ngày ${targetDDMM}` : (caStr === 'COT 2' ? 'Sau 14h30 (COT 2)' : 'Sau 09h30 (COT 1)')
       });
       return;
     }
 
-    // Đối soát 3: Rider BACKUP đã được xếp tuyến nhưng QUÉT SAI TUYẾN TRÊN 85% -> Cảnh báo nóng về FTE!
-    const scannedOrders = Array.isArray(cachedPerfOrdersByRider[bk.id]) ? cachedPerfOrdersByRider[bk.id] : [];
+    // Đối soát 3: Rider BACKUP đã được xếp tuyến ngày targetDDMM nhưng QUÉT SAI TUYẾN TRÊN 85% (CHỈ XÉT ĐƠN QUÉT ĐÚNG NGÀY targetDDMM!)
+    const scannedOrders = datedOrders.filter(o => !/return|cancel/i.test(String(o.rawStatus || '')));
     if (scannedOrders.length < 2) return;
 
     const expectedZones = new Set();
@@ -11084,28 +11232,35 @@ async function computeOpsAnomaliesData(force = false) {
         id: bk.id,
         name: rdMeta.name || bk.name,
         ca: caStr,
+        scanDateDDMM: targetDDMM,
         quanList: Array.from(expectedQuans),
+        quanGiao: Array.from(expectedQuans)[0] || rdMeta.quanDeli || '',
         assignedRoutes: bk.routes,
+        assignedRoutesText: bk.routes.join(', '),
         expectedZones: Array.from(expectedZones),
         totalScanned: scannedOrders.length,
+        totalOrders: scannedOrders.length,
         matchedCount: scannedOrders.length - wrongOrders.length,
         wrongCount: wrongOrders.length,
         wrongPct,
         actualAreasSummary: topActual || 'Khác tuyến được xếp',
+        scannedWardsText: topActual || 'Khác tuyến được xếp',
         wrongOrderIds: wrongOrders.map(x => x.shipmentId).filter(Boolean).slice(0, 80)
       };
       bkWrongRouteAlerts.push(alertObj);
 
-      // Tự động đẩy cảnh báo Push về FTE (1 lần/BK/ngày để tránh spam)
-      const pushKey = `${vnNowKey}|${bk.id}`;
-      if (!global._kv2BkWrongRoutePushSentSet.has(pushKey)) {
-        global._kv2BkWrongRoutePushSentSet.add(pushKey);
-        if (global._kv2BkWrongRoutePushSentSet.size > 200) global._kv2BkWrongRoutePushSentSet.clear();
-        guiThongBaoPushHaiChieu('ADMINS', '', {
-          title: `🚨 BK QUÉT SAI TUYẾN ${wrongPct}%: ${alertObj.name}`,
-          body: `Được xếp: ${bk.routes.join(', ')} • Quét sai ${wrongOrders.length}/${scannedOrders.length} đơn (${topActual})`,
-          url: '/'
-        });
+      // CHỈ đẩy Push Notification khi đang đối soát đúng NGÀY HÔM NAY và dữ liệu khớp ngày hôm nay!
+      if (isViewingToday && !isPerfDateMismatch) {
+        const pushKey = `${vnNowKey}|${bk.id}`;
+        if (!global._kv2BkWrongRoutePushSentSet.has(pushKey)) {
+          global._kv2BkWrongRoutePushSentSet.add(pushKey);
+          if (global._kv2BkWrongRoutePushSentSet.size > 200) global._kv2BkWrongRoutePushSentSet.clear();
+          guiThongBaoPushHaiChieu('ADMINS', '', {
+            title: `🚨 BK QUÉT SAI TUYẾN ${wrongPct}% (${targetDDMM}): ${alertObj.name}`,
+            body: `Được xếp: ${bk.routes.join(', ')} • Quét sai ${wrongOrders.length}/${scannedOrders.length} đơn (${topActual})`,
+            url: '/'
+          });
+        }
       }
     }
   });
@@ -11115,7 +11270,14 @@ async function computeOpsAnomaliesData(force = false) {
   const cbLive = perf?.canhBaoVanHanh || {};
   const payload = {
     success: true,
-    todayDDMM,
+    todayDDMM: targetDDMM,
+    realTodayDDMM: todayDDMM,
+    targetDDMM,
+    targetIso,
+    isViewingToday,
+    perfDataDateDDMM: perfDataDateDDMM || todayDDMM,
+    isPerfDateMismatch,
+    mismatchMessage,
     nowVNTime,
     goldenWindow,
     perfLoaded: Boolean(perf),
@@ -11127,18 +11289,21 @@ async function computeOpsAnomaliesData(force = false) {
       bkNoScanCount: bkAssignedNoScan.length,
       bkNoScanLateCount: bkAssignedNoScan.filter(x => x.isPastThreshold).length,
       bkWrongRouteCount: bkWrongRouteAlerts.length,
-      banNgoaiKho: cbLive.ngoaiKho?.tongDon ?? (perf?.tongToanTram?.banNgoaiKho || 0),
-      quetCheoKV: cbLive.khacKhuVuc?.tongDon ?? (perf?.tongToanTram?.quetCheoKV || 0),
-      onHoldRatCao: cbLive.onHoldNhieu?.soRatCao || 0
+      banNgoaiKho: isPerfDateMismatch ? 0 : (cbLive.ngoaiKho?.tongDon ?? (perf?.tongToanTram?.banNgoaiKho || 0)),
+      quetCheoKV: isPerfDateMismatch ? 0 : (cbLive.khacKhuVuc?.tongDon ?? (perf?.tongToanTram?.quetCheoKV || 0)),
+      onHoldRatCao: isPerfDateMismatch ? 0 : (cbLive.onHoldNhieu?.soRatCao || 0)
     }
   };
-  cachedOpsAnomalies = { ts: Date.now(), data: payload };
+  if (isViewingToday) {
+    cachedOpsAnomalies = { ts: Date.now(), data: payload, targetDDMM };
+  }
   return payload;
 }
 
 app.get('/api/ops-anomalies', requireStaff, async (req, res) => {
   try {
-    const data = await computeOpsAnomaliesData(req.query.force === '1');
+    const reqDate = String(req.query.date || '').trim();
+    const data = await computeOpsAnomaliesData(req.query.force === '1', reqDate);
     res.json(data);
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
@@ -19449,26 +19614,27 @@ async function buildLiveOpsActionQueue(districtFilter = [], force = false) {
       id: `BK_WRONG_${a.id}`,
       category: 'BK_WRONG_ROUTE',
       severity: 'CRITICAL',
-      badge: '🚨 BK sai tuyến >85%',
+      badge: `🚨 BK sai tuyến >85% (${a.scanDateDDMM || ''})`,
       district: q || a.quanGiao || 'KV2',
       ca: normCaLabel(a.ca, rd),
-      title: `${a.name} (${a.id}) quét sai ${a.wrongPct}% (${a.wrongCount}/${a.totalOrders} đơn)`,
-      detail: `Xếp tuyến: ${a.assignedRoutesText || '—'} → Đang quét: ${a.scannedWardsText || '—'}`,
+      title: `${a.name} (${a.id}) quét sai ${a.wrongPct}% (${a.wrongCount}/${a.totalScanned || a.totalOrders || 0} đơn)`,
+      detail: `Xếp tuyến: ${(a.assignedRoutes || []).join(', ') || a.assignedRoutesText || '—'} → Đang quét: ${a.actualAreasSummary || a.scannedWardsText || '—'}`,
       actionType: 'OPEN_ANOMALIES',
       actionLabel: 'Mở Đối soát BK'
     });
   });
 
-    // (B) Phân tách rõ:
+    // (B) Phân tách rõ (VÀ CHẶN ĐƠN NGÀY CŨ KHI QUA 00:00 CHƯA CÓ ĐƠN NGÀY MỚI!):
     // - NGOAI_KHO_SPX: Quét ngoài kho đã chốt SPX (không có LMHub_Delivery_transfer)
     // - NGOAI_KHO_LIVE: Nghi vấn quét ngoài kho sau 13h45 (COT1) / sau 17h45 (COT2) chưa chốt SPX
     // - TRE_COT1: Quét trễ COT 1 trong khung 13h30–13h45 (ở lại kho trễ)
     // - TRE_COT2: Quét trễ COT 2 trong khung 17h30–17h45 (ở lại kho trễ)
     const perf = lastValidPerformanceResponse || {};
-    const nkLive = ((perf.canhBaoVanHanh?.ngoaiKho?.allList && perf.canhBaoVanHanh.ngoaiKho.allList.length)
+    const isPerfStaleDay = Boolean(perf.isStalePrevDayData);
+    const nkLive = isPerfStaleDay ? [] : (((perf.canhBaoVanHanh?.ngoaiKho?.allList && perf.canhBaoVanHanh.ngoaiKho.allList.length)
       ? perf.canhBaoVanHanh.ngoaiKho.allList
-      : (perf.canhBaoVanHanh?.ngoaiKho?.top20List || []));
-    const tcLive = perf.canhBaoVanHanh?.treCot?.list || [];
+      : (perf.canhBaoVanHanh?.ngoaiKho?.top20List || [])));
+    const tcLive = isPerfStaleDay ? [] : (perf.canhBaoVanHanh?.treCot?.list || []);
     const openNkIssueIds = new Set();
     (issues || []).forEach(it => {
       if (it.status === 'Đã xử lý xong' || it.status === 'Bỏ qua / Hợp lệ') return;
