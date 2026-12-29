@@ -145,14 +145,23 @@
     } else if (actionType === 'OPEN_ISSUES') {
       if (typeof window.moModalXuLyIssueRider === 'function') window.moModalXuLyIssueRider();
     } else if (actionType === 'OPEN_ANOMALIES') {
-      if (typeof window.chuyenTab === 'function') window.chuyenTab('performance');
-      setTimeout(() => { if (typeof window.chonTabCanhBaoPerf === 'function') window.chonTabCanhBaoPerf('ANOMALIES'); }, 450);
+      if (typeof window.moMucPerformanceTuSidebar === 'function') window.moMucPerformanceTuSidebar('ANOMALIES');
+      else {
+        if (typeof window.chuyenTab === 'function') window.chuyenTab('performance');
+        setTimeout(() => { if (typeof window.chonTabCanhBaoPerf === 'function') window.chonTabCanhBaoPerf('ANOMALIES'); }, 450);
+      }
     } else if (actionType === 'OPEN_PERF_NGOAI_KHO') {
-      if (typeof window.chuyenTab === 'function') window.chuyenTab('performance');
-      setTimeout(() => { if (typeof window.chonTabCanhBaoPerf === 'function') window.chonTabCanhBaoPerf('NGOAI_KHO'); }, 450);
+      if (typeof window.moMucPerformanceTuSidebar === 'function') window.moMucPerformanceTuSidebar('NGOAI_KHO');
+      else {
+        if (typeof window.chuyenTab === 'function') window.chuyenTab('performance');
+        setTimeout(() => { if (typeof window.chonTabCanhBaoPerf === 'function') window.chonTabCanhBaoPerf('NGOAI_KHO'); }, 450);
+      }
     } else if (actionType === 'OPEN_PERF_TRE_COT') {
-      if (typeof window.chuyenTab === 'function') window.chuyenTab('performance');
-      setTimeout(() => { if (typeof window.chonTabCanhBaoPerf === 'function') window.chonTabCanhBaoPerf('TRE_COT'); }, 450);
+      if (typeof window.moMucPerformanceTuSidebar === 'function') window.moMucPerformanceTuSidebar('TRE_COT');
+      else {
+        if (typeof window.chuyenTab === 'function') window.chuyenTab('performance');
+        setTimeout(() => { if (typeof window.chonTabCanhBaoPerf === 'function') window.chonTabCanhBaoPerf('TRE_COT'); }, 450);
+      }
     }
   };
 

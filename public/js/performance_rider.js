@@ -266,52 +266,59 @@ function khoiTaoGiaoDienPerformanceDOM() {
       .scr-pill-bad  { background: #fee2e2; color: #dc2626; font-weight: 700; padding: 2px 8px; border-radius: 999px; font-size: 0.73rem; }
     </style>
 
-    <!-- THANH CHUYỂN 3 CHẾ ĐỘ PERFORMANCE + QUẢN LÝ PHƯỜNG PICK -->
-    <div id="perfModeSwitcherBar" class="canvas-pill-bar shadow-sm mb-3">
-      <div class="d-flex flex-wrap align-items-center gap-2">
-        <button type="button" class="canvas-pill-btn active" id="btnPerfModeToday" onclick="window.switchPerfMainMode('TODAY')">
-          <i class="bi bi-speedometer2 me-1"></i>Performance Today (Live)
-        </button>
-        <button type="button" class="canvas-pill-btn" id="btnPerfModeHistory" onclick="window.switchPerfMainMode('HISTORY')">
-          <i class="bi bi-graph-up-arrow me-1"></i>Hiệu suất (Tháng / Tuần / Ngày)
-        </button>
-        <button type="button" class="canvas-pill-btn" id="btnPerfModeKpiMonth" onclick="window.switchPerfMainMode('KPI_MONTH')">
-          <i class="bi bi-award-fill text-warning me-1"></i>Báo cáo KPI &amp; Vi phạm Tháng
-        </button>
-        <button type="button" class="canvas-pill-btn" id="btnPerfModeViPhamHist" onclick="window.switchPerfMainMode('VI_PHAM_HIST')">
-          <i class="bi bi-archive-fill text-danger me-1"></i>Lịch sử Vi phạm (Lưu Sheet)
-        </button>
-      </div>
-      <div class="d-flex flex-wrap align-items-center gap-2">
-        <button type="button" class="btn btn-sm btn-outline-warning text-dark fw-semibold py-1 px-3 d-inline-flex align-items-center gap-2" style="background:#fffbeb; border-color:#fde68a;" onclick="moModalPhanPhuongPick()">
-          <i class="bi bi-box-seam-fill text-warning"></i>
-          <span>Phường Lấy Hàng (BK):</span>
-          <span id="lblCountChuaCoPick" class="fw-bold">Đang đếm...</span>
+    <!-- THANH CHỌN TAB SIÊU GỌN CHỈ HIỆN TRÊN MOBILE (PC/LAPTOP ĐÃ CÓ SIDEBAR TRÁI RIÊNG TỪNG TAB — KHÔNG LẶP LẠI) -->
+    <div id="perfModeSwitcherBar" class="d-md-none bg-white border rounded-3 shadow-sm p-2 mb-2">
+      <div class="d-flex align-items-center gap-2">
+        <div class="flex-grow-1">
+          <select id="selPerfMobileTabSwitch" class="form-select form-select-sm fw-bold border-primary" onchange="window.switchPerfMainMode(this.value)">
+            <optgroup label="📊 Performance &amp; Báo Cáo">
+              <option value="TODAY">📊 Performance Live (COT 1 &amp; 2)</option>
+              <option value="HISTORY">📈 Hiệu suất (Tháng / Tuần / Ngày)</option>
+              <option value="KPI_MONTH">🏆 Báo cáo KPI &amp; Vi phạm Tháng</option>
+              <option value="VI_PHAM_HIST">🗄️ Lịch sử Vi phạm (Lưu Sheet)</option>
+            </optgroup>
+            <optgroup label="⚠️ Cảnh Báo Quét Live (Tab Riêng)">
+              <option value="NGOAI_KHO">🚨 Quét ngoài kho (&gt;13h45 / &gt;17h45)</option>
+              <option value="TRE_COT">⏰ Quét trễ COT (13h30–13h45 / 17h30–17h45)</option>
+              <option value="ON_HOLD">⏸️ Tổng đơn OH nhiều</option>
+              <option value="KHAC_KV">🚨 Rider khác khu vực</option>
+              <option value="ANOMALIES">🔍 Đối soát OFF / BK</option>
+            </optgroup>
+          </select>
+        </div>
+        <button type="button" class="btn btn-sm btn-outline-warning text-dark fw-bold py-1 px-2 flex-shrink-0" style="background:#fffbeb; border-color:#fde68a; font-size:11.5px;" onclick="moModalPhanPhuongPick()" title="Quản lý Phường Lấy Hàng (BK)">
+          <i class="bi bi-box-seam-fill text-warning me-1"></i>Phường BK
         </button>
       </div>
     </div>
 
     <!-- ========================================================================= -->
-    <!-- CHẾ ĐỘ 1: PERFORMANCE TODAY (LIVE)                                        -->
+    <!-- CHẾ ĐỘ 1: PERFORMANCE TODAY (LIVE) — SẠCH BONG, FULL CHIỀU CAO CHO 2 CA  -->
     <!-- ========================================================================= -->
     <div id="vungPerfModeToday">
       <div class="sync-bar shadow-sm mb-2 d-flex flex-wrap justify-content-between align-items-center gap-2">
         <div class="d-flex align-items-center flex-wrap gap-2">
-          <span class="badge bg-primary py-1 px-2"><i class="bi bi-speedometer2 me-1"></i>PERFORMANCE TODAY</span>
+          <span class="badge bg-primary py-1 px-2"><i class="bi bi-speedometer2 me-1"></i>PERFORMANCE LIVE (COT 1 &amp; 2)</span>
           <span class="text-muted small">Nạp lúc: <strong class="text-primary font-monospace" id="perfLastUpdateTime">—</strong></span>
-          <span class="text-secondary small d-none d-sm-inline">(Nhấn vào Rider hoặc số đơn để xem mã đơn)</span>
+          <span class="small text-muted d-none d-xl-inline" id="perfRateInlineSummary">Hoàn thành: <b>0.0%</b></span>
         </div>
         <div class="d-flex align-items-center gap-2 flex-wrap">
+          <button type="button" class="btn btn-sm btn-outline-warning text-dark fw-semibold py-1 px-2 d-none d-md-inline-flex align-items-center gap-1" style="background:#fffbeb; border-color:#fde68a; font-size:11.5px;" onclick="moModalPhanPhuongPick()" title="Mở bảng phân Phường Lấy Hàng (BK)">
+            <i class="bi bi-box-seam-fill text-warning"></i>
+            <span>Phường BK:</span>
+            <span id="lblCountChuaCoPick" class="fw-bold">Đang đếm...</span>
+          </button>
           <button type="button" class="btn btn-sm btn-outline-secondary bg-white fw-semibold py-1 px-2" id="btnTogglePerfKpiBlock" onclick="window.toggleThuGonVungKpiPerf()" title="Thu gọn / Mở rộng 6 thẻ KPI phía trên để bảng Rider rộng rãi hơn">
             <i class="bi bi-chevron-up me-1"></i>Gọn thẻ KPI
           </button>
           <button type="button" class="btn btn-sm btn-primary fw-semibold py-1 px-3 shadow-sm" id="btnRefreshPerf" onclick="window.loadPerformanceData(true)">
             <i class="bi bi-arrow-repeat me-1"></i> Cập nhật ngay
           </button>
+          <button type="button" class="kv2-help-btn" style="background:#e2e8f0; color:#0f172a; border-color:#cbd5e1;" onclick="window.kiemTraHuongDanMucFte && window.kiemTraHuongDanMucFte('performance', true)" title="Xem hướng dẫn Performance Live">?</button>
         </div>
       </div>
 
-      <!-- 6 THẺ KPI TỔNG QUAN PERFORMANCE TOÀN TRẠM & CẢNH BÁO LIVE -->
+      <!-- 6 THẺ KPI TỔNG QUAN (NHẤN VÀO THẺ CẢNH BÁO SẼ MỞ THẲNG TAB RIÊNG TƯƠNG ỨNG!) -->
       <div id="perfKpiCardsRowWrap" class="row row-cols-2 row-cols-md-3 row-cols-xl-6 g-2 mb-2">
         <div class="col">
           <div class="sheet-kpi-card sheet-kpi-q2" onclick="window.xemChiTietDonPerformance('ALL', 'TẤT CẢ RIDER KV2', 'ALL')">
@@ -335,64 +342,25 @@ function khoiTaoGiaoDienPerformanceDOM() {
           </div>
         </div>
         <div class="col">
-          <div class="sheet-kpi-card sheet-kpi-total" onclick="window.nhayDenCanhBaoPerf('ON_HOLD')">
-            <div class="sheet-kpi-title"><span>⏸️ ON-HOLD NHIỀU</span> <i class="bi bi-exclamation-octagon-fill text-danger"></i></div>
+          <div class="sheet-kpi-card sheet-kpi-total" onclick="window.nhayDenCanhBaoPerf('ON_HOLD')" title="Nhấn để mở tab riêng: Tổng đơn OH nhiều">
+            <div class="sheet-kpi-title"><span>⏸️ ON-HOLD NHIỀU</span> <i class="bi bi-box-arrow-up-right text-danger"></i></div>
             <div class="sheet-kpi-val text-danger" id="perfKpiOnHold">0</div>
             <div class="sheet-kpi-sub" id="perfSubOnHold">0.0% • 0 RD vi phạm</div>
           </div>
         </div>
         <div class="col">
-          <div class="sheet-kpi-card perf-kpi-warn-amber" id="cardKpiPerfNgoaiKho" onclick="window.nhayDenCanhBaoPerf('NGOAI_KHO')">
-            <div class="sheet-kpi-title text-warning-emphasis"><span>🚨 QUÉT NGOÀI KHO</span> <i class="bi bi-clock-history"></i></div>
+          <div class="sheet-kpi-card perf-kpi-warn-amber" id="cardKpiPerfNgoaiKho" onclick="window.nhayDenCanhBaoPerf('NGOAI_KHO')" title="Nhấn để mở tab riêng: Quét ngoài kho (>13h45 / >17h45)">
+            <div class="sheet-kpi-title text-warning-emphasis"><span>🚨 QUÉT NGOÀI KHO</span> <i class="bi bi-box-arrow-up-right"></i></div>
             <div class="sheet-kpi-val" style="color:#d97706;" id="perfKpiNgoaiKho">0</div>
             <div class="sheet-kpi-sub" id="perfSubNgoaiKho">C1 &gt;13h45 • C2 &gt;17h45</div>
           </div>
         </div>
         <div class="col">
-          <div class="sheet-kpi-card perf-kpi-warn-ok" id="cardKpiPerfKhacKv" onclick="window.nhayDenCanhBaoPerf('KHAC_KV')">
-            <div class="sheet-kpi-title"><span>🚨 KHÁC KHU VỰC</span> <i class="bi bi-shield-exclamation"></i></div>
+          <div class="sheet-kpi-card perf-kpi-warn-ok" id="cardKpiPerfKhacKv" onclick="window.nhayDenCanhBaoPerf('KHAC_KV')" title="Nhấn để mở tab riêng: Rider khác khu vực">
+            <div class="sheet-kpi-title"><span>🚨 KHÁC KHU VỰC</span> <i class="bi bi-box-arrow-up-right"></i></div>
             <div class="sheet-kpi-val" id="perfKpiKhacKv">0</div>
             <div class="sheet-kpi-sub" id="perfSubKhacKv">0 Rider ngoài KV2</div>
           </div>
-        </div>
-      </div>
-
-      <!-- TRUNG TÂM CẢNH BÁO VẬN HÀNH LIVE: QUÉT NGOÀI KHO / RIDER KHÁC KV / ON-HOLD NHIỀU -->
-      <div class="perf-alert-card shadow-sm mb-2" id="perfAlertCenterCard">
-        <div class="px-3 py-2 bg-white border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2">
-          <div class="d-flex flex-wrap align-items-center gap-1" id="perfWarnTabsBar">
-            <span class="fw-bold text-dark small me-1"><i class="bi bi-broadcast text-danger me-1"></i>CẢNH BÁO LIVE:</span>
-            <button type="button" class="kv2-chip chip-red is-active" id="chipPerfWarnNgoaiKho" onclick="window.chonTabCanhBaoPerf('NGOAI_KHO')">
-              🚨 Quét ngoài kho (&gt;13h45 / &gt;17h45) <span class="badge bg-danger text-white ms-1" id="badgePerfWarnNk">0</span>
-            </button>
-            <button type="button" class="kv2-chip chip-amber" id="chipPerfWarnTreCot" onclick="window.chonTabCanhBaoPerf('TRE_COT')">
-              ⏰ Quét trễ COT (13h30–13h45 / 17h30–17h45) <span class="badge bg-warning text-dark ms-1" id="badgePerfWarnTc">0</span>
-            </button>
-            <button type="button" class="kv2-chip chip-red" id="chipPerfWarnKhacKv" onclick="window.chonTabCanhBaoPerf('KHAC_KV')">
-              🚨 Rider khác khu vực <span class="badge bg-secondary ms-1" id="badgePerfWarnKv">0</span>
-            </button>
-            <button type="button" class="kv2-chip chip-red" id="chipPerfWarnOnHold" onclick="window.chonTabCanhBaoPerf('ON_HOLD')">
-              ⏸️ Tổng đơn OH nhiều <span class="badge bg-danger ms-1" id="badgePerfWarnOh">0</span>
-            </button>
-            <button type="button" class="kv2-chip chip-blue" id="chipPerfWarnAnomalies" onclick="window.chonTabCanhBaoPerf('ANOMALIES')">
-              🔍 Đối soát OFF / BK <span class="badge bg-secondary ms-1" id="badgePerfWarnAnom">0</span>
-            </button>
-          </div>
-          <div class="d-flex align-items-center gap-2">
-            <span class="small text-muted d-none d-lg-inline" id="perfRateInlineSummary">Hoàn thành: <b>0.0%</b></span>
-            <button type="button" class="btn btn-xs btn-success fw-bold py-0 px-2" style="font-size:0.74rem;" id="btnSaveViPhamLiveQuick" onclick="window.chotLuuViPhamHomNayLenSheet()" title="Lưu cố định toàn bộ danh sách vi phạm hôm nay vào Sheet DATA LƯU BÁO CÁO (tự động lưu 14h00 / 18h30 / 22h45)">
-              <i class="bi bi-cloud-arrow-up-fill me-1"></i>Lưu Sheet
-            </button>
-            <button type="button" class="btn btn-xs btn-dark fw-bold py-0 px-2" style="font-size:0.74rem;" onclick="window.copyCanhBaoPerfZalo()" title="Sao chép danh sách nhắc nhở chuẩn format gửi thẳng Group Zalo">
-              <i class="bi bi-clipboard-check me-1"></i>Copy nhắc Zalo
-            </button>
-            <button type="button" class="btn btn-xs btn-outline-secondary fw-semibold py-0 px-2" style="font-size:0.74rem;" id="btnTogglePerfWarnPanel" onclick="window.toggleThuGonCanhBaoPerf()">
-              <i class="bi bi-chevron-up me-1"></i>Thu gọn
-            </button>
-          </div>
-        </div>
-        <div id="perfAlertPanelBody" class="p-2 bg-light">
-          <div class="text-center py-3 text-muted small">Đang nạp bảng cảnh báo vận hành...</div>
         </div>
       </div>
 
@@ -434,7 +402,7 @@ function khoiTaoGiaoDienPerformanceDOM() {
         </div>
       </div>
 
-      <!-- 2 BẢNG SONG SONG CA SÁNG & CA CHIỀU -->
+      <!-- 2 BẢNG SONG SONG CA SÁNG & CA CHIỀU (FULL MÀN HÌNH, KHÔNG CÒN HỘP CẢNH BÁO ĐÈ LÊN TRÊN) -->
       <div class="row g-2" id="rowHaiBangPerformance">
         <div class="col-12 col-xl-6" id="colPerfCot1">
           <div class="card shadow-sm border-0 h-100 overflow-hidden">
@@ -442,7 +410,7 @@ function khoiTaoGiaoDienPerformanceDOM() {
               <span><i class="bi bi-sun-fill text-warning me-1"></i>CA SÁNG (COT 1)</span>
               <span class="badge bg-primary fw-bold" id="badgeCountRdCot1">0 Rider</span>
             </div>
-            <div class="table-responsive" style="max-height: 680px;">
+            <div class="table-responsive" style="max-height: calc(100vh - 295px); min-height: 460px;">
               <table class="table table-hover table-sm perf-sheet-table align-middle mb-0 text-center">
                 <thead class="sticky-top">
                   <tr>
@@ -470,7 +438,7 @@ function khoiTaoGiaoDienPerformanceDOM() {
               <span><i class="bi bi-moon-stars-fill text-warning me-1"></i>CA CHIỀU (COT 2)</span>
               <span class="badge bg-warning text-dark fw-bold" id="badgeCountRdCot2">0 Rider</span>
             </div>
-            <div class="table-responsive" style="max-height: 680px;">
+            <div class="table-responsive" style="max-height: calc(100vh - 295px); min-height: 460px;">
               <table class="table table-hover table-sm perf-sheet-table align-middle mb-0 text-center">
                 <thead class="sticky-top">
                   <tr>
@@ -490,6 +458,41 @@ function khoiTaoGiaoDienPerformanceDOM() {
               </table>
             </div>
           </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ========================================================================= -->
+    <!-- CHẾ ĐỘ CẢNH BÁO LIVE CHUYÊN BIỆT (5 TAB RIÊNG ĐỘC LẬP — FULL MÀN HÌNH)   -->
+    <!-- ========================================================================= -->
+    <div id="vungPerfModeDedicatedWarn" style="display: none;">
+      <div class="card border-0 shadow-sm mb-2 overflow-hidden">
+        <div class="px-3 py-2 bg-white border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2">
+          <div class="d-flex flex-wrap align-items-center gap-2" style="min-width:0;">
+            <button type="button" class="btn btn-sm btn-outline-secondary bg-white fw-bold py-1 px-2" onclick="window.moMucPerformanceTuSidebar ? window.moMucPerformanceTuSidebar('TODAY') : window.switchPerfMainMode('TODAY')" title="Quay về bảng Performance Live (COT 1 &amp; COT 2)">
+              <i class="bi bi-arrow-left me-1"></i>Về Live
+            </button>
+            <span class="badge bg-danger py-1 px-2" id="perfDedWarnBadge" style="font-size:0.78rem;">🚨 QUÉT NGOÀI KHO</span>
+            <div style="min-width:0;">
+              <div class="fw-bold text-dark" id="perfDedWarnTitle" style="font-size:0.94rem; line-height:1.2;">Quét hàng ngoài kho (&gt;13h45 COT 1 / &gt;17h45 COT 2)</div>
+              <div class="text-muted" id="perfDedWarnDesc" style="font-size:0.73rem;">Nạp lúc: <span id="perfDedWarnLastUpdate" class="font-monospace fw-bold text-primary">—</span> • <span id="perfDedWarnSubText">Tách riêng khỏi Performance Live để soi &amp; xử lý tập trung</span></div>
+            </div>
+          </div>
+          <div class="d-flex flex-wrap align-items-center gap-1">
+            <button type="button" class="btn btn-sm btn-success fw-bold py-1 px-2" id="btnSaveViPhamLiveQuick" onclick="window.chotLuuViPhamHomNayLenSheet()" title="Lưu cố định danh sách vi phạm hôm nay vào Sheet DATA LƯU BÁO CÁO">
+              <i class="bi bi-cloud-arrow-up-fill me-1"></i>Lưu Sheet
+            </button>
+            <button type="button" class="btn btn-sm btn-dark fw-bold py-1 px-2" onclick="window.copyCanhBaoPerfZalo()" title="Sao chép danh sách chuẩn format dán thẳng Group Zalo">
+              <i class="bi bi-clipboard-check me-1"></i>Copy nhắc Zalo
+            </button>
+            <button type="button" class="btn btn-sm btn-primary fw-bold py-1 px-2" id="btnRefreshPerfDed" onclick="window.loadPerformanceData(true)" title="Cập nhật dữ liệu Live mới nhất">
+              <i class="bi bi-arrow-repeat me-1"></i>Cập nhật
+            </button>
+            <button type="button" class="kv2-help-btn" style="background:#e2e8f0; color:#0f172a; border-color:#cbd5e1;" onclick="window.moHuongDanTabCanhBaoPerfHienTai()" title="Xem hướng dẫn chi tiết mục này">?</button>
+          </div>
+        </div>
+        <div id="perfAlertPanelBody" class="p-2 p-md-3 bg-light">
+          <div class="text-center py-4 text-muted small">Đang nạp dữ liệu cảnh báo vận hành...</div>
         </div>
       </div>
     </div>
@@ -905,37 +908,116 @@ function khoiTaoGiaoDienPerformanceDOM() {
   }
 }
 
-// CHUYỂN GIỮA PERFORMANCE TODAY (LIVE), LỊCH SỬ HIỆU SUẤT VÀ BÁO CÁO KPI THÁNG
+const PERF_WARN_DEDICATED_META = {
+  NGOAI_KHO: {
+    badge: '🚨 QUÉT NGOÀI KHO',
+    badgeCls: 'badge bg-danger py-1 px-2',
+    title: 'Quét hàng ngoài kho (>13h45 COT 1 • >17h45 COT 2)',
+    sub: 'Đã tách riêng Rider ở kho trễ • Bấm Chốt Ngoài Kho để đối soát log LMHub_Delivery_transfer trên SPX',
+    guideKey: 'perfNgoaiKho'
+  },
+  TRE_COT: {
+    badge: '⏰ QUÉT TRỄ COT',
+    badgeCls: 'badge bg-warning text-dark py-1 px-2',
+    title: 'Quét trễ COT — Rider ở lại kho trễ (13h30–13h45 / 17h30–17h45)',
+    sub: 'Phân biệt rõ với Quét ngoài kho • Xuất Excel hoặc xem chi tiết từng mã đơn trễ COT',
+    guideKey: 'perfTreCot'
+  },
+  ON_HOLD: {
+    badge: '⏸️ TỔNG ĐƠN OH NHIỀU',
+    badgeCls: 'badge bg-danger py-1 px-2',
+    title: 'Danh sách Rider có tổng đơn On-Hold (OH) cao hôm nay',
+    sub: 'Lọc theo mức độ Rất cao / Cao / Trung bình • Bấm vào dòng Rider để xem từng mã đơn OH',
+    guideKey: 'perfOnHold'
+  },
+  KHAC_KV: {
+    badge: '🚨 RIDER KHÁC KHU VỰC',
+    badgeCls: 'badge bg-danger py-1 px-2',
+    title: 'Đối soát Rider khu vực khác quét chéo hàng KV2',
+    sub: 'Tự động đối chiếu với danh sách nhân sự TỔNG QUAN RD KV2',
+    guideKey: 'perfKhacKv'
+  },
+  ANOMALIES: {
+    badge: '🔍 ĐỐI SOÁT OFF / BK',
+    badgeCls: 'badge bg-primary py-1 px-2',
+    title: 'Đối soát bất thường: OFF sai lịch • BK chưa quét • BK sai tuyến >85%',
+    sub: 'Đối chiếu chéo Lịch OFF hôm nay, Bảng xếp Backup Deli và Performance Live',
+    guideKey: 'perfAnomalies'
+  }
+};
+
+window.moHuongDanTabCanhBaoPerfHienTai = function() {
+  const meta = PERF_WARN_DEDICATED_META[currentPerfWarnTab] || PERF_WARN_DEDICATED_META.NGOAI_KHO;
+  if (typeof window.kiemTraHuongDanMucFte === 'function') {
+    window.kiemTraHuongDanMucFte(meta.guideKey || 'performance', true);
+  }
+};
+
+// CHUYỂN GIỮA 9 TAB ĐỘC LẬP: PERFORMANCE LIVE, 5 TAB CẢNH BÁO LIVE RIÊNG, HIỆU SUẤT, KPI THÁNG & LỊCH SỬ VI PHẠM
 window.switchPerfMainMode = function(mode) {
   khoiTaoGiaoDienPerformanceDOM();
-  currentPerfMainMode = mode;
+  const targetMode = mode || 'TODAY';
+  const isWarnMode = Object.prototype.hasOwnProperty.call(PERF_WARN_DEDICATED_META, targetMode);
+  currentPerfMainMode = targetMode;
+  window._activePerfSubMode = targetMode;
 
   const vToday = document.getElementById('vungPerfModeToday');
+  const vDedWarn = document.getElementById('vungPerfModeDedicatedWarn');
   const vHist = document.getElementById('vungPerfModeHistory');
   const vKpi = document.getElementById('vungPerfModeKpiMonth');
   const vVp = document.getElementById('vungPerfModeViPhamHist');
-  const bToday = document.getElementById('btnPerfModeToday');
-  const bHist = document.getElementById('btnPerfModeHistory');
-  const bKpi = document.getElementById('btnPerfModeKpiMonth');
-  const bVp = document.getElementById('btnPerfModeViPhamHist');
 
-  if (vToday) vToday.style.display = mode === 'TODAY' ? 'block' : 'none';
-  if (vHist) vHist.style.display = mode === 'HISTORY' ? 'block' : 'none';
-  if (vKpi) vKpi.style.display = mode === 'KPI_MONTH' ? 'block' : 'none';
-  if (vVp) vVp.style.display = mode === 'VI_PHAM_HIST' ? 'block' : 'none';
-  if (bToday) bToday.classList.toggle('active', mode === 'TODAY');
-  if (bHist) bHist.classList.toggle('active', mode === 'HISTORY');
-  if (bKpi) bKpi.classList.toggle('active', mode === 'KPI_MONTH');
-  if (bVp) bVp.classList.toggle('active', mode === 'VI_PHAM_HIST');
-  ['HISTORY', 'KPI_MONTH', 'VI_PHAM_HIST'].forEach(k => {
-    document.getElementById(`sbPerfSub_${k}`)?.classList.toggle('is-sub-active', mode === k);
+  if (vToday) vToday.style.display = targetMode === 'TODAY' ? 'block' : 'none';
+  if (vDedWarn) vDedWarn.style.display = isWarnMode ? 'block' : 'none';
+  if (vHist) vHist.style.display = targetMode === 'HISTORY' ? 'block' : 'none';
+  if (vKpi) vKpi.style.display = targetMode === 'KPI_MONTH' ? 'block' : 'none';
+  if (vVp) vVp.style.display = targetMode === 'VI_PHAM_HIST' ? 'block' : 'none';
+
+  // Đồng bộ dropdown chọn tab trên Mobile
+  const selMob = document.getElementById('selPerfMobileTabSwitch');
+  if (selMob && selMob.value !== targetMode) selMob.value = targetMode;
+
+  // Đồng bộ trạng thái active rõ ràng trên Sidebar trái (2 nhóm: Performance & KPI + Cảnh Báo Quét Live)
+  const allSubKeys = ['HISTORY', 'KPI_MONTH', 'VI_PHAM_HIST', 'NGOAI_KHO', 'TRE_COT', 'ON_HOLD', 'KHAC_KV', 'ANOMALIES'];
+  allSubKeys.forEach(k => {
+    document.getElementById(`sbPerfSub_${k}`)?.classList.toggle('is-sub-active', targetMode === k);
   });
+  const btnPerf = document.getElementById('btn-performance');
+  if (btnPerf) {
+    btnPerf.classList.toggle('active', targetMode === 'TODAY');
+  }
+  if (typeof window.toggleSidebarAccGroup === 'function') {
+    window.toggleSidebarAccGroup(isWarnMode ? 'canhBaoPerf' : 'perf', true);
+  }
 
-  if (mode === 'HISTORY' && !globalPerfHistoryData) {
+  if (isWarnMode) {
+    currentPerfWarnTab = targetMode;
+    const meta = PERF_WARN_DEDICATED_META[targetMode];
+    const elBadge = document.getElementById('perfDedWarnBadge');
+    const elTitle = document.getElementById('perfDedWarnTitle');
+    const elSub = document.getElementById('perfDedWarnSubText');
+    const elUpd = document.getElementById('perfDedWarnLastUpdate');
+    if (elBadge) { elBadge.className = meta.badgeCls; elBadge.innerText = meta.badge; }
+    if (elTitle) elTitle.innerText = meta.title;
+    if (elSub) elSub.innerText = meta.sub;
+    if (elUpd && globalPerformanceData?.lastUpdate) elUpd.innerText = globalPerformanceData.lastUpdate;
+
+    if (!globalPerformanceData) {
+      window.loadPerformanceData(false);
+    } else {
+      window.renderBangCanhBaoPerfLive();
+    }
+    if (targetMode === 'ANOMALIES' && !globalOpsAnomaliesData) {
+      window.taiDuLieuDoiSoatBatThuongPerf(false);
+    }
+    if (typeof window.kiemTraHuongDanMucFte === 'function') {
+      setTimeout(() => window.kiemTraHuongDanMucFte(meta.guideKey, false), 220);
+    }
+  } else if (targetMode === 'HISTORY' && !globalPerfHistoryData) {
     window.loadPerformanceHistoryData(false);
-  } else if (mode === 'KPI_MONTH') {
+  } else if (targetMode === 'KPI_MONTH') {
     window.taiBaoCaoKpiThang(false, monthlyKpiFilter.month || '');
-  } else if (mode === 'VI_PHAM_HIST') {
+  } else if (targetMode === 'VI_PHAM_HIST') {
     window.taiLichSuViPhamTuSheet(false);
   }
 };
@@ -1586,9 +1668,14 @@ window.loadPerformanceData = async function(isManual = false) {
   }
 
   const btn = document.getElementById('btnRefreshPerf');
+  const btnDed = document.getElementById('btnRefreshPerfDed');
   if (btn && isManual) {
     btn.disabled = true;
     btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Đang nạp...';
+  }
+  if (btnDed && isManual) {
+    btnDed.disabled = true;
+    btnDed.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Đang nạp...';
   }
 
   if (!globalPerformanceData) {
@@ -1621,9 +1708,28 @@ window.loadPerformanceData = async function(isManual = false) {
       btn.disabled = false;
       btn.innerHTML = '<i class="bi bi-arrow-repeat me-1"></i> Cập nhật ngay';
     }
+    if (btnDed) {
+      btnDed.disabled = false;
+      btnDed.innerHTML = '<i class="bi bi-arrow-repeat me-1"></i>Cập nhật';
+    }
     if (typeof window.loadThongKeChuaCoPick === 'function') window.loadThongKeChuaCoPick();
   }
 };
+
+function capNhatBadgeCanhBaoPerfSidebar(nkDon, tcDon, ohRd, kvDon, anomCount) {
+  const setSbBadge = (id, val) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    const n = Number(val || 0);
+    if (n > 0) { el.innerText = String(n); el.classList.remove('d-none'); }
+    else { el.innerText = '0'; el.classList.add('d-none'); }
+  };
+  if (nkDon !== undefined) setSbBadge('sbBadgePerfNk', nkDon);
+  if (tcDon !== undefined) setSbBadge('sbBadgePerfTc', tcDon);
+  if (ohRd !== undefined) setSbBadge('sbBadgePerfOh', ohRd);
+  if (kvDon !== undefined) setSbBadge('sbBadgePerfKv', kvDon);
+  if (anomCount !== undefined) setSbBadge('sbBadgePerfAnom', anomCount);
+}
 
 window.capNhatGiaoDienPerformance = function() {
   khoiTaoGiaoDienPerformanceDOM();
@@ -1635,12 +1741,16 @@ window.capNhatGiaoDienPerformance = function() {
   const c2 = d.tongCaChieu || { riderCount: 0, rateStr: '0.0%' };
   const cb = d.canhBaoVanHanh || {
     ngoaiKho: { tongDon: t.banNgoaiKho || 0, tongDonCot1: 0, tongDonCot2: 0, soRider: 0, top20List: [], allList: [] },
+    treCot: { tongDon: t.treCotCount || 0, tongDonCot1: 0, tongDonCot2: 0, soRider: 0, list: [] },
     khacKhuVuc: { tongDon: t.quetCheoKV || 0, soRider: 0, list: [] },
     onHoldNhieu: { tongDon: t.onHold || 0, soRider: 0, soRatCao: 0, soCao: 0, list: [] }
   };
 
+  const updStr = d.lastUpdate || new Date().toLocaleTimeString('vi-VN');
   const elTime = document.getElementById('perfLastUpdateTime');
-  if (elTime) elTime.innerText = d.lastUpdate || new Date().toLocaleTimeString('vi-VN');
+  if (elTime) elTime.innerText = updStr;
+  const elTimeDed = document.getElementById('perfDedWarnLastUpdate');
+  if (elTimeDed) elTimeDed.innerText = updStr;
 
   const pct = (val) => t.assigned > 0 ? `${((val / t.assigned) * 100).toFixed(1)}%` : '0.0%';
 
@@ -1662,9 +1772,10 @@ window.capNhatGiaoDienPerformance = function() {
   if (document.getElementById('perfSubNgoaiKho')) {
     const c1Nk = cb.ngoaiKho?.tongDonCot1 || 0;
     const c2Nk = cb.ngoaiKho?.tongDonCot2 || 0;
-    document.getElementById('perfSubNgoaiKho').innerText = (c1Nk + c2Nk > 0)
-      ? `C1 >13h45: ${c1Nk} • C2 >17h45: ${c2Nk}${tcDon > 0 ? ` • Trễ COT: ${tcDon}` : ''}`
-      : `C1 >13h45 • C2 >17h45${tcDon > 0 ? ` • Trễ COT: ${tcDon}` : ''}`;
+    const baseTxt = (c1Nk + c2Nk > 0) ? `C1 >13h45: ${c1Nk} • C2 >17h45: ${c2Nk}` : 'C1 >13h45 • C2 >17h45';
+    document.getElementById('perfSubNgoaiKho').innerHTML = tcDon > 0
+      ? `${baseTxt} • <span class="text-primary fw-bold text-decoration-underline" style="cursor:pointer;" onclick="event.stopPropagation(); window.nhayDenCanhBaoPerf('TRE_COT')" title="Mở tab riêng Quét trễ COT">Trễ COT: ${tcDon}</span>`
+      : baseTxt;
   }
 
   const kvDon = cb.khacKhuVuc?.tongDon ?? (t.quetCheoKV || 0);
@@ -1688,43 +1799,20 @@ window.capNhatGiaoDienPerformance = function() {
     elRateSum.innerHTML = `Hoàn thành: <b class="text-success">${t.rateStr || '0.0%'}</b> (Sáng <b>${c1.rateStr || '0.0%'}</b> • Chiều <b>${c2.rateStr || '0.0%'}</b>)`;
   }
 
-  if (document.getElementById('badgePerfWarnNk')) document.getElementById('badgePerfWarnNk').innerText = `${nkDon} đơn`;
-  if (document.getElementById('badgePerfWarnTc')) document.getElementById('badgePerfWarnTc').innerText = `${tcDon} đơn`;
-  if (document.getElementById('badgePerfWarnKv')) {
-    const bKv = document.getElementById('badgePerfWarnKv');
-    bKv.innerText = `${kvDon} đơn`;
-    bKv.className = `badge ms-1 ${kvDon > 0 ? 'bg-danger text-white' : 'bg-success text-white'}`;
-  }
-  if (document.getElementById('badgePerfWarnOh')) {
-    document.getElementById('badgePerfWarnOh').innerText = `${cb.onHoldNhieu?.tongDon || t.onHold || 0} • ${cb.onHoldNhieu?.soRider || 0} RD`;
-  }
+  // Đẩy số badge live trực tiếp lên Sidebar trái (Nhóm Cảnh Báo Quét Live)
+  capNhatBadgeCanhBaoPerfSidebar(nkDon, tcDon, cb.onHoldNhieu?.soRider || 0, kvDon, undefined);
 
   window.renderBangCanhBaoPerfLive();
   window.renderBangPerformanceHaiCa();
 };
 
 window.chonTabCanhBaoPerf = function(tabKey) {
-  currentPerfWarnTab = tabKey || 'NGOAI_KHO';
-  isPerfWarnPanelCollapsed = false;
-  const body = document.getElementById('perfAlertPanelBody');
-  if (body) body.style.display = 'block';
-  const btnCol = document.getElementById('btnTogglePerfWarnPanel');
-  if (btnCol) btnCol.innerHTML = '<i class="bi bi-chevron-up me-1"></i>Thu gọn';
-
-  document.getElementById('chipPerfWarnNgoaiKho')?.classList.toggle('is-active', currentPerfWarnTab === 'NGOAI_KHO');
-  document.getElementById('chipPerfWarnTreCot')?.classList.toggle('is-active', currentPerfWarnTab === 'TRE_COT');
-  document.getElementById('chipPerfWarnKhacKv')?.classList.toggle('is-active', currentPerfWarnTab === 'KHAC_KV');
-  document.getElementById('chipPerfWarnOnHold')?.classList.toggle('is-active', currentPerfWarnTab === 'ON_HOLD');
-  document.getElementById('chipPerfWarnAnomalies')?.classList.toggle('is-active', currentPerfWarnTab === 'ANOMALIES');
-  if (currentPerfWarnTab === 'ANOMALIES' && !globalOpsAnomaliesData) {
-    window.taiDuLieuDoiSoatBatThuongPerf(false);
-  }
-  window.renderBangCanhBaoPerfLive();
+  window.switchPerfMainMode(tabKey || 'NGOAI_KHO');
 };
 
 window.nhayDenCanhBaoPerf = function(tabKey) {
-  window.chonTabCanhBaoPerf(tabKey);
-  document.getElementById('perfAlertCenterCard')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  window.switchPerfMainMode(tabKey || 'NGOAI_KHO');
+  window.scrollTo({ top: 0, behavior: 'smooth' });
 };
 
 window.toggleThuGonCanhBaoPerf = function() {
@@ -1815,10 +1903,10 @@ window.renderBangCanhBaoPerfLive = function() {
       </div>`;
 
     if (rows.length === 0) {
-      html += `<div class="bg-white rounded-3 border p-3 text-center text-success fw-semibold small">✅ Không có Rider nào quét trễ COT (13h30–13h45 / 17h30–17h45) trong mục lọc này.</div>`;
+      html += `<div class="bg-white rounded-3 border p-4 text-center text-success fw-semibold small">✅ Không có Rider nào quét trễ COT (13h30–13h45 / 17h30–17h45) trong mục lọc này.</div>`;
     } else {
       html += `
-        <div class="table-responsive bg-white rounded-3 border" style="max-height: 330px;">
+        <div class="table-responsive bg-white rounded-3 border" style="max-height: calc(100vh - 280px); min-height: 420px;">
           <table class="table table-hover table-sm perf-alert-table align-middle mb-0 text-center">
             <thead class="sticky-top">
               <tr>
@@ -1898,10 +1986,10 @@ window.renderBangCanhBaoPerfLive = function() {
       </div>`;
 
     if (rows.length === 0) {
-      html += `<div class="bg-white rounded-3 border p-3 text-center text-success fw-semibold small">✅ Không có Rider nào quét ngoài kho (&gt;13h45 COT1 / &gt;17h45 COT2) trong mục lọc này.</div>`;
+      html += `<div class="bg-white rounded-3 border p-4 text-center text-success fw-semibold small">✅ Không có Rider nào quét ngoài kho (&gt;13h45 COT1 / &gt;17h45 COT2) trong mục lọc này.</div>`;
     } else {
       html += `
-        <div class="table-responsive bg-white rounded-3 border" style="max-height: 330px;">
+        <div class="table-responsive bg-white rounded-3 border" style="max-height: calc(100vh - 280px); min-height: 420px;">
           <table class="table table-hover table-sm perf-alert-table align-middle mb-0 text-center">
             <thead class="sticky-top">
               <tr>
@@ -1986,7 +2074,7 @@ window.renderBangCanhBaoPerfLive = function() {
           <i class="bi bi-search me-1"></i>Xem toàn bộ mã đơn quét chéo
         </button>
       </div>
-      <div class="table-responsive bg-white rounded-3 border border-danger-subtle" style="max-height: 290px;">
+      <div class="table-responsive bg-white rounded-3 border border-danger-subtle" style="max-height: calc(100vh - 280px); min-height: 400px;">
         <table class="table table-hover table-sm perf-alert-table align-middle mb-0 text-center">
           <thead class="sticky-top">
             <tr>
@@ -2093,7 +2181,7 @@ window.renderBangCanhBaoPerfLive = function() {
     if (offScan.length === 0) {
       html += `<div class="p-3 text-center text-success small fw-semibold">✅ Khớp sạch! Không có Rider nghỉ OFF nào phát sinh quét hàng hôm nay.</div>`;
     } else {
-      html += `<div class="table-responsive" style="max-height:240px;"><table class="table table-sm table-hover perf-alert-table align-middle mb-0 text-center">
+      html += `<div class="table-responsive" style="max-height: calc(100vh - 340px); min-height: 320px;"><table class="table table-sm table-hover perf-alert-table align-middle mb-0 text-center">
         <thead class="sticky-top"><tr><th class="text-start">Rider (ID)</th><th>Lịch OFF</th><th>Quét</th><th>OH</th></tr></thead><tbody>`;
       offScan.forEach(r => {
         const safeT = `${r.id} - ${r.name} (OFF nhưng vẫn quét)`.replace(/'/g, "\\'");
@@ -2116,7 +2204,7 @@ window.renderBangCanhBaoPerfLive = function() {
     if (bkNoScan.length === 0) {
       html += `<div class="p-3 text-center text-success small fw-semibold">✅ Toàn bộ Backup đã xếp tuyến hôm nay đều đã quét đơn bình thường!</div>`;
     } else {
-      html += `<div class="table-responsive" style="max-height:240px;"><table class="table table-sm table-hover perf-alert-table align-middle mb-0 text-center">
+      html += `<div class="table-responsive" style="max-height: calc(100vh - 340px); min-height: 320px;"><table class="table table-sm table-hover perf-alert-table align-middle mb-0 text-center">
         <thead class="sticky-top"><tr><th class="text-start">Backup (ID)</th><th class="text-start">Tuyến được xếp</th><th>Trạng thái</th></tr></thead><tbody>`;
       bkNoScan.forEach(b => {
         html += `<tr class="${b.isPastThreshold ? 'table-danger' : ''}">
@@ -2163,10 +2251,10 @@ window.renderBangCanhBaoPerfLive = function() {
     </div>`;
 
   if (filteredOh.length === 0) {
-    html += `<div class="bg-white rounded-3 border p-3 text-center text-muted small">Không có Rider nào khớp điều kiện lọc On-Hold.</div>`;
+    html += `<div class="bg-white rounded-3 border p-4 text-center text-muted small">Không có Rider nào khớp điều kiện lọc On-Hold.</div>`;
   } else {
     html += `
-      <div class="table-responsive bg-white rounded-3 border" style="max-height: 310px;">
+      <div class="table-responsive bg-white rounded-3 border" style="max-height: calc(100vh - 280px); min-height: 420px;">
         <table class="table table-hover table-sm perf-alert-table align-middle mb-0 text-center">
           <thead class="sticky-top">
             <tr>
@@ -2239,6 +2327,21 @@ window.copyCanhBaoPerfZalo = function(tabOverride) {
   const todayStr = new Date().toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' });
   const cb = globalPerformanceData?.canhBaoVanHanh || {};
 
+  if (tab === 'TRE_COT') {
+    const tc = cb.treCot || {};
+    const baseAll = tc.list || [];
+    let list = currentPerfWarnTcFilter === 'COT1' ? baseAll.filter(r => !(r.ca || '').includes('2'))
+      : (currentPerfWarnTcFilter === 'COT2' ? baseAll.filter(r => (r.ca || '').includes('2')) : baseAll);
+    if (list.length === 0) return (typeof kv2Notify === 'function' ? kv2Notify('Không có Rider quét trễ COT để sao chép!', 'info') : null);
+    const lines = [
+      `⏰ NHẮC NHỞ QUÉT TRỄ COT — Ở LẠI KHO TRỄ (${todayStr})`,
+      `📌 Mốc giờ: COT 1 từ 13h30–13h45 • COT 2 từ 17h30–17h45 | Tổng toàn KV2: ${tc.tongDon || 0} đơn`,
+      ...list.slice(0, 30).map((r, i) => `${i + 1}. ${r.name}${r.id ? ` (${r.id})` : ''} — ${r.ca || ''} ${rutGonTenQuanPerf(r.quanGiao)}: ${r.soDonTreCot} đơn (${r.tyLeStr || '—'})${r.gioQuetMuonNhat ? ` • Muộn nhất ${r.gioQuetMuonNhat}` : ''}`),
+      `👉 Anh/em tranh thủ quét & xuất kho đúng giờ COT giúp Điều Phối KV2 nhé!`
+    ];
+    return saoChepTextAnToanPerf(lines.join('\n'), `✅ Đã sao chép danh sách ${Math.min(list.length, 30)} Rider Quét Trễ COT — Dán thẳng vào Zalo (Ctrl+V)!`);
+  }
+
   if (tab === 'NGOAI_KHO') {
     const nk = cb.ngoaiKho || {};
     const baseAll = (nk.allList && nk.allList.length > 0) ? nk.allList : (nk.top20List || []);
@@ -2247,8 +2350,8 @@ window.copyCanhBaoPerfZalo = function(tabOverride) {
       : (currentPerfWarnNkFilter === 'COT2' ? baseAll.filter(r => (r.ca || '').includes('2')) : baseAll));
     if (list.length === 0) return (typeof kv2Notify === 'function' ? kv2Notify('Không có Rider quét ngoài kho để sao chép!', 'info') : null);
     const lines = [
-      `⚠️ NHẮC NHỞ QUÉT HÀNG NGOÀI KHO / TRỄ COT (${todayStr})`,
-      `📌 Quy chuẩn: COT 1 sau 13h30 • COT 2 sau 17h30 | Tổng toàn KV2: ${nk.tongDon || 0} đơn`,
+      `🚨 NHẮC NHỞ QUÉT HÀNG NGOÀI KHO (${todayStr})`,
+      `📌 Quy chuẩn: COT 1 sau 13h45 • COT 2 sau 17h45 | Tổng toàn KV2: ${nk.tongDon || 0} đơn`,
       ...list.slice(0, 30).map((r, i) => `${i + 1}. ${r.name}${r.id ? ` (${r.id})` : ''} — ${r.ca || ''} ${rutGonTenQuanPerf(r.quanGiao)}: ${r.soDonNgoaiKho} đơn (${r.tyLeStr || '—'})${r.gioQuetMuonNhat ? ` • Muộn nhất ${r.gioQuetMuonNhat}` : ''}`),
       `👉 Anh/em lưu ý quét hàng đúng khung giờ trong kho giúp Điều Phối KV2 nhé!`
     ];
@@ -2423,12 +2526,8 @@ window.taiDuLieuDoiSoatBatThuongPerf = async function(force = false) {
     if (!data || !data.success) return;
     globalOpsAnomaliesData = data;
     const totalAnom = (data.offButScanned?.length || 0) + (data.bkAssignedNoScan?.length || 0) + (data.bkWrongRouteAlerts?.length || 0);
-    const bEl = document.getElementById('badgePerfWarnAnom');
-    if (bEl) {
-      bEl.innerText = `${totalAnom}`;
-      bEl.className = `badge ms-1 ${totalAnom > 0 ? 'bg-danger text-white' : 'bg-success text-white'}`;
-    }
-    if (currentPerfWarnTab === 'ANOMALIES') {
+    capNhatBadgeCanhBaoPerfSidebar(undefined, undefined, undefined, undefined, totalAnom);
+    if (currentPerfWarnTab === 'ANOMALIES' && currentPerfMainMode === 'ANOMALIES') {
       window.renderBangCanhBaoPerfLive();
     }
     // Cảnh báo nóng tức thì cho FTE nếu phát hiện BK quét sai tuyến trên 85%!

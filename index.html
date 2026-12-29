@@ -2350,9 +2350,10 @@
       color: #ffffff;
     }
     .kv2-sb-sublink.is-sub-active {
-      background: rgba(37, 99, 235, 0.36);
+      background: linear-gradient(135deg, rgba(37, 99, 235, 0.55), rgba(59, 130, 246, 0.42));
       color: #ffffff;
       font-weight: 700;
+      box-shadow: inset 3px 0 0 #93c5fd;
     }
     body.kv2-sidebar-collapsed:not(.role-rider) .kv2-sb-acc-head {
       justify-content: center;
@@ -2458,7 +2459,7 @@
           </div>
         </div>
 
-        <!-- NHÓM 3: PERFORMANCE & VI PHẠM -->
+        <!-- NHÓM 3: PERFORMANCE & BÁO CÁO -->
         <div class="kv2-sb-acc-group" id="sbAccGroup_perf" data-acc-group="perf">
           <button type="button" class="kv2-sb-acc-head" onclick="window.toggleSidebarAccGroup('perf')" title="Performance Live, Lịch sử Hiệu suất, KPI Tháng &amp; Kho Vi phạm">
             <i class="bi bi-speedometer2 text-primary"></i>
@@ -2466,7 +2467,7 @@
             <i class="bi bi-chevron-down kv2-sb-acc-chev"></i>
           </button>
           <div class="kv2-sb-acc-body">
-            <button class="menu-btn" id="btn-performance" onclick="window.moMucPerformanceTuSidebar('TODAY')" title="Performance Today (Live)">
+            <button class="menu-btn" id="btn-performance" onclick="window.moMucPerformanceTuSidebar('TODAY')" title="Performance Live (Bảng CA SÁNG COT 1 &amp; CA CHIỀU COT 2)">
               <i class="bi bi-speedometer2"></i> <span class="kv2-sb-text">Performance Live</span>
             </button>
             <button type="button" class="kv2-sb-sublink" id="sbPerfSub_HISTORY" onclick="window.moMucPerformanceTuSidebar('HISTORY')" title="Hiệu suất theo Tháng / Tuần / Ngày">
@@ -2477,6 +2478,46 @@
             </button>
             <button type="button" class="kv2-sb-sublink" id="sbPerfSub_VI_PHAM_HIST" onclick="window.moMucPerformanceTuSidebar('VI_PHAM_HIST')" title="Kho lưu Vi phạm cố định trên Sheet">
               <i class="bi bi-archive-fill text-danger"></i> <span class="kv2-sb-text">Lịch sử Vi phạm (Sheet)</span>
+            </button>
+            <button type="button" class="kv2-sb-sublink" onclick="moModalPhanPhuongPick()" title="Mở bảng phân Phường Lấy Hàng (BK)">
+              <i class="bi bi-box-seam-fill text-warning"></i> <span class="kv2-sb-text">Phường Lấy Hàng (BK)</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- NHÓM 3B: CẢNH BÁO QUÉT LIVE — 5 TAB RIÊNG ĐỘC LẬP (TÁCH HẲN KHỎI PERFORMANCE LIVE) -->
+        <div class="kv2-sb-acc-group" id="sbAccGroup_canhBaoPerf" data-acc-group="canhBaoPerf">
+          <button type="button" class="kv2-sb-acc-head" onclick="window.toggleSidebarAccGroup('canhBaoPerf')" title="5 tab cảnh báo Live tách riêng: Quét ngoài kho, Quét trễ COT, OH nhiều, Khác KV &amp; Đối soát OFF/BK">
+            <i class="bi bi-broadcast text-danger"></i>
+            <span class="kv2-sb-text">Cảnh Báo Quét Live</span>
+            <span class="badge rounded-pill bg-danger kv2-sb-acc-badge d-none" id="badgeAccGroupCanhBaoPerf" style="font-size:10px;">0</span>
+            <i class="bi bi-chevron-down kv2-sb-acc-chev"></i>
+          </button>
+          <div class="kv2-sb-acc-body" style="border-left-color: rgba(239, 68, 68, 0.55);">
+            <button type="button" class="kv2-sb-sublink" id="sbPerfSub_NGOAI_KHO" onclick="window.moMucPerformanceTuSidebar('NGOAI_KHO')" title="Tab riêng: Quét ngoài kho (>13h45 COT1 / >17h45 COT2) + Chốt SPX">
+              <i class="bi bi-exclamation-octagon-fill text-danger"></i>
+              <span class="kv2-sb-text">Quét Ngoài Kho</span>
+              <span class="badge rounded-pill bg-danger ms-auto d-none" id="sbBadgePerfNk" style="font-size:10px;">0</span>
+            </button>
+            <button type="button" class="kv2-sb-sublink" id="sbPerfSub_TRE_COT" onclick="window.moMucPerformanceTuSidebar('TRE_COT')" title="Tab riêng: Quét trễ COT — Ở kho trễ (13h30–13h45 / 17h30–17h45)">
+              <i class="bi bi-clock-history text-warning"></i>
+              <span class="kv2-sb-text">Quét Trễ COT</span>
+              <span class="badge rounded-pill bg-warning text-dark ms-auto d-none" id="sbBadgePerfTc" style="font-size:10px;">0</span>
+            </button>
+            <button type="button" class="kv2-sb-sublink" id="sbPerfSub_ON_HOLD" onclick="window.moMucPerformanceTuSidebar('ON_HOLD')" title="Tab riêng: Danh sách Rider có tổng đơn On-Hold cao">
+              <i class="bi bi-pause-circle-fill text-danger"></i>
+              <span class="kv2-sb-text">Đơn OH Nhiều</span>
+              <span class="badge rounded-pill bg-danger ms-auto d-none" id="sbBadgePerfOh" style="font-size:10px;">0</span>
+            </button>
+            <button type="button" class="kv2-sb-sublink" id="sbPerfSub_KHAC_KV" onclick="window.moMucPerformanceTuSidebar('KHAC_KV')" title="Tab riêng: Rider khu vực khác quét chéo hàng KV2">
+              <i class="bi bi-shield-exclamation text-danger"></i>
+              <span class="kv2-sb-text">Rider Khác KV</span>
+              <span class="badge rounded-pill bg-danger ms-auto d-none" id="sbBadgePerfKv" style="font-size:10px;">0</span>
+            </button>
+            <button type="button" class="kv2-sb-sublink" id="sbPerfSub_ANOMALIES" onclick="window.moMucPerformanceTuSidebar('ANOMALIES')" title="Tab riêng: Đối soát OFF sai lịch, BK chưa quét &amp; BK sai tuyến >85%">
+              <i class="bi bi-search text-info"></i>
+              <span class="kv2-sb-text">Đối Soát OFF / BK</span>
+              <span class="badge rounded-pill bg-primary ms-auto d-none" id="sbBadgePerfAnom" style="font-size:10px;">0</span>
             </button>
           </div>
         </div>
@@ -6289,7 +6330,7 @@
   <script src="/js/profile_rider.js?v=20261226f"></script>
   <script src="/js/kv2-smart-ops.js?v=20261229b"></script>
   <script src="/js/rider-off-hub.js?v=20261228a"></script>
-  <script src="/js/kv2-onboarding.js?v=20261229d"></script>
+  <script src="/js/kv2-onboarding.js?v=20261229e"></script>
 
 
   <script>
@@ -6526,11 +6567,11 @@
       { url: '/js/duyet-off.js?v=20261229b', check: () => typeof window.moBangDuyetOff === 'function' && !window.moBangDuyetOff._isKv2LazyStub },
       { url: '/js/xep-backup.js?v=20261229c', check: () => typeof window.moXepBackupDeliHomNayNgay === 'function' && !window.moXepBackupDeliHomNayNgay._isKv2LazyStub },
       { url: '/js/lich-thang.js?v=20261228a', check: () => typeof window.renderMaTranOff === 'function' && !window.renderMaTranOff._isKv2LazyStub },
-      { url: '/js/performance_rider.js?v=20261229d', check: () => typeof window.loadPerformanceData === 'function' },
+      { url: '/js/performance_rider.js?v=20261229e', check: () => typeof window.loadPerformanceData === 'function' },
       { url: '/js/tv-dashboard.js?v=20261221o', check: () => typeof window.moCheDoManHinhTvKv2 === 'function' },
       { url: '/js/doi-des.js?v=20261228a', check: () => typeof window.loadDoiDesData === 'function' },
       { url: '/js/lich-xe.js?v=20261225a', check: () => typeof window.loadLichXeData === 'function' },
-      { url: '/js/kv2-ops-pro.js?v=20261229d', check: () => typeof window.moModalViecDoTrongCa === 'function' }
+      { url: '/js/kv2-ops-pro.js?v=20261229e', check: () => typeof window.moModalViecDoTrongCa === 'function' }
     ];
     let _kv2StaffBundlesPromise = null;
     window.kv2LoadStaffBundles = function() {
@@ -6668,11 +6709,16 @@
 
       currentTab = tabId;
       document.querySelectorAll('.menu-btn').forEach(btn => btn.classList.remove('active'));
+      if (tabId !== 'performance') {
+        document.querySelectorAll('#mainMenuGroup .kv2-sb-sublink.is-sub-active').forEach(el => el.classList.remove('is-sub-active'));
+      }
       const activeMenuBtn = document.getElementById('btn-' + tabId);
       if (activeMenuBtn) {
+        const isPerfWarnPending = tabId === 'performance' && ['NGOAI_KHO', 'TRE_COT', 'ON_HOLD', 'KHAC_KV', 'ANOMALIES'].includes(window._pendingPerfMode);
         const parentGrp = activeMenuBtn.closest('.kv2-sb-acc-group');
-        if (parentGrp && parentGrp.getAttribute('data-acc-group') && typeof window.toggleSidebarAccGroup === 'function') {
-          window.toggleSidebarAccGroup(parentGrp.getAttribute('data-acc-group'), true);
+        const grpToOpen = isPerfWarnPending ? 'canhBaoPerf' : (parentGrp && parentGrp.getAttribute('data-acc-group'));
+        if (grpToOpen && typeof window.toggleSidebarAccGroup === 'function') {
+          window.toggleSidebarAccGroup(grpToOpen, true);
         }
       }
       const btn = document.getElementById('btn-' + tabId);
@@ -6727,6 +6773,10 @@
           }
         } else if (tabId === 'performance') {
           await window.kv2LoadStaffBundles();
+          const pMode = window._pendingPerfMode;
+          if (pMode && typeof window.switchPerfMainMode === 'function') {
+            window.switchPerfMainMode(pMode);
+          }
           if (typeof window.loadPerformanceData === 'function') await window.loadPerformanceData();
         } else if (tabId === 'hangHoa') {
           if (currentKieuHangHoa === 'INBOUND') await fetchDataInboundThucTe();
@@ -9410,13 +9460,16 @@ let currentUser = null;
     };
 
     window.moMucPerformanceTuSidebar = async function(mode) {
-      if (typeof window.toggleSidebarAccGroup === 'function') window.toggleSidebarAccGroup('perf', true);
+      const targetMode = mode || 'TODAY';
+      const warnModes = ['NGOAI_KHO', 'TRE_COT', 'ON_HOLD', 'KHAC_KV', 'ANOMALIES'];
+      const targetGroup = warnModes.includes(targetMode) ? 'canhBaoPerf' : 'perf';
+      window._pendingPerfMode = targetMode;
+      if (typeof window.toggleSidebarAccGroup === 'function') window.toggleSidebarAccGroup(targetGroup, true);
       await chuyenTab('performance');
       const applyMode = () => {
-        if (typeof window.switchPerfMainMode === 'function') window.switchPerfMainMode(mode || 'TODAY');
-        ['HISTORY', 'KPI_MONTH', 'VI_PHAM_HIST'].forEach(k => {
-          document.getElementById(`sbPerfSub_${k}`)?.classList.toggle('is-sub-active', mode === k);
-        });
+        if (typeof window.switchPerfMainMode === 'function') window.switchPerfMainMode(targetMode);
+        if (typeof window.toggleSidebarAccGroup === 'function') window.toggleSidebarAccGroup(targetGroup, true);
+        window._pendingPerfMode = null;
       };
       if (typeof window.switchPerfMainMode === 'function') applyMode();
       else setTimeout(applyMode, 450);
@@ -9437,11 +9490,19 @@ let currentUser = null;
           else b.classList.add('d-none');
         };
         setGrp('badgeAccGroupLichOff', readNum('badgeMenuLichOff'));
+        setGrp('badgeAccGroupCanhBaoPerf', readNum('sbBadgePerfNk') + readNum('sbBadgePerfTc') + readNum('sbBadgePerfKv') + readNum('sbBadgePerfAnom'));
         setGrp('badgeAccGroupDieuHanh', readNum('badgeOpsActionQueueSb') + readNum('badgeIssueRiderOpenSb'));
         setGrp('badgeAccGroupAdmin', readNum('badgeSbForgotPassPending') + readNum('badgeDemoSandboxUnreadSb'));
+        // Đồng bộ quyền hiển thị nhóm Cảnh Báo Quét Live theo quyền xem Performance
+        const btnPerf = document.getElementById('btn-performance');
+        const grpCanhBao = document.getElementById('sbAccGroup_canhBaoPerf');
+        if (btnPerf && grpCanhBao) {
+          const perfVis = btnPerf.style.display !== 'none' && !btnPerf.classList.contains('d-none');
+          grpCanhBao.style.display = perfVis ? '' : 'none';
+        }
         // Ẩn các nhóm Accordion không có mục con nào được cấp quyền xem
         document.querySelectorAll('#mainMenuGroup .kv2-sb-acc-group').forEach(grp => {
-          if (grp.id === 'sbAccGroup_admin') return;
+          if (grp.id === 'sbAccGroup_admin' || grp.id === 'sbAccGroup_canhBaoPerf') return;
           const btns = Array.from(grp.querySelectorAll('.menu-btn[id^="btn-"]'));
           if (btns.length === 0) return;
           const anyVis = btns.some(b => b.style.display !== 'none' && !b.classList.contains('d-none'));
@@ -12759,7 +12820,11 @@ loadTodayBackupDeliAssignments().then(() => veKhungAnhBaoCaoPending());
         const tabs = [
           { key: 'tuyenRider', label: 'Tuyến Rider', icon: 'bi-geo-alt-fill text-primary' },
           { key: 'lichOff', label: 'Lịch OFF', icon: 'bi-calendar2-week-fill text-danger' },
-          { key: 'performance', label: 'Performance', icon: 'bi-speedometer2 text-success' },
+          { key: 'performance', label: 'Performance Live', icon: 'bi-speedometer2 text-success', fn: "window.moMucPerformanceTuSidebar('TODAY')" },
+          { key: 'performance', label: '🚨 Quét Ngoài Kho', icon: 'bi-exclamation-octagon-fill text-danger', fn: "window.moMucPerformanceTuSidebar('NGOAI_KHO')" },
+          { key: 'performance', label: '⏰ Quét Trễ COT', icon: 'bi-clock-history text-warning', fn: "window.moMucPerformanceTuSidebar('TRE_COT')" },
+          { key: 'performance', label: '⏸️ Đơn OH Nhiều', icon: 'bi-pause-circle-fill text-danger', fn: "window.moMucPerformanceTuSidebar('ON_HOLD')" },
+          { key: 'performance', label: '🔍 Đối Soát OFF/BK', icon: 'bi-search text-info', fn: "window.moMucPerformanceTuSidebar('ANOMALIES')" },
           { key: 'hangHoa', label: 'Hàng Hóa (Pending)', icon: 'bi-exclamation-triangle-fill text-danger', fn: "chuyenSubTabHangHoa('PENDING')" },
           { key: 'hangHoa', label: 'Hàng Hóa (Inbound)', icon: 'bi-box-arrow-in-down text-primary', fn: "chuyenSubTabHangHoa('INBOUND')" },
           { key: 'diemDanh', label: 'Điểm Danh QR', icon: 'bi-qr-code-scan text-dark' },

@@ -965,13 +965,61 @@
       tip: 'Dữ liệu Pending Attempt tự cập nhật mỗi 30 giây. Bấm <b>Cập nhật ngay</b> trước khi chụp ảnh báo cáo để số liệu chuẩn nhất.'
     },
     performance: {
-      title: '📊 MỤC 4: PERFORMANCE LIVE & BÁO CÁO VI PHẠM',
-      summary: 'Theo dõi hiệu suất giao/nhận trực tiếp, quét ngoài kho/trễ COT, Rider khác khu vực quét hàng và tổng đơn OH cao.',
+      title: '📊 MỤC 4: PERFORMANCE LIVE (COT 1 & COT 2)',
+      summary: 'Màn hình Performance Live nay đã được làm gọn hoàn toàn để hiển thị FULL 2 bảng CA SÁNG (COT 1) & CA CHIỀU (COT 2) — toàn bộ 5 mục cảnh báo nóng đã tách ra thành 5 tab riêng ở nhóm ⚠️ Cảnh Báo Quét Live bên menu trái!',
       steps: [
-        '<b>Theo dõi 2 mốc cảnh báo rõ ràng:</b> <b>⏰ Quét trễ COT</b> (ở lại kho trễ: <b>COT 1 từ 13h30–13h45</b>, <b>COT 2 từ 17h30–17h45</b>) tách biệt hoàn toàn với <b>🚨 Quét ngoài kho</b> (<b>COT 1 sau 13h45</b>, <b>COT 2 sau 17h45</b> — đối soát log <code>LMHub_Delivery_transfer</code>), kèm Rider khác khu vực quét và OH nhiều.',
-        '<b>Đối soát vi phạm cố định:</b> Dữ liệu vi phạm tự động lưu về Sheet đối soát theo mốc giờ (có mã đơn cứng) để tra lại bất cứ khi nào cần.'
+        '<b>Soi nhanh CA SÁNG &amp; CA CHIỀU:</b> Dùng 6 thẻ KPI trên cùng, ô tìm tên/ID, lọc Quận/Trạng thái và xem trực tiếp danh sách toàn bộ Rider mà không còn bị hộp cảnh báo che màn hình.',
+        '<b>Nhảy nhanh sang 5 Tab Cảnh Báo riêng:</b> Mở nhóm <b>⚠️ Cảnh Báo Quét Live</b> trên thanh menu trái (hoặc bấm trực tiếp vào thẻ <i>On-Hold Nhiều</i>, <i>Quét Ngoài Kho</i>, <i>Khác Khu Vực</i>) để sang từng trang chuyên biệt.',
+        '<b>Mở Báo cáo &amp; Kho Vi phạm:</b> Các mục <i>Hiệu suất Tháng/Tuần</i>, <i>KPI &amp; Vi phạm Tháng</i> và <i>Lịch sử Vi phạm (Sheet)</i> đều nằm gọn trong nhóm <b>Performance &amp; KPI</b> bên trái.'
       ],
-      tip: 'Dùng ô tìm kiếm nhanh trong bảng để tra riêng từng Rider hoặc lọc theo nhóm lỗi cần nhắc nhở cuối ca.'
+      tip: 'Bấm nút <b>Gọn thẻ KPI</b> ở góc trên phải nếu muốn ẩn luôn hàng 6 thẻ KPI để soi full màn hình 2 bảng Rider!'
+    },
+    perfNgoaiKho: {
+      title: '🚨 TAB RIÊNG: QUÉT HÀNG NGOÀI KHO (>13h45 COT 1 / >17h45 COT 2)',
+      summary: 'Theo dõi riêng nhóm đơn nghi ngờ quét ngoài kho (đã tách biệt hoàn toàn khỏi Rider ở lại kho trễ 13h30–13h45 / 17h30–17h45).',
+      steps: [
+        '<b>Lọc theo Ca COT 1 / COT 2 hoặc Top 20:</b> Xem ngay danh sách Rider quét sau 13h45 (COT 1) hoặc sau 17h45 (COT 2).',
+        '<b>Bấm "Chốt Ngoài Kho" (SPX):</b> Hệ thống tự kiểm tra log <code>LMHub_Delivery_transfer</code> trên SPX — đơn có Transfer tự động loại bỏ, đơn không có sẽ chốt vi phạm &amp; bật cảnh báo App Rider gặp FTE.',
+        '<b>Xuất Excel / Note Issue RD / Copy Zalo:</b> Dùng thanh nút trên đầu trang để xuất file đối soát hoặc copy nhắc nhở gửi Zalo trong 1 chạm.'
+      ],
+      tip: 'Bấm trực tiếp vào bất kỳ dòng Rider nào để xem danh sách mã đơn kèm giờ quét chính xác tới từng giây.'
+    },
+    perfTreCot: {
+      title: '⏰ TAB RIÊNG: QUÉT TRỄ COT — RIDER Ở LẠI KHO TRỄ (13h30–13h45 / 17h30–17h45)',
+      summary: 'Tách riêng nhóm Rider ở lại kho trễ 15 phút cuối ca để nhắc nhở kịp thời mà không tính nhầm vào nhóm vi phạm Quét ngoài kho.',
+      steps: [
+        '<b>Chọn Ca COT 1 (13h30–13h45) hoặc COT 2 (17h30–17h45):</b> Lọc nhanh những Rider chậm xuất kho theo đúng ca.',
+        '<b>Xuất Excel hoặc Copy nhắc Zalo:</b> Bấm <b>Xuất Excel Quét Trễ COT</b> hoặc <b>Copy nhắc Zalo</b> ở góc trên để gửi nhắc nhở riêng cho nhóm trễ COT.'
+      ],
+      tip: 'Các đơn trong khung 15 phút này sẽ KHÔNG bị đưa vào danh sách Chốt Ngoài Kho SPX.'
+    },
+    perfOnHold: {
+      title: '⏸️ TAB RIÊNG: TỔNG ĐƠN ON-HOLD (OH) NHIỀU CỦA RIDER',
+      summary: 'Lọc và xếp hạng riêng những Rider có lượng đơn On-Hold cao trong ngày theo 4 mức: Rất cao, Cao, Trung bình, Thấp.',
+      steps: [
+        '<b>Ưu tiên xử lý mức 🚨 Rất cao &amp; ⚠️ Cao:</b> Dùng các nút chip lọc mức độ hoặc gõ tên/quận để khoanh vùng nhanh.',
+        '<b>Xem mã đơn &amp; Copy nhắc Zalo:</b> Chạm vào dòng Rider để soi danh sách mã đơn OH; bấm <b>Copy nhắc Zalo</b> để gửi cảnh báo ngay lên nhóm.'
+      ],
+      tip: 'Kết hợp theo dõi tab này trước 16h00 để kéo giảm tỷ lệ OH cuối ngày và giảm đơn GHQĐ 22h.'
+    },
+    perfKhacKv: {
+      title: '🚨 TAB RIÊNG: RIDER KHÁC KHU VỰC QUÉT CHÉO HÀNG KV2',
+      summary: 'Phát hiện tự động các tài khoản Rider không nằm trong danh sách TỔNG QUAN RD KV2 nhưng có phát sinh quét hàng của KV2.',
+      steps: [
+        '<b>Kiểm tra danh sách quét chéo:</b> Nếu có dòng hiện đỏ, bấm <b>Xem đơn</b> để lấy chính xác mã đơn &amp; liên hệ thu hồi / xử lý chéo khu vực.',
+        '<b>Copy báo cáo nhanh:</b> Bấm <b>Copy nhắc Zalo</b> để gửi ngay cho điều phối khu vực liên quan.'
+      ],
+      tip: 'Khi hiện màu xanh "0 Rider khác KV" nghĩa là hàng KV2 hôm nay hoàn toàn sạch, không bị quét nhầm.'
+    },
+    perfAnomalies: {
+      title: '🔍 TAB RIÊNG: ĐỐI SOÁT BẤT THƯỜNG OFF / BACKUP',
+      summary: 'Tự động đối chiếu chéo 3 nguồn (Lịch OFF hôm nay • Bảng xếp Backup Deli • Performance Live) để bắt lỗi sai lịch &amp; sai tuyến.',
+      steps: [
+        '<b>🚨 Backup quét sai tuyến &gt;85%:</b> Hiện ngay hộp đỏ trên cùng nếu phát hiện BK gán phường này nhưng lại quét hàng phường khác.',
+        '<b>🚫 Rider có lịch OFF nhưng vẫn quét hàng:</b> Bắt ngay trường hợp OFF sai lịch để cập nhật lại nhân sự &amp; ghi nhận vi phạm.',
+        '<b>🛡️ Backup đã xếp tuyến nhưng 0 đơn:</b> Cảnh báo đỏ tự động sau khung giờ vàng (13h35 COT 1 / 17h35 COT 2) nếu BK chưa quét hàng.'
+      ],
+      tip: 'Bấm <b>Đối soát lại ngay</b> sau mỗi lần vừa chỉnh sửa Lịch OFF hoặc vừa xếp lại Backup Deli.'
     },
     doiDes: {
       title: '🔀 MỤC 5: ĐỔI DES (DỰ TRÙ 2 PHƯƠNG ÁN: API → EXTENSION)',
@@ -1419,7 +1467,10 @@
         const res = await origChuyenTab.apply(this, arguments);
         const u = getCurUser();
         if (u && String(u.role || '').toUpperCase() !== 'RIDER') {
-          setTimeout(() => window.kiemTraHuongDanMucFte(tabId, false), 280);
+          setTimeout(() => {
+            if (tabId === 'performance' && window._activePerfSubMode && window._activePerfSubMode !== 'TODAY') return;
+            window.kiemTraHuongDanMucFte(tabId, false);
+          }, 280);
         }
         return res;
       };
