@@ -122,6 +122,22 @@ function chuyenSubTabThongTin(subTab) {
     btnActive.classList.add('active', 'btn-primary');
   }
 
+  // Đồng bộ header Desktop Staff & highlight Sidebar (chỉ khi đang ở tab Thông Tin Chung)
+  const metaTt = {
+    hubToHub: { cls: 'badge bg-primary py-1 px-2', html: '<i class="bi bi-diagram-3-fill me-1"></i>TRA CỨU HUB TO HUB', sub: 'Tra nhanh tuyến trả hàng Hub To Hub & mở Google Maps chỉ đường 1 chạm' },
+    groupZalo: { cls: 'badge bg-info text-dark py-1 px-2', html: '<i class="bi bi-chat-dots-fill me-1"></i>GROUP ZALO VẬN HÀNH KV2', sub: 'Tổng hợp link các nhóm Zalo điều phối theo Quận & Bộ phận' },
+    quyDinh: { cls: 'badge bg-warning text-dark py-1 px-2', html: '<i class="bi bi-journal-text me-1"></i>QUY ĐỊNH &amp; GIỜ GIẤC KV2', sub: 'Mốc giờ COT 1, COT 2 & các quy định vận hành chuẩn của kho' }
+  };
+  const bDesk = document.getElementById('badgeThongTinDesktopTab');
+  const sDesk = document.getElementById('subThongTinDesktopTab');
+  if (bDesk && metaTt[subTab]) { bDesk.className = metaTt[subTab].cls; bDesk.innerHTML = metaTt[subTab].html; }
+  if (sDesk && metaTt[subTab]) { sDesk.innerText = metaTt[subTab].sub; }
+  if (typeof currentTab !== 'undefined' && currentTab === 'thongTinRider') {
+    document.getElementById('btn-thongTinRider')?.classList.toggle('active', subTab === 'hubToHub');
+    document.getElementById('sbTtSub_groupZalo')?.classList.toggle('is-sub-active', subTab === 'groupZalo');
+    document.getElementById('sbTtSub_quyDinh')?.classList.toggle('is-sub-active', subTab === 'quyDinh');
+  }
+
   if (!cachedThongTinChung) {
     loadThongTinChungData();
     return;

@@ -945,24 +945,89 @@
       tip: 'Khi tìm tuyến Backup hoặc kiểm tra quân số đột xuất, kết hợp ô tìm Phường (VD: "An Phú", "P.25") để lọc đúng khu vực trong 1 giây.'
     },
     lichOff: {
-      title: '📅 MỤC 2: LỊCH OFF, DUYỆT ĐƠN, TỔNG QUAN NHÓM & XẾP BACKUP',
-      summary: 'Trung tâm xử lý toàn bộ đơn xin OFF, cân đối quân số theo Nhóm và ghép Backup Deli / Pick hằng ngày.',
+      title: '📅 TAB RIÊNG: MA TRẬN LỊCH OFF (THỨ 2 → CHỦ NHẬT)',
+      summary: 'Hiển thị FULL màn hình toàn bộ Ma trận OFF tuần của 5 Quận × 2 Ca — các công cụ Duyệt đơn, Xếp Backup & Tổng quan ngày đều đã tách gọn thành từng mục riêng bên menu trái!',
       steps: [
-        '<b>Duyệt Đơn OFF:</b> Bấm nút vàng <b>Duyệt Đơn OFF</b> → dùng bộ lọc <i>Chờ duyệt / Trùng slot / Đổi-Hủy OFF</i> → bấm <b>Preview</b> xem lịch nhóm trước khi bấm ✓ Duyệt (tự điền thẳng lên Sheet).',
-        '<b>Tổng quan OFF tuần theo Nhóm:</b> Bấm nút <b>📊 Tổng quan OFF Nhóm</b> trên thanh công cụ để soi nhanh cả Tuần này &amp; Tuần sau xem nhóm nào đang thiếu người.',
-        '<b>Xếp Backup Deli / Pick:</b> Bấm <b>Xếp Backup Deli</b> — ngay trên thẻ mỗi Rider OFF có hiển thị sẵn <b>số đơn tồn tuyến + quân số nhóm đi làm</b> để bạn ưu tiên gán tuyến nặng trước!'
+        '<b>Soi nhanh cả 7 ngày T2 → CN:</b> Chọn tuần ở góc phải trên bảng để xem số Rider OFF mỗi Quận/Ca & badge <i>ĐK FULL / Chưa điền tuần</i>.',
+        '<b>Mở Tổng Quan Ngày &amp; 3 thẻ Backup:</b> Bấm <b>📊 Tổng Quan Ngày &amp; BK</b> ở menu trái (hoặc nút chuyển nhanh góc trên phải).',
+        '<b>Thao tác Duyệt / Xếp BK / Preview:</b> Chọn thẳng mục cần làm trong nhóm <b>Lịch OFF &amp; Backup</b> bên trái mà không bị thanh nút dài choán chỗ.'
       ],
-      tip: 'Cổng đăng ký tuần sau của Rider mở từ <b>Thứ 5 → 23:59 Thứ 7</b>. Rider đã đăng ký làm FULL tuần được ghi log riêng để không bị nhắc nhầm.'
+      tip: 'Cổng đăng ký tuần sau của Rider mở từ <b>Thứ 5 → 23:59 Thứ 7</b>. Bấm vào bất kỳ ô số màu đỏ nào trên Ma trận để xem danh sách tên Rider OFF ngày đó.'
+    },
+    lichOffOverview: {
+      title: '📊 TAB RIÊNG: TỔNG QUAN NGÀY OFF & 3 THẺ BACKUP',
+      summary: 'Xem tổng hợp quân số OFF trong ngày theo từng Quận (Q2, Q4, Q7, Q9, Bình Thạnh) & từng Ca COT, kèm 3 cửa mở nhanh Backup Pick, Backup Deli & OFF Đột Xuất.',
+      steps: [
+        '<b>Chọn ngày cần soi:</b> Đổi ngày ở dropdown góc phải của khung Tổng quan để xem ngay số người OFF từng Quận và từng Ca.',
+        '<b>Bấm trực tiếp vào ô Quận / Ca:</b> Mở ngay danh sách chi tiết Rider OFF của Quận/Ca đó.',
+        '<b>3 thẻ Backup &amp; OFF Đột xuất:</b> Chạm vào <b>BACKUP PICK</b>, <b>BACKUP DELI</b> hoặc <b>OFF ĐỘT XUẤT</b> để xử lý ghép tuyến tức thì.'
+      ],
+      tip: 'Bấm nút <b>← Về Ma Trận Lịch OFF</b> ở góc trên phải bất cứ lúc nào để quay lại bảng tổng tuần.'
     },
     hangHoa: {
-      title: '📦 MỤC 3: HÀNG HÓA (PENDING ATTEMPT, INBOUND & GHQĐ 22H)',
-      summary: 'Theo dõi tồn kho thời gian thực, đẩy xử lý đơn HV, chụp ảnh báo cáo đúng mốc COT và kiểm soát Giữ Hàng Qua Đêm 22h.',
+      title: '📦 TAB RIÊNG: PENDING ATTEMPT — TỔNG QUAN & ĐIỂM NÓNG',
+      summary: 'Trang tổng quan tồn kho Pending Attempt với 2 thẻ Tổng/HV, 5 thẻ Quận và Biểu đồ tỷ trọng — các bảng Bàn giao HV, Chi tiết Phường & Inbound đã tách thành 4 tab riêng sạch sẽ bên menu trái!',
       steps: [
-        '<b>Pending Attempt &amp; Đơn HV:</b> Bấm vào từng thẻ Quận (Q2, Q4, Q7, Q9, Bình Thạnh) để soi chi tiết từng Phường/Rider chưa quét; ưu tiên xử lý các đơn <b class="text-danger">🔥 HV</b> trước.',
-        '<b>Chụp ảnh báo cáo đúng giờ:</b> Hệ thống tự bật nhắc lúc <b>13h30 (COT1)</b> &amp; <b>17h30 (COT2)</b> — bấm <b>Tạo Ảnh Báo Cáo</b> → chọn Quận cần chụp → copy ảnh dán thẳng vào Zalo.',
-        '<b>Theo dõi Giữ Hàng Qua Đêm (GHQĐ 22h):</b> Bấm nút vàng <b>GHQĐ 22h</b> → xem rõ <b>Lý do OH tiếng Việt</b>, đọc <b>Giải trình từ Rider</b>, bấm <b>Recheck SPX</b> (đã lọc đúng trạm <code>52-HCM SDD-01 Hub</code>), ghi <b>Note FTE</b> và bấm <b>📥 Xuất file báo cáo Excel</b>!'
+        '<b>Soi nhanh tồn kho theo 5 Quận:</b> Chạm vào bất kỳ thẻ Quận nào (Q2, Q4, Q7, Q9, Bình Thạnh) để xem ngay đơn tồn từng Phường.',
+        '<b>Cập nhật trực tiếp SPX Live:</b> Bấm <b>Cập nhật ngay (SPX Live)</b> để cào trực tiếp 61 Zone KV2 không cần chờ Python 1 phút.',
+        '<b>Chụp ảnh báo cáo &amp; gửi Zalo:</b> Bấm <b>Tạo Ảnh Báo Cáo</b> (nhắc tự động 13h30 COT1 &amp; 17h30 COT2) để xuất ảnh gửi Group Zalo.'
       ],
-      tip: 'Dữ liệu Pending Attempt tự cập nhật mỗi 30 giây. Bấm <b>Cập nhật ngay</b> trước khi chụp ảnh báo cáo để số liệu chuẩn nhất.'
+      tip: 'Cần soi chi tiết hàng chục đơn HV hay danh sách toàn bộ Phường? Mở tab riêng <b>🛡️ Bàn Giao Đơn HV</b> hoặc <b>📍 Chi Tiết Quận/Phường</b> ngay bên menu trái!'
+    },
+    hhPendingHv: {
+      title: '🛡️ TAB RIÊNG: BÀN GIAO TRẠNG THÁI ĐƠN HÀNG HV (FULL MÀN HÌNH)',
+      summary: 'Trang chuyên biệt toàn màn hình chỉ tập trung vào bảng Bàn Giao Đơn Hàng HV (đã ẩn 7 thẻ KPI phía trên để nhìn được thật nhiều dòng!).',
+      steps: [
+        '<b>Lọc nhanh 1 chạm theo trạng thái IP:</b> Bấm vào các huy hiệu <b>⏳ IP Chưa bàn giao</b>, <b>✅ IP Đã bàn giao</b> hoặc <b>Giao thành công</b> trên đầu bảng.',
+        '<b>Tìm nhanh &amp; Phóng to:</b> Gõ mã đơn, ID Rider hoặc Phường vào ô tìm kiếm ngay góc phải; bấm <b>Phóng to</b> khi cần đối soát toàn màn hình.'
+      ],
+      tip: 'Ưu tiên xử lý hết các đơn <b>⏳ IP Chưa bàn giao</b> trước giờ xuất kho mỗi ca COT!'
+    },
+    hhPendingWards: {
+      title: '📍 TAB RIÊNG: CHI TIẾT TOÀN BỘ QUẬN / PHƯỜNG RỚT ĐƠN',
+      summary: 'Xem danh sách đầy đủ toàn bộ Phường đang có đơn Pending kèm số lượng & tỷ trọng, mở rộng tối đa chiều cao bảng.',
+      steps: [
+        '<b>Lọc theo Quận hoặc tìm tên Phường:</b> Dùng thanh lọc phía trên bảng để thu hẹp đúng địa bàn FTE phụ trách.',
+        '<b>Xem danh sách mã đơn:</b> Bấm vào dòng Phường bất kỳ để mở chi tiết từng mã đơn và tên Rider phụ trách tuyến.'
+      ],
+      tip: 'Dùng tab này khi cần kiểm tra điểm nóng rớt đơn theo từng Phường để điều phối Backup gánh tuyến.'
+    },
+    hhInboundDaily: {
+      title: '📥 TAB RIÊNG: INBOUND — THỐNG KÊ THEO NGÀY & CA COT',
+      summary: 'Theo dõi sản lượng Inbound hôm nay theo Toàn trạm, Ca COT 1/COT 2, 5 Quận và bảng lịch sử từng ngày trong tuần hiện tại.',
+      steps: [
+        '<b>Bấm trực tiếp vào từng ô số liệu Quận / COT:</b> Mở bảng phân rã chi tiết sản lượng theo từng Phường &amp; Ca.',
+        '<b>Xem lũy kế nhiều tuần:</b> Chuyển sang tab riêng <b>📅 Inbound: Theo Tuần</b> ngay bên menu trái.'
+      ],
+      tip: 'Dữ liệu tự động lấy từ sheet LƯU DAILY và dữ liệu Live hôm nay.'
+    },
+    hhInboundWeekly: {
+      title: '📅 TAB RIÊNG: INBOUND — LŨY KẾ THEO TUẦN (THỨ 2 → CHỦ NHẬT)',
+      summary: 'Trang toàn màn hình chuyên tổng hợp sản lượng Inbound lũy kế theo từng tuần để so sánh tăng trưởng và dự báo nhân sự.',
+      steps: [
+        '<b>So sánh từng Quận theo tuần:</b> Xem nhanh tỷ lệ COT 1 / COT 2 của từng Quận qua các tuần liên tiếp.',
+        '<b>Nhấn vào ô Quận trong tuần bất kỳ:</b> Xem chi tiết lũy kế từng Phường trong tuần đó.'
+      ],
+      tip: 'Rất hữu ích khi cân đối số lượng Backup cần chuẩn bị cho các tuần có ngày Sale.'
+    },
+    diemDanhQr: {
+      title: '📱 TAB RIÊNG: ĐIỂM DANH — CỔNG & MÃ QR (COT 1 & COT 2)',
+      summary: 'Tách riêng 2 khung điều khiển Mã QR COT 1 & COT 2 rộng rãi (50/50), không còn bị bảng Lịch sử ép chật!',
+      steps: [
+        '<b>3 chế độ cổng QR độc lập từng ca:</b> <b>Khóa hẳn</b> (khóa cứng), <b>Theo giờ</b> (tự đóng/mở theo thanh kéo), <b>Mở tự do</b>.',
+        '<b>Chỉnh giờ đóng/mở &amp; Lưu:</b> Kéo thanh trượt hoặc nhập số giờ/phút rồi bấm <b>Lưu Khung Giờ</b>.',
+        '<b>Xem ai đã điểm danh:</b> Bấm <b>📋 Điểm Danh: Lịch Sử</b> ở menu trái (hoặc nút <b>Lịch Sử →</b> góc phải).'
+      ],
+      tip: 'Mặc định khi khởi động hệ thống, cả 2 mã QR luôn ở trạng thái Khóa hẳn để đảm bảo an toàn.'
+    },
+    diemDanhHistory: {
+      title: '📋 TAB RIÊNG: LỊCH SỬ ĐIỂM DANH HÔM NAY (FULL CHIỀU RỘNG)',
+      summary: 'Trang toàn màn hình chuyên kiểm tra danh sách Rider điểm danh Đúng giờ, Trễ giờ và Quét ngoài kho (GPS) — không cần kéo ngang!',
+      steps: [
+        '<b>Chạm 1 trong 3 thẻ thống kê lớn:</b> <b>ĐÚNG GIỜ</b>, <b>TRỄ GIỜ</b> hoặc <b>NGOÀI KHO</b> để lọc ngay bảng chi tiết phía dưới.',
+        '<b>Kiểm tra khoảng cách GPS:</b> Ở mục <b>NGOÀI KHO</b> có hiển thị rõ Vĩ độ, Kinh độ &amp; số mét cách kho để đối chiếu.'
+      ],
+      tip: 'Bấm <b>Làm mới</b> để lấy dữ liệu quét điểm danh vừa phát sinh trong vài giây gần nhất.'
     },
     performance: {
       title: '📊 MỤC 4: PERFORMANCE LIVE (COT 1 & COT 2)',
@@ -1031,13 +1096,23 @@
       tip: 'Khi Cookie SPX báo hết hạn, chỉ cần chạy lại 1 lần nút làm mới Cookie từ Extension/App Python là PA1 chạy mượt trở lại.'
     },
     lichXe: {
-      title: '🚚 MỤC 6: ĐIỀU PHỐI LỊCH XE & TÍNH TẢI TRỌNG SOC',
-      summary: 'Chia luồng HCM Mega SOC • BD B Mega SOC • SW SOC và tự tính tải trọng thùng xe từ DATA OUTBOUND.',
+      title: '⚖️ TAB RIÊNG: LỊCH XE — TẢI TRỌNG SOC & TÍNH XE THIẾU',
+      summary: 'Chia luồng HCM Mega SOC • BD B Mega SOC • SW SOC và tính tải trọng thùng xe — danh sách Chuyến xe & Recheck Bảng A đã tách sang tab riêng cho gọn!',
       steps: [
-        '<b>Đổ dữ liệu 2 phương án:</b> Bấm <b>Cập nhật Lịch Xe</b> — tự chạy <b>PA1 API Full 52 cột (A→AZ)</b> trước, giữ nguyên 100% cột công thức <b>BA (LUỒNG XE)</b> &amp; chuẩn hóa cân nặng <code>Chargeable Weight</code>.',
-        '<b>Đọc nhanh tải trọng xe:</b> Kiểm tra số đơn, tổng kg từng luồng SOC và danh sách xe chờ xuất bến ngay trên giao diện.'
+        '<b>Đổ dữ liệu 2 phương án:</b> Bấm <b>Cập nhật Lịch Xe (API → Ext)</b> — tự chạy <b>PA1 API Full 52 cột (A→AZ)</b> trước, giữ nguyên cột công thức <b>BA</b>.',
+        '<b>Tính xe thiếu theo tải trọng:</b> Chọn loại xe chuẩn (1T25, 1T9, 2T5, 3T5, 5T) ở bảng dưới để tính ngay số xe cần bù cho từng luồng SOC.',
+        '<b>Xem Chuyến xe &amp; Recheck Bảng A:</b> Bấm tab <b>🚚 Lịch Xe: Chuyến &amp; Bảng A</b> ở menu trái (hoặc nút vàng trên góc phải).'
       ],
       tip: 'Nếu PA1 báo lỗi Cookie, bấm nút <b>PA2: Extension</b> kế bên để đổ file dự phòng ngay lập tức.'
+    },
+    lichXeTrips: {
+      title: '🚚 TAB RIÊNG: DANH SÁCH CHUYẾN XE (CỘT S) & RECHECK BẢNG A',
+      summary: 'Trang toàn màn hình chuyên theo dõi danh sách chuyến xe thực tế từ cột S (DATA XE OUTBOUND) và đối chiếu thay đổi với Bảng A.',
+      steps: [
+        '<b>Bấm "Recheck Lịch Xe với Bảng A":</b> Tự động phát hiện chuyến xe bị thay biển số, đổi tài xế hoặc chuyến mới bổ sung.',
+        '<b>Theo dõi chi tiết tài xế &amp; hành trình:</b> Xem full chiều rộng 9 cột (Giờ/COT, Luồng SOC, Tải trọng, Biển số, Tài xế/SĐT, Vendor, Hành trình, Note).'
+      ],
+      tip: 'Bấm <b>← Về Tải Trọng</b> để quay lại bảng tính tổng cân nặng &amp; số xe thiếu.'
     },
     diemDanh: {
       title: '📸 MỤC 7: ĐIỂM DANH QR CHỐNG CHẤM CÔNG HỘ',
@@ -1469,6 +1544,10 @@
         if (u && String(u.role || '').toUpperCase() !== 'RIDER') {
           setTimeout(() => {
             if (tabId === 'performance' && window._activePerfSubMode && window._activePerfSubMode !== 'TODAY') return;
+            if (tabId === 'lichOff' && window._activeLichOffSubMode && window._activeLichOffSubMode !== 'MATRIX') return;
+            if (tabId === 'hangHoa' && window._activeHangHoaSubMode && window._activeHangHoaSubMode !== 'PENDING_OVERVIEW') return;
+            if (tabId === 'diemDanh') return;
+            if (tabId === 'lichXe' && window._activeLichXeSubMode && window._activeLichXeSubMode !== 'LOAD') return;
             window.kiemTraHuongDanMucFte(tabId, false);
           }, 280);
         }

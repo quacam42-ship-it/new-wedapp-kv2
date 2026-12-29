@@ -84,12 +84,27 @@ function khoiTaoGiaoDienLichXeDOM() {
             <i class="bi bi-clock-history text-info"></i>
             <span id="lblLichXeLastUpdate">Đang tải dữ liệu...</span>
           </span>
+          <button type="button" class="btn btn-sm btn-warning text-dark fw-bold" id="btnQuickSwapLichXeMode" onclick="window.switchLichXeSubMode(window._activeLichXeSubMode === 'TRIPS' ? 'LOAD' : 'TRIPS')">
+            <i class="bi bi-list-columns-reverse me-1"></i>Chuyến Xe &amp; Bảng A →
+          </button>
           <button type="button" class="btn btn-sm btn-outline-light fw-semibold" id="btnReloadLichXe" onclick="window.loadLichXeData(true)">
             <i class="bi bi-arrow-clockwise me-1"></i>Tải lại Sheet
           </button>
+          <button type="button" class="kv2-help-btn" onclick="window.kiemTraHuongDanMucFte && window.kiemTraHuongDanMucFte(window._activeLichXeSubMode === 'TRIPS' ? 'lichXeTrips' : 'lichXe', true)" title="Xem hướng dẫn mục Lịch Xe">?</button>
         </div>
       </div>
 
+      <!-- BỘ CHỌN 2 TAB LỊCH XE GỌN CHO MOBILE (PC ĐÃ CÓ 2 TAB RIÊNG TRÊN SIDEBAR TRÁI) -->
+      <div class="d-md-none bg-white border rounded-3 shadow-sm p-2 mb-2 d-flex align-items-center justify-content-between gap-2">
+        <span class="small fw-bold text-dark"><i class="bi bi-truck text-primary me-1"></i>LỊCH XE:</span>
+        <div class="btn-group btn-group-sm">
+          <button type="button" class="btn btn-primary fw-bold" id="btnMobLxLoad" onclick="window.switchLichXeSubMode('LOAD')">⚖️ Tải Trọng</button>
+          <button type="button" class="btn btn-outline-primary bg-white fw-bold" id="btnMobLxTrips" onclick="window.switchLichXeSubMode('TRIPS')">🚚 Chuyến Xe</button>
+        </div>
+      </div>
+
+      <!-- TAB 1: ĐỔ DATA SPX + 4 KPI SOC + BẢNG CÂN ĐỐI TẢI TRỌNG & XE THIẾU -->
+      <div id="vungLichXeModeLoad">
       <!-- KHỐI 1: ĐỔ DATA SPX LÊN SHEET DATA OUTBOUND (GID=252177175) -->
       <div class="card mb-3 overflow-hidden">
         <div class="card-header bg-white py-2 px-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
@@ -225,11 +240,17 @@ function khoiTaoGiaoDienLichXeDOM() {
           </table>
         </div>
       </div>
+      </div> <!-- ĐÓNG vungLichXeModeLoad -->
 
+      <!-- TAB 2 (ĐỘC LẬP FULL MÀN HÌNH): DANH SÁCH CHUYẾN XE TỪ CỘT S + RECHECK BẢNG A -->
+      <div id="vungLichXeModeTrips" style="display: none;">
       <!-- KHỐI 4: DANH SÁCH CHUYẾN XE TỪ CỘT S (DATA XE OUTBOUND) + NÚT RECHECK VỚI BẢNG A -->
       <div class="card overflow-hidden">
         <div class="card-header bg-white py-2 px-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
           <div class="d-flex align-items-center gap-2">
+            <button type="button" class="btn btn-sm btn-outline-secondary bg-white fw-bold py-0 px-2" onclick="window.switchLichXeSubMode('LOAD')">
+              <i class="bi bi-arrow-left me-1"></i>Về Tải Trọng
+            </button>
             <span class="fw-bold text-dark" style="font-size:0.88rem;">
               <i class="bi bi-list-columns-reverse text-success me-1"></i>DANH SÁCH CHUYẾN XE (CỘT S — DATA XE OUTBOUND)
             </span>
@@ -245,7 +266,7 @@ function khoiTaoGiaoDienLichXeDOM() {
         <!-- VÙNG HIỂN THỊ KẾT QUẢ RECHECK (CẢNH BÁO XE BỊ THAY & XE MỚI THÊM) -->
         <div id="boxKetQuaRecheckLichXe" class="p-3 bg-light border-bottom" style="display: none;"></div>
 
-        <div class="table-responsive" style="max-height: 480px;">
+        <div class="table-responsive" style="max-height: calc(100vh - 255px); min-height: 440px;">
           <table class="table table-hover table-sm align-middle mb-0 text-center" style="font-size:0.8rem;">
                         <thead class="sticky-top">
               <tr>
@@ -267,6 +288,7 @@ function khoiTaoGiaoDienLichXeDOM() {
           </table>
         </div>
       </div>
+      </div> <!-- ĐÓNG vungLichXeModeTrips -->
     </div>
 
     <!-- MODAL XEM CHI TIẾT ĐƠN HÀNG THEO LUỒNG SOC -->
@@ -308,6 +330,36 @@ function khoiTaoGiaoDienLichXeDOM() {
 let _lxProgStartMs = 0;
 let _lxProgTimer = null;
 let _lxLastPct = 0;
+
+window._activeLichXeSubMode = 'LOAD';
+window.switchLichXeSubMode = function(mode = 'LOAD', silentGuide = false) {
+  khoiTaoGiaoDienLichXeDOM();
+  const target = mode === 'TRIPS' ? 'TRIPS' : 'LOAD';
+  window._activeLichXeSubMode = target;
+  const vLoad = document.getElementById('vungLichXeModeLoad');
+  const vTrips = document.getElementById('vungLichXeModeTrips');
+  if (vLoad) vLoad.style.display = target === 'LOAD' ? 'block' : 'none';
+  if (vTrips) vTrips.style.display = target === 'TRIPS' ? 'block' : 'none';
+
+  const btnSwap = document.getElementById('btnQuickSwapLichXeMode');
+  if (btnSwap) {
+    btnSwap.innerHTML = target === 'TRIPS'
+      ? '<i class="bi bi-calculator-fill me-1"></i>← Về Tải Trọng SOC'
+      : '<i class="bi bi-list-columns-reverse me-1"></i>Chuyến Xe &amp; Bảng A →';
+  }
+  const bmL = document.getElementById('btnMobLxLoad');
+  const bmT = document.getElementById('btnMobLxTrips');
+  if (bmL) bmL.className = target === 'LOAD' ? 'btn btn-primary fw-bold' : 'btn btn-outline-primary bg-white fw-bold';
+  if (bmT) bmT.className = target === 'TRIPS' ? 'btn btn-primary fw-bold' : 'btn btn-outline-primary bg-white fw-bold';
+
+  if (typeof currentTab !== 'undefined' && currentTab === 'lichXe') {
+    document.getElementById('btn-lichXe')?.classList.toggle('active', target === 'LOAD');
+    document.getElementById('sbLxSub_TRIPS')?.classList.toggle('is-sub-active', target === 'TRIPS');
+  }
+  if (!silentGuide && target === 'TRIPS' && typeof window.kiemTraHuongDanMucFte === 'function') {
+    setTimeout(() => window.kiemTraHuongDanMucFte('lichXeTrips', false), 220);
+  }
+};
 
 function capNhatTienTrinhLichXe(pct, text, barColor = 'bg-primary', done = false) {
   const box = document.getElementById('lichXeAutoProgressBox');

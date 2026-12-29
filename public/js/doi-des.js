@@ -74,6 +74,7 @@ function khoiTaoGiaoDienDoiDesDOM() {
           <button type="button" class="btn btn-sm btn-outline-light fw-semibold" id="btnReloadDoiDes" onclick="window.loadDoiDesData(true)">
             <i class="bi bi-arrow-clockwise me-1"></i>Tải lại Sheet
           </button>
+          <button type="button" class="kv2-help-btn" onclick="window.kiemTraHuongDanMucFte && window.kiemTraHuongDanMucFte('doiDes', true)" title="Hướng dẫn Đổi Des 2 phương án">?</button>
         </div>
       </div>
 
