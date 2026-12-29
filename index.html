@@ -1638,13 +1638,18 @@
       }
       body:not(.role-rider) .top-navbar .kv2-sb-tools-row {
         display: grid !important;
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-        gap: 6px;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 5px;
         width: 100%;
       }
       body:not(.role-rider) .top-navbar .kv2-sb-tools-row .kv2-nav-icon-btn {
         width: 100% !important;
-        height: 32px !important;
+        height: 30px !important;
+        padding: 0 !important;
+        font-size: 0.88rem !important;
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
       }
       body:not(.role-rider) .top-navbar .kv2-cmd-trigger {
         width: 100% !important;
@@ -2276,7 +2281,7 @@
     .cc-ticker-item:hover { background-color: rgba(37, 99, 235, 0.1) !important; color: #0f172a !important; }
     html.kv2-dark-mode .cc-ticker-item:hover { background-color: rgba(59, 130, 246, 0.22) !important; color: #ffffff !important; }
 
-    /* ==================== SIDEBAR ACCORDION THEO NHÓM LỚN GỌN GÀNG ==================== */
+    /* ==================== SIDEBAR ACCORDION THEO NHÓM LỚN — ĐỒNG BỘ KÍCH THƯỚC ICON & CĂN THẲNG CỘT ==================== */
     .kv2-sb-acc-group {
       width: 100%;
       margin-bottom: 3px;
@@ -2285,18 +2290,42 @@
       width: 100%;
       display: flex;
       align-items: center;
-      gap: 9px;
-      padding: 8px 10px;
+      gap: 8px;
+      padding: 7.5px 9px;
       border-radius: 10px;
       border: 1px solid rgba(148, 163, 184, 0.14);
       background: rgba(255, 255, 255, 0.04);
       color: #e2e8f0;
-      font-size: 0.78rem;
+      font-size: 0.77rem;
       font-weight: 800;
-      letter-spacing: 0.2px;
+      letter-spacing: 0.15px;
       text-align: left;
       cursor: pointer;
       transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+    }
+    .kv2-sb-acc-head > i:first-child {
+      font-size: 0.94rem;
+      width: 18px;
+      height: 18px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .kv2-sb-acc-head .kv2-sb-text {
+      min-width: 0;
+      flex: 1 1 auto;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .kv2-sb-acc-head .kv2-sb-acc-badge {
+      font-size: 10px !important;
+      padding: 2px 6px !important;
+      min-width: 20px;
+      text-align: center;
+      line-height: 1.2;
+      flex-shrink: 0;
     }
     .kv2-sb-acc-head:hover {
       background: rgba(59, 130, 246, 0.18);
@@ -2309,8 +2338,8 @@
       color: #ffffff;
     }
     .kv2-sb-acc-head .kv2-sb-acc-chev {
-      margin-left: auto;
-      font-size: 0.7rem;
+      margin-left: 2px;
+      font-size: 0.68rem;
       opacity: 0.75;
       transition: transform 0.18s ease;
       flex-shrink: 0;
@@ -2323,23 +2352,63 @@
       flex-direction: column;
       gap: 2px;
       margin: 4px 0 6px 8px;
-      padding: 4px 0 4px 8px;
+      padding: 3px 0 3px 8px;
       border-left: 2px solid rgba(59, 130, 246, 0.45);
     }
     .kv2-sb-acc-group.is-open > .kv2-sb-acc-body {
       display: flex;
+    }
+    /* Đồng bộ 100% kích thước chữ, padding & icon giữa .menu-btn và .kv2-sb-sublink bên trong mọi nhóm Sidebar */
+    body:not(.role-rider) .top-navbar .kv2-sb-acc-body .menu-btn,
+    body:not(.role-rider) .top-navbar .kv2-sb-acc-body .kv2-sb-sublink {
+      width: 100% !important;
+      display: flex !important;
+      align-items: center !important;
+      justify-content: flex-start !important;
+      gap: 8px !important;
+      padding: 6.5px 9px !important;
+      border-radius: 8px !important;
+      font-size: 0.775rem !important;
+      font-weight: 600 !important;
+      line-height: 1.25 !important;
+      text-align: left !important;
+    }
+    body:not(.role-rider) .top-navbar .kv2-sb-acc-body .menu-btn > i:first-child,
+    body:not(.role-rider) .top-navbar .kv2-sb-acc-body .kv2-sb-sublink > i:first-child {
+      font-size: 0.88rem !important;
+      width: 18px !important;
+      height: 18px !important;
+      display: inline-flex !important;
+      align-items: center !important;
+      justify-content: center !important;
+      flex-shrink: 0 !important;
+      margin: 0 !important;
+    }
+    body:not(.role-rider) .top-navbar .kv2-sb-acc-body .kv2-sb-text {
+      min-width: 0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    body:not(.role-rider) .top-navbar .kv2-sb-acc-body .badge {
+      font-size: 10px !important;
+      padding: 2px 6px !important;
+      min-width: 20px;
+      text-align: center;
+      line-height: 1.2;
+      flex-shrink: 0;
     }
     .kv2-sb-sublink {
       width: 100%;
       display: flex;
       align-items: center;
       gap: 8px;
-      padding: 6px 9px;
+      padding: 6.5px 9px;
       border: none;
       border-radius: 8px;
       background: transparent;
       color: #cbd5e1;
-      font-size: 0.75rem;
+      font-size: 0.775rem;
       font-weight: 600;
       text-align: left;
       cursor: pointer;
@@ -2586,7 +2655,7 @@
           <div class="kv2-sb-acc-body">
             <button class="menu-btn" id="btn-hangHoa" onclick="window.moMucHangHoaTuSidebar('PENDING_OVERVIEW')" title="Pending Attempt (Tổng quan, bấm Xem tất cả HV &amp; Chi tiết Phường ngay trong trang)">
               <i class="bi bi-exclamation-triangle-fill text-danger"></i> <span class="kv2-sb-text">Pending Attempt</span>
-              <span class="badge rounded-pill bg-danger ms-auto d-none" id="sbBadgeHhHv" style="font-size:10px;" title="Số đơn HV đang bàn giao">0</span>
+              <span class="badge rounded-pill bg-danger ms-auto d-none" id="sbBadgeHhHv" style="font-size:10px;" title="Số đơn HV chưa được quét (Pending Attempt)">0</span>
             </button>
             <button type="button" class="kv2-sb-sublink" id="sbHhSub_INBOUND_DAILY" data-perm-parent="btn-hangHoa" onclick="window.moMucHangHoaTuSidebar('INBOUND_DAILY')" title="Inbound (Chuyển nhanh giữa Tuần này &amp; Lũy kế Theo Tuần ngay đầu trang)">
               <i class="bi bi-box-arrow-in-down text-info"></i> <span class="kv2-sb-text">Inbound</span>
@@ -2659,7 +2728,7 @@
         <div id="sidebarSuperAdminSection" style="display:none; width:100%;">
           <div class="kv2-sb-acc-group" id="sbAccGroup_admin" data-acc-group="admin">
             <button type="button" class="kv2-sb-acc-head" style="border-color:rgba(251,191,36,0.35); color:#fde68a;" onclick="window.toggleSidebarAccGroup('admin')" title="Công cụ quản trị Super Admin">
-              <i class="bi bi-crown-fill text-warning"></i>
+              <i class="bi bi-shield-lock-fill text-warning"></i>
               <span class="kv2-sb-text">Quản Trị Admin</span>
               <span class="badge rounded-pill bg-danger kv2-sb-acc-badge d-none" id="badgeAccGroupAdmin" style="font-size:10px;">0</span>
               <i class="bi bi-chevron-down kv2-sb-acc-chev"></i>
@@ -8718,6 +8787,13 @@ let currentModalAllOrders = [];
           tkHv.innerText = `${hvCnt} HV`;
           tkHv.classList.toggle('d-none', hvCnt <= 0);
         }
+        // Đồng bộ ngay badge Pending Attempt trên Sidebar = SỐ ĐƠN HV CHƯA ĐƯỢC QUÉT (không dùng tổng HV đã giao!)
+        const sbHvBadge = document.getElementById('sbBadgeHhHv');
+        if (sbHvBadge) {
+          const hvUnscanned = Number(partial.pendingHv || 0);
+          sbHvBadge.innerText = String(hvUnscanned);
+          sbHvBadge.classList.toggle('d-none', hvUnscanned <= 0);
+        }
       }
       if (partial.bkDeliToday !== undefined) {
         const el = document.getElementById('ccKpiBkDeli');
@@ -9102,7 +9178,7 @@ let currentModalAllOrders = [];
 // Đăng ký Service Worker để biến Web thành App
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('/sw.js?v=7').then((reg) => {
+        navigator.serviceWorker.register('/sw.js?v=8').then((reg) => {
           console.log('App KV2 đã sẵn sàng tải về!');
           try { reg.update(); } catch (e) {}
         }).catch(() => {});
@@ -12616,9 +12692,11 @@ loadTodayBackupDeliAssignments().then(() => veKhungAnhBaoCaoPending());
 
       const rawHv = listBanGiaoHv || [];
       if (tabBadge) tabBadge.innerText = rawHv.length;
+      const uniquePendingForBadge = [...new Map((cachedInboundOrders || []).map(x => [x.shipmentId, x])).values()];
+      const hvUnscannedCount = uniquePendingForBadge.filter(d => String(d.isHv || '').toLowerCase() === 'yes').length;
       const sbHvBadge = document.getElementById('sbBadgeHhHv');
       if (sbHvBadge) {
-        if (rawHv.length > 0) { sbHvBadge.innerText = String(rawHv.length); sbHvBadge.classList.remove('d-none'); }
+        if (hvUnscannedCount > 0) { sbHvBadge.innerText = String(hvUnscannedCount); sbHvBadge.classList.remove('d-none'); }
         else { sbHvBadge.innerText = '0'; sbHvBadge.classList.add('d-none'); }
       }
       if (!wrap) return;
