@@ -7,8 +7,31 @@
 const SPX_TRACKING_SEARCH_URL = 'https://spx.shopee.vn/api/fleet_order/order/tracking_list/search';
 const SPX_DISPLAY_STATUS_URL = 'https://spx.shopee.vn/api/fleet_order/admin/order/display_status_list?scenes=1,2';
 const SPX_ORDER_TRACKING_INFO_URL = 'https://spx.shopee.vn/api/fleet_order/order/detail/tracking_info';
+const SPX_ORDER_DETAIL_INFO_URL = 'https://spx.shopee.vn/api/fleet_order/order/detail/order_info';
 const DEFAULT_STATION_ID = '4232'; // 52-HCM SDD-01 Hub
 const DEFAULT_STATION_NAME = '52-HCM SDD-01 Hub';
+
+// 61 Zone chuẩn KV2 (đồng bộ 100% từ DASHBOARD KV2/config.py)
+const KV2_ZONE_LIST = [
+  'Z2.03.KH.01', 'Z2.03.KH.02', 'Z2.03.KH.03', 'Z2.03.KH.04', 'Z2.03.KH.05', 'Z2.03.KH.06', 'Z2.03.KH.07', 'Z2.03.KH.08',
+  'Z2.03.VH.01', 'Z2.03.VH.02', 'Z2.03.VH.03', 'Z2.03.VH.04',
+  'Z2.03.XC.01', 'Z2.03.XC.02', 'Z2.03.XC.03', 'Z2.03.XC.04', 'Z2.03.XC.05',
+  'Z2.03.PT.01', 'Z2.03.PT.02',
+  'Z2.03.TH.01', 'Z2.03.TH.02', 'Z2.03.TH.03', 'Z2.03.TH.04',
+  'Z2.03.TM.01',
+  'Z2.03.TT.01', 'Z2.03.TT.02', 'Z2.03.TT.03',
+  'Z2.02.AK.01', 'Z2.02.AK.02', 'Z2.02.AK.03', 'Z2.02.AK.04', 'Z2.02.AK.05',
+  'Z2.02.BT.01', 'Z2.02.BT.02', 'Z2.02.BT.03',
+  'Z2.02.CLÁI.01', 'Z2.02.CLÁI.02',
+  'Z2.01.BLT.01', 'Z2.01.BLT.02', 'Z2.01.BLT.03', 'Z2.01.BLT.04', 'Z2.01.BLT.05',
+  'Z2.01.BQ.01', 'Z2.01.BQ.02',
+  'Z2.01.BT.01', 'Z2.01.BT.02', 'Z2.01.BT.03',
+  'Z2.01.GĐ.01', 'Z2.01.GĐ.02', 'Z2.01.GĐ.03', 'Z2.01.GĐ.04', 'Z2.01.GĐ.05',
+  'Z2.02.PL.01', 'Z2.02.PL.02', 'Z2.02.PL.03', 'Z2.02.PL.03.1',
+  'Z2.01.THMT.01', 'Z2.01.THMT.02', 'Z2.01.THMT.03', 'Z2.01.THMT.04', 'Z2.01.THMT.05'
+];
+const INBOUND_LIVE_STATUS_STR = '1,2,4,5'; // LMHub_Received, Delivering, Delivered, OnHold
+const INBOUND_ZONE_BATCH_SIZE = 10;
 
 const DEFAULT_STATUS_MAP = {
   '0': 'Created',
@@ -1061,9 +1084,307 @@ async function checkDeliveryTransferForOrders(sheets, spreadsheetId, orderIds, o
   };
 }
 
+// =========================================================================
+// AUTO INBOUND LIVE KV2 (THEO LOGIC DASHBOARD KV2: 61 ZONE, BATCH 10, 1,2,4,5)
+// + TRA CỨU ĐỊA CHỈ ĐƠN HÀNG (ORDER DETAIL / TRACKING) CHO RIDER DỄ KIẾM HÀNG
+// =========================================================================
+function getTodayVNTimeRangeEpochStr() {
+  const nowUtc = Date.now();
+  const vnDate = new Date(nowUtc + 7 * 3600 * 1000);
+  const y = vnDate.getUTCFullYear();
+  const m = vnDate.getUTCMonth();
+  const d = vnDate.getUTCDate();
+  const startMs = Date.UTC(y, m, d, 0, 0, 0) - 7 * 3600 * 1000;
+  const endMs = Date.UTC(y, m, d, 23, 59, 59) - 7 * 3600 * 1000;
+  return `${Math.floor(startMs / 1000)},${Math.floor(endMs / 1000)}`;
+}
+
+function extractOrderAddressInfo(raw, fallbackOrderId = '') {
+  if (!raw || typeof raw !== 'object') return null;
+  // Hỗ trợ cả cấu trúc nested từ order_info (raw.buyer_info / raw.receiver_info / raw.order_info / raw.deliver_info) lẫn flat item từ tracking_list/search
+  const oi = raw.order_info || raw.base_info || raw;
+  const recv = raw.receiver_info || raw.buyer_info || raw.recipient_info || raw.deliver_info || oi.receiver_info || oi.buyer_info || {};
+  const sid = String(
+    oi.shipment_id || oi.tracking_number || oi.sls_tracking_number ||
+    raw.shipment_id || raw.tracking_number || fallbackOrderId || ''
+  ).trim().toUpperCase();
+
+  const addrCandidates = [
+    recv.detail_address, recv.full_address, recv.address, recv.buyer_address, recv.receiver_address, recv.deliver_address, recv.street,
+    oi.receiver_detail_address, oi.receiver_address, oi.buyer_address, oi.recipient_address, oi.deliver_address, oi.delivery_address, oi.address,
+    raw.receiver_detail_address, raw.receiver_address, raw.buyer_address, raw.recipient_address, raw.deliver_address, raw.delivery_address, raw.address
+  ];
+  let detailAddress = '';
+  for (const cand of addrCandidates) {
+    const s = String(cand || '').trim();
+    if (s && s.length >= 4 && s !== '-' && s.toLowerCase() !== 'null' && s.toLowerCase() !== 'n/a') {
+      detailAddress = s;
+      break;
+    }
+  }
+
+  const ward = String(
+    recv.ward_name || recv.ward || recv.lowest_buyer_address_name ||
+    oi.lowest_buyer_address_name || oi.ward_name || oi.receiver_ward ||
+    raw.lowest_buyer_address_name || raw.ward_name || ''
+  ).trim();
+  const district = String(
+    recv.district_name || recv.district ||
+    oi.district_name || oi.receiver_district ||
+    raw.district_name || ''
+  ).trim();
+  const city = String(
+    recv.city_name || recv.state_name || recv.city ||
+    oi.city_name || raw.city_name || ''
+  ).trim();
+  const locationType = String(oi.location_type || raw.location_type || recv.location_type || '').trim();
+  const sortCode = extractSortCode(oi) || extractSortCode(raw) || String(oi.deli_sort_code || raw.deli_sort_code || '').trim();
+  const zoneId = String(oi.zone_id || oi.zone_code || raw.zone_id || raw.zone_name || '').trim();
+  const isHv = extractHighValueFlag(oi) || extractHighValueFlag(raw);
+
+  // Ghép địa chỉ hiển thị sạch, KHÔNG trả số điện thoại người nhận
+  const parts = [];
+  if (detailAddress) parts.push(detailAddress);
+  if (ward && !detailAddress.toLowerCase().includes(ward.toLowerCase())) parts.push(ward);
+  if (district && !detailAddress.toLowerCase().includes(district.toLowerCase())) parts.push(district);
+  const displayAddress = parts.join(', ');
+
+  return {
+    orderId: sid,
+    address: displayAddress || [ward, district, city].filter(Boolean).join(', '),
+    detailAddress,
+    ward,
+    district,
+    city,
+    locationType,
+    sortCode,
+    zoneId,
+    isHv: isHv ? 'YES' : 'NO',
+    hasExactStreet: Boolean(detailAddress)
+  };
+}
+
+async function fetchOrderAddressSingleSpx(orderId, headers, opts = {}) {
+  const sid = String(orderId || '').trim().toUpperCase();
+  const timeoutMs = Number(opts.timeoutMs || 10000);
+  if (!sid) return null;
+
+  // Bước 1: Gọi thẳng API order_info (chính xác API phía sau trang orderDetail của SPX)
+  const tryEndpoints = [
+    `${SPX_ORDER_DETAIL_INFO_URL}?shipment_id=${encodeURIComponent(sid)}`,
+    `https://spx.shopee.vn/api/fleet_order/order/detail?shipment_id=${encodeURIComponent(sid)}`
+  ];
+  for (const url of tryEndpoints) {
+    await reserveSpxSlot(95);
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      let resp;
+      try {
+        resp = await fetch(url, { method: 'GET', headers, signal: controller.signal });
+      } finally {
+        clearTimeout(timer);
+      }
+      const rawText = await resp.text();
+      let json = null;
+      try { json = JSON.parse(rawText); } catch (e) {}
+      if (isAuthExpiredSpx(resp.status, json)) {
+        const err = new Error('Cookie SPX trong RAW COOKIE đã hết hạn!');
+        err.code = 'COOKIE_EXPIRED';
+        throw err;
+      }
+      if (resp.status === 200 && json && (json.retcode === 0 || (json.retcode === undefined && json.code === 0)) && json.data) {
+        const parsed = extractOrderAddressInfo(json.data, sid);
+        if (parsed && (parsed.hasExactStreet || parsed.ward || parsed.sortCode)) {
+          return { ...parsed, source: 'SPX_ORDER_INFO' };
+        }
+      }
+    } catch (e) {
+      if (e && e.code === 'COOKIE_EXPIRED') throw e;
+    }
+  }
+
+  // Bước 2: Fallback sang tracking_list/search theo shipment_id
+  try {
+    const res = await spxPostWithRetry({ shipment_id: sid, count: 10, page_no: 1 }, headers);
+    const list = res?.data?.list || res?.data?.orders || [];
+    const hit = list.find(x => String(x.shipment_id || x.sls_tracking_number || '').trim().toUpperCase() === sid) || list[0];
+    if (hit) {
+      const parsed = extractOrderAddressInfo(hit, sid);
+      if (parsed) return { ...parsed, source: 'SPX_TRACKING_SEARCH' };
+    }
+  } catch (e) {
+    if (e && e.code === 'COOKIE_EXPIRED') throw e;
+  }
+  return null;
+}
+
+async function fetchOrderAddressesBatchSpx(sheets, spreadsheetId, orderIds, opts = {}) {
+  const uniqueIds = Array.from(new Set((orderIds || []).map(x => String(x || '').trim().toUpperCase()).filter(Boolean)));
+  if (uniqueIds.length === 0) return {};
+  const creds = await readSpxCredentialsFromSheet(sheets, spreadsheetId);
+  const headers = buildSpxHeaders(creds.cookie, creds.csrfToken);
+  const concurrency = Math.max(1, Math.min(Number(opts.concurrency || 4), 6));
+  const out = {};
+  let cursor = 0;
+  let fatalAuthErr = null;
+  async function worker() {
+    while (true) {
+      if (fatalAuthErr) return;
+      const i = cursor++;
+      if (i >= uniqueIds.length) return;
+      const sid = uniqueIds[i];
+      try {
+        const info = await fetchOrderAddressSingleSpx(sid, headers, opts);
+        if (info) out[sid] = info;
+      } catch (e) {
+        if (e && e.code === 'COOKIE_EXPIRED') { fatalAuthErr = e; return; }
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(concurrency, uniqueIds.length) }, () => worker()));
+  if (fatalAuthErr) throw fatalAuthErr;
+  return out;
+}
+
+async function crawlInboundZoneBatchItems(zoneSlice, stationId, timeRangeStr, headers) {
+  const basePayload = {
+    current_station_ids: String(stationId || DEFAULT_STATION_ID),
+    order_status: INBOUND_LIVE_STATUS_STR,
+    current_station_received_time: timeRangeStr,
+    zone_id: zoneSlice.join(','),
+    count: COUNT_PER_PAGE,
+    page_no: 1
+  };
+  const res1 = await spxPostWithRetry(basePayload, headers);
+  const data1 = res1.data || {};
+  const total = Number(data1.total || 0);
+  const list1 = data1.list || data1.orders || [];
+  if (total === 0) return [];
+
+  // Nếu batch vượt 9.500 đơn -> chia đôi danh sách zone để tránh mất dữ liệu trang > 10
+  if (total > SAFE_STATUS_LIMIT && zoneSlice.length > 1) {
+    const mid = Math.ceil(zoneSlice.length / 2);
+    const [a, b] = await Promise.all([
+      crawlInboundZoneBatchItems(zoneSlice.slice(0, mid), stationId, timeRangeStr, headers),
+      crawlInboundZoneBatchItems(zoneSlice.slice(mid), stationId, timeRangeStr, headers)
+    ]);
+    return [...a, ...b];
+  }
+
+  const allItems = [...list1];
+  const maxPages = Math.min(Math.ceil(total / COUNT_PER_PAGE), 10);
+  if (maxPages > 1) {
+    for (let p = 2; p <= maxPages; p += 3) {
+      const subPages = [];
+      for (let k = p; k < p + 3 && k <= maxPages; k++) subPages.push(k);
+      const chunks = await Promise.all(subPages.map(pNo =>
+        spxPostWithRetry({ ...basePayload, page_no: pNo }, headers).then(r => (r.data?.list || r.data?.orders || []))
+      ));
+      chunks.forEach(arr => allItems.push(...arr));
+    }
+  }
+  return allItems;
+}
+
+async function crawlKv2InboundLiveSpx({ sheets, spreadsheetId, stationIdOverride = '', onProgress = null }) {
+  const creds = await readSpxCredentialsFromSheet(sheets, spreadsheetId);
+  const stationId = String(stationIdOverride || creds.stationId || DEFAULT_STATION_ID).trim() || DEFAULT_STATION_ID;
+  const headers = buildSpxHeaders(creds.cookie, creds.csrfToken);
+  const statusMap = await fetchStatusMapSpx(headers);
+  const timeRangeStr = getTodayVNTimeRangeEpochStr();
+  const vn = getNowVNFormatted();
+
+  const batches = [];
+  for (let i = 0; i < KV2_ZONE_LIST.length; i += INBOUND_ZONE_BATCH_SIZE) {
+    batches.push(KV2_ZONE_LIST.slice(i, i + INBOUND_ZONE_BATCH_SIZE));
+  }
+
+  const rawById = new Map();
+  let batchesDone = 0;
+  let cursor = 0;
+  let fatalErr = null;
+  const concurrency = Math.min(4, batches.length);
+
+  async function worker() {
+    while (true) {
+      if (fatalErr) return;
+      const idx = cursor++;
+      if (idx >= batches.length) return;
+      try {
+        const items = await crawlInboundZoneBatchItems(batches[idx], stationId, timeRangeStr, headers);
+        items.forEach(it => {
+          const sid = String(it.shipment_id || it.sls_tracking_number || it.tracking_number || '').trim().toUpperCase();
+          if (sid) rawById.set(sid, it);
+        });
+      } catch (e) {
+        if (e && e.code === 'COOKIE_EXPIRED') { fatalErr = e; return; }
+        throw e;
+      } finally {
+        batchesDone++;
+        if (typeof onProgress === 'function') {
+          try {
+            onProgress({
+              batchesDone,
+              batchesTotal: batches.length,
+              ordersCount: rawById.size,
+              pct: Math.min(92, Math.round((batchesDone / batches.length) * 90))
+            });
+          } catch (e) {}
+        }
+      }
+    }
+  }
+
+  await Promise.all(Array.from({ length: concurrency }, () => worker()));
+  if (fatalErr) throw fatalErr;
+
+  const orders = [];
+  for (const [sid, item] of rawById.entries()) {
+    const statusText = resolveStatusText(item, statusMap);
+    const whsRaw = String(item.whs_id || item.warehouse_id || item.wh_id || '').trim();
+    const isWh = Boolean(whsRaw && whsRaw !== '0' && whsRaw.toLowerCase() !== 'trong' && whsRaw.toLowerCase() !== 'trống');
+    const isHv = extractHighValueFlag(item);
+    const zoneId = String(item.zone_name || item.zone_id || item.zone_code || '').trim();
+    const driverId = String(item.driver_id && String(item.driver_id) !== '0' ? item.driver_id : '').trim();
+    const driverName = String(item.driver_name || '').trim();
+    const addrInfo = extractOrderAddressInfo(item, sid);
+
+    orders.push({
+      shipmentId: sid,
+      zoneId,
+      wardName: addrInfo?.ward || String(item.lowest_buyer_address_name || item.ward_name || '').trim(),
+      districtName: addrInfo?.district || String(item.district_name || '').trim(),
+      locationType: addrInfo?.locationType || String(item.location_type || '').trim(),
+      sortCode: addrInfo?.sortCode || extractSortCode(item),
+      address: addrInfo?.address || '',
+      hasExactStreet: Boolean(addrInfo?.hasExactStreet),
+      driverId,
+      driverName,
+      receivedTime: formatTsVN(item.current_station_received_time || item.receive_time),
+      deliveringTime: formatTsVN(item.delivering_time),
+      onHoldReason: decodeOnHoldReasonVN(item.on_hold_reason).display,
+      whsId: whsRaw,
+      loaiHang: isWh ? 'WH' : 'MP',
+      status: statusText,
+      isHv: isHv ? 'Yes' : 'No'
+    });
+  }
+
+  return {
+    checkedAt: vn.fullTime,
+    ngayVN: vn.ngayVN,
+    hhmmss: vn.hhmmss,
+    stationId,
+    totalOrders: orders.length,
+    orders
+  };
+}
+
 module.exports = {
   DEFAULT_STATION_ID,
   DEFAULT_STATION_NAME,
+  KV2_ZONE_LIST,
   DOI_DES_STATUS_CODES,
   LICH_XE_7_STATUS_CODES,
   LICH_XE_FULL_STATUS_CODES,
@@ -1080,5 +1401,9 @@ module.exports = {
   getNowVNFormatted,
   crawlFull52ByStatuses,
   crawlGhqdOrders,
-  recheckOrdersByIds
+  recheckOrdersByIds,
+  crawlKv2InboundLiveSpx,
+  fetchOrderAddressSingleSpx,
+  fetchOrderAddressesBatchSpx,
+  extractOrderAddressInfo
 };

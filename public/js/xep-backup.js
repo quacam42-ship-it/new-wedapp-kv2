@@ -120,6 +120,9 @@ async function moModalBackup(loaiBackup) {
   
   window.loaiBackupHienTai = loaiBackup;
   phucHoiSessionGioGanNgam(loaiBackup);
+  if (typeof window.kiemTraHuongDanMucFte === 'function') {
+    setTimeout(() => window.kiemTraHuongDanMucFte('xepBackup', false), 350);
+  }
   
   window.activeBkId = null;
   window.activeLeftQuanFilter = { COT1: 'ALL', COT2: 'ALL' };
@@ -383,13 +386,13 @@ function renderNoiDungCaAccordion(containerId, listOff, loaiBackup, caFilter) {
         <div class="px-3 py-2 text-white d-flex justify-content-between align-items-center gap-2" style="background:linear-gradient(135deg,#0f172a,#1d4ed8);">
           <div style="min-width:0;">
             <div class="fw-bold text-truncate" style="font-size:12px;"><i class="bi bi-people-fill text-warning me-1"></i>CHUNG PHƯỜNG: ${escapeHtmlOffTip(info.wardLabel)}</div>
-            <div class="opacity-85" style="font-size:10px;">${escapeHtmlOffTip(info.quanLabel)} • ${caLabel} • <b>${workList.length}/${info.total} RD đi làm</b></div>
+            <div class="opacity-85" style="font-size:10px;">${escapeHtmlOffTip(info.quanLabel)} • ${caLabel} • <b>${info.workingFixed ?? (workList.length - (info.bkWorkingCount || 0))} cố định${(info.bkWorkingCount || 0) > 0 ? ` + ${info.bkWorkingCount} BK` : ''} = ${workList.length}/${info.total} RD</b></div>
           </div>
           <button type="button" class="btn-close btn-close-white flex-shrink-0" style="font-size:10px;" onclick="window.dongChiTietChungPhuongDeli(true)" title="Đóng"></button>
         </div>
         <div class="p-2" style="max-height:300px; overflow-y:auto;">
           <div class="fw-bold text-success mb-1 d-flex justify-content-between align-items-center" style="font-size:10.5px;">
-            <span><i class="bi bi-person-check-fill me-1"></i>Đang đi làm chung phường (${workList.length}):</span>
+            <span><i class="bi bi-person-check-fill me-1"></i>Đang đi làm chung phường (${workList.length}${info.bkWorkingCount > 0 ? `: ${info.workingFixed ?? (workList.length - info.bkWorkingCount)} RD + ${info.bkWorkingCount} BK` : ''}):</span>
             <span class="text-muted fw-normal" style="font-size:9.5px;">Tồn tuyến hiện tại</span>
           </div>
           <div class="d-flex flex-column gap-1">${workingHtml}</div>
@@ -495,15 +498,23 @@ function renderNoiDungCaAccordion(containerId, listOff, loaiBackup, caFilter) {
       return false;
     };
 
-    const isBkInCa = (bkId) => {
+    // Chuẩn hóa kiểm tra Ca của 1 lượt gán BK (khớp 100% giữa chip xanh trên dòng & badge đếm chung phường):
+    // - Nếu BK thế tuyến đích danh 1 Rider (idGoc != 'TUYẾN TỔNG'): theo Ca của Rider gốc!
+    // - Nếu BK hỗ trợ TUYẾN TỔNG (phường): theo Ca của chính Backup đó!
+    const isAssignmentBelongsToCa = (idGoc, bkId) => {
+      const targetDigit = caFilter === 'COT1' ? '1' : '2';
+      if (idGoc && idGoc !== 'TUYẾN TỔNG') {
+        const origRd = ridersData.find(x => String(x.id) === String(idGoc));
+        if (origRd && origRd.ca) return String(origRd.ca).includes(targetDigit);
+      }
       const bRd = ridersData.find(x => String(x.id) === String(bkId));
-      if (!bRd) return true;
-      return String(bRd.ca || '').includes(caFilter === 'COT1' ? '1' : '2');
+      if (!bRd || !bRd.ca) return true;
+      return String(bRd.ca).includes(targetDigit);
     };
 
     (window.lichSuGanGlobal || []).forEach(ls => {
-      if (!isBkInCa(ls.idBk)) return;
       (ls.items || []).forEach(it => {
+        if (!isAssignmentBelongsToCa(it.idGoc, ls.idBk)) return;
         if (checkRouteMatchesWard(it.idGoc, it.tuyenGan, it.tenGoc)) {
           if (!bkAssignedMap.has(String(ls.idBk))) {
             bkAssignedMap.set(String(ls.idBk), {
@@ -523,9 +534,11 @@ function renderNoiDungCaAccordion(containerId, listOff, loaiBackup, caFilter) {
     });
 
     Object.values(window.cartGhepTuyen || {}).forEach(cart => {
-      if (!cart || !isBkInCa(cart.bkId)) return;
+      if (!cart) return;
       (cart.routes || []).forEach(rt => {
-        if (checkRouteMatchesWard(rt.type === 'WARD' ? 'TUYẾN TỔNG' : rt.id, rt.route, rt.name)) {
+        const refId = rt.type === 'WARD' ? 'TUYẾN TỔNG' : rt.id;
+        if (!isAssignmentBelongsToCa(refId, cart.bkId)) return;
+        if (checkRouteMatchesWard(refId, rt.route, rt.name)) {
           bkAssignedMap.set(String(cart.bkId), {
             id: cart.bkId,
             name: cart.bkName || cart.bkId,
@@ -556,6 +569,7 @@ function renderNoiDungCaAccordion(containerId, listOff, loaiBackup, caFilter) {
       caFilter,
       focusRiderId,
       total: matched.length,
+      workingFixed: workingList.length,
       working: allWorkingCombined.length,
       bkWorkingCount: bkEntries.length,
       off: offList.length,
@@ -702,8 +716,8 @@ function renderNoiDungCaAccordion(containerId, listOff, loaiBackup, caFilter) {
 
   let htmlOff = `
     <div class="col-12 col-lg-7">
-      <div class="card border-0 shadow-sm border-danger h-100">
-        <div class="card-header bg-danger-subtle text-danger py-1 fw-bold d-flex flex-wrap justify-content-between align-items-center gap-2" style="font-size:12px;">
+      <div class="card border-0 shadow-sm border-danger h-100 d-flex flex-column" style="max-height: 68vh;">
+        <div class="card-header bg-danger-subtle text-danger py-2 fw-bold d-flex flex-wrap justify-content-between align-items-center gap-2 flex-shrink-0" style="font-size:12px; position:sticky; top:0; z-index:15;">
           <span class="text-nowrap">🔴 ${loaiBackup === 'DELI' ? 'RIDER CẦN BACKUP' : 'RIDER PICK CẦN BACKUP (CHỌN TRÁI HOẶC PHẢI TRƯỚC ĐỀU ĐƯỢC)'}</span>`;
 
   if (loaiBackup === 'DELI') {
@@ -730,7 +744,7 @@ function renderNoiDungCaAccordion(containerId, listOff, loaiBackup, caFilter) {
 
   htmlOff += `
         </div>
-        <div class="table-responsive" style="max-height: 55vh;">
+        <div class="table-responsive flex-grow-1" style="overflow-y:auto; min-height:220px;">
           <table class="table table-hover align-middle mb-0" style="font-size:12px;">
             <tbody id="tbody_${caFilter}_LEFT">`;
 
@@ -868,8 +882,8 @@ function renderNoiDungCaAccordion(containerId, listOff, loaiBackup, caFilter) {
 
   let htmlBk = `
       <div class="col-12 col-lg-5 kv2-bk-right-col">
-        <div class="card border-0 shadow-sm border-success h-100">
-          <div class="card-header bg-success-subtle text-success py-1 fw-bold d-flex flex-wrap align-items-center gap-2" style="font-size:12px; min-height: 54px;">
+        <div class="card border-0 shadow-sm border-success h-100 d-flex flex-column" style="max-height: 68vh;">
+          <div class="card-header bg-success-subtle text-success py-2 fw-bold d-flex flex-wrap align-items-center gap-2 flex-shrink-0" style="font-size:12px; min-height: 54px; position:sticky; top:0; z-index:15;">
             <span class="text-nowrap">🟢 ${loaiBackup === 'DELI' ? 'BACKUP SẴN SÀNG' : 'TẤT CẢ RIDER (ĐỂ GÁNH PICK)'}</span>
             ${loaiBackup === 'DELI' ? `<button type="button" class="btn btn-xs btn-primary fw-bold py-0 px-2 shadow-sm" style="font-size:11px;" onclick="window.tuDongGoiYBackupThongMinh('${caFilter}')" title="Tự động ghép gợi ý Backup quen tuyến 14 ngày / cùng Quận / đang rảnh vào giỏ để duyệt">✨ Tự gợi ý BK</button>` : ''}
             <span class="badge bg-success ms-auto" id="countBkReady_${caFilter}">Khả dụng: ${listBkDiLam.length}</span>
@@ -886,8 +900,8 @@ function renderNoiDungCaAccordion(containerId, listOff, loaiBackup, caFilter) {
                <input type="text" id="searchRight_${caFilter}" class="form-control form-control-sm border-success shadow-sm" placeholder="🔍 Tìm ID, Tên, Note người đi gánh..." oninput="filterRightList(this.value, '${caFilter}')" style="font-size:11px; height:26px;">
             </div>
           </div>
-          <div id="bkTop3QuickBar_${caFilter}" class="px-2 py-1 border-bottom bg-primary-subtle d-none" style="font-size:11.5px;"></div>
-          <div class="table-responsive" style="max-height: 55vh;">
+          <div id="bkTop3QuickBar_${caFilter}" class="px-2 py-1 border-bottom bg-primary-subtle d-none flex-shrink-0" style="font-size:11.5px;"></div>
+          <div class="table-responsive flex-grow-1" style="overflow-y:auto; min-height:220px;">
             <table class="table table-hover align-middle mb-0" style="font-size:12px;">
               <tbody id="tbody_${caFilter}_BK">`;
 
@@ -1687,11 +1701,22 @@ window.capNhatTrangThaiCotTrai = function(caFilter) {
     const typeRoute = tr.classList.contains(`tr-left-OFF-${caFilter}`) ? 'OFF' : (tr.classList.contains(`tr-left-WORK-${caFilter}`) ? 'WORK' : 'WARD');
     const isDeliMode = window.loaiBackupHienTai === 'DELI';
 
-    // Tìm BK đã lưu chính thức trên Sheet cho dòng này (cả tuyến Rider lẫn tuyến Phường)
+    // Tìm BK đã lưu chính thức trên Sheet cho dòng này (lọc đúng Ca caFilter để khớp 100% với đếm chung phường!)
     const savedBkObjs = [];
     const trSearchTxt = String(tr.getAttribute('data-search') || '').toLowerCase();
+    const targetCaDigit = caFilter === 'COT1' ? '1' : '2';
+    const matchSavedItemCa = (it, idBk) => {
+      if (it.idGoc && it.idGoc !== 'TUYẾN TỔNG') {
+        const origRd = (typeof ridersData !== 'undefined' ? ridersData : (window.ridersData || [])).find(x => String(x.id) === String(it.idGoc));
+        if (origRd && origRd.ca) return String(origRd.ca).includes(targetCaDigit);
+      }
+      const bRd = (typeof ridersData !== 'undefined' ? ridersData : (window.ridersData || [])).find(x => String(x.id) === String(idBk));
+      if (!bRd || !bRd.ca) return true;
+      return String(bRd.ca).includes(targetCaDigit);
+    };
     (window.lichSuGanGlobal || []).forEach(ls => {
       const hit = (ls.items || []).some(it => {
+        if (!matchSavedItemCa(it, ls.idBk)) return false;
         if (typeRoute !== 'WARD' && it.idGoc && String(it.idGoc) === String(rtId)) return true;
         if (typeRoute === 'WARD' && it.tuyenGan && trSearchTxt.includes(String(it.tuyenGan).toLowerCase())) return true;
         return false;

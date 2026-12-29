@@ -404,6 +404,9 @@ async function moBangDuyetOff(initialFilter = 'ALL', silentBackground = false) {
   }
   if (!silentBackground) {
     bootstrap.Modal.getOrCreateInstance(modalEl).show();
+    if (typeof window.kiemTraHuongDanMucFte === 'function') {
+      setTimeout(() => window.kiemTraHuongDanMucFte('duyetOff', false), 320);
+    }
   }
 
   const tbody = document.getElementById('tbodyDanhSachXinOff');
@@ -985,6 +988,44 @@ window.xacNhanYeuCauBoSungOffModal = async function() {
   }
 };
 
+// Auto bật bảng tin nhắn gửi lên Group Zalo Duyệt Phép Rider FTE ngay sau khi duyệt 1 đơn [OFF PHÉP]
+window.moAutoZaloSauKhiDuyetOffPhep = function (reqObj, nguoiDuyet = '') {
+  if (!reqObj) return;
+  const lyDoRaw = String(reqObj.lyDo || '').trim();
+  const isPhep = /\[OFF\s*PH[ÉE]P\]/i.test(lyDoRaw) || /OFF\s*PH[ÉE]P/i.test(String(reqObj.loai || reqObj.loaiNghi || ''));
+  if (!isPhep) return;
+
+  const rId = String(reqObj.riderId || reqObj.id || '').trim();
+  const rd = ((typeof ridersData !== 'undefined' ? ridersData : (window.ridersData || [])) || []).find(x => String(x.id).trim() === rId);
+  const rName = String(reqObj.riderName || reqObj.name || rd?.name || rId).trim();
+  const caStr = String(reqObj.ca || rd?.ca || '—').trim();
+  const quanPhuong = rd ? `${rd.quanDeli || '—'}${rd.phuongDeli ? ` (P.${rd.phuongDeli})` : ''}` : (reqObj.quan || 'KV2');
+  const ngayNghi = String(reqObj.ngayNghi || reqObj.ngay || '—').trim();
+  const lyDoClean = lyDoRaw.replace(/\[OFF\s*PH[ÉE]P\]\s*/i, '').trim() || 'Đã đăng ký nghỉ phép trên App Rider';
+  const nowStr = new Date().toLocaleTimeString('vi-VN', { hour12: false, hour: '2-digit', minute: '2-digit' });
+  const todayStr = new Date().toLocaleDateString('vi-VN');
+  const fteName = String(nguoiDuyet || (window.currentUser && (window.currentUser.fullName || window.currentUser.name || window.currentUser.username)) || 'FTE KV2').trim();
+
+  const msg = [
+    `✅ [DUYỆT OFF PHÉP RIDER — KV2]`,
+    `👤 Rider: ${rName} (${rId})`,
+    `⏰ Ca: ${caStr} • 📍 Khu vực: ${quanPhuong}`,
+    `📅 Ngày OFF Phép: ${ngayNghi}`,
+    `📝 Lý do: ${lyDoClean}`,
+    `🛡️ FTE duyệt: ${fteName} (${nowStr} ngày ${todayStr})`,
+    `👉 Đã cập nhật TỔNG QUAN RD & Lịch Ops 1-2. Nhờ Team nắm thông tin ạ!`
+  ].join('\n');
+
+  if (typeof window.kv2OpenAutoZaloComposer === 'function') {
+    window.kv2OpenAutoZaloComposer({
+      channelKey: 'duyetPhepUrl',
+      title: `GỬI THÔNG BÁO DUYỆT OFF PHÉP LÊN GROUP ZALO`,
+      subtitle: `Rider ${rName} (${rId}) • Ngày OFF Phép: ${ngayNghi}`,
+      defaultMessage: msg
+    });
+  }
+};
+
 async function chotDuyetOff(rowIndex, trangThaiMoi) {
   if (typeof window.kiemTraQuyenSua === 'function' && !window.kiemTraQuyenSua('lichOff')) return;
   if (trangThaiMoi === 'Từ chối') {
@@ -1038,6 +1079,10 @@ async function chotDuyetOff(rowIndex, trangThaiMoi) {
         nguoiDuyet: data.nguoiDuyet || nguoiDuyet
       });
       if (data.message) kv2Notify("✅ " + data.message, 'success');
+      // Auto bật bảng tin nhắn gửi Group Zalo Duyệt Phép Rider FTE khi vừa duyệt đơn [OFF PHÉP]!
+      if (trangThaiMoi === 'Đã duyệt' && reqObj && typeof window.moAutoZaloSauKhiDuyetOffPhep === 'function') {
+        window.moAutoZaloSauKhiDuyetOffPhep(reqObj, data.nguoiDuyet || nguoiDuyet);
+      }
       // Đồng bộ nền với force=1 để xác nhận 100% khớp Google Sheet mà không chớp spinner
       moBangDuyetOff(window._duyetOffTriageFilter || 'ALL', true);
       if (document.getElementById('modalPreviewOffTuanSau')?.classList.contains('show')) {
@@ -2989,6 +3034,9 @@ window.xuLyDonLeTrongPreview = async function(rowIndex, newStatus) {
         itemSnapshot: prevObj || null
       });
       kv2Notify('✅ ' + (data.message || 'Đã cập nhật đơn!'), 'success');
+      if (newStatus === 'Đã duyệt' && prevObj && typeof window.moAutoZaloSauKhiDuyetOffPhep === 'function') {
+        window.moAutoZaloSauKhiDuyetOffPhep(prevObj, data.nguoiDuyet || nguoiDuyet);
+      }
       if (data.syncJobId && typeof window.theoDoiTienDoDongBoOffSheet === 'function') {
         window.theoDoiTienDoDongBoOffSheet(data.syncJobId);
       }

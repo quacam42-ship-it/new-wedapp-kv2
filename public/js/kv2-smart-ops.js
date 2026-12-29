@@ -1044,10 +1044,13 @@
           <div class="modal-content border-0 shadow-lg" style="border-radius: 16px;">
             <div class="modal-header text-white py-2 px-3" style="background: linear-gradient(135deg, #0f172a, #9a3412);">
               <div>
-                <h6 class="modal-title fw-bold mb-0"><i class="bi bi-moon-stars-fill text-warning me-2"></i>THEO DÕI GIỮ HÀNG QUA ĐÊM 22H (DATA GHQĐ — 52-HCM SDD-01 HUB)</h6>
-                <div class="small opacity-75" id="lblGhqdAutoInfo" style="font-size:11px;">Tự động Export Delivering &amp; OnHold lúc 22:00 hằng ngày • Recheck SPX • Giải trình Rider &amp; Note FTE</div>
+                <h6 class="modal-title fw-bold mb-0"><i class="bi bi-moon-stars-fill text-warning me-2"></i>THEO DÕI GIỮ HÀNG QUA ĐÊM 22H (DATA GHQĐ — CHỈ LỌC RIDER KV2)</h6>
+                <div class="small opacity-75" id="lblGhqdAutoInfo" style="font-size:11px;">Tự động Export Delivering &amp; OnHold lúc 22:00 hằng ngày (đã lọc riêng Rider KV2) • Recheck SPX • Giải trình Rider &amp; Note FTE</div>
               </div>
-              <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+              <div class="d-flex align-items-center gap-2 ms-auto">
+                <button type="button" class="kv2-help-btn" onclick="window.kiemTraHuongDanMucFte && window.kiemTraHuongDanMucFte('ghqd22h', true)" title="Hướng dẫn quản lý GHQĐ 22h">?</button>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+              </div>
             </div>
             <div class="px-3 py-2 bg-white border-bottom d-flex flex-wrap align-items-center justify-content-between gap-2">
               <div class="d-flex flex-wrap align-items-center gap-2" id="ghqdKpiSummaryBar">
@@ -1127,6 +1130,9 @@
   window.moModalGhqd22h = function () {
     ensureModalGhqdDOM();
     bootstrap.Modal.getOrCreateInstance(document.getElementById('modalQuanLyGhqd22h')).show();
+    if (typeof window.kiemTraHuongDanMucFte === 'function') {
+      setTimeout(() => window.kiemTraHuongDanMucFte('ghqd22h', false), 320);
+    }
     window.taiDanhSachGhqdModal(false);
   };
 
@@ -2232,16 +2238,22 @@
             <div class="modal-header text-white py-2 px-3" style="background:linear-gradient(135deg,#0f172a,#991b1b);">
               <div>
                 <h6 class="modal-title fw-bold mb-0"><i class="bi bi-clipboard2-pulse-fill text-warning me-2"></i>NOTE &amp; QUẢN LÝ XỬ LÝ ISSUE RIDER (KV2)</h6>
-                <div class="small opacity-85" style="font-size:11px;">Ghi nhận Quét ngoài kho (chốt SPX), GHQĐ, OH nhiều, COD, Quy định • Bật/Tắt cảnh báo vô bàn gặp FTE trên App Rider</div>
+                <div class="small opacity-85" style="font-size:11px;">Ghi nhận Quét ngoài kho (chốt SPX), OFF sai lịch, GHQĐ, OH nhiều, COD, Quy định • Lọc Quận/Ca, Up ảnh &amp; Chốt gửi OPS 1-2</div>
               </div>
-              <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+              <div class="d-flex align-items-center gap-2 ms-auto">
+                <button type="button" class="kv2-help-btn" onclick="window.kiemTraHuongDanMucFte && window.kiemTraHuongDanMucFte('issueRider', true)" title="Hướng dẫn xử lý Issue Rider &amp; Chốt gửi OPS 1-2">?</button>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+              </div>
             </div>
-            <div class="px-3 py-2 bg-light border-bottom">
+            <div class="px-3 py-2 bg-light border-bottom" style="position:sticky; top:0; z-index:15;">
               <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
                 <div class="d-flex flex-wrap gap-1" id="issueRiderKpiBar"></div>
                 <div class="d-flex flex-wrap gap-1">
                   <button type="button" class="btn btn-sm btn-primary fw-bold" onclick="window.toggleFormThemIssueRider()">
-                    <i class="bi bi-plus-circle-fill me-1"></i>Thêm Issue Rider mới
+                    <i class="bi bi-plus-circle-fill me-1"></i>Thêm Issue mới
+                  </button>
+                  <button type="button" class="btn btn-sm btn-warning text-dark fw-bold shadow-sm" onclick="window.moModalChotIssueGuiOps12()">
+                    <i class="bi bi-send-check-fill me-1"></i>Chốt &amp; Gửi OPS 1-2 (Up Ảnh)
                   </button>
                   <button type="button" class="btn btn-sm btn-danger fw-bold" onclick="window.chayChotNgoaiKhoSpx()">
                     <i class="bi bi-shield-check me-1"></i>Chốt Ngoài Kho SPX
@@ -2263,6 +2275,7 @@
                     <label class="form-label fw-bold mb-1">Loại Issue:</label>
                     <select id="inpNewIssueLoai" class="form-select form-select-sm fw-semibold">
                       <option value="Quét ngoài kho">Quét ngoài kho</option>
+                      <option value="OFF sai lịch">OFF sai lịch</option>
                       <option value="Giữ hàng qua đêm (GHQĐ)">Giữ hàng qua đêm (GHQĐ)</option>
                       <option value="On-Hold nhiều">On-Hold nhiều</option>
                       <option value="Sai tuyến / Khác KV">Sai tuyến / Khác KV</option>
@@ -2313,8 +2326,21 @@
                 </div>
               </div>
 
-              <!-- BỘ LỌC DANH SÁCH ISSUE -->
+              <!-- BỘ LỌC DANH SÁCH ISSUE (THEO QUẬN + CA + TRẠNG THÁI + LOẠI) -->
               <div class="d-flex flex-wrap align-items-center gap-2">
+                <select id="selIssueFilterQuan" class="form-select form-select-sm fw-bold border-primary text-primary" style="width:auto;" onchange="window.renderBangXuLyIssueRider()">
+                  <option value="ALL">📍 Tất cả Quận</option>
+                  <option value="Quận 2">Quận 2</option>
+                  <option value="Quận 4">Quận 4</option>
+                  <option value="Quận 7">Quận 7</option>
+                  <option value="Quận 9">Quận 9</option>
+                  <option value="Bình Thạnh">Bình Thạnh</option>
+                </select>
+                <select id="selIssueFilterCa" class="form-select form-select-sm fw-semibold" style="width:auto;" onchange="window.renderBangXuLyIssueRider()">
+                  <option value="ALL">⏰ Mọi Ca</option>
+                  <option value="COT 1">☀️ COT 1</option>
+                  <option value="COT 2">🌙 COT 2</option>
+                </select>
                 <select id="selIssueFilterStatus" class="form-select form-select-sm fw-semibold" style="width:auto;" onchange="window.renderBangXuLyIssueRider()">
                   <option value="ALL">Mọi trạng thái</option>
                   <option value="OPEN" selected>⏳ Đang mở (Chờ gặp FTE / Đang xử lý)</option>
@@ -2325,6 +2351,7 @@
                 <select id="selIssueFilterLoai" class="form-select form-select-sm fw-semibold" style="width:auto;" onchange="window.renderBangXuLyIssueRider()">
                   <option value="ALL">Mọi loại Issue</option>
                   <option value="Quét ngoài kho">Quét ngoài kho</option>
+                  <option value="OFF sai lịch">OFF sai lịch</option>
                   <option value="Giữ hàng qua đêm (GHQĐ)">Giữ hàng qua đêm (GHQĐ)</option>
                   <option value="On-Hold nhiều">On-Hold nhiều</option>
                   <option value="Sai tuyến / Khác KV">Sai tuyến / Khác KV</option>
@@ -2332,7 +2359,7 @@
                   <option value="Quy định / Thái độ">Quy định / Thái độ</option>
                   <option value="Issue khác">Issue khác</option>
                 </select>
-                <input type="text" id="txtIssueFilterSearch" class="form-control form-control-sm" style="max-width:280px;" placeholder="🔍 Tìm Rider, Mã ID, Mã đơn, Note..." oninput="window.renderBangXuLyIssueRider()">
+                <input type="text" id="txtIssueFilterSearch" class="form-control form-control-sm" style="max-width:240px;" placeholder="🔍 Tìm Rider, Mã ID, Mã đơn, Note..." oninput="window.renderBangXuLyIssueRider()">
               </div>
             </div>
 
@@ -2341,21 +2368,29 @@
                 <table class="table table-sm table-hover align-middle mb-0" style="font-size:12px;">
                   <thead class="table-dark sticky-top">
                     <tr>
-                      <th class="text-center" style="width:38px;">#</th>
+                      <th class="text-center" style="width:36px;">
+                        <input type="checkbox" class="form-check-input" id="chkAllIssueOps12" title="Chọn tất cả dòng đang lọc để Chốt gửi OPS 1-2" onchange="window.toggleChonTatCaIssueOps12(this.checked)">
+                      </th>
+                      <th class="text-center" style="width:36px;">#</th>
                       <th style="min-width:125px;">Ngày / Loại Issue</th>
                       <th style="min-width:165px;">Rider &amp; Cảnh báo App</th>
                       <th style="min-width:210px;">Mã đơn (bấm mở SPX) &amp; Chi tiết</th>
                       <th style="min-width:150px;">Trạng thái &amp; Hướng xử lý</th>
-                      <th style="min-width:240px;">Note FTE xử lý</th>
+                      <th style="min-width:230px;">Note FTE xử lý</th>
                     </tr>
                   </thead>
                   <tbody id="tbodyXuLyIssueRider"></tbody>
                 </table>
               </div>
             </div>
-            <div class="modal-footer bg-light py-2 px-3 d-flex justify-content-between align-items-center">
+            <div class="modal-footer bg-light py-2 px-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
               <span class="small text-muted" id="footerIssueRiderCount">Đang tải...</span>
-              <button type="button" class="btn btn-sm btn-secondary fw-bold px-4" data-bs-dismiss="modal">Đóng</button>
+              <div class="d-flex gap-2">
+                <button type="button" class="btn btn-sm btn-warning text-dark fw-bold" onclick="window.moModalChotIssueGuiOps12()">
+                  <i class="bi bi-send-check-fill me-1"></i>Chốt gửi OPS 1-2 (<span id="cntSelectedIssueOps12">Tất cả lọc</span>)
+                </button>
+                <button type="button" class="btn btn-sm btn-secondary fw-bold px-4" data-bs-dismiss="modal">Đóng</button>
+              </div>
             </div>
           </div>
         </div>
@@ -2465,12 +2500,15 @@
     const selLoai = document.getElementById('selIssueFilterLoai');
     if (selLoai) selLoai.value = filterLoai || 'ALL';
     bootstrap.Modal.getOrCreateInstance(document.getElementById('modalXuLyIssueRider')).show();
+    if (typeof window.kiemTraHuongDanMucFte === 'function') {
+      setTimeout(() => window.kiemTraHuongDanMucFte('issueRider', false), 320);
+    }
     await window.taiDanhSachIssueRider(true);
   };
 
   window.taiDanhSachIssueRider = async function (force = false) {
     const tbody = document.getElementById('tbodyXuLyIssueRider');
-    if (tbody) tbody.innerHTML = '<tr><td colspan="6" class="text-center py-4 text-muted"><span class="spinner-border spinner-border-sm text-primary me-2"></span>Đang tải danh sách Issue Rider từ Sheet...</td></tr>';
+    if (tbody) tbody.innerHTML = '<tr><td colspan="7" class="text-center py-4 text-muted"><span class="spinner-border spinner-border-sm text-primary me-2"></span>Đang tải danh sách Issue Rider từ Sheet...</td></tr>';
     try {
       const res = await fetch(`${api()}/rider-issues/list${force ? '?force=1&_t=' + Date.now() : ''}`, {
         credentials: 'same-origin',
@@ -2511,6 +2549,8 @@
         <span class="badge bg-primary py-1 px-2">🔔 Đang báo App RD: ${st.alertingRider || 0}</span>`;
     }
 
+    const fQuan = document.getElementById('selIssueFilterQuan')?.value || 'ALL';
+    const fCa = document.getElementById('selIssueFilterCa')?.value || 'ALL';
     const fStatus = document.getElementById('selIssueFilterStatus')?.value || 'ALL';
     const fLoai = document.getElementById('selIssueFilterLoai')?.value || 'ALL';
     const kw = (document.getElementById('txtIssueFilterSearch')?.value || '').trim().toLowerCase();
@@ -2521,16 +2561,25 @@
       if (fStatus === 'DONE' && !isClosed) return false;
       if (fStatus !== 'ALL' && fStatus !== 'OPEN' && fStatus !== 'DONE' && it.status !== fStatus) return false;
       if (fLoai !== 'ALL' && it.loaiIssue !== fLoai) return false;
+      if (fQuan !== 'ALL' && normDistrictName(it.quan) !== fQuan) return false;
+      if (fCa !== 'ALL') {
+        const caU = String(it.ca || '').toUpperCase();
+        if (fCa === 'COT 1' && caU.includes('2')) return false;
+        if (fCa === 'COT 2' && !caU.includes('2')) return false;
+      }
       if (typeof window.kv2FteDistrictScope?.matchesDistrict === 'function' && window.kv2FteDistrictScope.isScopeActive()) {
         if (it.quan && it.quan !== '—' && !window.kv2FteDistrictScope.matchesDistrict(it.quan)) return false;
       }
       if (kw && !`${it.riderId} ${it.riderName} ${it.loaiIssue} ${it.maDonStr} ${it.chiTiet} ${it.noteFte} ${it.quan}`.toLowerCase().includes(kw)) return false;
       return true;
     });
+    window._kv2IssueRiderFilteredList = filtered;
 
     if (footer) footer.innerText = `Hiển thị ${filtered.length} / ${(d.items || []).length} trường hợp Issue Rider (Tab ${d.tabName || 'XU_LY_ISSUE_RIDER'})`;
+    const cntLbl = document.getElementById('cntSelectedIssueOps12');
+    if (cntLbl) cntLbl.innerText = `${filtered.length} dòng lọc`;
     if (filtered.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="6" class="text-center py-4 text-muted">Không có trường hợp Issue Rider nào khớp bộ lọc.</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="7" class="text-center py-4 text-muted">Không có trường hợp Issue Rider nào khớp bộ lọc.</td></tr>';
       return;
     }
 
@@ -2552,6 +2601,9 @@
 
       return `
         <tr class="${isClosed ? 'table-success bg-opacity-25' : (it.alertRider ? 'table-danger bg-opacity-10' : '')}">
+          <td class="text-center">
+            <input type="checkbox" class="form-check-input chk-issue-ops12" data-issue-id="${esc(it.issueId)}" onchange="window.capNhatDemChonIssueOps12()">
+          </td>
           <td class="text-center text-muted small">${idx + 1}</td>
           <td>
             <div class="fw-bold text-dark">${esc(it.ngay)} <span class="text-muted font-monospace small">${esc(it.gioTao)}</span></div>
@@ -2616,6 +2668,307 @@
       toast('❌ ' + e.message, 'danger');
       if (btnEl) { btnEl.disabled = false; btnEl.innerHTML = orig; }
     }
+  };
+
+  // =========================================================================
+  // 11B. BẢNG AUTO GỬI ZALO GROUP (DUYỆT PHÉP / PENDING ATTEMPT / CHỐT ISSUE OPS 1-2 + UP ẢNH)
+  // =========================================================================
+  window._kv2ZaloGroupsCfgCache = null;
+  window._kv2ZaloComposerImages = [];
+  window._kv2ZaloComposerActiveChannel = 'ops12Url';
+
+  async function taiCauHinhZaloGroups(force = false) {
+    if (!force && window._kv2ZaloGroupsCfgCache) return window._kv2ZaloGroupsCfgCache;
+    try {
+      const res = await fetch(`${api()}/ops-pro/zalo-groups${force ? '?force=1' : ''}`, { credentials: 'same-origin' });
+      const data = await res.json();
+      if (res.ok && data && data.success && data.data) {
+        window._kv2ZaloGroupsCfgCache = data.data;
+        return data.data;
+      }
+    } catch (e) {}
+    return { duyetPhepUrl: '', pendingAttemptUrl: '', ops12Url: '' };
+  }
+
+  function nenAnhEvidenceClient(fileOrBlob) {
+    return new Promise((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          const maxSide = 1280;
+          let w = img.width, h = img.height;
+          if (w > maxSide || h > maxSide) {
+            if (w >= h) { h = Math.round((h * maxSide) / w); w = maxSide; }
+            else { w = Math.round((w * maxSide) / h); h = maxSide; }
+          }
+          const c = document.createElement('canvas');
+          c.width = w; c.height = h;
+          const ctx = c.getContext('2d');
+          ctx.drawImage(img, 0, 0, w, h);
+          const dataUrl = c.toDataURL('image/png');
+          c.toBlob((blob) => resolve({ dataUrl, blob, name: fileOrBlob.name || `anh_${Date.now()}.png` }), 'image/png');
+        };
+        img.onerror = () => resolve(null);
+        img.src = reader.result;
+      };
+      reader.onerror = () => resolve(null);
+      reader.readAsDataURL(fileOrBlob);
+    });
+  }
+
+  function renderZaloComposerImagesPreview() {
+    const wrap = document.getElementById('kv2ZaloImgPreviewWrap');
+    const copyImgBtn = document.getElementById('btnKv2ZaloCopyFirstImg');
+    if (!wrap) return;
+    const arr = window._kv2ZaloComposerImages || [];
+    if (copyImgBtn) copyImgBtn.classList.toggle('d-none', arr.length === 0);
+    if (arr.length === 0) {
+      wrap.innerHTML = '<div class="small text-muted fst-italic">Chưa đính kèm ảnh. Bấm <b>Up ảnh</b> hoặc nhấn <b>Ctrl + V</b> dán ảnh chụp màn hình trực tiếp vào đây.</div>';
+      return;
+    }
+    wrap.innerHTML = arr.map((img, i) => `
+      <div class="position-relative border rounded-3 overflow-hidden bg-white shadow-sm" style="width:112px; height:84px;">
+        <img src="${img.dataUrl}" alt="Ảnh ${i + 1}" style="width:100%; height:100%; object-fit:cover; cursor:pointer;" onclick="window.copyAnhTrongZaloComposer(${i})" title="Bấm để Copy ảnh này dán vào Zalo">
+        <button type="button" class="btn btn-danger btn-xs position-absolute top-0 end-0 m-1 py-0 px-1" style="font-size:10px; line-height:1.2;" onclick="window.xoaAnhTrongZaloComposer(${i})" title="Xóa ảnh">✕</button>
+        <span class="badge bg-dark bg-opacity-75 position-absolute bottom-0 start-0 m-1" style="font-size:9px;">Ảnh ${i + 1}</span>
+      </div>`).join('');
+  }
+
+  window.xoaAnhTrongZaloComposer = function (idx) {
+    window._kv2ZaloComposerImages.splice(idx, 1);
+    renderZaloComposerImagesPreview();
+  };
+
+  window.copyAnhTrongZaloComposer = async function (idx = 0) {
+    const item = (window._kv2ZaloComposerImages || [])[idx];
+    if (!item) return toast('Chưa có ảnh để sao chép!', 'warning');
+    try {
+      if (item.blob && navigator.clipboard && window.ClipboardItem) {
+        await navigator.clipboard.write([new ClipboardItem({ 'image/png': item.blob })]);
+        toast(`✅ Đã sao chép Ảnh #${idx + 1} — Sang Group Zalo nhấn Ctrl + V để gửi ngay!`, 'success', 3800);
+        return;
+      }
+    } catch (e) {}
+    const a = document.createElement('a');
+    a.href = item.dataUrl;
+    a.download = item.name || `KV2_BaoCao_${idx + 1}.png`;
+    a.click();
+    toast(`📥 Đã tải xuống Ảnh #${idx + 1} để gửi lên Zalo!`, 'info', 3000);
+  };
+
+  window.xuLyChonAnhZaloComposer = async function (fileList) {
+    if (!fileList || fileList.length === 0) return;
+    for (const f of Array.from(fileList).slice(0, 6)) {
+      if (!f.type || !f.type.startsWith('image/')) continue;
+      const item = await nenAnhEvidenceClient(f);
+      if (item) window._kv2ZaloComposerImages.push(item);
+    }
+    renderZaloComposerImagesPreview();
+    toast(`🖼️ Đã đính kèm ${window._kv2ZaloComposerImages.length} ảnh bằng chứng!`, 'success', 2500);
+  };
+
+  function ensureAutoZaloComposerModalDOM() {
+    let el = document.getElementById('modalKv2AutoZaloSender');
+    if (el) return el;
+    const wrap = document.createElement('div');
+    wrap.innerHTML = `
+      <div class="modal fade" id="modalKv2AutoZaloSender" tabindex="-1" style="z-index:1095;">
+        <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+          <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
+            <div class="modal-header text-white py-2 px-3" style="background:linear-gradient(135deg,#0068ff,#0284c7);">
+              <div>
+                <h6 class="modal-title fw-bold mb-0" id="kv2ZaloModalTitle"><i class="bi bi-chat-dots-fill me-2"></i>GỬI NHANH LÊN GROUP ZALO</h6>
+                <div class="small opacity-85" id="kv2ZaloModalSub" style="font-size:11px;">Tin nhắn đã soạn sẵn — Bấm 1 chạm để Copy &amp; mở thẳng Group Zalo!</div>
+              </div>
+              <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body p-3 bg-light">
+              <div class="bg-white border rounded-3 p-2 px-3 mb-2 shadow-sm">
+                <label class="form-label small fw-bold text-primary mb-1"><i class="bi bi-link-45deg me-1"></i>Link Group Zalo đích (lưu 1 lần, tự nhớ cho các lần sau):</label>
+                <div class="input-group input-group-sm">
+                  <input type="url" id="inpKv2ZaloGroupUrl" class="form-control font-monospace" placeholder="Dán link Group Zalo (VD: https://zalo.me/g/xxxxxx)...">
+                  <button type="button" class="btn btn-outline-primary fw-bold" id="btnSaveKv2ZaloGroupUrl" onclick="window.luuLinkGroupZaloHienTai()">
+                    <i class="bi bi-floppy-fill me-1"></i>Lưu link
+                  </button>
+                </div>
+              </div>
+              <div class="bg-white border rounded-3 p-2 px-3 mb-2 shadow-sm">
+                <div class="d-flex justify-content-between align-items-center mb-1">
+                  <label class="form-label small fw-bold text-dark mb-0"><i class="bi bi-card-text me-1"></i>Nội dung tin nhắn gửi Group Zalo (chỉnh sửa tự do trước khi gửi):</label>
+                  <button type="button" class="btn btn-xs btn-outline-secondary py-0 px-2 fw-semibold" style="font-size:11px;" onclick="window.copyNoiDungZaloComposer(false)">
+                    <i class="bi bi-clipboard me-1"></i>Chỉ Copy tin
+                  </button>
+                </div>
+                <textarea id="txtKv2ZaloMessageBody" class="form-control form-control-sm font-monospace" rows="9" style="font-size:12px; line-height:1.45;"></textarea>
+              </div>
+              <div class="bg-white border rounded-3 p-2 px-3 shadow-sm" id="boxKv2ZaloImageSection">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                  <span class="small fw-bold text-dark"><i class="bi bi-images text-success me-1"></i>Ảnh đính kèm / Bằng chứng (có thể nhấn <b>Ctrl + V</b> để dán ảnh):</span>
+                  <div class="d-flex gap-1">
+                    <label class="btn btn-xs btn-outline-primary fw-bold mb-0 py-0 px-2" style="font-size:11px; cursor:pointer;">
+                      <i class="bi bi-upload me-1"></i>Up ảnh
+                      <input type="file" accept="image/*" multiple class="d-none" onchange="window.xuLyChonAnhZaloComposer(this.files); this.value='';">
+                    </label>
+                    <button type="button" class="btn btn-xs btn-success fw-bold py-0 px-2 d-none" id="btnKv2ZaloCopyFirstImg" style="font-size:11px;" onclick="window.copyAnhTrongZaloComposer(0)">
+                      <i class="bi bi-clipboard-image me-1"></i>Copy Ảnh dán Zalo
+                    </button>
+                  </div>
+                </div>
+                <div id="kv2ZaloImgPreviewWrap" class="d-flex flex-wrap gap-2"></div>
+              </div>
+            </div>
+            <div class="modal-footer bg-white py-2 px-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+              <span class="small text-muted">💡 Mở Group Zalo xong nhấn <b>Ctrl + V</b> để dán ngay.</span>
+              <div class="d-flex gap-2">
+                <button type="button" class="btn btn-sm btn-outline-secondary fw-bold" data-bs-dismiss="modal">Đóng</button>
+                <button type="button" class="btn btn-sm btn-primary fw-bold px-3 shadow-sm" onclick="window.copyNoiDungZaloComposer(true)">
+                  <i class="bi bi-send-fill me-1"></i>Copy Tin &amp; Mở Group Zalo
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>`;
+    document.body.appendChild(wrap.firstElementChild);
+    el = document.getElementById('modalKv2AutoZaloSender');
+    el.addEventListener('paste', async (ev) => {
+      const items = ev.clipboardData?.items;
+      if (!items) return;
+      for (const it of items) {
+        if (it.type && it.type.startsWith('image/')) {
+          const blob = it.getAsFile();
+          if (blob) {
+            const packed = await nenAnhEvidenceClient(blob);
+            if (packed) {
+              window._kv2ZaloComposerImages.push(packed);
+              renderZaloComposerImagesPreview();
+              toast('🖼️ Đã dán ảnh bằng chứng vào bảng gửi Zalo!', 'success', 2400);
+            }
+          }
+        }
+      }
+    });
+    return el;
+  }
+
+  window.luuLinkGroupZaloHienTai = async function () {
+    const ch = window._kv2ZaloComposerActiveChannel || 'ops12Url';
+    const url = (document.getElementById('inpKv2ZaloGroupUrl')?.value || '').trim();
+    const btn = document.getElementById('btnSaveKv2ZaloGroupUrl');
+    if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span>'; }
+    try {
+      const res = await fetch(`${api()}/ops-pro/zalo-groups`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({ [ch]: url })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.message || 'Lỗi lưu link');
+      window._kv2ZaloGroupsCfgCache = data.data;
+      toast('✅ Đã lưu link Group Zalo — các lần sau sẽ mở đúng Group này!', 'success');
+    } catch (e) {
+      toast('❌ ' + e.message, 'danger');
+    } finally {
+      if (btn) { btn.disabled = false; btn.innerHTML = '<i class="bi bi-floppy-fill me-1"></i>Lưu link'; }
+    }
+  };
+
+  window.copyNoiDungZaloComposer = async function (openGroup = true) {
+    const txt = (document.getElementById('txtKv2ZaloMessageBody')?.value || '').trim();
+    const url = (document.getElementById('inpKv2ZaloGroupUrl')?.value || '').trim();
+    try {
+      await navigator.clipboard.writeText(txt);
+      toast(openGroup ? '✅ Đã copy tin nhắn — Đang mở Group Zalo (nhấn Ctrl + V để gửi)!' : '✅ Đã copy nội dung tin nhắn!', 'success', 3800);
+    } catch (e) {
+      toast('⚠️ Trình duyệt chặn tự copy — vui lòng bôi đen khung chữ rồi nhấn Ctrl+C!', 'warning');
+    }
+    if (openGroup) {
+      if (url && /^https?:\/\//i.test(url)) {
+        window.open(url, '_blank', 'noopener');
+      } else {
+        toast('💡 Chưa có link Group Zalo — dán link https://zalo.me/g/... vào ô trên rồi bấm "Lưu link" nhé!', 'info', 4500);
+      }
+    }
+  };
+
+  window.kv2OpenAutoZaloComposer = async function ({ channelKey = 'ops12Url', title = '', subtitle = '', defaultMessage = '', initialImages = [] } = {}) {
+    const modalEl = ensureAutoZaloComposerModalDOM();
+    window._kv2ZaloComposerActiveChannel = channelKey;
+    window._kv2ZaloComposerImages = Array.isArray(initialImages) ? [...initialImages] : [];
+    const titleEl = document.getElementById('kv2ZaloModalTitle');
+    const subEl = document.getElementById('kv2ZaloModalSub');
+    const txtEl = document.getElementById('txtKv2ZaloMessageBody');
+    const urlEl = document.getElementById('inpKv2ZaloGroupUrl');
+    if (titleEl) titleEl.innerHTML = `<i class="bi bi-chat-dots-fill me-2"></i>${esc(title || 'GỬI LÊN GROUP ZALO')}`;
+    if (subEl) subEl.textContent = subtitle || 'Tin nhắn đã soạn sẵn — Bấm Copy & Mở Group Zalo!';
+    if (txtEl) txtEl.value = defaultMessage || '';
+    renderZaloComposerImagesPreview();
+
+    if (typeof window.kv2ShowStackedModal === 'function') window.kv2ShowStackedModal(modalEl);
+    else bootstrap.Modal.getOrCreateInstance(modalEl).show();
+
+    const cfg = await taiCauHinhZaloGroups(false);
+    if (urlEl) urlEl.value = cfg[channelKey] || '';
+  };
+
+  window.toggleChonTatCaIssueOps12 = function (checked) {
+    document.querySelectorAll('#tbodyXuLyIssueRider .chk-issue-ops12').forEach(cb => { cb.checked = Boolean(checked); });
+    window.capNhatDemChonIssueOps12();
+  };
+
+  window.capNhatDemChonIssueOps12 = function () {
+    const checkedCnt = document.querySelectorAll('#tbodyXuLyIssueRider .chk-issue-ops12:checked').length;
+    const totalFiltered = (window._kv2IssueRiderFilteredList || []).length;
+    const el = document.getElementById('cntSelectedIssueOps12');
+    if (el) el.innerText = checkedCnt > 0 ? `${checkedCnt} đã chọn` : `${totalFiltered} dòng lọc`;
+  };
+
+  window.moModalChotIssueGuiOps12 = function () {
+    const filtered = window._kv2IssueRiderFilteredList || [];
+    const checkedIds = new Set(Array.from(document.querySelectorAll('#tbodyXuLyIssueRider .chk-issue-ops12:checked')).map(cb => cb.getAttribute('data-issue-id')));
+    const chosen = checkedIds.size > 0 ? filtered.filter(it => checkedIds.has(String(it.issueId))) : filtered;
+    if (chosen.length === 0) {
+      toast('Chưa có Issue Rider nào trong bộ lọc hiện tại để chốt gửi OPS 1-2!', 'warning');
+      return;
+    }
+    const fQuan = document.getElementById('selIssueFilterQuan')?.value || 'ALL';
+    const fCa = document.getElementById('selIssueFilterCa')?.value || 'ALL';
+    const nowStr = new Date().toLocaleString('vi-VN', { hour12: false });
+    const fteName = (window.currentUser && (window.currentUser.fullName || window.currentUser.name || window.currentUser.username)) || 'FTE KV2';
+
+    const byQuan = {};
+    chosen.forEach(it => {
+      const q = it.quan && it.quan !== '—' ? it.quan : 'KV2';
+      if (!byQuan[q]) byQuan[q] = [];
+      byQuan[q].push(it);
+    });
+
+    const lines = [
+      `📌 [BÁO CÁO CHỐT XỬ LÝ ISSUE RIDER → OPS 1-2]`,
+      `🕒 Thời gian: ${nowStr} • Phụ trách: ${fteName}`,
+      `📍 Phạm vi: ${fQuan === 'ALL' ? 'Toàn KV2' : fQuan} • Ca: ${fCa === 'ALL' ? 'COT 1 + COT 2' : fCa} • Tổng: ${chosen.length} trường hợp`,
+      `────────────────────────`
+    ];
+    Object.entries(byQuan).forEach(([q, list]) => {
+      lines.push(`\n🔹 ${q.toUpperCase()} (${list.length} RD):`);
+      list.forEach((it, i) => {
+        const ordersShort = (it.maDonList || []).slice(0, 5).join(', ') + ((it.maDonList || []).length > 5 ? ` (+${it.maDonList.length - 5} đơn)` : '');
+        lines.push(`${i + 1}. [${it.loaiIssue}] ${it.riderName} (${it.riderId}) • ${it.ca || '—'}`);
+        if (ordersShort) lines.push(`   • Mã đơn: ${ordersShort}`);
+        if (it.chiTiet) lines.push(`   • Chi tiết: ${it.chiTiet.slice(0, 140)}`);
+        lines.push(`   • Hướng xử lý / Note FTE: ${[it.status, it.outcome, it.noteFte].filter(Boolean).join(' — ') || 'Đang xử lý'}`);
+      });
+    });
+    lines.push(`\n📎 Đính kèm ảnh bằng chứng bên dưới. Nhờ OPS 1-2 hỗ trợ ghi nhận & xử lý ạ!`);
+
+    window.kv2OpenAutoZaloComposer({
+      channelKey: 'ops12Url',
+      title: `CHỐT XỬ LÝ ISSUE RIDER GỬI OPS 1-2 (${chosen.length} mục)`,
+      subtitle: 'Tải lên hoặc dán Ctrl+V ảnh bằng chứng rồi bấm Copy & Mở Group Zalo OPS 1-2',
+      defaultMessage: lines.join('\n')
+    });
   };
 
   // =========================================================================

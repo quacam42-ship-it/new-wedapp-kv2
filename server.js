@@ -11039,9 +11039,14 @@ app.get('/api/kpi-monthly-summary', requireMenuView('performance'), async (req, 
       return res.json(cacheHit.data);
     }
 
-    const [offRows, rPack] = await Promise.all([
+    const [offRows, rPack, vpSheetRes, liveAnom] = await Promise.all([
       layDuLieuSheetXinOff(false).catch(() => []),
-      fetchRiderDataCached(false).catch(() => null)
+      fetchRiderDataCached(false).catch(() => null),
+      sheets.spreadsheets.values.get({
+        spreadsheetId: SPREADSHEET_VI_PHAM_ID,
+        range: `'${VI_PHAM_SHEET_TAB}'!A2:O`
+      }).catch(() => ({ data: { values: [] } })),
+      targetMonth === curMonthStr ? computeOpsAnomaliesData(false).catch(() => null) : Promise.resolve(null)
     ]);
 
     // Đếm số đơn OFF đột xuất & tổng ngày OFF trong tháng mục tiêu cho từng Rider
@@ -11069,6 +11074,38 @@ app.get('/api/kpi-monthly-summary', requireMenuView('performance'), async (req, 
       if (isDx) offDotXuatByRider[rId] = (offDotXuatByRider[rId] || 0) + 1;
     });
 
+    // Đọc lịch sử Vi phạm cố định trong tháng (OFF sai lịch / OFF vẫn quét & Quét ngoài kho) từ Sheet DATA LƯU BÁO CÁO
+    const offSaiLichDatesByRider = {};
+    const ngoaiKhoOrdersByRider = {};
+    const vpRows = (vpSheetRes && vpSheetRes.data && vpSheetRes.data.values) ? vpSheetRes.data.values : [];
+    vpRows.forEach(row => {
+      const ngayStr = String(row[0] || '').trim(); // dd/mm/yyyy
+      const loai = String(row[2] || '').trim().toLowerCase();
+      const rId = String(row[3] || '').trim();
+      const soLuong = parseInt(String(row[7] || '0').replace(/[^\d]/g, ''), 10) || 0;
+      if (!rId || !ngayStr) return;
+      const mD = ngayStr.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+      if (!mD) return;
+      if (parseInt(mD[2], 10) !== mTargetInt || parseInt(mD[3], 10) !== yTargetInt) return;
+      if (loai.includes('off sai lịch') || loai.includes('off vẫn quét')) {
+        if (!offSaiLichDatesByRider[rId]) offSaiLichDatesByRider[rId] = new Set();
+        offSaiLichDatesByRider[rId].add(ngayStr);
+      } else if (loai.includes('ngoài kho')) {
+        ngoaiKhoOrdersByRider[rId] = (ngoaiKhoOrdersByRider[rId] || 0) + Math.max(1, soLuong);
+      }
+    });
+
+    // Gộp thêm OFF sai lịch (OFF vẫn quét) LIVE hôm nay nếu đang xem tháng hiện tại
+    const todayVNStrKpi = getNowVNParts().ngayVN;
+    if (targetMonth === curMonthStr && liveAnom && Array.isArray(liveAnom.offButScanned)) {
+      liveAnom.offButScanned.forEach(x => {
+        const rid = String(x.id || '').trim();
+        if (!rid) return;
+        if (!offSaiLichDatesByRider[rid]) offSaiLichDatesByRider[rid] = new Set();
+        offSaiLichDatesByRider[rid].add(todayVNStrKpi);
+      });
+    }
+
     // Map quét ngoài kho hôm nay từ Performance Live (nếu đang xem tháng hiện tại)
     const liveNkMap = {};
     if (targetMonth === curMonthStr && lastValidPerformanceResponse?.canhBaoVanHanh?.ngoaiKho?.allList) {
@@ -11095,10 +11132,13 @@ app.get('/api/kpi-monthly-summary', requireMenuView('performance'), async (req, 
       const scr = totalAssign > 0 ? Number(((delivered / totalAssign) * 100).toFixed(2)) : 0;
       const offDotXuat = offDotXuatByRider[rd.id] || 0;
       const tongNgayOff = offDaysByRider[rd.id] || 0;
+      const offSaiLich = offSaiLichDatesByRider[rd.id] ? offSaiLichDatesByRider[rd.id].size : 0;
       const ngoaiKhoHomNay = liveNkMap[rd.id] || 0;
+      const ngoaiKhoThang = Math.max(ngoaiKhoOrdersByRider[rd.id] || 0, ngoaiKhoHomNay);
 
       let score = activeDays > 0 ? scr : 90;
       score -= offDotXuat * 5;
+      score -= offSaiLich * 6;
       if (activeDays > 0 && scr < 80) score -= 10;
       else if (activeDays > 0 && scr < 90) score -= 3;
       if (totalOh > 20) score -= Math.floor((totalOh - 20) / 5) * 2;
@@ -11106,9 +11146,9 @@ app.get('/api/kpi-monthly-summary', requireMenuView('performance'), async (req, 
       score = Math.max(0, Math.min(100, Number(score.toFixed(1))));
 
       let rankKey = 'DAT_CHUAN', rankLabel = '✅ Đạt chuẩn';
-      if (score >= 93 && offDotXuat === 0) { rankKey = 'XUAT_SAC'; rankLabel = '🏆 Xuất sắc'; }
-      else if (score < 70 || offDotXuat >= 3 || (activeDays > 0 && scr < 85)) { rankKey = 'VI_PHAM'; rankLabel = '🚨 Vi phạm nhiều'; }
-      else if (score < 82 || offDotXuat >= 1 || (activeDays > 0 && scr < 90)) { rankKey = 'CAN_NHAC'; rankLabel = '⚠️ Cần nhắc nhở'; }
+      if (score >= 93 && offDotXuat === 0 && offSaiLich === 0) { rankKey = 'XUAT_SAC'; rankLabel = '🏆 Xuất sắc'; }
+      else if (score < 70 || offDotXuat >= 3 || offSaiLich >= 2 || (activeDays > 0 && scr < 85)) { rankKey = 'VI_PHAM'; rankLabel = '🚨 Vi phạm nhiều'; }
+      else if (score < 82 || offDotXuat >= 1 || offSaiLich >= 1 || (activeDays > 0 && scr < 90)) { rankKey = 'CAN_NHAC'; rankLabel = '⚠️ Cần nhắc nhở'; }
 
       const qNorm = chuanHoaQuanPerf(rd.quan || tqMap[rd.id]?.quanDeli || '');
       return {
@@ -11122,8 +11162,10 @@ app.get('/api/kpi-monthly-summary', requireMenuView('performance'), async (req, 
         totalOh,
         scr,
         offDotXuatThang: offDotXuat,
+        offSaiLichThang: offSaiLich,
         tongNgayOffThang: tongNgayOff,
         ngoaiKhoHomNay,
+        ngoaiKhoThang,
         score,
         rankKey,
         rankLabel
@@ -11135,12 +11177,13 @@ app.get('/api/kpi-monthly-summary', requireMenuView('performance'), async (req, 
     ridersOut.forEach(r => {
       const q = r.quan || 'Khác';
       if (!districtMap[q]) {
-        districtMap[q] = { quan: q, riderCount: 0, totalAssign: 0, totalOh: 0, offDotXuat: 0, viPhamCount: 0, xuatSacCount: 0 };
+        districtMap[q] = { quan: q, riderCount: 0, totalAssign: 0, totalOh: 0, offDotXuat: 0, offSaiLich: 0, viPhamCount: 0, xuatSacCount: 0 };
       }
       districtMap[q].riderCount++;
       districtMap[q].totalAssign += r.totalAssign;
       districtMap[q].totalOh += r.totalOh;
       districtMap[q].offDotXuat += r.offDotXuatThang;
+      districtMap[q].offSaiLich += r.offSaiLichThang;
       if (r.rankKey === 'VI_PHAM') districtMap[q].viPhamCount++;
       if (r.rankKey === 'XUAT_SAC') districtMap[q].xuatSacCount++;
     });
@@ -11160,10 +11203,12 @@ app.get('/api/kpi-monthly-summary', requireMenuView('performance'), async (req, 
         datChuan: ridersOut.filter(x => x.rankKey === 'DAT_CHUAN').length,
         canNhac: ridersOut.filter(x => x.rankKey === 'CAN_NHAC').length,
         viPham: ridersOut.filter(x => x.rankKey === 'VI_PHAM').length,
-        totalOffDotXuat: ridersOut.reduce((s, x) => s + x.offDotXuatThang, 0)
+        totalOffDotXuat: ridersOut.reduce((s, x) => s + x.offDotXuatThang, 0),
+        totalOffSaiLich: ridersOut.reduce((s, x) => s + x.offSaiLichThang, 0),
+        totalNgoaiKhoThang: ridersOut.filter(x => x.ngoaiKhoThang > 0 || x.ngoaiKhoHomNay > 0).length
       },
       districtSummary,
-      riders: ridersOut.sort((a, b) => a.score - b.score || b.offDotXuatThang - a.offDotXuatThang)
+      riders: ridersOut.sort((a, b) => a.score - b.score || b.offSaiLichThang - a.offSaiLichThang || b.offDotXuatThang - a.offDotXuatThang)
     };
     cachedMonthlyKpiByMonth[targetMonth] = { ts: Date.now(), data: payload };
     return res.json(payload);
@@ -17058,12 +17103,29 @@ async function luuDuLieuViPhamLenSheet(nguonLuu = 'Auto') {
       pushItem('On-Hold nhiều', r.id || r.name, r.name, r.ca, r.quanGiao, r.onHold, r.assigned, detail, r.mucDo || '🟡 Trung bình', maDonStr, chiTietDonStr);
     });
 
-    // 4. Đối soát OFF vẫn quét & BK quá giờ chưa quét
+    // 4. Đối soát OFF sai lịch (Lịch OFF vẫn quét) & BK quá giờ chưa quét
     if (anom) {
       (anom.offButScanned || []).forEach(r => {
         const scannedOrders = (r.id && cachedPerfOrdersByRider[String(r.id).trim()]) || [];
-        const { maDonStr, chiTietDonStr } = dongGoiMaDonVaChiTietViPham(scannedOrders, 'OFF vẫn quét');
-        pushItem('OFF vẫn quét', r.id, r.name, r.ca, r.quanGiao, r.assigned, r.assigned, `Lịch ${r.offType} nhưng quét ${r.assigned} đơn (OH: ${r.onHold})`, '🚨 Rất cao', maDonStr, chiTietDonStr);
+        const { maDonStr, chiTietDonStr } = dongGoiMaDonVaChiTietViPham(scannedOrders, 'OFF sai lịch');
+        const detailOff = `Lịch ${r.offType || 'OFF'} nhưng phát sinh quét ${r.assigned} đơn (OH: ${r.onHold || 0}) — OFF sai lịch`;
+        pushItem('OFF sai lịch', r.id, r.name, r.ca, r.quanGiao, r.assigned, r.assigned, detailOff, '🚨 Rất cao', maDonStr, chiTietDonStr);
+        if (r.id) {
+          confirmedIssuesToUpsert.push({
+            ngay: ngayVN,
+            gioTao: gioChot,
+            loaiIssue: 'OFF sai lịch',
+            riderId: String(r.id).trim(),
+            riderName: String(r.name || '').normalize('NFC').trim(),
+            ca: String(r.ca || '—').trim(),
+            quan: String(r.quanGiao || '—').trim(),
+            soDon: Number(r.assigned || 0),
+            maDonStr: maDonStr.slice(0, 400),
+            chiTiet: detailOff,
+            alertRider: false,
+            dedupKey: `${isoDay}|OFF sai lịch|${String(r.id).trim()}`
+          });
+        }
       });
       (anom.bkAssignedNoScan || []).filter(b => b.isPastThreshold).forEach(b => {
         const routesStr = (b.routes || []).join(', ');
@@ -17433,15 +17495,55 @@ async function docDanhSachGhqdTuSheet() {
   return { title, items, availableDates };
 }
 
+// Bộ lọc cứng danh sách Rider thuộc KV2 (loại bỏ triệt để đơn GHQĐ của Rider khu vực khác chung Hub 52-HCM SDD-01)
+async function layTapHopRiderKv2() {
+  const rPack = await fetchRiderDataCached(false).catch(() => null);
+  const riders = rPack?.data?.riders || [];
+  const idSet = new Set();
+  const nameSet = new Set();
+  const byId = new Map();
+  riders.forEach(r => {
+    const rid = String(r.id || '').trim();
+    if (!rid || isDemoRiderId(rid)) return;
+    idSet.add(rid);
+    byId.set(rid, r);
+    const nk = boDauChuanServer(r.name || '');
+    if (nk) nameSet.add(nk);
+  });
+  return { idSet, nameSet, byId, count: idSet.size };
+}
+
+function isGhqdOrderBelongsToKv2(order, kv2) {
+  if (!kv2 || kv2.count === 0) return true; // Safety fallback nếu chưa tải được danh sách RD
+  const dId = String(order?.driverId || order?.riderId || '').trim();
+  const dName = String(order?.driverName || order?.riderName || '').trim();
+  const zId = String(order?.zoneId || '').trim().toUpperCase();
+  if (dId && dId !== '0') {
+    return kv2.idSet.has(dId);
+  }
+  if (dName) {
+    return kv2.nameSet.has(boDauChuanServer(dName));
+  }
+  // Đơn chưa gán Rider -> chỉ giữ nếu thuộc Zone Z2.* của KV2
+  return zId.startsWith('Z2.');
+}
+
 async function chayExportGhqdLenSheet(sourceLabel = 'Thủ công') {
   return withWriteLock('DATA_GHQD_WRITE', async () => {
-    const { title, sheetId } = await layThongTinTabGhqd();
+    const [{ title, sheetId }, kv2Riders] = await Promise.all([
+      layThongTinTabGhqd(),
+      layTapHopRiderKv2()
+    ]);
     const crawled = await spxCrawler.crawlGhqdOrders({
       sheets,
       spreadsheetId: SPREADSHEET_DOI_DES_ID,
       stationIdOverride: spxCrawler.DEFAULT_STATION_ID
     });
     const ngayChotHomNay = crawled.ngayChot;
+    const rawTotalCrawled = (crawled.orders || []).length;
+    const kv2OnlyOrders = (crawled.orders || []).filter(o => isGhqdOrderBelongsToKv2(o, kv2Riders));
+    const filteredOutNonKv2 = Math.max(0, rawTotalCrawled - kv2OnlyOrders.length);
+    crawled.orders = kv2OnlyOrders;
 
     // Đọc dữ liệu cũ để bảo toàn 100% cột Note FTE (R:S) & Giải trình Rider (T:U) + giữ tối đa 14 ngày gần nhất
     const oldRes = await sheets.spreadsheets.values.get({
@@ -17536,7 +17638,8 @@ async function chayExportGhqdLenSheet(sourceLabel = 'Thủ công') {
     const delCount = crawled.orders.filter(o => o.status22h.toLowerCase() === 'delivering').length;
     const ohCount = crawled.orders.filter(o => o.status22h.toLowerCase() === 'onhold').length;
     const hvCount = crawled.orders.filter(o => o.highValue === 'YES').length;
-    const msg = `[${sourceLabel}] Đã chốt ${crawled.orders.length.toLocaleString('vi-VN')} đơn GHQĐ ngày ${ngayChotHomNay} (Delivering: ${delCount}, OnHold: ${ohCount}, HV: ${hvCount}) lên DATA GHQĐ (bảo toàn Note FTE)!`;
+    const exclTxt = filteredOutNonKv2 > 0 ? ` • đã lọc bỏ ${filteredOutNonKv2} đơn Rider ngoài KV2` : '';
+    const msg = `[${sourceLabel}] Đã chốt ${crawled.orders.length.toLocaleString('vi-VN')} đơn GHQĐ thuộc KV2 ngày ${ngayChotHomNay} (Delivering: ${delCount}, OnHold: ${ohCount}, HV: ${hvCount}${exclTxt}) lên DATA GHQĐ (bảo toàn Note FTE)!`;
     ghqdAutoTracker.lastExportDay = ngayChotHomNay;
     ghqdAutoTracker.lastExportAt = crawled.checkedAt;
     ghqdAutoTracker.lastExportMsg = msg;
@@ -17547,6 +17650,7 @@ async function chayExportGhqdLenSheet(sourceLabel = 'Thủ công') {
       ngayChot: ngayChotHomNay,
       checkedAt: crawled.checkedAt,
       totalOrders: crawled.orders.length,
+      filteredOutNonKv2,
       deliveringCount: delCount,
       onHoldCount: ohCount,
       hvCount,
@@ -17628,19 +17732,26 @@ app.get('/api/ghqd/list', requireStaff, async (req, res) => {
     if (!force && cachedGhqdListPack && (Date.now() - lastGhqdListTs < 20000)) {
       return sendJsonPack(req, res, cachedGhqdListPack);
     }
-    const { title, items, availableDates } = await docDanhSachGhqdTuSheet();
+    const [{ title, items: rawItems, availableDates }, kv2Riders] = await Promise.all([
+      docDanhSachGhqdTuSheet(),
+      layTapHopRiderKv2()
+    ]);
+    // Lọc cứng chỉ giữ đơn của Rider thuộc KV2 (loại bỏ đơn của Rider khu vực khác chung Hub 52-HCM SDD-01)
+    const items = (rawItems || []).filter(it => isGhqdOrderBelongsToKv2(it, kv2Riders));
+    const filteredOutNonKv2 = Math.max(0, (rawItems || []).length - items.length);
     const payload = {
       success: true,
       tabName: title,
       sheetUrl: `https://docs.google.com/spreadsheets/d/${SPREADSHEET_DOI_DES_ID}/edit?gid=${GID_DATA_GHQD}#gid=${GID_DATA_GHQD}`,
       availableDates,
       total: items.length,
+      filteredOutNonKv2,
       autoStatus: {
         lastExportDay: ghqdAutoTracker.lastExportDay,
         lastExportAt: ghqdAutoTracker.lastExportAt,
         lastExportMsg: ghqdAutoTracker.lastExportMsg,
         lastError: ghqdAutoTracker.lastError,
-        scheduleText: 'Tự động Export lúc 22:00 VN hằng ngày • Auto Recheck 08:30 & 12:00'
+        scheduleText: 'Tự động Export lúc 22:00 VN hằng ngày (chỉ lọc Rider KV2) • Auto Recheck 08:30 & 12:00'
       },
       items
     };
@@ -19089,10 +19200,39 @@ async function buildLiveOpsActionQueue(districtFilter = [], force = false) {
 
   const riders = riderPack?.data?.riders || [];
   const riderById = new Map();
-  riders.forEach(r => riderById.set(String(r.id || '').trim(), r));
+  const kv2IdSet = new Set();
+  const kv2NameSet = new Set();
+  riders.forEach(r => {
+    const rid = String(r.id || '').trim();
+    if (!rid) return;
+    riderById.set(rid, r);
+    if (!isDemoRiderId(rid)) {
+      kv2IdSet.add(rid);
+      const nk = boDauChuanServer(r.name || '');
+      if (nk) kv2NameSet.add(nk);
+    }
+  });
+  const kv2SetObj = { idSet: kv2IdSet, nameSet: kv2NameSet, count: kv2IdSet.size };
+  const normCaLabel = (rawCa, rdFallback) => {
+    const s = String(rawCa || rdFallback?.ca || '').toUpperCase();
+    if (s.includes('2')) return 'COT 2';
+    if (s.includes('1')) return 'COT 1';
+    return '';
+  };
 
   const items = [];
-  const counts = { total: 0, bkWrongRoute: 0, ngoaiKho: 0, ghqd: 0, offPending: 0, highTonNoBk: 0 };
+  const counts = {
+    total: 0,
+    bkWrongRoute: 0,
+    ngoaiKho: 0,
+    ngoaiKhoSpx: 0,
+    treCot1: 0,
+    treCot2: 0,
+    otherIssue: 0,
+    ghqd: 0,
+    offPending: 0,
+    highTonNoBk: 0
+  };
 
   // (A) BK quét sai tuyến > 85%
   ((anomalies && anomalies.bkWrongRouteAlerts) || []).forEach(a => {
@@ -19106,7 +19246,7 @@ async function buildLiveOpsActionQueue(districtFilter = [], force = false) {
       severity: 'CRITICAL',
       badge: '🚨 BK sai tuyến >85%',
       district: q || a.quanGiao || 'KV2',
-      ca: a.ca || rd?.ca || '',
+      ca: normCaLabel(a.ca, rd),
       title: `${a.name} (${a.id}) quét sai ${a.wrongPct}% (${a.wrongCount}/${a.totalOrders} đơn)`,
       detail: `Xếp tuyến: ${a.assignedRoutesText || '—'} → Đang quét: ${a.scannedWardsText || '—'}`,
       actionType: 'OPEN_ANOMALIES',
@@ -19114,25 +19254,33 @@ async function buildLiveOpsActionQueue(districtFilter = [], force = false) {
     });
   });
 
-  // (B) Quét ngoài kho / Issue Rider chưa đóng (ưu tiên Quét ngoài kho)
+  // (B) Phân tách rõ: Quét ngoài kho (Đã chốt SPX) vs Quét trễ COT 1 (>13h30) vs Quét trễ COT 2 (>17h30) vs Issue khác
   const perf = lastValidPerformanceResponse || {};
   const nkLive = ((perf.canhBaoVanHanh?.ngoaiKho?.allList && perf.canhBaoVanHanh.ngoaiKho.allList.length)
     ? perf.canhBaoVanHanh.ngoaiKho.allList
     : (perf.canhBaoVanHanh?.ngoaiKho?.top20List || []));
-  const openIssueIds = new Set();
+  const openNkIssueIds = new Set();
   (issues || []).forEach(it => {
     if (it.status === 'Đã xử lý xong' || it.status === 'Bỏ qua / Hợp lệ') return;
-    const q = chuanHoaQuanOpsPro(it.quan || riderById.get(String(it.riderId))?.quanDeli || '');
+    const rd = riderById.get(String(it.riderId || '').trim());
+    const q = chuanHoaQuanOpsPro(it.quan || rd?.quanDeli || '');
     if (!matchesDistrictListOps(q, districtFilter)) return;
-    openIssueIds.add(String(it.riderId || '').trim());
+    const isNkSpx = it.loaiIssue === 'Quét ngoài kho';
+    if (isNkSpx) {
+      openNkIssueIds.add(String(it.riderId || '').trim());
+      counts.ngoaiKhoSpx++;
+    } else {
+      counts.otherIssue++;
+    }
     counts.ngoaiKho++;
     items.push({
       id: `ISSUE_${it.issueId}`,
-      category: 'NGOAI_KHO',
-      severity: it.loaiIssue === 'Quét ngoài kho' ? 'CRITICAL' : 'HIGH',
-      badge: it.loaiIssue === 'Quét ngoài kho' ? '📡 Quét ngoài kho (Chốt SPX)' : `📋 Issue: ${it.loaiIssue}`,
+      category: isNkSpx ? 'NGOAI_KHO_SPX' : 'OTHER_ISSUE',
+      parentCategory: 'NGOAI_KHO',
+      severity: isNkSpx ? 'CRITICAL' : 'HIGH',
+      badge: isNkSpx ? '🚨 Quét ngoài kho (Chốt SPX)' : `📋 Issue: ${it.loaiIssue}`,
       district: q || it.quan || 'KV2',
-      ca: it.ca || '',
+      ca: normCaLabel(it.ca, rd),
       title: `${it.riderName} (${it.riderId}) • ${it.soDon || 1} đơn — ${it.status}`,
       detail: it.chiTiet || it.noteFte || 'Đang chờ FTE xử lý / mời Rider vô bàn',
       actionType: 'OPEN_ISSUES',
@@ -19141,30 +19289,37 @@ async function buildLiveOpsActionQueue(districtFilter = [], force = false) {
   });
   nkLive.forEach(r => {
     const rid = String(r.id || '').trim();
-    if (!rid || openIssueIds.has(rid)) return;
+    if (!rid || openNkIssueIds.has(rid)) return;
     const rd = riderById.get(rid);
     const q = chuanHoaQuanOpsPro(r.quanGiao || rd?.quanDeli || '');
     if (!matchesDistrictListOps(q, districtFilter)) return;
+    const caNorm = normCaLabel(r.ca, rd) || 'COT 1';
+    const isCot2 = caNorm === 'COT 2';
+    if (isCot2) counts.treCot2++; else counts.treCot1++;
     counts.ngoaiKho++;
+    const soDonNk = Number(r.soDonNgoaiKho || r.soDon || 0);
+    const gioMuon = r.gioQuetMuonNhat || r.gioMuonNhat || '';
     items.push({
       id: `NK_LIVE_${rid}`,
-      category: 'NGOAI_KHO',
-      severity: Number(r.soDon || 0) >= 3 ? 'CRITICAL' : 'HIGH',
-      badge: '⏰ Quét trễ COT (Chưa chốt SPX)',
+      category: isCot2 ? 'TRE_COT2' : 'TRE_COT1',
+      parentCategory: 'NGOAI_KHO',
+      severity: soDonNk >= 3 ? 'CRITICAL' : 'HIGH',
+      badge: isCot2 ? '🌙 Quét trễ COT 2 (>17h30)' : '☀️ Quét trễ COT 1 (>13h30)',
       district: q || r.quanGiao || 'KV2',
-      ca: r.ca || '',
-      title: `${r.name} (${rid}) có ${r.soDon} đơn quét sau giờ COT (${r.gioMuonNhat || ''})`,
-      detail: 'Bấm Chốt Ngoài Kho SPX để kiểm tra log LMHub_Delivery_transfer',
+      ca: caNorm,
+      title: `${r.name} (${rid}) có ${soDonNk} đơn quét sau giờ ${caNorm}${gioMuon ? ` (${gioMuon})` : ''}`,
+      detail: 'Chưa chốt SPX — Bấm Chốt Ngoài Kho để kiểm tra log LMHub_Delivery_transfer (phân biệt chuyển đơn vs ngoài kho)',
       actionType: 'OPEN_PERF_NGOAI_KHO',
-      actionLabel: 'Mở Quét ngoài kho'
+      actionLabel: 'Soi & Chốt SPX'
     });
   });
 
-  // (C) Đơn GHQĐ vẫn còn tại Hub chưa đổi trạng thái — chỉ lọc trong 2 ngày chốt gần nhất để tránh cộng dồn hàng trăm đơn lịch sử cũ!
+  // (C) Đơn GHQĐ vẫn còn tại Hub chưa đổi trạng thái — CHỈ giữ đơn của Rider thuộc KV2 trong 2 ngày chốt gần nhất
   const ghqdItemsArr = Array.isArray(ghqdList) ? ghqdList : (Array.isArray(ghqdList?.items) ? ghqdList.items : []);
   const recentGhqdDates = new Set(Array.isArray(ghqdList?.availableDates) ? ghqdList.availableDates.slice(0, 2) : []);
   const ghqdByRider = new Map();
   ghqdItemsArr.forEach(it => {
+    if (!isGhqdOrderBelongsToKv2(it, kv2SetObj)) return;
     if (recentGhqdDates.size > 0 && it.ngayChot && !recentGhqdDates.has(it.ngayChot)) return;
     if (!laDonGhqdConCanBaoRider(it)) return;
     const rid = String(it.driverId || it.riderId || '').trim();
@@ -19178,7 +19333,7 @@ async function buildLiveOpsActionQueue(districtFilter = [], force = false) {
         riderId: rid,
         riderName: rNameGhqd || rd?.name || rid,
         district: q || rd?.quanDeli || 'KV2',
-        ca: rd?.ca || '',
+        ca: normCaLabel('', rd),
         total: 0,
         hvCount: 0,
         unexplained: 0
@@ -19229,7 +19384,7 @@ async function buildLiveOpsActionQueue(districtFilter = [], force = false) {
       severity: isUrgent ? 'HIGH' : 'MEDIUM',
       badge: isUrgent ? '⚡ Đơn OFF nóng/trùng slot' : '📝 Đơn OFF chờ duyệt',
       district: q || rd?.quanDeli || 'KV2',
-      ca: rd?.ca || '',
+      ca: normCaLabel('', rd),
       title: `${rName} (${rid}) xin OFF ${ngayNghi}`,
       detail: lyDo ? lyDo.slice(0, 110) : 'Chờ FTE xem và duyệt',
       actionType: 'OPEN_DUYET_OFF',
@@ -19270,7 +19425,7 @@ async function buildLiveOpsActionQueue(districtFilter = [], force = false) {
         severity: ton >= 15 ? 'CRITICAL' : 'HIGH',
         badge: `🛡️ Thiếu BK (Tồn ${ton} đơn)`,
         district: q || rd.quanDeli || 'KV2',
-        ca: rd.ca || '',
+        ca: normCaLabel('', rd),
         title: `${rd.name} (${rid}) OFF hôm nay — chưa xếp BK Deli`,
         detail: `Phường ${rd.phuongDeli || '—'} • Zone: ${zones.slice(0, 3).join(', ') || '—'} • Tồn chưa quét: ${ton} đơn`,
         actionType: 'OPEN_XEP_BK',
@@ -19287,7 +19442,7 @@ async function buildLiveOpsActionQueue(districtFilter = [], force = false) {
     updatedAt: `${vnNow.gioChot} ${vnNow.ngayVN}`,
     districts: districtFilter,
     counts,
-    items: items.slice(0, 80)
+    items: items.slice(0, 220)
   };
 }
 
@@ -20239,6 +20394,476 @@ app.get('/download/dieu-phoi-kv2.mobileconfig', (req, res) => {
     return res.send(xml);
   } catch (e) {
     return res.status(500).send('Lỗi tạo file cài đặt iOS: ' + e.message);
+  }
+});
+
+// =========================================================================
+// 13. CẬP NHẬT HÀNG HÓA TRỰC TIẾP QUA SPX API (THEO LOGIC AUTO INBOUND DASHBOARD KV2)
+//     + TRA CỨU ĐỊA CHỈ ĐƠN HÀNG (RIDER & STAFF) + CẤU HÌNH LINK GROUP ZALO
+// =========================================================================
+const orderAddressCache = new Map(); // orderId -> { data, ts }
+const ORDER_ADDRESS_CACHE_TTL_MS = 30 * 60 * 1000;
+
+function cacheOrderAddressSafe(orderId, data) {
+  const key = String(orderId || '').trim().toUpperCase();
+  if (!key || !data) return;
+  if (orderAddressCache.size > 5000) {
+    const firstKey = orderAddressCache.keys().next().value;
+    if (firstKey) orderAddressCache.delete(firstKey);
+  }
+  orderAddressCache.set(key, { data, ts: Date.now() });
+}
+
+function getCachedOrderAddressSafe(orderId) {
+  const key = String(orderId || '').trim().toUpperCase();
+  const hit = orderAddressCache.get(key);
+  if (!hit) return null;
+  if (Date.now() - hit.ts > ORDER_ADDRESS_CACHE_TTL_MS) {
+    orderAddressCache.delete(key);
+    return null;
+  }
+  return hit.data;
+}
+
+// Lập từ điển ánh xạ Zone (Z2.*) & Ward -> { quan, phuong } chuẩn KV2 từ TỔNG QUAN RD + quy tắc mã Zone KV2
+function buildKv2ZoneAreaResolver(riders) {
+  const byZone = new Map();
+  const byWardNorm = new Map();
+  (riders || []).forEach(r => {
+    const quan = chuanHoaQuanKV2(r.quanDeli || '');
+    const phuong = String(r.phuongDeli || '').trim();
+    if (!quan) return;
+    const zones = String(r.zoneDeli || r.tuyenDeli || r.nhom || '').split(/[,;/\s]+/).map(x => x.trim().toUpperCase()).filter(Boolean);
+    zones.forEach(z => {
+      if (!byZone.has(z)) byZone.set(z, { quan, phuong });
+    });
+    if (phuong && !phuong.toLowerCase().includes('backup')) {
+      phuong.split(/[,/]+/).map(p => p.trim()).filter(Boolean).forEach(p => {
+        const nk = boDauChuanServer(p.replace(/^p\.?\s*/i, ''));
+        if (nk && !byWardNorm.has(nk)) byWardNorm.set(nk, { quan, phuong: p });
+      });
+    }
+  });
+
+  const prefixFallback = (zUpper) => {
+    if (zUpper.startsWith('Z2.02.PL')) return 'Quận 9';
+    if (zUpper.startsWith('Z2.02.')) return 'Quận 2';
+    if (zUpper.startsWith('Z2.03.KH') || zUpper.startsWith('Z2.03.VH') || zUpper.startsWith('Z2.03.XC')) return 'Quận 4';
+    if (zUpper.startsWith('Z2.03.')) return 'Quận 7';
+    if (zUpper.startsWith('Z2.01.')) return 'Bình Thạnh';
+    return '';
+  };
+
+  return (zoneId, wardName, districtName) => {
+    const zU = String(zoneId || '').trim().toUpperCase();
+    const wRaw = String(wardName || '').trim();
+    const dNorm = chuanHoaQuanKV2(districtName || '');
+    const zHit = byZone.get(zU);
+    let quan = dNorm || (zHit ? zHit.quan : '') || prefixFallback(zU);
+    let phuong = wRaw.replace(/^Phường\s+/i, '').trim() || (zHit ? zHit.phuong : '') || 'Khác';
+    if (!quan && phuong) {
+      const wn = boDauChuanServer(phuong.replace(/^p\.?\s*/i, ''));
+      const wh = byWardNorm.get(wn);
+      if (wh) quan = wh.quan;
+    }
+    return { quan: quan || 'Khác', phuong: phuong || 'Khác' };
+  };
+}
+
+let hangHoaLiveSpxJob = {
+  running: false,
+  jobId: '',
+  startedAt: '',
+  finishedAt: '',
+  requestedBy: '',
+  pct: 0,
+  stage: 'Sẵn sàng',
+  batchesDone: 0,
+  batchesTotal: 0,
+  totalCrawled: 0,
+  pendingCount: 0,
+  hvCount: 0,
+  error: '',
+  summary: null
+};
+
+async function runHangHoaLiveSpxSyncBackground(fteName = 'FTE') {
+  const vnStart = getNowVNParts();
+  hangHoaLiveSpxJob = {
+    running: true,
+    jobId: `HHSPX_${Date.now()}`,
+    startedAt: `${vnStart.gioChot} ${vnStart.ngayVN}`,
+    finishedAt: '',
+    requestedBy: fteName,
+    pct: 5,
+    stage: 'Đang kết nối SPX API (61 Zone KV2)...',
+    batchesDone: 0,
+    batchesTotal: Math.ceil(spxCrawler.KV2_ZONE_LIST.length / 10),
+    totalCrawled: 0,
+    pendingCount: 0,
+    hvCount: 0,
+    error: '',
+    summary: null
+  };
+
+  try {
+    const [rPack, crawled] = await Promise.all([
+      fetchRiderDataCached(false).catch(() => null),
+      spxCrawler.crawlKv2InboundLiveSpx({
+        sheets,
+        spreadsheetId: SPREADSHEET_DOI_DES_ID,
+        stationIdOverride: spxCrawler.DEFAULT_STATION_ID,
+        onProgress: (p) => {
+          hangHoaLiveSpxJob.batchesDone = p.batchesDone;
+          hangHoaLiveSpxJob.batchesTotal = p.batchesTotal;
+          hangHoaLiveSpxJob.totalCrawled = p.ordersCount;
+          hangHoaLiveSpxJob.pct = Math.max(8, p.pct);
+          hangHoaLiveSpxJob.stage = `Đang cào SPX Auto Inbound: ${p.batchesDone}/${p.batchesTotal} cụm Zone (${p.ordersCount.toLocaleString('vi-VN')} đơn)...`;
+        }
+      })
+    ]);
+
+    hangHoaLiveSpxJob.pct = 94;
+    hangHoaLiveSpxJob.stage = 'Đang tính toán Pending Attempt & Inbound theo Quận/Phường...';
+
+    const riders = rPack?.data?.riders || [];
+    const resolveArea = buildKv2ZoneAreaResolver(riders);
+
+    // Priming địa chỉ đơn hàng vào RAM cache (nếu SPX có trả kèm)
+    const pendingRows = [];
+    const inboundDistrictCounts = { 'Quận 2': 0, 'Quận 4': 0, 'Quận 7': 0, 'Quận 9': 0, 'Bình Thạnh': 0 };
+    const inboundMpWh = { mp: 0, wh: 0, hv: 0 };
+
+    (crawled.orders || []).forEach(o => {
+      const { quan, phuong } = resolveArea(o.zoneId, o.wardName, o.districtName);
+      if (o.address || o.wardName || o.sortCode) {
+        cacheOrderAddressSafe(o.shipmentId, {
+          orderId: o.shipmentId,
+          address: o.address || [o.wardName, o.districtName || quan].filter(Boolean).join(', '),
+          detailAddress: o.hasExactStreet ? o.address : '',
+          ward: o.wardName || phuong,
+          district: o.districtName || quan,
+          locationType: o.locationType || '',
+          sortCode: o.sortCode || '',
+          zoneId: o.zoneId || '',
+          isHv: o.isHv === 'Yes' ? 'YES' : 'NO',
+          hasExactStreet: Boolean(o.hasExactStreet),
+          source: 'SPX_INBOUND_LIVE'
+        });
+      }
+      if (inboundDistrictCounts[quan] !== undefined) inboundDistrictCounts[quan]++;
+      if (o.loaiHang === 'WH') inboundMpWh.wh++; else inboundMpWh.mp++;
+      if (o.isHv === 'Yes') inboundMpWh.hv++;
+
+      // Pending Attempt = LMHub_Received & chưa gán Rider
+      if (o.status === 'LMHub_Received' && !o.driverName) {
+        pendingRows.push({
+          shipmentId: o.shipmentId,
+          zoneId: o.zoneId,
+          receivedTime: o.receivedTime,
+          quan,
+          phuong,
+          loaiHang: o.loaiHang,
+          isHv: o.isHv
+        });
+      }
+    });
+
+    // Gom nhóm Quận/Phường giống hệt runHangHoaComputeJob()
+    let pendingMP = 0, pendingWH = 0, pendingHV = 0;
+    const groupMap = {};
+    pendingRows.forEach(o => {
+      if (o.loaiHang === 'WH') pendingWH++; else pendingMP++;
+      if (o.isHv === 'Yes') pendingHV++;
+      const key = `${o.quan}||${o.phuong}`;
+      if (!groupMap[key]) groupMap[key] = { quan: o.quan, phuong: o.phuong, soLuong: 0 };
+      groupMap[key].soLuong++;
+    });
+    const groups = Object.values(groupMap);
+    const orderQ2 = ['an khánh', 'an lợi đông', 'an phú', 'thảo điền', 'thủ thiêm', 'bình trưng đông', 'bình trưng tây', 'thạnh mỹ lợi', 'cát lái'];
+    const orderQ7 = ['phú thuận', 'tân hưng', 'tân kiểng', 'tân phong', 'tân quy', 'tân phú', 'tân thuận đông', 'tân thuận tây', 'bình thuận', 'phú mỹ'];
+    const orderQ9 = ['phước bình', 'phước long a', 'phước long b'];
+    const groupsByDistrict = (keyword) => groups
+      .filter(g => (g.quan || '').toLowerCase().includes(keyword.toLowerCase()))
+      .map(g => ({ quan: g.quan, phuong: g.phuong, soLuong: g.soLuong }))
+      .sort((a, b) => {
+        const kw = keyword.toLowerCase();
+        const pA = (a.phuong || '').toLowerCase();
+        const pB = (b.phuong || '').toLowerCase();
+        let idxA = 999, idxB = 999;
+        if (kw.includes('quận 2')) { idxA = orderQ2.findIndex(x => pA.includes(x)); idxB = orderQ2.findIndex(x => pB.includes(x)); }
+        else if (kw.includes('quận 7')) { idxA = orderQ7.findIndex(x => pA.includes(x)); idxB = orderQ7.findIndex(x => pB.includes(x)); }
+        else if (kw.includes('quận 9')) { idxA = orderQ9.findIndex(x => pA.includes(x)); idxB = orderQ9.findIndex(x => pB.includes(x)); }
+        if (idxA === -1) idxA = 999; if (idxB === -1) idxB = 999;
+        if (idxA !== idxB) return idxA - idxB;
+        const nA = parseInt((pA.match(/\d+/) || [])[0], 10);
+        const nB = parseInt((pB.match(/\d+/) || [])[0], 10);
+        if (!isNaN(nA) && !isNaN(nB) && nA !== nB) return nA - nB;
+        return pA.localeCompare(pB, 'vi');
+      });
+    const countDistrict = (kw) => groups.filter(g => (g.quan || '').toLowerCase().includes(kw)).reduce((s, g) => s + g.soLuong, 0);
+
+    const freshKpi = {
+      tongDon: pendingRows.length,
+      q2: countDistrict('quận 2'),
+      q4: countDistrict('quận 4'),
+      q7: countDistrict('quận 7'),
+      q9: countDistrict('quận 9'),
+      bt: countDistrict('bình thạnh'),
+      donMp: pendingMP,
+      donWh: pendingWH,
+      donHv: pendingHV,
+      lastUpdate: `SPX Live ${crawled.hhmmss}`
+    };
+
+    const sortedGroups = [...groups].sort((a, b) => b.soLuong - a.soLuong);
+    const top5Phuong = sortedGroups.slice(0, 5).map((g, idx) => ({
+      hang: `#${idx + 1}`,
+      ten: g.phuong,
+      quan: g.quan,
+      soLuong: g.soLuong
+    }));
+
+    // Giữ nguyên bảng Bàn Giao HV hiện có từ PENDING ATTEMPT Sheet (và bổ sung đơn HV mới từ SPX nếu chưa có)
+    const prevBanGiaoHv = Array.isArray(lastValidHangHoaResponse?.banGiaoHv) ? lastValidHangHoaResponse.banGiaoHv : [];
+    const freshPayload = {
+      kpi: freshKpi,
+      top5Phuong,
+      phuongQuan2: groupsByDistrict('quận 2'),
+      phuongQuan4: groupsByDistrict('quận 4'),
+      phuongQuan7: groupsByDistrict('quận 7'),
+      phuongQuan9: groupsByDistrict('quận 9'),
+      phuongBinhThanh: groupsByDistrict('bình thạnh'),
+      banGiaoHv: prevBanGiaoHv,
+      allRowsCount: crawled.totalOrders,
+      cachedInboundOrders: pendingRows,
+      liveSpxSyncAt: crawled.checkedAt,
+      liveSpxInboundStats: {
+        totalInboundToday: crawled.totalOrders,
+        byDistrict: inboundDistrictCounts,
+        mp: inboundMpWh.mp,
+        wh: inboundMpWh.wh,
+        hv: inboundMpWh.hv
+      }
+    };
+
+    lastValidHangHoaResponse = freshPayload;
+    lastValidHangHoaPack = buildJsonPack(freshPayload);
+    lastHangHoaComputeTime = Date.now();
+
+    const vnEnd = getNowVNParts();
+    hangHoaLiveSpxJob.running = false;
+    hangHoaLiveSpxJob.pct = 100;
+    hangHoaLiveSpxJob.finishedAt = `${vnEnd.gioChot} ${vnEnd.ngayVN}`;
+    hangHoaLiveSpxJob.pendingCount = pendingRows.length;
+    hangHoaLiveSpxJob.hvCount = pendingHV;
+    hangHoaLiveSpxJob.stage = `✅ Đã đồng bộ SPX Live (${crawled.totalOrders.toLocaleString('vi-VN')} đơn Inbound • ${pendingRows.length.toLocaleString('vi-VN')} đơn Pending • ${pendingHV} HV)!`;
+    hangHoaLiveSpxJob.summary = {
+      totalInbound: crawled.totalOrders,
+      pendingTotal: pendingRows.length,
+      pendingHv: pendingHV,
+      pendingMp: pendingMP,
+      pendingWh: pendingWH,
+      byDistrict: inboundDistrictCounts,
+      checkedAt: crawled.checkedAt
+    };
+  } catch (e) {
+    const vnEnd = getNowVNParts();
+    hangHoaLiveSpxJob.running = false;
+    hangHoaLiveSpxJob.pct = 100;
+    hangHoaLiveSpxJob.finishedAt = `${vnEnd.gioChot} ${vnEnd.ngayVN}`;
+    hangHoaLiveSpxJob.error = e.message || 'Lỗi cào SPX Auto Inbound';
+    hangHoaLiveSpxJob.stage = `❌ ${hangHoaLiveSpxJob.error}`;
+  }
+}
+
+app.post('/api/hang-hoa/sync-spx-live', requireStaff, (req, res) => {
+  if (hangHoaLiveSpxJob.running) {
+    return res.json({ success: true, alreadyRunning: true, job: hangHoaLiveSpxJob });
+  }
+  const fteName = layTenFteTuSession(req, req.body?.fteName);
+  runHangHoaLiveSpxSyncBackground(fteName).catch(() => {});
+  return res.json({ success: true, started: true, job: hangHoaLiveSpxJob });
+});
+
+app.get('/api/hang-hoa/sync-spx-live/status', requireStaff, (req, res) => {
+  return res.json({ success: true, job: hangHoaLiveSpxJob });
+});
+
+// TRA CỨU ĐỊA CHỈ ĐƠN HÀNG (CHO RIDER & FTE DỄ KIẾM HÀNG — KHÔNG LỘ SĐT KHÁCH)
+app.get('/api/order-address/:orderId', requireAuth, async (req, res) => {
+  try {
+    const orderId = String(req.params.orderId || '').trim().toUpperCase();
+    if (!orderId || orderId.length < 6 || orderId.length > 40 || !/^[A-Z0-9_-]+$/.test(orderId)) {
+      return res.status(400).json({ success: false, message: 'Mã đơn hàng không hợp lệ!' });
+    }
+    const cached = getCachedOrderAddressSafe(orderId);
+    if (cached && cached.hasExactStreet) {
+      return res.json({ success: true, fromCache: true, data: cached });
+    }
+    const fetchedMap = await spxCrawler.fetchOrderAddressesBatchSpx(sheets, SPREADSHEET_DOI_DES_ID, [orderId], { concurrency: 1, timeoutMs: 10000 });
+    const info = fetchedMap[orderId] || cached;
+    if (!info) {
+      return res.status(404).json({ success: false, message: `Không tìm thấy thông tin địa chỉ cho đơn ${orderId} trên SPX!` });
+    }
+    cacheOrderAddressSafe(orderId, info);
+    return res.json({ success: true, fromCache: false, data: info });
+  } catch (e) {
+    const fallback = getCachedOrderAddressSafe(req.params.orderId);
+    if (fallback) return res.json({ success: true, fromCache: true, partial: true, data: fallback });
+    return res.status(e.code === 'COOKIE_EXPIRED' ? 502 : 500).json({
+      success: false,
+      code: e.code || 'ADDRESS_LOOKUP_FAILED',
+      message: e.message || 'Không tra được địa chỉ đơn hàng lúc này!'
+    });
+  }
+});
+
+app.post('/api/order-address/batch', requireAuth, async (req, res) => {
+  try {
+    const rawIds = Array.isArray(req.body?.orderIds) ? req.body.orderIds : [];
+    const cleanIds = Array.from(new Set(rawIds.map(x => String(x || '').trim().toUpperCase()).filter(id => /^[A-Z0-9_-]{6,40}$/.test(id)))).slice(0, 15);
+    if (cleanIds.length === 0) return res.status(400).json({ success: false, message: 'Danh sách mã đơn trống!' });
+
+    const out = {};
+    const needFetch = [];
+    cleanIds.forEach(id => {
+      const c = getCachedOrderAddressSafe(id);
+      if (c && c.hasExactStreet) out[id] = c;
+      else needFetch.push(id);
+    });
+
+    if (needFetch.length > 0) {
+      const fetched = await spxCrawler.fetchOrderAddressesBatchSpx(sheets, SPREADSHEET_DOI_DES_ID, needFetch, { concurrency: 4, timeoutMs: 10000 });
+      Object.entries(fetched).forEach(([k, v]) => {
+        cacheOrderAddressSafe(k, v);
+        out[k] = v;
+      });
+    }
+    // Bổ sung fallback cache cũ nếu SPX không trả thêm
+    cleanIds.forEach(id => {
+      if (!out[id]) {
+        const c = getCachedOrderAddressSafe(id);
+        if (c) out[id] = c;
+      }
+    });
+    return res.json({ success: true, count: Object.keys(out).length, results: out });
+  } catch (e) {
+    return res.status(e.code === 'COOKIE_EXPIRED' ? 502 : 500).json({
+      success: false,
+      code: e.code || 'ADDRESS_BATCH_FAILED',
+      message: e.message || 'Lỗi tra cứu hàng loạt địa chỉ đơn hàng!'
+    });
+  }
+});
+
+// CẤU HÌNH LINK GROUP ZALO TỰ ĐỘNG (DUYỆT PHÉP / PENDING ATTEMPT / OPS 1-2)
+let cachedZaloGroupsCfg = null;
+let lastZaloGroupsTs = 0;
+
+async function docCauHinhZaloGroups(force = false) {
+  if (!force && cachedZaloGroupsCfg && (Date.now() - lastZaloGroupsTs < 120000)) {
+    return cachedZaloGroupsCfg;
+  }
+  const cfg = {
+    duyetPhepUrl: '',
+    pendingAttemptUrl: '',
+    ops12Url: '',
+    updatedBy: '',
+    updatedAt: ''
+  };
+  try {
+    await damBaoTabOpsLog(APP_CONFIG_TAB, APP_CONFIG_HEADERS);
+    const resSheet = await sheets.spreadsheets.values.get({
+      spreadsheetId: SPREADSHEET_OPS_LOG_ID,
+      range: `'${APP_CONFIG_TAB}'!A2:D60`
+    });
+    (resSheet.data.values || []).forEach(r => {
+      const k = String(r[0] || '').trim();
+      const v = String(r[1] || '').trim();
+      if (k === 'ZALO_GROUP_DUYET_PHEP') cfg.duyetPhepUrl = v;
+      else if (k === 'ZALO_GROUP_PENDING_ATTEMPT') cfg.pendingAttemptUrl = v;
+      else if (k === 'ZALO_GROUP_OPS_1_2') cfg.ops12Url = v;
+      if (k.startsWith('ZALO_GROUP_')) {
+        if (r[2]) cfg.updatedBy = String(r[2]).trim();
+        if (r[3]) cfg.updatedAt = String(r[3]).trim();
+      }
+    });
+  } catch (e) {}
+  cachedZaloGroupsCfg = cfg;
+  lastZaloGroupsTs = Date.now();
+  return cfg;
+}
+
+app.get('/api/ops-pro/zalo-groups', requireStaff, async (req, res) => {
+  try {
+    const data = await docCauHinhZaloGroups(req.query.force === '1');
+    return res.json({ success: true, data });
+  } catch (e) {
+    return res.status(500).json({ success: false, message: e.message });
+  }
+});
+
+app.post('/api/ops-pro/zalo-groups', requireStaff, async (req, res) => {
+  try {
+    const duyetPhepUrl = String(req.body?.duyetPhepUrl ?? '').trim().slice(0, 300);
+    const pendingAttemptUrl = String(req.body?.pendingAttemptUrl ?? '').trim().slice(0, 300);
+    const ops12Url = String(req.body?.ops12Url ?? '').trim().slice(0, 300);
+    const fteName = layTenFteTuSession(req, req.body?.fteName);
+    const vn = getNowVNParts();
+    const updatedAt = `${vn.gioChot} ${vn.ngayVN}`;
+
+    await withWriteLock('OPS_PRO_CONFIG_WRITE', async () => {
+      await damBaoTabOpsLog(APP_CONFIG_TAB, APP_CONFIG_HEADERS);
+      const resSheet = await sheets.spreadsheets.values.get({
+        spreadsheetId: SPREADSHEET_OPS_LOG_ID,
+        range: `'${APP_CONFIG_TAB}'!A2:D60`
+      });
+      const rows = resSheet.data.values || [];
+      const rowByKey = new Map();
+      rows.forEach((r, idx) => {
+        const k = String(r[0] || '').trim();
+        if (k) rowByKey.set(k, idx + 2);
+      });
+
+      const pairs = [
+        ['ZALO_GROUP_DUYET_PHEP', duyetPhepUrl],
+        ['ZALO_GROUP_PENDING_ATTEMPT', pendingAttemptUrl],
+        ['ZALO_GROUP_OPS_1_2', ops12Url]
+      ];
+      const updates = [];
+      const appends = [];
+      pairs.forEach(([k, v]) => {
+        if (req.body && Object.prototype.hasOwnProperty.call(req.body,
+          k === 'ZALO_GROUP_DUYET_PHEP' ? 'duyetPhepUrl' : (k === 'ZALO_GROUP_PENDING_ATTEMPT' ? 'pendingAttemptUrl' : 'ops12Url'))) {
+          const hit = rowByKey.get(k);
+          const vals = [k, v, fteName, updatedAt];
+          if (hit) updates.push({ range: `'${APP_CONFIG_TAB}'!A${hit}:D${hit}`, values: [vals] });
+          else appends.push(vals);
+        }
+      });
+      if (updates.length > 0) {
+        await sheets.spreadsheets.values.batchUpdate({
+          spreadsheetId: SPREADSHEET_OPS_LOG_ID,
+          requestBody: { valueInputOption: 'RAW', data: updates }
+        });
+      }
+      if (appends.length > 0) {
+        await sheets.spreadsheets.values.append({
+          spreadsheetId: SPREADSHEET_OPS_LOG_ID,
+          range: `'${APP_CONFIG_TAB}'!A:D`,
+          valueInputOption: 'RAW',
+          requestBody: { values: appends }
+        });
+      }
+    });
+
+    cachedZaloGroupsCfg = null;
+    lastZaloGroupsTs = 0;
+    const fresh = await docCauHinhZaloGroups(true);
+    return res.json({ success: true, data: fresh, message: '✅ Đã lưu link Group Zalo vận hành!' });
+  } catch (e) {
+    return res.status(500).json({ success: false, message: 'Lỗi lưu link Group Zalo: ' + e.message });
   }
 });
 

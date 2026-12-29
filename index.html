@@ -154,17 +154,87 @@
     }
     .kv2-help-btn.is-light:hover { background: #dbeafe; }
 
-    /* Hệ thống Toast trượt hiện đại thay alert() */
+    /* Hệ thống Toast trượt hiện đại thay alert() — luôn nổi trên cả Popup Đăng Nhập (z-index 9999999) */
     #kv2ToastContainer {
       position: fixed;
       top: 14px;
       right: 14px;
-      z-index: 2150;
+      z-index: 10000050 !important;
       display: flex;
       flex-direction: column;
       gap: 8px;
       width: min(390px, calc(100vw - 24px));
       pointer-events: none;
+    }
+
+    /* Thanh tiến trình toàn cục & phản hồi nút bấm tức thì */
+    #kv2GlobalProgressBar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 0%;
+      height: 3.5px;
+      background: linear-gradient(90deg, #2563eb, #06b6d4, #22c55e);
+      z-index: 10000045;
+      pointer-events: none;
+      opacity: 0;
+      transition: width 0.22s ease, opacity 0.22s ease;
+      box-shadow: 0 0 10px rgba(37, 99, 235, 0.55);
+    }
+    #kv2GlobalActivityPill {
+      position: fixed;
+      top: 10px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-14px);
+      z-index: 10000044;
+      background: rgba(15, 23, 42, 0.92);
+      color: #f8fafc;
+      font-size: 11.5px;
+      font-weight: 600;
+      padding: 5px 14px;
+      border-radius: 999px;
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.3);
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.18s ease, transform 0.18s ease;
+      backdrop-filter: blur(6px);
+    }
+    #kv2GlobalActivityPill.is-visible {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+    .btn, button, [role="button"] {
+      touch-action: manipulation;
+    }
+    .btn:active:not(:disabled) {
+      transform: scale(0.975);
+      transition: transform 0.06s ease;
+    }
+    @keyframes kv2ShakeErr {
+      0%, 100% { transform: translateX(0); }
+      20%, 60% { transform: translateX(-6px); }
+      40%, 80% { transform: translateX(6px); }
+    }
+    .kv2-login-err-box {
+      background: #fef2f2;
+      border: 1.5px solid #ef4444;
+      color: #991b1b;
+      border-radius: 10px;
+      padding: 9px 12px;
+      font-size: 0.8rem;
+      line-height: 1.4;
+      font-weight: 600;
+      box-shadow: 0 4px 14px rgba(239, 68, 68, 0.18);
+    }
+    .kv2-login-err-box.is-shaking {
+      animation: kv2ShakeErr 0.36s ease;
+    }
+    .kv2-input-err {
+      border-color: #ef4444 !important;
+      box-shadow: 0 0 0 0.2rem rgba(239, 68, 68, 0.2) !important;
     }
     @media (max-width: 576px) {
       #kv2ToastContainer {
@@ -2554,7 +2624,7 @@
             <div class="col-12 col-md-5 col-lg-4">
               <div class="input-group input-group-sm">
                 <span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
-                <input type="text" id="riderSearch" class="form-control" placeholder="Tìm tên, ID, mã tuyến, phường..." oninput="filterRiderData()">
+                <input type="text" id="riderSearch" class="form-control" placeholder="Tìm tên, ID, mã tuyến, phường..." oninput="debouncedFilterRiderData()">
               </div>
             </div>
             <div class="col-6 col-md-3 col-lg-2">
@@ -2896,10 +2966,23 @@
           <button type="button" class="btn btn-sm btn-outline-light fw-bold py-1 px-2" onclick="window.hienPopupNhacPendingAttempt(new Date().getHours() < 15 ? 'COT1' : 'COT2', '', true)" title="Lịch nhắc tự động chụp báo cáo Pending Attempt lúc 13h30 (COT1) &amp; 17h30 (COT2)">
             <i class="bi bi-alarm-fill text-warning"></i> <span class="d-none d-xl-inline">13h30 / 17h30</span>
           </button>
-          <button type="button" class="btn btn-sm btn-light text-primary fw-bold py-1 px-3 shadow-sm" id="btnManualSyncHangHoa" onclick="triggerManualHangHoaSync()">
-            <i class="bi bi-arrow-repeat me-1"></i> Cập nhật ngay
+          <button type="button" class="btn btn-sm btn-light text-primary fw-bold py-1 px-3 shadow-sm" id="btnManualSyncHangHoa" onclick="triggerManualHangHoaSync()" title="Cào trực tiếp SPX Auto Inbound 61 Zone KV2 &amp; đếm lại tức thì (không cần chờ Python 1 phút)">
+            <i class="bi bi-arrow-repeat me-1"></i> Cập nhật ngay (SPX Live)
           </button>
           <button type="button" class="kv2-help-btn" onclick="moModalHuongDanFTE('HANG_HOA')" title="Hướng dẫn nhanh mục Hàng Hóa &amp; Đơn HV">?</button>
+        </div>
+      </div>
+
+      <!-- THANH TIẾN TRÌNH ĐỒNG BỘ SPX AUTO INBOUND TRỰC TIẾP (KHÔNG CẦN CHỜ PYTHON 1 PHÚT) -->
+      <div id="barSyncHangHoaSpxLive" class="d-none bg-white border border-primary-subtle rounded-3 shadow-sm px-3 py-2 mb-2">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 small mb-1">
+          <span class="fw-bold text-primary" id="lblSyncHangHoaSpxStage">
+            <span class="spinner-border spinner-border-sm me-1"></span>Đang cào trực tiếp SPX Auto Inbound (61 Zone KV2)...
+          </span>
+          <span class="badge bg-primary font-monospace" id="pctSyncHangHoaSpxLive">0%</span>
+        </div>
+        <div class="progress" style="height: 7px;">
+          <div class="progress-bar progress-bar-striped progress-bar-animated bg-primary" id="progSyncHangHoaSpxLive" style="width: 5%;"></div>
         </div>
       </div>
 
@@ -4656,11 +4739,14 @@
         </div>
 
         <div class="modal-footer bg-white border-top py-2 px-4 d-flex flex-wrap justify-content-between align-items-center gap-2">
-          <span class="small text-muted" id="lblTrangThaiXuatAnh">Bấm <b>Sao chép ảnh</b> rồi sang Zalo nhấn <b>Ctrl + V</b> để gửi ngay.</span>
-          <div class="d-flex gap-2">
+          <span class="small text-muted" id="lblTrangThaiXuatAnh">Bấm <b>Copy Ảnh &amp; Gửi Group Zalo</b> để vừa chép ảnh vừa mở sẵn tin nhắn &amp; Group Zalo báo cáo.</span>
+          <div class="d-flex flex-wrap gap-2">
             <button type="button" class="btn btn-light border btn-sm px-3 fw-semibold text-secondary" data-bs-dismiss="modal">Đóng</button>
+            <button type="button" class="btn btn-primary btn-sm fw-bold px-3 shadow-sm" id="btnGuiZaloBaoCaoPending" onclick="chupAnhVaMoZaloPending()">
+              <i class="bi bi-chat-dots-fill me-1"></i> Copy Ảnh &amp; Gửi Group Zalo
+            </button>
             <button type="button" class="btn btn-dark btn-sm fw-semibold px-3 shadow-sm" id="btnCopyAnhBaoCao" style="background:#0f172a; border-color:#0f172a;" onclick="xuatHinhAnhBaoCaoPending('COPY')">
-              <i class="bi bi-clipboard-check me-1"></i> Sao chép ảnh (Dán Zalo)
+              <i class="bi bi-clipboard-check me-1"></i> Chỉ sao chép ảnh
             </button>
             <button type="button" class="btn btn-outline-primary btn-sm fw-semibold px-3" id="btnTaiAnhBaoCao" onclick="xuatHinhAnhBaoCaoPending('DOWNLOAD')">
               <i class="bi bi-download me-1"></i> Tải PNG
@@ -4701,15 +4787,16 @@
 
         <!-- FORM RIDER ĐĂNG NHẬP BẰNG ID -->
         <div id="formAuthRider" style="display: none;">
+          <div id="riderLoginErrorBox" class="kv2-login-err-box d-none mb-3" role="alert"></div>
           <div class="mb-3">
             <label class="form-label small fw-bold text-dark">Nhập Mã ID Rider của bạn:</label>
-            <input type="text" id="loginRiderId" autocomplete="username" class="form-control font-monospace fw-bold" placeholder="VD: 113711, 143231..." onkeydown="if(event.key==='Enter') submitLoginRider()">
+            <input type="text" id="loginRiderId" autocomplete="username" class="form-control font-monospace fw-bold" placeholder="VD: 113711, 143231..." oninput="xoaLoiDangNhapInline('RIDER')" onkeydown="if(event.key==='Enter') submitLoginRider()">
             <div class="form-text" style="font-size:0.72rem;">Nhập đúng Mã ID để vào xem tuyến, hàng hóa, lịch OFF...</div>
           </div>
           <div class="mb-2">
             <label class="form-label small fw-bold text-dark">Mật khẩu:</label>
             <div class="position-relative">
-              <input type="password" id="loginRiderPassword" autocomplete="current-password" class="form-control font-monospace" placeholder="Nhập mật khẩu..." onkeydown="if(event.key==='Enter') submitLoginRider()" style="padding-right: 40px;">
+              <input type="password" id="loginRiderPassword" autocomplete="current-password" class="form-control font-monospace" placeholder="Nhập mật khẩu..." oninput="xoaLoiDangNhapInline('RIDER')" onkeydown="if(event.key==='Enter') submitLoginRider()" style="padding-right: 40px;">
               <i class="bi bi-eye position-absolute top-50 end-0 translate-middle-y me-3 text-muted" style="cursor: pointer; font-size: 1.1rem;" onclick="togglePasswordVisibility('loginRiderPassword', this)"></i>
             </div>
             <div class="form-text text-danger fw-bold" style="font-size:0.75rem;">*Lần đầu đăng nhập: Hãy nhập Mã ID vào ô Mật khẩu</div>
@@ -4737,15 +4824,16 @@
         <div id="formAuthFTE" style="display: block;">
                     <!-- ĐĂNG NHẬP FTE -->
           <div id="boxFteLogin" style="display: block;">
+            <div id="fteLoginErrorBox" class="kv2-login-err-box d-none mb-2" role="alert"></div>
             <div class="mb-2">
               <label class="form-label small fw-bold text-dark">Mã Ops / Tên đăng nhập:</label>
-              <input type="text" id="loginFteUsername" autocomplete="username" class="form-control form-control-sm font-monospace fw-bold" placeholder="VD: Ops144612 hoặc Username..." oninput="kiemTraNhapSaiMucFTE('loginFteUsername', 'warnFteLoginWrongTab', false)" onkeydown="if(event.key==='Enter') submitLoginFTE()">
+              <input type="text" id="loginFteUsername" autocomplete="username" class="form-control form-control-sm font-monospace fw-bold" placeholder="VD: Ops144612 hoặc Username..." oninput="xoaLoiDangNhapInline('FTE'); kiemTraNhapSaiMucFTE('loginFteUsername', 'warnFteLoginWrongTab', false)" onkeydown="if(event.key==='Enter') submitLoginFTE()">
               <div id="warnFteLoginWrongTab" class="alert alert-danger py-2 px-2 mt-2 mb-0 d-none" style="font-size:0.78rem; line-height:1.35;"></div>
             </div>
             <div class="mb-2">
               <label class="form-label small fw-bold text-dark">Mật khẩu:</label>
               <div class="position-relative">
-                <input type="password" id="loginFtePassword" autocomplete="current-password" class="form-control form-control-sm font-monospace" placeholder="Nhập mật khẩu..." onkeydown="if(event.key==='Enter') submitLoginFTE()" style="padding-right: 40px;">
+                <input type="password" id="loginFtePassword" autocomplete="current-password" class="form-control form-control-sm font-monospace" placeholder="Nhập mật khẩu..." oninput="xoaLoiDangNhapInline('FTE')" onkeydown="if(event.key==='Enter') submitLoginFTE()" style="padding-right: 40px;">
                 <i class="bi bi-eye position-absolute top-50 end-0 translate-middle-y me-2 text-muted" style="cursor: pointer; font-size: 1rem;" onclick="togglePasswordVisibility('loginFtePassword', this)"></i>
               </div>
               <div class="form-text text-success fw-bold" style="font-size:0.74rem;">✅ FTE mới lần đầu: Nhập đúng <b>Mã Ops</b> vào cả 2 ô Tài khoản &amp; Mật khẩu để vào ngay <b>không cần chờ duyệt</b> (giống Rider)!</div>
@@ -4825,7 +4913,10 @@
     <div class="card border-0 shadow-lg" style="width: 98vw; max-width: 1480px; max-height: 94vh; border-radius: 14px; overflow: hidden; display: flex; flex-direction: column;">
       <div class="card-header bg-warning text-dark py-2 px-3 d-flex justify-content-between align-items-center flex-shrink-0">
         <h6 class="modal-title fw-bold mb-0"><i class="bi bi-shield-lock-fill me-1"></i>👑 BẢNG QUẢN LÝ &amp; CẤP QUYỀN TỪNG MENU (SUPER ADMIN)</h6>
-        <button type="button" class="btn-close" onclick="dongModalQuanLyFTE()"></button>
+        <div class="d-flex align-items-center gap-2">
+          <button type="button" class="kv2-help-btn is-light" onclick="window.kiemTraHuongDanMucFte && window.kiemTraHuongDanMucFte('phanQuyenFte', true)" title="Hướng dẫn phân quyền &amp; quản quận FTE">?</button>
+          <button type="button" class="btn-close" onclick="dongModalQuanLyFTE()"></button>
+        </div>
       </div>
       <div class="card-body p-2 p-md-3 bg-light flex-grow-1 d-flex flex-column overflow-hidden">
         <div class="alert alert-info py-1 px-3 small mb-2 border-0 shadow-sm flex-shrink-0" style="font-size: 11.5px;">
@@ -5478,7 +5569,113 @@
 
 
   <!-- HỆ THỐNG TOAST TRƯỢT + MODAL XÁC NHẬN HIỆN ĐẠI + TOUR 3 BƯỚC LẦN ĐẦU -->
+  <!-- THANH TIẾN TRÌNH TOÀN CỤC & TOAST THÔNG BÁO -->
+  <div id="kv2GlobalProgressBar"></div>
+  <div id="kv2GlobalActivityPill"><span class="spinner-border spinner-border-sm text-info" style="width:12px;height:12px;border-width:2px;"></span><span id="kv2GlobalActivityText">Đang xử lý...</span></div>
   <div id="kv2ToastContainer" aria-live="polite" aria-atomic="true"></div>
+  <script>
+    // Debounce ô tìm kiếm tuyến Rider tránh giật lag khi gõ nhanh trên bảng 280+ dòng
+    let _riderSearchDebTimer = null;
+    function debouncedFilterRiderData() {
+      clearTimeout(_riderSearchDebTimer);
+      _riderSearchDebTimer = setTimeout(() => {
+        if (typeof filterRiderData === 'function') filterRiderData();
+      }, 150);
+    }
+
+    // Global Progress Bar tự động theo dõi mọi thao tác gọi API (/api/) > 180ms + cho phép gọi thủ công window.kv2Progress
+    (function () {
+      let activeCount = 0;
+      let showTimer = null;
+      let trickleTimer = null;
+      let curPct = 0;
+      let manualMode = false;
+
+      const barEl = () => document.getElementById('kv2GlobalProgressBar');
+      const pillEl = () => document.getElementById('kv2GlobalActivityPill');
+      const txtEl = () => document.getElementById('kv2GlobalActivityText');
+
+      function applyBar(pct, label) {
+        const b = barEl();
+        if (b) { b.style.opacity = '1'; b.style.width = `${Math.max(4, Math.min(100, pct))}%`; }
+        if (label) {
+          const t = txtEl(); if (t) t.textContent = label;
+          const p = pillEl(); if (p) p.classList.add('is-visible');
+        }
+      }
+
+      function hideBar() {
+        clearTimeout(showTimer); showTimer = null;
+        clearInterval(trickleTimer); trickleTimer = null;
+        const b = barEl();
+        if (b) {
+          b.style.width = '100%';
+          setTimeout(() => {
+            if (activeCount === 0 && !manualMode && b) {
+              b.style.opacity = '0';
+              setTimeout(() => { if (activeCount === 0 && !manualMode && b) b.style.width = '0%'; }, 220);
+            }
+          }, 140);
+        }
+        const p = pillEl();
+        if (p) p.classList.remove('is-visible');
+        curPct = 0;
+      }
+
+      window.kv2Progress = {
+        start(label = 'Đang xử lý...') {
+          manualMode = true;
+          curPct = 15;
+          applyBar(curPct, label);
+          clearInterval(trickleTimer);
+          trickleTimer = setInterval(() => {
+            if (curPct < 88) { curPct += Math.max(1, (90 - curPct) * 0.14); applyBar(curPct); }
+          }, 260);
+        },
+        set(pct, label = '') {
+          manualMode = true;
+          curPct = Math.max(curPct, Number(pct || 0));
+          applyBar(curPct, label);
+        },
+        done() {
+          manualMode = false;
+          if (activeCount === 0) hideBar();
+        }
+      };
+
+      const origFetch = window.fetch;
+      if (typeof origFetch === 'function') {
+        window.fetch = function (input, init) {
+          const urlStr = typeof input === 'string' ? input : (input && input.url ? input.url : '');
+          const isApi = urlStr.includes('/api/') && !urlStr.includes('/status') && !urlStr.includes('/ping');
+          if (!isApi) return origFetch.apply(this, arguments);
+
+          activeCount++;
+          if (activeCount === 1 && !manualMode) {
+            clearTimeout(showTimer);
+            showTimer = setTimeout(() => {
+              if (activeCount > 0 && !manualMode) {
+                curPct = 22;
+                applyBar(curPct, 'Đang đồng bộ dữ liệu...');
+                clearInterval(trickleTimer);
+                trickleTimer = setInterval(() => {
+                  if (activeCount > 0 && !manualMode && curPct < 86) {
+                    curPct += Math.max(1, (88 - curPct) * 0.15);
+                    applyBar(curPct);
+                  }
+                }, 280);
+              }
+            }, 180);
+          }
+
+          return origFetch.apply(this, arguments).finally(() => {
+            activeCount = Math.max(0, activeCount - 1);
+            if (activeCount === 0 && !manualMode) hideBar();
+          });
+        };
+      }
+    })();
+  </script>
 
   <div class="modal fade" id="modalKv2Confirm" tabindex="-1" aria-hidden="true" style="z-index: 2060; background: rgba(15,23,42,0.52);">
     <div class="modal-dialog modal-dialog-centered modal-sm" style="max-width: 410px;">
@@ -5807,12 +6004,12 @@
     };
   </script>
   <!-- CORE SCRIPTS (RIDER + STAFF). ĐÃ TÁCH LICH-OFF.JS (648KB) -> LICH-OFF-CORE (203KB) + 3 MODULE STAFF LAZY-LOAD (duyet-off, xep-backup, lich-thang) + 5 MODULE STAFF KHÁC = TIẾT KIỆM ~810KB JS CHO RIDER TRÊN 4G! -->
-  <script src="/js/lich-off-core.js?v=20261228a"></script>
+  <script src="/js/lich-off-core.js?v=20261229b"></script>
   <script src="/js/thong-tin-rider.js?v=20261225a"></script>
   <script src="/js/profile_rider.js?v=20261226f"></script>
-  <script src="/js/kv2-smart-ops.js?v=20261229a"></script>
+  <script src="/js/kv2-smart-ops.js?v=20261229b"></script>
   <script src="/js/rider-off-hub.js?v=20261228a"></script>
-  <script src="/js/kv2-onboarding.js?v=20261228b"></script>
+  <script src="/js/kv2-onboarding.js?v=20261229b"></script>
 
 
   <script>
@@ -6046,14 +6243,14 @@
     try { window.kv2SyncThemeUi(); } catch (e) {}
 
     const KV2_STAFF_BUNDLES = [
-      { url: '/js/duyet-off.js?v=20261228a', check: () => typeof window.moBangDuyetOff === 'function' && !window.moBangDuyetOff._isKv2LazyStub },
-      { url: '/js/xep-backup.js?v=20261228b', check: () => typeof window.moXepBackupDeliHomNayNgay === 'function' && !window.moXepBackupDeliHomNayNgay._isKv2LazyStub },
+      { url: '/js/duyet-off.js?v=20261229b', check: () => typeof window.moBangDuyetOff === 'function' && !window.moBangDuyetOff._isKv2LazyStub },
+      { url: '/js/xep-backup.js?v=20261229b', check: () => typeof window.moXepBackupDeliHomNayNgay === 'function' && !window.moXepBackupDeliHomNayNgay._isKv2LazyStub },
       { url: '/js/lich-thang.js?v=20261228a', check: () => typeof window.renderMaTranOff === 'function' && !window.renderMaTranOff._isKv2LazyStub },
-      { url: '/js/performance_rider.js?v=20261228a', check: () => typeof window.loadPerformanceData === 'function' },
+      { url: '/js/performance_rider.js?v=20261229b', check: () => typeof window.loadPerformanceData === 'function' },
       { url: '/js/tv-dashboard.js?v=20261221o', check: () => typeof window.moCheDoManHinhTvKv2 === 'function' },
       { url: '/js/doi-des.js?v=20261228a', check: () => typeof window.loadDoiDesData === 'function' },
       { url: '/js/lich-xe.js?v=20261225a', check: () => typeof window.loadLichXeData === 'function' },
-      { url: '/js/kv2-ops-pro.js?v=20261229a', check: () => typeof window.moModalViecDoTrongCa === 'function' }
+      { url: '/js/kv2-ops-pro.js?v=20261229b', check: () => typeof window.moModalViecDoTrongCa === 'function' }
     ];
     let _kv2StaffBundlesPromise = null;
     window.kv2LoadStaffBundles = function() {
@@ -9164,9 +9361,44 @@ let currentUser = null;
       return false;
     }
 
+    function hienLoiDangNhapInline(mode, msg, showForgotBtn = false) {
+      const isRider = mode === 'RIDER';
+      const box = document.getElementById(isRider ? 'riderLoginErrorBox' : 'fteLoginErrorBox');
+      const passInp = document.getElementById(isRider ? 'loginRiderPassword' : 'loginFtePassword');
+      const idInp = document.getElementById(isRider ? 'loginRiderId' : 'loginFteUsername');
+      if (box) {
+        const forgotHtml = (isRider && showForgotBtn)
+          ? `<div class="mt-2 pt-1 border-top border-danger-subtle"><button type="button" class="btn btn-xs btn-danger fw-bold py-1 px-2" style="font-size:0.74rem;" onclick="moModalQuenMatKhauRider()"><i class="bi bi-key-fill me-1"></i>Quên mật khẩu? Bấm lấy mã 6 số ngay →</button></div>`
+          : '';
+        box.innerHTML = `<div class="d-flex align-items-start gap-2"><i class="bi bi-exclamation-octagon-fill text-danger fs-5 flex-shrink-0"></i><div><div>${window.escapeHtmlSafe ? window.escapeHtmlSafe(msg) : msg}</div>${forgotHtml}</div></div>`;
+        box.classList.remove('d-none', 'is-shaking');
+        void box.offsetWidth;
+        box.classList.add('is-shaking');
+        try { box.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (e) {}
+      }
+      if (passInp) {
+        passInp.classList.add('kv2-input-err');
+        try { passInp.focus(); passInp.select(); } catch (e) {}
+      }
+      if (idInp && msg.toLowerCase().includes('id')) idInp.classList.add('kv2-input-err');
+    }
+
+    function xoaLoiDangNhapInline(mode) {
+      const isRider = mode === 'RIDER';
+      const box = document.getElementById(isRider ? 'riderLoginErrorBox' : 'fteLoginErrorBox');
+      if (box) { box.classList.add('d-none'); box.innerHTML = ''; }
+      document.getElementById(isRider ? 'loginRiderPassword' : 'loginFtePassword')?.classList.remove('kv2-input-err');
+      document.getElementById(isRider ? 'loginRiderId' : 'loginFteUsername')?.classList.remove('kv2-input-err');
+    }
+
     async function submitLoginFTE() {
+      xoaLoiDangNhapInline('FTE');
       const u = (document.getElementById('loginFteUsername')?.value || '').trim(), p = (document.getElementById('loginFtePassword')?.value || '').trim(), btn = document.getElementById('btnActionLoginFTE');
-      if (!u || !p) { window.kv2Toast('Vui lòng điền đầy đủ Mã Ops / Tên đăng nhập và Mật khẩu!', 'warning'); return; }
+      if (!u || !p) {
+        hienLoiDangNhapInline('FTE', 'Vui lòng điền đầy đủ Mã Ops / Tên đăng nhập và Mật khẩu!');
+        window.kv2Toast('Vui lòng điền đầy đủ Mã Ops / Tên đăng nhập và Mật khẩu!', 'warning');
+        return;
+      }
 
       // Cảnh báo rõ nếu Rider nhập mã ID số (không có chữ Ops) vào mục FTE / Admin
       if (/^\d{4,12}$/.test(u)) {
@@ -9210,11 +9442,14 @@ let currentUser = null;
             window.location.reload();
           }
         } else {
-          window.kv2Toast('❌ ' + (data.message || 'Mã Ops hoặc mật khẩu không chính xác!'), 'danger');
+          const errMsg = data.message || 'Mã Ops hoặc mật khẩu không chính xác!';
+          hienLoiDangNhapInline('FTE', errMsg);
+          window.kv2Toast('❌ ' + errMsg, 'danger');
           if (data.wrongTabRider) chuyenSangTabRiderVoiId(u);
           if (btn) { btn.disabled = false; btn.innerHTML = '<i class="bi bi-box-arrow-in-right me-1"></i> ĐĂNG NHẬP FTE / ADMIN'; }
         }
       } catch (e) {
+        hienLoiDangNhapInline('FTE', 'Lỗi kết nối máy chủ! Vui lòng kiểm tra mạng và thử lại.');
         window.kv2Toast('❌ Lỗi kết nối máy chủ! Vui lòng thử lại.', 'danger');
         if (btn) { btn.disabled = false; btn.innerHTML = '<i class="bi bi-box-arrow-in-right me-1"></i> ĐĂNG NHẬP FTE / ADMIN'; }
       }
@@ -9824,10 +10059,15 @@ let currentUser = null;
     }
 
     async function submitLoginRider() {
+      xoaLoiDangNhapInline('RIDER');
       const riderId = (document.getElementById('loginRiderId')?.value || '').trim(), password = (document.getElementById('loginRiderPassword')?.value || '').trim(), btn = document.getElementById('btnActionLoginRider');
       const rememberMe = Boolean(document.getElementById('chkRememberRider')?.checked ?? true);
       window._pendingRememberMe = rememberMe;
-      if (!riderId || !password) { window.kv2Toast('Vui lòng nhập đầy đủ Mã ID và Mật khẩu!', 'warning'); return; }
+      if (!riderId || !password) {
+        hienLoiDangNhapInline('RIDER', 'Vui lòng nhập đầy đủ Mã ID Rider và Mật khẩu!', false);
+        window.kv2Toast('Vui lòng nhập đầy đủ Mã ID và Mật khẩu!', 'warning');
+        return;
+      }
       if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Đang kiểm tra...'; }
 
       try {
@@ -9852,10 +10092,13 @@ let currentUser = null;
             localStorage.setItem('KV2_LOGGED_USER', JSON.stringify(data.user)); window.location.reload();
           }
         } else {
-          window.kv2Toast('❌ ' + (data.message || 'Mã ID hoặc Mật khẩu không hợp lệ!'), 'danger');
+          const errMsg = data.message || 'Sai Mã ID hoặc Mật khẩu! Vui lòng kiểm tra lại (lưu ý tắt CapsLock hoặc bấm Quên mật khẩu nếu đã đổi).';
+          hienLoiDangNhapInline('RIDER', errMsg, true);
+          window.kv2Toast('❌ ' + errMsg, 'danger', 5500);
           if (btn) { btn.disabled = false; btn.innerHTML = '<i class="bi bi-box-arrow-in-right me-1"></i> VÀO HỆ THỐNG'; }
         }
       } catch (e) {
+        hienLoiDangNhapInline('RIDER', 'Không thể kết nối máy chủ! Vui lòng kiểm tra mạng 4G/WiFi rồi thử lại.', false);
         window.kv2Toast('❌ Lỗi kết nối máy chủ! Vui lòng thử lại.', 'danger');
         if (btn) { btn.disabled = false; btn.innerHTML = '<i class="bi bi-box-arrow-in-right me-1"></i> VÀO HỆ THỐNG'; }
       }
@@ -9866,6 +10109,9 @@ let currentUser = null;
       const pop = document.getElementById('modalAdminUsers');
       if (!pop) { alert("Không tìm thấy bảng quản lý FTE!"); return; }
       pop.style.setProperty('display', 'flex', 'important'); pop.style.setProperty('align-items', 'center', 'important'); pop.style.setProperty('justify-content', 'center', 'important');
+      if (typeof window.kiemTraHuongDanMucFte === 'function') {
+        setTimeout(() => window.kiemTraHuongDanMucFte('phanQuyenFte', false), 320);
+      }
 
       const menus = layDanhSachMenuHeThong();
       const totalCols = 4 + menus.length * 2;
@@ -10708,11 +10954,92 @@ let currentUser = null;
       bootstrap.Modal.getOrCreateInstance(document.getElementById('modalChiTietInbound')).show();
     }
 
-    function triggerManualHangHoaSync() {
+    let _syncHangHoaSpxPollTimer = null;
+
+    async function triggerManualHangHoaSync() {
       countdownSec = REFRESH_INTERVAL_SEC;
       capNhatGiaoDienDongHo(countdownSec);
-      if (currentKieuHangHoa === 'INBOUND') fetchDataInboundThucTe();
-      else loadHangHoaData(false);
+      const u = window.currentUser;
+      const isStaff = u && String(u.role || '').toUpperCase() !== 'RIDER';
+      if (!isStaff) {
+        if (currentKieuHangHoa === 'INBOUND') fetchDataInboundThucTe();
+        else loadHangHoaData(false);
+        return;
+      }
+
+      // Chạy trực tiếp SPX Auto Inbound Live 61 Zone KV2 (không chờ Python 1 phút/lần!)
+      const btn = document.getElementById('btnManualSyncHangHoa');
+      const bar = document.getElementById('barSyncHangHoaSpxLive');
+      const lbl = document.getElementById('lblSyncHangHoaSpxStage');
+      const pctEl = document.getElementById('pctSyncHangHoaSpxLive');
+      const prog = document.getElementById('progSyncHangHoaSpxLive');
+      const origBtnHtml = '<i class="bi bi-arrow-repeat me-1"></i> Cập nhật ngay (SPX Live)';
+
+      if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Đang cào SPX...'; }
+      if (bar) bar.classList.remove('d-none');
+      if (lbl) lbl.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Đang kết nối SPX API Auto Inbound (61 Zone KV2)...';
+      if (pctEl) pctEl.innerText = '5%';
+      if (prog) { prog.style.width = '5%'; prog.className = 'progress-bar progress-bar-striped progress-bar-animated bg-primary'; }
+      if (window.kv2Progress) window.kv2Progress.start('Đang cào SPX Auto Inbound 61 Zone...');
+
+      try {
+        const res = await fetch(`${API_BASE}/hang-hoa/sync-spx-live`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'same-origin',
+          body: JSON.stringify({})
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) throw new Error(data.message || 'Không khởi động được đồng bộ SPX');
+
+        clearInterval(_syncHangHoaSpxPollTimer);
+        _syncHangHoaSpxPollTimer = null;
+        let finished = false;
+        const pollOnce = async () => {
+          try {
+            const sr = await fetch(`${API_BASE}/hang-hoa/sync-spx-live/status?_t=${Date.now()}`, { credentials: 'same-origin', cache: 'no-store' });
+            const sd = await sr.json();
+            const job = sd && sd.job;
+            if (!job) return;
+            const p = Math.max(5, Math.min(100, Number(job.pct || 0)));
+            if (pctEl) pctEl.innerText = `${p}%`;
+            if (prog) prog.style.width = `${p}%`;
+            if (lbl) lbl.innerHTML = job.running ? `<span class="spinner-border spinner-border-sm me-1"></span>${window.escapeHtmlSafe ? window.escapeHtmlSafe(job.stage) : job.stage}` : (window.escapeHtmlSafe ? window.escapeHtmlSafe(job.stage) : job.stage);
+            if (window.kv2Progress) window.kv2Progress.set(p, job.stage);
+
+            if (!job.running) {
+              finished = true;
+              clearInterval(_syncHangHoaSpxPollTimer);
+              _syncHangHoaSpxPollTimer = null;
+              if (window.kv2Progress) window.kv2Progress.done();
+              if (btn) { btn.disabled = false; btn.innerHTML = origBtnHtml; }
+              if (job.error) {
+                if (prog) prog.className = 'progress-bar bg-warning';
+                if (typeof window.kv2Toast === 'function') window.kv2Toast(`⚠️ SPX Live lỗi (${job.error}) — Đang nạp lại từ Google Sheet!`, 'warning', 4500);
+                if (currentKieuHangHoa === 'INBOUND') fetchDataInboundThucTe();
+                else loadHangHoaData(false);
+              } else {
+                if (prog) prog.className = 'progress-bar bg-success';
+                if (typeof window.kv2Toast === 'function') window.kv2Toast(job.stage || '✅ Đã đồng bộ SPX Live thành công!', 'success', 4200);
+                loadHangHoaData(false);
+                if (currentKieuHangHoa === 'INBOUND') fetchDataInboundThucTe();
+                setTimeout(() => { if (bar) bar.classList.add('d-none'); }, 5500);
+              }
+            }
+          } catch (pe) {}
+        };
+        await pollOnce();
+        if (!finished) {
+          _syncHangHoaSpxPollTimer = setInterval(pollOnce, 1200);
+        }
+      } catch (err) {
+        if (window.kv2Progress) window.kv2Progress.done();
+        if (btn) { btn.disabled = false; btn.innerHTML = origBtnHtml; }
+        if (bar) bar.classList.add('d-none');
+        if (typeof window.kv2Toast === 'function') window.kv2Toast(`⚠️ Đang nạp lại từ Google Sheet (${err.message})`, 'warning');
+        if (currentKieuHangHoa === 'INBOUND') fetchDataInboundThucTe();
+        else loadHangHoaData(false);
+      }
     }
 
     document.addEventListener('change', function(e) {
@@ -11119,6 +11446,67 @@ loadTodayBackupDeliAssignments().then(() => veKhungAnhBaoCaoPending());
       } finally {
         if (btnCopy) btnCopy.disabled = false;
         if (btnTai) btnTai.disabled = false;
+      }
+    }
+
+    async function chupAnhVaMoZaloPending() {
+      const targetEl = document.getElementById('khungChupAnhBaoCaoPending');
+      const statusEl = document.getElementById('lblTrangThaiXuatAnh');
+      const btnZalo = document.getElementById('btnGuiZaloBaoCaoPending');
+      if (!targetEl) return;
+
+      if (typeof html2canvas === 'undefined' && typeof window.ensureHtml2CanvasLoaded === 'function') {
+        try { await window.ensureHtml2CanvasLoaded(); } catch (e) {}
+      }
+      if (btnZalo) { btnZalo.disabled = true; btnZalo.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Đang tạo ảnh...'; }
+      if (window.kv2Progress) window.kv2Progress.start('Đang chụp ảnh & soạn tin báo cáo Pending Attempt...');
+
+      const initialImages = [];
+      try {
+        if (typeof html2canvas === 'function') {
+          const canvas = await html2canvas(targetEl, { scale: 2, useCORS: true, backgroundColor: '#ffffff', logging: false });
+          const dataUrl = canvas.toDataURL('image/png');
+          const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+          initialImages.push({ dataUrl, blob, name: `BaoCao_Pending_${currentBaoCaoAnhScope}_${Date.now()}.png` });
+          try {
+            if (blob && navigator.clipboard && window.ClipboardItem) {
+              await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+              if (statusEl) statusEl.innerHTML = '<span class="text-success fw-bold">✅ Đã copy ảnh vào bộ nhớ tạm &amp; mở bảng gửi Group Zalo!</span>';
+            }
+          } catch (eCopy) {}
+        }
+      } catch (e) {}
+
+      const uniqueOrders = [...new Map((cachedInboundOrders || []).map(item => [item.shipmentId, item])).values()];
+      const autoCa = typeof layCaMacDinhTheoGioVN === 'function' ? layCaMacDinhTheoGioVN() : 'COT1';
+      const caLabel = autoCa === 'COT2' ? 'COT 2 (17h30)' : 'COT 1 (13h30)';
+      const nowStr = new Date().toLocaleTimeString('vi-VN', { hour12: false, hour: '2-digit', minute: '2-digit' });
+      const todayStr = new Date().toLocaleDateString('vi-VN');
+      const cntQ = (q) => uniqueOrders.filter(d => normQ(d.quan) === normQ(q)).length;
+      const hvCnt = uniqueOrders.filter(d => (d.isHv || '').toLowerCase() === 'yes').length;
+      const mpCnt = uniqueOrders.filter(d => String(d.loaiHang || '').toUpperCase() === 'MP').length;
+      const whCnt = uniqueOrders.length - mpCnt;
+      const scopeTxt = currentBaoCaoAnhScope === 'ALL' ? 'TOÀN KHU VỰC 2' : currentBaoCaoAnhScope.toUpperCase();
+
+      const msg = [
+        `📊 [BÁO CÁO PENDING ATTEMPT — ${scopeTxt}]`,
+        `⏰ Mốc báo cáo: ${caLabel} • Cập nhật lúc ${nowStr} ngày ${todayStr}`,
+        `📦 Tổng đơn tồn chưa quét: ${uniqueOrders.length} đơn (MP: ${mpCnt} • WH: ${whCnt} • 🔥 HV: ${hvCnt})`,
+        `📍 Chi tiết theo Quận: Q.2: ${cntQ('Quận 2')} | Q.4: ${cntQ('Quận 4')} | Q.7: ${cntQ('Quận 7')} | Q.9: ${cntQ('Quận 9')} | B.Thạnh: ${cntQ('Bình Thạnh')}`,
+        `🖼️ Đính kèm ảnh báo cáo chi tiết bên dưới (ảnh đã tự copy — nhấn Ctrl+V dán ảnh vào Group Zalo).`
+      ].join('\n');
+
+      if (window.kv2Progress) window.kv2Progress.done();
+      if (btnZalo) { btnZalo.disabled = false; btnZalo.innerHTML = '<i class="bi bi-chat-dots-fill me-1"></i> Copy Ảnh &amp; Gửi Group Zalo'; }
+
+      if (typeof window.kv2OpenAutoZaloComposer === 'function') {
+        window.kv2OpenAutoZaloComposer({
+          channelKey: 'pendingAttemptUrl',
+          title: `GỬI BÁO CÁO PENDING ATTEMPT (${caLabel}) LÊN ZALO`,
+          subtitle: 'Ảnh báo cáo đã gắn sẵn — Bấm Copy Ảnh / Copy Tin & Mở Group Zalo Báo Cáo!',
+          defaultMessage: msg,
+          initialImages
+        });
       }
     }
 

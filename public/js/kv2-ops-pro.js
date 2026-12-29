@@ -54,6 +54,8 @@
   let _lastActionQueueData = null;
   let _lastActionQueueError = '';
   let _actionQueueFilter = 'ALL';
+  let _actionQueueCaFilter = 'ALL'; // 'ALL' | 'COT 1' | 'COT 2'
+  let _actionQueueRenderLimit = 25;
 
   function renderActionQueueStrip(data) {
     const host = document.getElementById('kv2OpsActionQueueHost');
@@ -64,7 +66,7 @@
       host.innerHTML = '';
       return;
     }
-    const c = data?.counts || { total: 0, bkWrongRoute: 0, ngoaiKho: 0, ghqd: 0, offPending: 0, highTonNoBk: 0 };
+    const c = data?.counts || { total: 0, bkWrongRoute: 0, ngoaiKho: 0, ngoaiKhoSpx: 0, treCot1: 0, treCot2: 0, otherIssue: 0, ghqd: 0, offPending: 0, highTonNoBk: 0 };
     const scopeLbl = getActiveScopeLabel();
     const sbBadge = document.getElementById('badgeOpsActionQueueSb');
     if (sbBadge) {
@@ -83,7 +85,10 @@
             </span>
             <span class="badge bg-white text-primary border border-primary-subtle fw-semibold">📍 ${esc(scopeLbl)}</span>
             ${c.bkWrongRoute > 0 ? `<button type="button" class="btn btn-xs btn-danger py-0 px-2 fw-bold" style="font-size:11px;" onclick="window.moModalViecDoTrongCa('BK_WRONG_ROUTE')">🚨 BK sai tuyến: ${c.bkWrongRoute}</button>` : ''}
-            ${c.ngoaiKho > 0 ? `<button type="button" class="btn btn-xs btn-outline-danger bg-white py-0 px-2 fw-bold" style="font-size:11px;" onclick="window.moModalViecDoTrongCa('NGOAI_KHO')">📡 Ngoài kho/Issue: ${c.ngoaiKho}</button>` : ''}
+            ${c.ngoaiKhoSpx > 0 ? `<button type="button" class="btn btn-xs btn-danger py-0 px-2 fw-bold" style="font-size:11px;" onclick="window.moModalViecDoTrongCa('NGOAI_KHO_SPX')">🚨 Ngoài kho SPX: ${c.ngoaiKhoSpx}</button>` : ''}
+            ${c.treCot1 > 0 ? `<button type="button" class="btn btn-xs btn-outline-warning text-dark bg-white py-0 px-2 fw-bold" style="font-size:11px;" onclick="window.moModalViecDoTrongCa('TRE_COT1')">☀️ Trễ COT1: ${c.treCot1}</button>` : ''}
+            ${c.treCot2 > 0 ? `<button type="button" class="btn btn-xs btn-outline-primary bg-white py-0 px-2 fw-bold" style="font-size:11px;" onclick="window.moModalViecDoTrongCa('TRE_COT2')">🌙 Trễ COT2: ${c.treCot2}</button>` : ''}
+            ${c.otherIssue > 0 ? `<button type="button" class="btn btn-xs btn-outline-danger bg-white py-0 px-2 fw-bold" style="font-size:11px;" onclick="window.moModalViecDoTrongCa('OTHER_ISSUE')">📋 Issue RD: ${c.otherIssue}</button>` : ''}
             ${c.ghqd > 0 ? `<button type="button" class="btn btn-xs btn-outline-warning text-dark bg-white py-0 px-2 fw-bold" style="font-size:11px;" onclick="window.moModalViecDoTrongCa('GHQD_PENDING')">📦 GHQĐ tồn: ${c.ghqd}</button>` : ''}
             ${c.highTonNoBk > 0 ? `<button type="button" class="btn btn-xs btn-outline-primary bg-white py-0 px-2 fw-bold" style="font-size:11px;" onclick="window.moModalViecDoTrongCa('HIGH_TON_NO_BK')">🛡️ Thiếu BK: ${c.highTonNoBk}</button>` : ''}
             ${c.offPending > 0 ? `<button type="button" class="btn btn-xs btn-outline-secondary bg-white py-0 px-2 fw-bold" style="font-size:11px;" onclick="window.moModalViecDoTrongCa('OFF_CONFLICT')">📝 OFF chờ: ${c.offPending}</button>` : ''}
@@ -158,18 +163,24 @@
             <div class="modal-header py-2 text-white" style="background:linear-gradient(135deg,#b91c1c,#ea580c);">
               <div>
                 <h6 class="modal-title fw-bold mb-0"><i class="bi bi-fire me-2"></i>HÀNG ĐỢI VIỆC ĐỎ TRONG CA (LIVE OPS ACTION QUEUE)</h6>
-                <div class="small opacity-75" id="kv2AqSubTitle" style="font-size:11.5px;">Đang gom 5 điểm nóng theo Quận phụ trách...</div>
+                <div class="small opacity-75" id="kv2AqSubTitle" style="font-size:11.5px;">Đang gom điểm nóng theo Ca COT 1 / COT 2 &amp; Quận phụ trách...</div>
               </div>
-              <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+              <div class="d-flex align-items-center gap-2 ms-auto">
+                <button type="button" class="kv2-help-btn" onclick="window.kiemTraHuongDanMucFte && window.kiemTraHuongDanMucFte('viecDoCa', true)" title="Xem hướng dẫn sử dụng Hàng đợi Việc Đỏ">?</button>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+              </div>
             </div>
-            <div class="modal-body bg-light p-3">
-              <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
-                <div class="d-flex flex-wrap gap-1" id="kv2AqFilterChips"></div>
+            <div class="px-3 py-2 bg-white border-bottom shadow-sm" style="position:sticky; top:0; z-index:20;">
+              <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                <div class="d-flex flex-wrap align-items-center gap-1" id="kv2AqCaChips"></div>
                 <div class="d-flex gap-2">
                   <button type="button" class="btn btn-sm btn-primary fw-bold" onclick="window.moModalBanGiaoCa()"><i class="bi bi-arrow-left-right me-1"></i>Chốt Bàn Giao Ca</button>
                   <button type="button" class="btn btn-sm btn-outline-dark bg-white fw-bold" onclick="window.taiHangDoiViecDoTrongCa(true)"><i class="bi bi-arrow-clockwise me-1"></i>Quét lại</button>
                 </div>
               </div>
+              <div class="d-flex flex-wrap gap-1" id="kv2AqFilterChips"></div>
+            </div>
+            <div class="modal-body bg-light p-3" id="kv2ActionQueueModalBodyScroll">
               <div id="kv2ActionQueueModalList"></div>
             </div>
           </div>
@@ -180,25 +191,57 @@
     return el;
   }
 
+  function filterAqItemsByCa(items, caFilter) {
+    if (!caFilter || caFilter === 'ALL') return items || [];
+    return (items || []).filter(it => {
+      const ca = String(it.ca || '').toUpperCase();
+      if (caFilter === 'COT 1') return ca.includes('1') || (!ca && it.category === 'TRE_COT1');
+      if (caFilter === 'COT 2') return ca.includes('2') || (!ca && it.category === 'TRE_COT2');
+      return true;
+    });
+  }
+
   function renderActionQueueModalBody() {
     const d = _lastActionQueueData || { counts: {}, items: [] };
-    const c = d.counts || {};
     const sub = document.getElementById('kv2AqSubTitle');
-    if (sub) sub.textContent = `Phạm vi: ${getActiveScopeLabel()} • Cập nhật lúc ${d.updatedAt || 'vừa xong'}`;
+    if (sub) sub.textContent = `Phạm vi: ${getActiveScopeLabel()} • Lọc Ca: ${_actionQueueCaFilter === 'ALL' ? 'Cả ngày (COT1 + COT2)' : _actionQueueCaFilter} • Cập nhật lúc ${d.updatedAt || 'vừa xong'}`;
+
+    const allItems = d.items || [];
+    const cntC1 = filterAqItemsByCa(allItems, 'COT 1').length;
+    const cntC2 = filterAqItemsByCa(allItems, 'COT 2').length;
+
+    const caEl = document.getElementById('kv2AqCaChips');
+    if (caEl) {
+      const caDefs = [
+        ['ALL', `📋 Tất cả Ca (${allItems.length})`],
+        ['COT 1', `☀️ Ca COT 1 (${cntC1})`],
+        ['COT 2', `🌙 Ca COT 2 (${cntC2})`]
+      ];
+      caEl.innerHTML = `<span class="small fw-bold text-secondary me-1">Lọc theo Ca:</span>` + caDefs.map(([k, lbl]) => {
+        const active = _actionQueueCaFilter === k;
+        return `<button type="button" class="btn btn-sm ${active ? 'btn-dark text-white fw-bold' : 'btn-outline-secondary bg-white fw-semibold'}" style="font-size:11.5px; padding:2px 10px;" onclick="window.chonCaViecDo('${k}')">${lbl}</button>`;
+      }).join('');
+    }
+
+    const itemsInCa = filterAqItemsByCa(allItems, _actionQueueCaFilter);
+    const cntOf = (cat) => itemsInCa.filter(it => it.category === cat).length;
 
     const chipsEl = document.getElementById('kv2AqFilterChips');
     if (chipsEl) {
       const defs = [
-        ['ALL', `Tất cả (${c.total || 0})`, 'btn-outline-dark'],
-        ['BK_WRONG_ROUTE', `🚨 BK sai tuyến (${c.bkWrongRoute || 0})`, 'btn-outline-danger'],
-        ['NGOAI_KHO', `📡 Ngoài kho / Issue (${c.ngoaiKho || 0})`, 'btn-outline-danger'],
-        ['GHQD_PENDING', `📦 GHQĐ (${c.ghqd || 0})`, 'btn-outline-warning text-dark'],
-        ['HIGH_TON_NO_BK', `🛡️ Thiếu BK (${c.highTonNoBk || 0})`, 'btn-outline-primary'],
-        ['OFF_CONFLICT', `📝 OFF chờ (${c.offPending || 0})`, 'btn-outline-secondary']
+        ['ALL', `Tất cả (${itemsInCa.length})`, 'btn-outline-dark'],
+        ['NGOAI_KHO_SPX', `🚨 Ngoài kho SPX (${cntOf('NGOAI_KHO_SPX')})`, 'btn-outline-danger'],
+        ['TRE_COT1', `☀️ Trễ COT 1 (${cntOf('TRE_COT1')})`, 'btn-outline-warning text-dark'],
+        ['TRE_COT2', `🌙 Trễ COT 2 (${cntOf('TRE_COT2')})`, 'btn-outline-primary'],
+        ['OTHER_ISSUE', `📋 Issue khác (${cntOf('OTHER_ISSUE')})`, 'btn-outline-danger'],
+        ['GHQD_PENDING', `📦 GHQĐ (${cntOf('GHQD_PENDING')})`, 'btn-outline-warning text-dark'],
+        ['HIGH_TON_NO_BK', `🛡️ Thiếu BK (${cntOf('HIGH_TON_NO_BK')})`, 'btn-outline-primary'],
+        ['OFF_CONFLICT', `📝 OFF chờ (${cntOf('OFF_CONFLICT')})`, 'btn-outline-secondary'],
+        ['BK_WRONG_ROUTE', `🚨 BK sai tuyến (${cntOf('BK_WRONG_ROUTE')})`, 'btn-outline-danger']
       ];
       chipsEl.innerHTML = defs.map(([k, lbl, cls]) => {
         const active = _actionQueueFilter === k;
-        return `<button type="button" class="btn btn-sm ${active ? 'btn-danger text-white fw-bold' : cls + ' bg-white fw-semibold'}" style="font-size:11.5px;" onclick="window.chonLocViecDo('${k}')">${lbl}</button>`;
+        return `<button type="button" class="btn btn-sm ${active ? 'btn-danger text-white fw-bold' : cls + ' bg-white fw-semibold'}" style="font-size:11px; padding:2px 9px;" onclick="window.chonLocViecDo('${k}')">${lbl}</button>`;
       }).join('');
     }
 
@@ -208,44 +251,75 @@
       listEl.innerHTML = `<div class="alert alert-danger small mb-0"><i class="bi bi-exclamation-triangle-fill me-1"></i><b>Không thể tải Việc Đỏ Trong Ca:</b> ${esc(_lastActionQueueError)}</div>`;
       return;
     }
-    const rows = (d.items || []).filter(it => _actionQueueFilter === 'ALL' || it.category === _actionQueueFilter);
+    const rows = itemsInCa.filter(it => {
+      if (_actionQueueFilter === 'ALL') return true;
+      if (_actionQueueFilter === 'NGOAI_KHO') return it.parentCategory === 'NGOAI_KHO' || it.category === 'NGOAI_KHO_SPX' || it.category === 'TRE_COT1' || it.category === 'TRE_COT2' || it.category === 'OTHER_ISSUE';
+      return it.category === _actionQueueFilter;
+    });
     if (rows.length === 0) {
       listEl.innerHTML = `<div class="bg-white rounded-3 border p-4 text-center text-success fw-bold"><i class="bi bi-check-circle-fill fs-3 d-block mb-1"></i>Tuyệt vời! Không có việc đỏ nào trong mục này (${esc(getActiveScopeLabel())}).</div>`;
       return;
     }
 
-    listEl.innerHTML = rows.map(it => {
-      const sevBorder = it.severity === 'CRITICAL' ? '#ef4444' : (it.severity === 'HIGH' ? '#f59e0b' : '#3b82f6');
-      const sevBg = it.severity === 'CRITICAL' ? '#fef2f2' : '#ffffff';
+    const visibleRows = rows.slice(0, _actionQueueRenderLimit);
+    const remaining = Math.max(0, rows.length - visibleRows.length);
+
+    listEl.innerHTML = visibleRows.map(it => {
+      const isTreCot2 = it.category === 'TRE_COT2';
+      const isTreCot1 = it.category === 'TRE_COT1';
+      const sevBorder = isTreCot2 ? '#2563eb' : (isTreCot1 ? '#d97706' : (it.severity === 'CRITICAL' ? '#ef4444' : (it.severity === 'HIGH' ? '#f59e0b' : '#3b82f6')));
+      const sevBg = isTreCot2 ? '#eff6ff' : (isTreCot1 ? '#fffbeb' : (it.severity === 'CRITICAL' ? '#fef2f2' : '#ffffff'));
+      const badgeCls = isTreCot2 ? 'bg-primary' : (isTreCot1 ? 'bg-warning text-dark' : (it.severity === 'CRITICAL' ? 'bg-danger' : (it.severity === 'HIGH' ? 'bg-warning text-dark' : 'bg-primary')));
       return `
-        <div class="rounded-3 border p-2 px-3 mb-2 d-flex flex-wrap align-items-center justify-content-between gap-2 shadow-sm" style="background:${sevBg}; border-left:4px solid ${sevBorder} !important;">
+        <div class="rounded-3 border p-2 px-3 mb-2 d-flex flex-wrap align-items-center justify-content-between gap-2" style="background:${sevBg}; border-left:4px solid ${sevBorder} !important; content-visibility:auto; contain-intrinsic-size:82px;">
           <div style="min-width:240px; flex:1;">
             <div class="d-flex align-items-center flex-wrap gap-1 mb-1">
-              <span class="badge ${it.severity === 'CRITICAL' ? 'bg-danger' : (it.severity === 'HIGH' ? 'bg-warning text-dark' : 'bg-primary')}">${esc(it.badge)}</span>
+              <span class="badge ${badgeCls}">${esc(it.badge)}</span>
               <span class="badge bg-light text-dark border">${esc(it.district || 'KV2')}</span>
-              ${it.ca ? `<span class="badge bg-secondary-subtle text-dark">${esc(it.ca)}</span>` : ''}
+              ${it.ca ? `<span class="badge ${it.ca.includes('2') ? 'bg-primary-subtle text-primary' : 'bg-warning-subtle text-dark'} border">${esc(it.ca)}</span>` : ''}
             </div>
             <div class="fw-bold text-dark" style="font-size:13px;">${esc(it.title)}</div>
             <div class="small text-secondary">${esc(it.detail)}</div>
           </div>
-          <button type="button" class="btn btn-sm btn-danger fw-bold flex-shrink-0" onclick="window.chayHanhDongViecDo('${esc(it.actionType)}')">
+          <button type="button" class="btn btn-sm ${isTreCot2 ? 'btn-primary' : 'btn-danger'} fw-bold flex-shrink-0" onclick="window.chayHanhDongViecDo('${esc(it.actionType)}')">
             ${esc(it.actionLabel || 'Xử lý ngay')} <i class="bi bi-arrow-right ms-1"></i>
           </button>
         </div>`;
-    }).join('');
+    }).join('') + (remaining > 0 ? `
+      <div class="text-center py-2">
+        <button type="button" class="btn btn-sm btn-outline-danger bg-white fw-bold px-4 shadow-sm" onclick="window.xemThemViecDoTrongCa()">
+          <i class="bi bi-chevron-double-down me-1"></i>Hiển thị thêm (${Math.min(remaining, 30)} / còn ${remaining} mục)
+        </button>
+      </div>` : '');
   }
+
+  window.xemThemViecDoTrongCa = function () {
+    _actionQueueRenderLimit += 30;
+    renderActionQueueModalBody();
+  };
+
+  window.chonCaViecDo = function (caKey) {
+    _actionQueueCaFilter = caKey || 'ALL';
+    _actionQueueRenderLimit = 25;
+    renderActionQueueModalBody();
+  };
 
   window.chonLocViecDo = function (k) {
     _actionQueueFilter = k || 'ALL';
+    _actionQueueRenderLimit = 25;
     renderActionQueueModalBody();
   };
 
   window.moModalViecDoTrongCa = async function (initialFilter = 'ALL') {
     _actionQueueFilter = initialFilter || 'ALL';
+    _actionQueueRenderLimit = 25;
     const el = ensureActionQueueModal();
     showModalEl(el);
+    if (typeof window.kiemTraHuongDanMucFte === 'function') {
+      setTimeout(() => window.kiemTraHuongDanMucFte('viecDoCa', false), 320);
+    }
     const listEl = document.getElementById('kv2ActionQueueModalList');
-    if (listEl) listEl.innerHTML = '<div class="text-center py-4 text-muted"><div class="spinner-border spinner-border-sm text-danger me-1"></div>Đang quét 5 nguồn rủi ro trong ca...</div>';
+    if (listEl) listEl.innerHTML = '<div class="text-center py-4 text-muted"><div class="spinner-border spinner-border-sm text-danger me-1"></div>Đang quét các nguồn rủi ro theo Ca COT 1 / COT 2...</div>';
     await window.taiHangDoiViecDoTrongCa(true);
     renderActionQueueModalBody();
   };
@@ -266,7 +340,10 @@
                 <h6 class="modal-title fw-bold mb-0"><i class="bi bi-arrow-left-right me-2"></i>BÀN GIAO CA TỰ ĐỘNG COT1 → COT2 (SHIFT HANDOVER LOG)</h6>
                 <div class="small opacity-75" style="font-size:11.5px;">Tự chốt số liệu live theo Quận • Lưu Sheet riêng • FTE ca sau xác nhận 1 chạm</div>
               </div>
-              <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+              <div class="d-flex align-items-center gap-2 ms-auto">
+                <button type="button" class="kv2-help-btn" onclick="window.kiemTraHuongDanMucFte && window.kiemTraHuongDanMucFte('banGiaoCa', true)" title="Hướng dẫn Bàn Giao Ca">?</button>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+              </div>
             </div>
             <div class="modal-body bg-light p-3">
               <div class="row g-3">
@@ -483,6 +560,7 @@
   window.moModalBanGiaoCa = async function () {
     const el = ensureHandoverModal();
     showModalEl(el);
+    if (typeof window.kiemTraHuongDanMucFte === 'function') setTimeout(() => window.kiemTraHuongDanMucFte('banGiaoCa', false), 320);
     await Promise.all([window.taiNhapBanGiaoCa(), window.taiLichSuBanGiaoCa(false)]);
   };
 
@@ -500,7 +578,10 @@
                 <h6 class="modal-title fw-bold mb-0"><i class="bi bi-bar-chart-line-fill me-2"></i>KPI HIỆU SUẤT QUẬN &amp; NHẬT KÝ XỬ LÝ TỪNG FTE (14 NGÀY)</h6>
                 <div class="small opacity-75" id="kv2ScSub" style="font-size:11.5px;">So sánh khối lượng xử lý, tốc độ duyệt đơn OFF &amp; sức khỏe từng Quận</div>
               </div>
-              <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+              <div class="d-flex align-items-center gap-2 ms-auto">
+                <button type="button" class="kv2-help-btn" onclick="window.kiemTraHuongDanMucFte && window.kiemTraHuongDanMucFte('kpiFte', true)" title="Hướng dẫn KPI FTE &amp; Quận">?</button>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+              </div>
             </div>
             <div class="modal-body bg-light p-3" id="kv2ScorecardBody">
               <div class="text-center py-5 text-muted"><div class="spinner-border text-primary me-1"></div>Đang tổng hợp KPI Quận &amp; FTE...</div>
@@ -516,6 +597,7 @@
   window.moModalKpiFteVaQuan = async function () {
     const el = ensureScorecardModal();
     showModalEl(el);
+    if (typeof window.kiemTraHuongDanMucFte === 'function') setTimeout(() => window.kiemTraHuongDanMucFte('kpiFte', false), 320);
     const body = document.getElementById('kv2ScorecardBody');
     if (body) body.innerHTML = '<div class="text-center py-5 text-muted"><div class="spinner-border spinner-border-sm text-primary me-2"></div>Đang phân tích KPI 5 Quận &amp; từng FTE...</div>';
     try {
@@ -623,7 +705,10 @@
                 <h6 class="modal-title fw-bold mb-0"><i class="bi bi-shield-exclamation me-2"></i>RADAR CẢNH BÁO SỚM RIDER RỦI RO NGHỈ NGANG / TỤT HIỆU SUẤT</h6>
                 <div class="small opacity-75" id="kv2RiskSub" style="font-size:11.5px;">Tổng hợp OFF đột xuất • Quét ngoài kho 14 ngày • GHQĐ tồn • Issue RD • Tỷ lệ giao tụt &lt;85%</div>
               </div>
-              <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+              <div class="d-flex align-items-center gap-2 ms-auto">
+                <button type="button" class="kv2-help-btn" onclick="window.kiemTraHuongDanMucFte && window.kiemTraHuongDanMucFte('radarRuiRo', true)" title="Hướng dẫn Radar Rủi Ro Rider">?</button>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+              </div>
             </div>
             <div class="modal-body bg-light p-3">
               <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
@@ -745,6 +830,7 @@
   window.moModalRadarRuiRoRider = async function () {
     const el = ensureRiskRadarModal();
     showModalEl(el);
+    if (typeof window.kiemTraHuongDanMucFte === 'function') setTimeout(() => window.kiemTraHuongDanMucFte('radarRuiRo', false), 320);
     const body = document.getElementById('kv2RiskRadarBody');
     if (body) body.innerHTML = '<div class="text-center py-5 text-muted"><div class="spinner-border spinner-border-sm text-danger me-2"></div>Đang quét Radar Rủi Ro Rider...</div>';
     try {
@@ -777,7 +863,10 @@
                 <h6 class="modal-title fw-bold mb-0"><i class="bi bi-android2 me-2"></i>QUẢN LÝ GÓI CÀI APP ANDROID (.APK / TWA) &amp; SHEET LOG</h6>
                 <div class="small opacity-75" style="font-size:11.5px;">Gắn link .APK 1 lần → Mọi Rider Android tự động có nút tải thẳng file .APK</div>
               </div>
-              <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+              <div class="d-flex align-items-center gap-2 ms-auto">
+                <button type="button" class="kv2-help-btn" onclick="window.kiemTraHuongDanMucFte && window.kiemTraHuongDanMucFte('quanLyApk', true)" title="Hướng dẫn Quản Lý APK App">?</button>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+              </div>
             </div>
             <div class="modal-body bg-light p-3" id="kv2ApkManagerBody">
               <div class="text-center py-4 text-muted"><div class="spinner-border spinner-border-sm text-success me-1"></div>Đang tải cấu hình APK...</div>
@@ -793,6 +882,7 @@
   window.moModalQuanLyApkApp = async function () {
     const el = ensureApkManagerModal();
     showModalEl(el);
+    if (typeof window.kiemTraHuongDanMucFte === 'function') setTimeout(() => window.kiemTraHuongDanMucFte('quanLyApk', false), 320);
     const body = document.getElementById('kv2ApkManagerBody');
     if (body) body.innerHTML = '<div class="text-center py-4 text-muted"><div class="spinner-border spinner-border-sm text-success me-1"></div>Đang tải cấu hình...</div>';
     try {
@@ -892,7 +982,10 @@
                 <h6 class="modal-title fw-bold mb-0"><i class="bi bi-robot me-2 text-info"></i>GIÁM SÁT TRẠNG THÁI TẤT CẢ TÁC VỤ AUTO (LIVE)</h6>
                 <div class="small opacity-75" id="kv2AutoHealthSub" style="font-size:11.5px;">Kiểm tra đồng hồ VN, Cookie SPX, RAM, Hot-Store và 7 bộ chạy tự động trên Render</div>
               </div>
-              <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+              <div class="d-flex align-items-center gap-2 ms-auto">
+                <button type="button" class="kv2-help-btn" onclick="window.kiemTraHuongDanMucFte && window.kiemTraHuongDanMucFte('giamSatAuto', true)" title="Hướng dẫn Giám Sát Auto">?</button>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+              </div>
             </div>
             <div class="modal-body bg-light p-3" id="kv2AutoHealthBody">
               <div class="text-center py-4 text-muted"><div class="spinner-border spinner-border-sm text-primary me-1"></div>Đang kiểm tra toàn bộ hệ thống Auto...</div>
@@ -908,6 +1001,7 @@
   window.moModalGiamSatAuto = async function () {
     const el = ensureAutoHealthModal();
     showModalEl(el);
+    if (typeof window.kiemTraHuongDanMucFte === 'function') setTimeout(() => window.kiemTraHuongDanMucFte('giamSatAuto', false), 320);
     const body = document.getElementById('kv2AutoHealthBody');
     if (body) body.innerHTML = '<div class="text-center py-4 text-muted"><div class="spinner-border spinner-border-sm text-primary me-1"></div>Đang kiểm tra 7 tác vụ Auto &amp; Cookie SPX...</div>';
     try {

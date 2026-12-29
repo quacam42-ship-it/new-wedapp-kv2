@@ -1008,6 +1008,111 @@
         '<b>Quy định &amp; Giờ giấc (Live Sheet):</b> Toàn bộ giờ chia hàng, giờ quét, giờ điểm danh COT1/COT2 và điều cấm tự đồng bộ trực tiếp từ Google Sheet — sửa trên Sheet là Web tự cập nhật.'
       ],
       tip: 'Có thể bấm nút Copy nhanh thông tin Hub trả gửi thẳng cho Rider mới chưa rành đường.'
+    },
+    viecDoCa: {
+      title: '🔥 HƯỚNG DẪN: HÀNG ĐỢI VIỆC ĐỎ TRONG CA (ACTION QUEUE)',
+      summary: 'Gom toàn bộ điểm nóng cần xử lý ngay theo Ca (COT 1 / COT 2) và Quận bạn phụ trách — không bỏ sót bất kỳ đơn lỗi nào.',
+      steps: [
+        '<b>Lọc nhanh theo Ca COT 1 / COT 2:</b> Bấm nút <b>☀️ Ca COT 1</b> hoặc <b>🌙 Ca COT 2</b> trên thanh ghim để tách riêng việc từng ca.',
+        '<b>Phân biệt rõ Ngoài kho vs Trễ COT:</b> <b>🚨 Ngoài kho SPX</b> là đơn đã kiểm tra KHÔNG có log chuyển đơn (137); <b>☀️ Trễ COT 1</b> / <b>🌙 Trễ COT 2</b> là đơn quét sau giờ COT cần bấm <b>Soi &amp; Chốt SPX</b>.',
+        '<b>Bấm nút hành động bên phải từng thẻ</b> để nhảy thẳng vào đúng màn hình xử lý (Issue RD, GHQĐ 22h, Xếp BK Deli hoặc Duyệt OFF).'
+      ],
+      tip: 'Dùng nút <b>Chốt Bàn Giao Ca</b> ngay trên đầu bảng cuối ca COT 1 để chuyển gọn toàn bộ tồn đọng sang ca COT 2.'
+    },
+    banGiaoCa: {
+      title: '🔁 HƯỚNG DẪN: BÀN GIAO CA TỰ ĐỘNG (COT 1 → COT 2)',
+      summary: 'Tự động gom số liệu Đơn tồn, GHQĐ tồn, Issue RD đang mở, Đơn OFF chờ duyệt & Tình hình Backup theo từng Quận vào 1 biên bản chuẩn.',
+      steps: [
+        '<b>Bước 1:</b> Chọn chiều giao ca (<b>COT 1 → COT 2</b> hoặc <b>COT 2 → Hôm sau</b>), kiểm tra lại số liệu tự gom và nhập thêm ghi chú lưu ý.',
+        '<b>Bước 2:</b> Bấm <b>Lưu Biên Bản &amp; Copy Zalo</b> để vừa lưu cố định lên Sheet vừa dán ngay tin nhắn vào Group điều phối.',
+        '<b>Bước 3:</b> FTE ca tiếp theo mở bảng này bấm <b>✅ Xác Nhận Nhận Ca</b> để chốt trách nhiệm minh bạch.'
+      ],
+      tip: 'Lịch sử bàn giao ca được lưu cố định giúp đối soát nhanh bất kỳ ca nào có phát sinh tồn kho.'
+    },
+    kpiFte: {
+      title: '📈 HƯỚNG DẪN: KPI & NHẬT KÝ XỬ LÝ FTE THEO QUẬN',
+      summary: 'Theo dõi sản lượng duyệt OFF, xử lý Issue Rider, ghi Note GHQĐ và chốt Bàn Giao Ca của từng FTE theo phạm vi Quận.',
+      steps: [
+        '<b>Chọn khoảng thời gian (Hôm nay / 7 ngày / 30 ngày)</b> để xem khối lượng công việc thực tế của từng điều phối viên.',
+        '<b>So sánh tồn đọng theo 5 Quận</b> để điều phối nhân sự FTE hỗ trợ chéo kịp thời khi 1 quận tăng tải đột biến.'
+      ],
+      tip: 'Dùng dữ liệu này làm căn cứ phân quyền quản quận công bằng giữa các FTE.'
+    },
+    radarRuiRo: {
+      title: '🛡️ HƯỚNG DẪN: RADAR CẢNH BÁO SỚM RIDER RỦI RO',
+      summary: 'Chấm điểm rủi ro nghỉ ngang / tụt hiệu suất dựa trên OFF đột xuất, Quét ngoài kho 14 ngày, GHQĐ tồn, Issue RD mở và SCR < 85%.',
+      steps: [
+        '<b>Ưu tiên xử lý nhóm Đỏ (Rủi ro cao):</b> Tìm nhanh theo tên/ID/phường để nắm nguyên nhân gốc (SCR tụt hay vi phạm nhiều).',
+        '<b>Bấm Ghi nhận / Trao đổi trực tiếp</b> để lưu nhật ký làm việc với Rider, tránh bị động khi Rider nghỉ đột xuất.'
+      ],
+      tip: 'Nên rà soát Radar 1 lần vào đầu tuần để chủ động bố trí Backup cho các tuyến có dấu hiệu bất ổn.'
+    },
+    giamSatAuto: {
+      title: '🤖 HƯỚNG DẪN: GIÁM SÁT AUTO HỆ THỐNG (HEALTH CHECK)',
+      summary: 'Kiểm tra trực tiếp tình trạng chạy của toàn bộ lịch tự động: Auto lưu Vi phạm, Auto Export GHQĐ 22h, Auto Recheck SPX, Auto nhắc Pending & Cookie SPX.',
+      steps: [
+        '<b>Đọc trạng thái từng Auto:</b> Xanh = chạy bình thường; Vàng/Đỏ = cần kiểm tra lại Cookie SPX trong <code>RAW COOKIE</code> hoặc bấm chạy thử.',
+        '<b>Kiểm tra Cookie SPX:</b> Nếu báo hết hạn, cập nhật Cookie mới lên Sheet <code>RAW COOKIE</code> là toàn bộ tính năng SPX (Đổi Des, Lịch Xe, GHQĐ, Auto Inbound, Địa chỉ đơn) hoạt động lại tức thì.'
+      ],
+      tip: 'Có thể kiểm tra nhanh RAM server & thời gian uptime ngay ở dòng đầu tiên của bảng.'
+    },
+    issueRider: {
+      title: '📋 HƯỚNG DẪN: XỬ LÝ ISSUE RIDER & CHỐT GỬI OPS 1-2',
+      summary: 'Ghi nhận, theo dõi và xử lý mọi trường hợp vi phạm (Quét ngoài kho, OFF sai lịch, GHQĐ, OH nhiều, COD...) kèm cảnh báo App Rider & báo cáo OPS 1-2.',
+      steps: [
+        '<b>Lọc nhanh theo Quận &amp; Ca COT:</b> Dùng bộ lọc Quận (Q2/Q4/Q7/Q9/B.Thạnh) &amp; Ca (COT1/COT2) để tập trung đúng phạm vi mình quản lý.',
+        '<b>Cập nhật xử lý &amp; tắt cảnh báo App:</b> Chọn Trạng thái + Hướng xử lý + nhập Note FTE rồi bấm nút <b>💾 Lưu</b>; tắt công tắc báo gặp FTE khi đã xử lý xong.',
+        '<b>Chốt gửi lên OPS 1-2 kèm ảnh bằng chứng:</b> Tick chọn các dòng cần báo cáo (hoặc dùng đúng bộ lọc Quận) → bấm <b>📤 Chốt &amp; Gửi OPS 1-2</b> → tải lên / dán <b>Ctrl+V</b> ảnh bằng chứng → bấm <b>Copy &amp; Mở Group Zalo OPS 1-2</b>!'
+      ],
+      tip: 'Bấm trực tiếp vào mã đơn màu xanh <code>VN26...</code> để mở thẳng trang chi tiết đơn hàng trên SPX.'
+    },
+    ghqd22h: {
+      title: '🌙 HƯỚNG DẪN: GIỮ HÀNG QUA ĐÊM (GHQĐ 22H — CHỈ LỌC RIDER KV2)',
+      summary: 'Theo dõi các đơn Delivering / OnHold còn tại trạm 52-HCM SDD-01 Hub thuộc riêng Rider KV2 (đã tự loại bỏ Rider khu vực khác).',
+      steps: [
+        '<b>Export &amp; Recheck SPX:</b> Hệ thống tự Export lúc <b>22h00</b> hằng ngày và tự Recheck <b>08h30 &amp; 12h00</b> (lọc đúng trạm <code>52-HCM SDD-01 Hub</code>). FTE vẫn có thể bấm chạy tay bất cứ lúc nào.',
+        '<b>Đọc Giải trình của Rider &amp; Ghi Note FTE:</b> Cột Giải trình hiện phản hồi từ App Rider; FTE nhập Note theo dõi ở cột cuối (luôn được bảo toàn khi Export/Recheck lại).',
+        '<b>Xuất file báo cáo:</b> Bấm <b>📥 Xuất file Excel (.csv)</b> để tải danh sách kèm Lý do OH tiếng Việt rõ ràng.'
+      ],
+      tip: 'Đơn nào đã rời Hub (chuyển trạm khác) hệ thống tự đánh dấu đã xử lý và ngừng báo về App Rider.'
+    },
+    duyetOff: {
+      title: '✅ HƯỚNG DẪN: DUYỆT ĐƠN XIN OFF & AUTO GỬI ZALO OFF PHÉP',
+      summary: 'Xử lý nhanh đơn OFF tuần, OFF đột xuất, OFF Phép và Hủy OFF — tự động điền TỔNG QUAN RD, Lịch Ops 1-2 và mở tin nhắn gửi Group Zalo.',
+      steps: [
+        '<b>Ưu tiên lọc theo nhóm nóng:</b> Dùng các nút lọc nhanh (<b>Trùng slot</b>, <b>Đột xuất</b>, <b>OFF Phép</b>, <b>Hủy OFF</b>) để duyệt chính xác.',
+        '<b>Auto gửi Group Zalo Duyệt Phép:</b> Khi bấm <b>Duyệt</b> một đơn <b>[OFF PHÉP]</b>, hệ thống tự động bật bảng tin nhắn chuẩn sẵn (đủ ID, Tên, Ca, Quận/Phường, Ngày nghỉ, Lý do) → bấm 1 chạm <b>Copy &amp; Mở Group Zalo Duyệt Phép</b>!',
+        '<b>Kiểm tra log làm FULL &amp; chưa điền:</b> Xem ngay bảng Preview tuần sau để biết ai đã đăng ký FULL và đếm số Rider chưa nộp lịch.'
+      ],
+      tip: 'Khi Rider xin Hủy OFF, bấm <b>Review</b> hệ thống sẽ nhấp nháy đúng ô OFF cũ và tô sáng dòng Rider để kiểm tra trong 2 giây.'
+    },
+    xepBackup: {
+      title: '🛡️ HƯỚNG DẪN: XẾP BACKUP DELI / PICK (GHÉP TUYẾN NHANH)',
+      summary: 'Ghép tuyến Backup gánh tuyến Rider OFF / tuyến phường — giữ cố định thanh lọc trên đầu, đếm chính xác quân số chung phường + BK và tự báo BK sai tuyến >85%.',
+      steps: [
+        '<b>Chế độ ⚡ Lưu liền (1 chạm):</b> Bật công tắc <b>Lưu liền</b> ở góc trên → chọn Tuyến cần BK bên trái → chọn Backup bên phải là tự lưu thẳng lên Sheet (không cần gom giỏ).',
+        '<b>Xem quân số chung phường chuẩn:</b> Di chuột hoặc bấm vào thẻ <b>👥 Chung phường đi làm</b> để xem rõ bao nhiêu Rider cố định + bao nhiêu Backup đã được xếp vào phường đó trong cùng Ca.',
+        '<b>Gỡ nhanh BK:</b> Bấm dấu <b>✕</b> ngay trên thẻ xanh tên Backup gắn trên tuyến để hủy gán lập tức.'
+      ],
+      tip: 'Hệ thống giữ nguyên tuyến đã xếp BK (không tự ẩn) giúp FTE luôn nhìn rõ ai đang gánh phường nào.'
+    },
+    quanLyApk: {
+      title: '📱 HƯỚNG DẪN: QUẢN LÝ FILE APP ANDROID (.APK & TWA)',
+      summary: 'Cập nhật đường dẫn tải trực tiếp file .APK cho điện thoại Android và cấu hình SHA-256 Asset Links để mở App toàn màn hình không thanh địa chỉ.',
+      steps: [
+        '<b>Dán link tải trực tiếp file .APK</b> (từ GitHub Releases hoặc Drive/Host trực tiếp) và điền số phiên bản mới.',
+        '<b>Dán mã SHA-256 Fingerprint</b> từ PWABuilder để hệ thống tự phục vụ file <code>/.well-known/assetlinks.json</code> chuẩn cho Google Play / TWA.'
+      ],
+      tip: 'Chỉ cần cập nhật link 1 lần tại đây, nút <b>Bắt đầu tải App</b> của toàn bộ Rider Android sẽ tự trỏ sang bản mới ngay.'
+    },
+    phanQuyenFte: {
+      title: '👑 HƯỚNG DẪN: PHÂN QUYỀN MENU & QUẢN QUẬN FTE (SUPER ADMIN)',
+      summary: 'Cấp quyền Xem/Sửa chi tiết từng mục cho mỗi tài khoản FTE và phân công Quận phụ trách để giảm tải khối lượng công việc.',
+      steps: [
+        '<b>Cột Quản Quận FTE:</b> Tích chọn 1 hoặc nhiều Quận (Q2, Q4, Q7, Q9, Bình Thạnh) cho từng FTE → khi FTE đăng nhập, toàn bộ bảng Việc Đỏ, Duyệt OFF, Issue RD sẽ tự ưu tiên lọc đúng Quận được giao.',
+        '<b>Quyền Xem (X) / Sửa (S):</b> Tick <b>Xem</b> để mở menu; tick <b>Sửa</b> để cho phép duyệt/chỉnh sửa dữ liệu.'
+      ],
+      tip: 'Hai dòng cấu hình mặc định (Rider & FTE Khác KV) được ghim cố định đầu bảng để dễ chỉnh nhanh.'
     }
   };
 
