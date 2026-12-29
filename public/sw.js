@@ -1,4 +1,4 @@
-const STATIC_CACHE = 'kv2-static-v8';
+const STATIC_CACHE = 'kv2-static-v9';
 
 self.addEventListener('install', () => {
   self.skipWaiting();

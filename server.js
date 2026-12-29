@@ -17206,6 +17206,20 @@ let cachedViPhamHistoryPack = null;
 let lastViPhamHistoryTime = 0;
 let viPhamHistoryInFlight = null;
 
+// TAB RIÊNG BÁO CÁO HẰNG NGÀY ĐỐI SOÁT OFF / BK (BK SAI TUYẾN >85% • OFF SAI LỊCH • BK CHƯA QUÉT)
+const DOI_SOAT_SHEET_TAB = 'DOI_SOAT_OFF_BK';
+const DOI_SOAT_HEADERS = [
+  'Ngày đối soát', 'Giờ chốt', 'Phân loại', 'Mã Rider / BK', 'Họ và tên',
+  'Ca (COT)', 'Quận / Tuyến được xếp', 'Khu vực quét thực tế / Chi tiết',
+  'Số đơn sai / Quét', 'Tổng đơn quét', 'Tỷ lệ (%) / OH',
+  'Mã đơn đối soát', 'Nguồn chốt', 'DedupKey'
+];
+let daDamBaoTabDoiSoat = false;
+let doiSoatSheetGid = 0;
+let cachedDoiSoatHistoryPack = null;
+let lastDoiSoatHistoryTime = 0;
+let doiSoatHistoryInFlight = null;
+
 // Lấy giờ hiện tại chuẩn múi giờ Việt Nam (KHÔNG BAO GIỜ reset về 00:00:00 như getTodayVNDateObj!)
 function getNowVNParts() {
   const parts = {};
@@ -17266,6 +17280,327 @@ function getViPhamAutoSaveStatusPayload() {
     lastAutoSaveMsg: autoArchiveViPhamTracker.lastAutoSaveMsg || '',
     lastError: autoArchiveViPhamTracker.lastError || ''
   };
+}
+
+async function damBaoTabDoiSoatOffBk() {
+  if (daDamBaoTabDoiSoat) return true;
+  try {
+    const meta = await sheets.spreadsheets.get({
+      spreadsheetId: SPREADSHEET_VI_PHAM_ID,
+      fields: 'sheets.properties(sheetId,title)'
+    });
+    const list = meta.data?.sheets || [];
+    const hit = list.find(s => String(s.properties?.title || '').trim() === DOI_SOAT_SHEET_TAB);
+    if (!hit) {
+      const addRes = await sheets.spreadsheets.batchUpdate({
+        spreadsheetId: SPREADSHEET_VI_PHAM_ID,
+        requestBody: {
+          requests: [{
+            addSheet: {
+              properties: { title: DOI_SOAT_SHEET_TAB, gridProperties: { rowCount: 2000, columnCount: 16, frozenRowCount: 1 } }
+            }
+          }]
+        }
+      });
+      doiSoatSheetGid = addRes.data?.replies?.[0]?.addSheet?.properties?.sheetId || 0;
+    } else {
+      doiSoatSheetGid = hit.properties?.sheetId || 0;
+    }
+    const hdrRes = await sheets.spreadsheets.values.get({
+      spreadsheetId: SPREADSHEET_VI_PHAM_ID,
+      range: `'${DOI_SOAT_SHEET_TAB}'!A1:N1`
+    }).catch(() => ({ data: { values: [] } }));
+    const row1 = (hdrRes.data.values && hdrRes.data.values[0]) || [];
+    if (!row1[0] || !row1[13]) {
+      await sheets.spreadsheets.values.update({
+        spreadsheetId: SPREADSHEET_VI_PHAM_ID,
+        range: `'${DOI_SOAT_SHEET_TAB}'!A1:N1`,
+        valueInputOption: 'RAW',
+        requestBody: { values: [DOI_SOAT_HEADERS] }
+      });
+    }
+    daDamBaoTabDoiSoat = true;
+    return true;
+  } catch (err) {
+    console.warn('Không thể khởi tạo tab DOI_SOAT_OFF_BK:', err.message);
+    return false;
+  }
+}
+
+function dinhDangNgayVnTuIsoDoiSoat(isoStr, fallbackVn) {
+  const m = String(isoStr || '').trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (m) return `${m[3]}/${m[2]}/${m[1]}`;
+  return fallbackVn || getNowVNParts().ngayVN;
+}
+
+function buildDoiSoatDailyRowsFromAnom(anom, nguonLuu, gioChot) {
+  if (!anom || anom.isPerfDateMismatch) return [];
+  const vnNow = getNowVNParts();
+  const isoDay = anom.targetIso || vnNow.isoDay;
+  const ngayVN = dinhDangNgayVnTuIsoDoiSoat(isoDay, vnNow.ngayVN);
+  const rows = [];
+  const seen = new Set();
+
+  const pushRow = (loai, rId, rName, ca, tuyenQuan, chiTiet, soLuong, tongDon, tyLeOh, maDonStr) => {
+    const idKey = String(rId || rName || '').trim();
+    if (!idKey) return;
+    const dedupKey = `${isoDay}|${loai}|${idKey}`;
+    if (seen.has(dedupKey)) return;
+    seen.add(dedupKey);
+    rows.push({
+      dedupKey,
+      loai,
+      id: idKey,
+      name: String(rName || idKey).normalize('NFC').trim(),
+      ca: String(ca || '—').trim(),
+      quan: String(tuyenQuan || '—').trim(),
+      soLuong: Number(soLuong || 0),
+      tongDon: Number(tongDon || 0),
+      chiTiet: String(chiTiet || '—').trim(),
+      tyLeOh: String(tyLeOh || '—').trim(),
+      maDonStr: catChuoiAnToanSheetCell(String(maDonStr || '').trim(), 44000),
+      values14: [
+        ngayVN,
+        gioChot,
+        loai,
+        idKey,
+        String(rName || idKey).normalize('NFC').trim(),
+        String(ca || '—').trim(),
+        String(tuyenQuan || '—').trim(),
+        String(chiTiet || '—').trim(),
+        Number(soLuong || 0),
+        Number(tongDon || 0),
+        String(tyLeOh || '—').trim(),
+        catChuoiAnToanSheetCell(String(maDonStr || '').trim(), 44000),
+        String(nguonLuu || 'Auto').trim(),
+        dedupKey
+      ]
+    });
+  };
+
+  // 1. BK quét sai tuyến >85%
+  (anom.bkWrongRouteAlerts || []).forEach(b => {
+    const routesStr = (b.assignedRoutes || []).join(', ') || b.assignedRoutesText || '—';
+    const actualStr = b.actualAreasSummary || b.scannedWardsText || 'Khác tuyến được xếp';
+    const orderIds = Array.isArray(b.wrongOrderIds) ? b.wrongOrderIds.join(', ') : '';
+    pushRow(
+      'BK sai tuyến >85%',
+      b.id,
+      b.name,
+      b.ca,
+      routesStr,
+      `Quét thực tế: ${actualStr}`,
+      b.wrongCount || 0,
+      b.totalScanned || b.totalOrders || 0,
+      `${b.wrongPct || 0}% (${b.wrongCount || 0}/${b.totalScanned || b.totalOrders || 0} đơn)`,
+      orderIds
+    );
+  });
+
+  // 2. OFF sai lịch (có lịch OFF vẫn quét hàng)
+  (anom.offButScanned || []).forEach(r => {
+    const rawOrders = (r.id && Array.isArray(cachedPerfOrdersByRider[String(r.id).trim()])) ? cachedPerfOrdersByRider[String(r.id).trim()] : [];
+    const matchedDayOrders = rawOrders.filter(o => !o.scanDateDDMM || o.scanDateDDMM === anom.targetDDMM);
+    const orderIds = matchedDayOrders.map(o => o.shipmentId).filter(Boolean).slice(0, 80).join(', ');
+    pushRow(
+      'OFF sai lịch',
+      r.id,
+      r.name,
+      r.ca,
+      `${r.quanGiao || '—'} • ${r.offType || 'OFF'}`,
+      `Lịch ${r.offType || 'OFF'} nhưng vẫn quét ${r.assigned || 0} đơn (Giao: ${r.delivered || 0} • Đang giao: ${r.delivering || 0} • OH: ${r.onHold || 0})`,
+      r.assigned || 0,
+      r.assigned || 0,
+      `OH: ${r.onHold || 0}`,
+      orderIds
+    );
+  });
+
+  // 3. BK đã xếp tuyến nhưng chưa quét đơn (quá giờ hoặc đã chốt ngày cũ)
+  (anom.bkAssignedNoScan || []).filter(b => b.isPastThreshold || !anom.isViewingToday).forEach(b => {
+    const routesStr = (b.routes || []).join(', ') || '—';
+    pushRow(
+      'BK chưa quét',
+      b.id,
+      b.name,
+      b.ca,
+      routesStr,
+      `Đã xếp tuyến nhưng 0 đơn quét • ${b.thresholdLabel || 'Quá giờ'}`,
+      b.routeCount || 1,
+      0,
+      '0 đơn',
+      routesStr
+    );
+  });
+
+  return rows;
+}
+
+async function upsertRowsVaoTabDoiSoatOffBk(doiSoatRows) {
+  if (!Array.isArray(doiSoatRows) || doiSoatRows.length === 0) return { inserted: 0, updated: 0 };
+  const ok = await damBaoTabDoiSoatOffBk();
+  if (!ok) return { inserted: 0, updated: 0 };
+
+  const colNRes = await sheets.spreadsheets.values.get({
+    spreadsheetId: SPREADSHEET_VI_PHAM_ID,
+    range: `'${DOI_SOAT_SHEET_TAB}'!N2:N`
+  }).catch(() => ({ data: { values: [] } }));
+  const existingKeys = colNRes.data.values || [];
+  const keyToRowNum = new Map();
+  existingKeys.forEach((r, idx) => {
+    const k = String(r[0] || '').trim();
+    if (k) keyToRowNum.set(k, idx + 2);
+  });
+
+  const updates = [];
+  const appends = [];
+  doiSoatRows.forEach(item => {
+    const hitRow = keyToRowNum.get(item.dedupKey);
+    if (hitRow) updates.push({ range: `'${DOI_SOAT_SHEET_TAB}'!A${hitRow}:N${hitRow}`, values: [item.values14] });
+    else appends.push(item.values14);
+  });
+
+  const ops = [];
+  if (updates.length > 0) {
+    ops.push(sheets.spreadsheets.values.batchUpdate({
+      spreadsheetId: SPREADSHEET_VI_PHAM_ID,
+      requestBody: { valueInputOption: 'RAW', data: updates }
+    }));
+  }
+  if (appends.length > 0) {
+    ops.push(sheets.spreadsheets.values.append({
+      spreadsheetId: SPREADSHEET_VI_PHAM_ID,
+      range: `'${DOI_SOAT_SHEET_TAB}'!A:N`,
+      valueInputOption: 'RAW',
+      requestBody: { values: appends }
+    }));
+  }
+  await Promise.all(ops);
+  cachedDoiSoatHistoryPack = null;
+  lastDoiSoatHistoryTime = 0;
+  return { inserted: appends.length, updated: updates.length };
+}
+
+async function luuBaoCaoDoiSoatOffBkLenSheet(nguonLuu = 'Thủ công', rawTargetDate = '') {
+  return withWriteLock('VI_PHAM_ARCHIVE', async () => {
+    await damBaoSheetViPhamHeaders();
+    await damBaoTabDoiSoatOffBk();
+
+    if (!lastValidPerformanceResponse || (Date.now() - lastPerfComputeTime > 90000)) {
+      await runPerformanceDataComputeJob().catch(() => null);
+    }
+    const anom = await computeOpsAnomaliesData(false, rawTargetDate);
+    if (!anom || !anom.success) {
+      return { success: false, message: 'Chưa có dữ liệu Đối soát OFF / BK để lưu!' };
+    }
+    if (anom.isPerfDateMismatch) {
+      return {
+        success: false,
+        message: anom.mismatchMessage || `Dữ liệu đơn trên Sheet hiện là ngày ${anom.perfDataDateDDMM}, vui lòng chọn đúng ngày ${anom.perfDataDateDDMM} trước khi lưu báo cáo!`
+      };
+    }
+
+    const vnNow = getNowVNParts();
+    const gioChot = vnNow.gioChot;
+    const isoDay = anom.targetIso || vnNow.isoDay;
+    const ngayVN = dinhDangNgayVnTuIsoDoiSoat(isoDay, vnNow.ngayVN);
+
+    const doiSoatRows = buildDoiSoatDailyRowsFromAnom(anom, nguonLuu, gioChot);
+    if (doiSoatRows.length === 0) {
+      return {
+        success: true,
+        inserted: 0,
+        updated: 0,
+        totalSaved: 0,
+        ngayVN,
+        gioChot,
+        sheetUrl: `https://docs.google.com/spreadsheets/d/${SPREADSHEET_VI_PHAM_ID}/edit#gid=${doiSoatSheetGid || 0}`,
+        message: `Ngày ${ngayVN} sạch 100%: không có BK sai tuyến, OFF sai lịch hay BK quá giờ chưa quét!`
+      };
+    }
+
+    // 1. Ghi vào tab riêng DOI_SOAT_OFF_BK (chuyên dùng báo cáo hằng ngày)
+    const tabRes = await upsertRowsVaoTabDoiSoatOffBk(doiSoatRows);
+
+    // 2. Đồng bộ luôn vào Sheet1 (Kho Lịch sử Vi phạm tổng hợp) để lọc chéo với mọi vi phạm khác
+    const colMRes = await sheets.spreadsheets.values.get({
+      spreadsheetId: SPREADSHEET_VI_PHAM_ID,
+      range: `'${VI_PHAM_SHEET_TAB}'!M2:M`
+    }).catch(() => ({ data: { values: [] } }));
+    const existingKeys = colMRes.data.values || [];
+    const keyToRowNum = new Map();
+    existingKeys.forEach((r, idx) => {
+      const k = String(r[0] || '').trim();
+      if (k) keyToRowNum.set(k, idx + 2);
+    });
+
+    const s1Updates = [];
+    const s1Appends = [];
+    doiSoatRows.forEach(item => {
+      const mucDo = item.loai === 'BK chưa quét' ? '⚠️ Cao' : '🚨 Rất cao';
+      const detailFull = item.loai === 'BK sai tuyến >85%'
+        ? `Xếp tuyến: ${item.quan} • ${item.chiTiet} (${item.tyLeOh})`
+        : item.chiTiet;
+      const val15 = [
+        ngayVN,
+        gioChot,
+        item.loai,
+        item.id,
+        item.name,
+        item.ca,
+        item.quan,
+        item.soLuong,
+        item.tongDon,
+        detailFull,
+        mucDo,
+        String(nguonLuu || 'Thủ công').trim(),
+        item.dedupKey,
+        item.maDonStr,
+        item.tyLeOh
+      ];
+      const hitRow = keyToRowNum.get(item.dedupKey);
+      if (hitRow) s1Updates.push({ range: `'${VI_PHAM_SHEET_TAB}'!A${hitRow}:O${hitRow}`, values: [val15] });
+      else s1Appends.push(val15);
+    });
+
+    const s1Ops = [];
+    if (s1Updates.length > 0) {
+      s1Ops.push(sheets.spreadsheets.values.batchUpdate({
+        spreadsheetId: SPREADSHEET_VI_PHAM_ID,
+        requestBody: { valueInputOption: 'RAW', data: s1Updates }
+      }));
+    }
+    if (s1Appends.length > 0) {
+      s1Ops.push(sheets.spreadsheets.values.append({
+        spreadsheetId: SPREADSHEET_VI_PHAM_ID,
+        range: `'${VI_PHAM_SHEET_TAB}'!A:O`,
+        valueInputOption: 'RAW',
+        requestBody: { values: s1Appends }
+      }));
+    }
+    await Promise.all(s1Ops);
+
+    cachedViPhamHistoryPack = null;
+    lastViPhamHistoryTime = 0;
+
+    const bkWrongCnt = doiSoatRows.filter(x => x.loai === 'BK sai tuyến >85%').length;
+    const offCnt = doiSoatRows.filter(x => x.loai === 'OFF sai lịch').length;
+    const bkNoScanCnt = doiSoatRows.filter(x => x.loai === 'BK chưa quét').length;
+
+    return {
+      success: true,
+      inserted: tabRes.inserted,
+      updated: tabRes.updated,
+      totalSaved: doiSoatRows.length,
+      bkWrongCnt,
+      offCnt,
+      bkNoScanCnt,
+      ngayVN,
+      gioChot,
+      sheetUrl: `https://docs.google.com/spreadsheets/d/${SPREADSHEET_VI_PHAM_ID}/edit#gid=${doiSoatSheetGid || 0}`,
+      message: `Đã lưu báo cáo Đối soát ngày ${ngayVN} (${bkWrongCnt} BK sai tuyến • ${offCnt} OFF sai lịch • ${bkNoScanCnt} BK chưa quét) lên tab DOI_SOAT_OFF_BK & Kho Vi Phạm!`
+    };
+  });
 }
 
 async function damBaoSheetViPhamHeaders() {
@@ -17471,10 +17806,38 @@ async function luuDuLieuViPhamLenSheet(nguonLuu = 'Auto') {
       pushItem('On-Hold nhiều', r.id || r.name, r.name, r.ca, r.quanGiao, r.onHold, r.assigned, detail, r.mucDo || '🟡 Trung bình', maDonStr, chiTietDonStr);
     });
 
-    // 4. Đối soát OFF sai lịch (Lịch OFF vẫn quét) & BK quá giờ chưa quét
-    if (anom) {
+    // 4. Đối soát OFF sai lịch (Lịch OFF vẫn quét), BK quét sai tuyến >85% & BK quá giờ chưa quét
+    let doiSoatDailyRowsForTab = [];
+    if (anom && !anom.isPerfDateMismatch) {
+      doiSoatDailyRowsForTab = buildDoiSoatDailyRowsFromAnom(anom, nguonLuu, gioChot);
+
+      (anom.bkWrongRouteAlerts || []).forEach(b => {
+        const routesStr = (b.assignedRoutes || []).join(', ') || b.assignedRoutesText || '—';
+        const actualStr = b.actualAreasSummary || b.scannedWardsText || 'Khác tuyến được xếp';
+        const orderIdsStr = catChuoiAnToanSheetCell(Array.isArray(b.wrongOrderIds) ? b.wrongOrderIds.join(', ') : '', 44000);
+        const detailBk = `Xếp tuyến: ${routesStr} • Quét thực tế: ${actualStr} (${b.wrongPct || 0}% • ${b.wrongCount || 0}/${b.totalScanned || b.totalOrders || 0} đơn)`;
+        pushItem('BK sai tuyến >85%', b.id, b.name, b.ca, b.quanGiao || routesStr, b.wrongCount || 0, b.totalScanned || b.totalOrders || 0, detailBk, '🚨 Rất cao', orderIdsStr, `${b.wrongPct || 0}% sai tuyến (${actualStr})`);
+        if (b.id) {
+          confirmedIssuesToUpsert.push({
+            ngay: ngayVN,
+            gioTao: gioChot,
+            loaiIssue: 'BK sai tuyến >85%',
+            riderId: String(b.id).trim(),
+            riderName: String(b.name || '').normalize('NFC').trim(),
+            ca: String(b.ca || '—').trim(),
+            quan: String(b.quanGiao || routesStr || '—').trim(),
+            soDon: Number(b.wrongCount || 0),
+            maDonStr: orderIdsStr.slice(0, 400),
+            chiTiet: detailBk,
+            alertRider: false,
+            dedupKey: `${isoDay}|BK sai tuyến >85%|${String(b.id).trim()}`
+          });
+        }
+      });
+
       (anom.offButScanned || []).forEach(r => {
-        const scannedOrders = (r.id && cachedPerfOrdersByRider[String(r.id).trim()]) || [];
+        const rawOrders = (r.id && cachedPerfOrdersByRider[String(r.id).trim()]) || [];
+        const scannedOrders = rawOrders.filter(o => !o.scanDateDDMM || o.scanDateDDMM === anom.targetDDMM);
         const { maDonStr, chiTietDonStr } = dongGoiMaDonVaChiTietViPham(scannedOrders, 'OFF sai lịch');
         const detailOff = `Lịch ${r.offType || 'OFF'} nhưng phát sinh quét ${r.assigned} đơn (OH: ${r.onHold || 0}) — OFF sai lịch`;
         pushItem('OFF sai lịch', r.id, r.name, r.ca, r.quanGiao, r.assigned, r.assigned, detailOff, '🚨 Rất cao', maDonStr, chiTietDonStr);
@@ -17545,6 +17908,14 @@ async function luuDuLieuViPhamLenSheet(nguonLuu = 'Auto') {
     }
     await Promise.all(ops);
 
+    if (doiSoatDailyRowsForTab.length > 0) {
+      try {
+        await upsertRowsVaoTabDoiSoatOffBk(doiSoatDailyRowsForTab);
+      } catch (e) {
+        console.warn('[ViPham Save] Lỗi đồng bộ tab DOI_SOAT_OFF_BK:', e.message);
+      }
+    }
+
     if (confirmedIssuesToUpsert.length > 0) {
       try {
         await upsertRiderIssuesBatch(confirmedIssuesToUpsert, nguonLuu);
@@ -17571,10 +17942,106 @@ async function luuDuLieuViPhamLenSheet(nguonLuu = 'Auto') {
 app.post('/api/vi-pham-history/save', requireStaff, async (req, res) => {
   try {
     const fteName = layTenFteTuSession(req, req.body?.nguoiLuu);
-    const out = await luuDuLieuViPhamLenSheet(`Thủ công (${fteName})`);
+    const scope = String(req.body?.scope || '').trim().toUpperCase();
+    const targetDate = String(req.body?.targetDate || '').trim();
+    const out = (scope === 'ANOMALIES' || targetDate)
+      ? await luuBaoCaoDoiSoatOffBkLenSheet(`Thủ công (${fteName})`, targetDate)
+      : await luuDuLieuViPhamLenSheet(`Thủ công (${fteName})`);
     res.json(out);
   } catch (err) {
     res.status(500).json({ success: false, message: 'Lỗi lưu Sheet vi phạm: ' + err.message });
+  }
+});
+
+app.post('/api/ops-anomalies/save', requireStaff, async (req, res) => {
+  try {
+    const fteName = layTenFteTuSession(req, req.body?.nguoiLuu);
+    const targetDate = String(req.body?.targetDate || '').trim();
+    const out = await luuBaoCaoDoiSoatOffBkLenSheet(`Thủ công (${fteName})`, targetDate);
+    res.json(out);
+  } catch (err) {
+    res.status(500).json({ success: false, message: 'Lỗi lưu báo cáo Đối soát OFF/BK: ' + err.message });
+  }
+});
+
+function runDoiSoatHistoryFetchJob() {
+  return (async () => {
+    await damBaoTabDoiSoatOffBk();
+    const resSheet = await sheets.spreadsheets.values.get({
+      spreadsheetId: SPREADSHEET_VI_PHAM_ID,
+      range: `'${DOI_SOAT_SHEET_TAB}'!A2:N`
+    }).catch(() => ({ data: { values: [] } }));
+    const rawRows = resSheet.data.values || [];
+    const items = [];
+    const dateSet = new Set();
+    rawRows.forEach((r, idx) => {
+      const ngay = cleanZeroVal(r[0]);
+      const loai = cleanZeroVal(r[2]);
+      const rId = cleanZeroVal(r[3]);
+      const rName = cleanZeroVal(r[4]);
+      if (!ngay || !loai || (!rId && !rName)) return;
+      const iso = chuanHoaNgayIso(ngay);
+      if (iso) dateSet.add(iso);
+      const maDonStr = cleanZeroVal(r[11]);
+      const maDonList = maDonStr ? maDonStr.split(/[\s,;\n]+/).map(s => s.trim()).filter(Boolean) : [];
+      items.push({
+        rowNum: idx + 2,
+        ngay,
+        iso,
+        gioChot: cleanZeroVal(r[1]),
+        loai,
+        id: rId,
+        name: rName || rId,
+        ca: cleanZeroVal(r[5]) || '—',
+        tuyenQuan: cleanZeroVal(r[6]) || '—',
+        chiTiet: cleanZeroVal(r[7]) || '—',
+        soLuong: parseIntSheetNum(r[8]),
+        tongDon: parseIntSheetNum(r[9]),
+        tyLeOh: cleanZeroVal(r[10]) || '—',
+        maDonStr,
+        maDonList,
+        nguonLuu: cleanZeroVal(r[12]) || 'Auto'
+      });
+    });
+    items.sort((a, b) => (b.iso || '').localeCompare(a.iso || '') || b.soLuong - a.soLuong);
+    const payload = {
+      success: true,
+      tabName: DOI_SOAT_SHEET_TAB,
+      sheetUrl: `https://docs.google.com/spreadsheets/d/${SPREADSHEET_VI_PHAM_ID}/edit#gid=${doiSoatSheetGid || 0}`,
+      totalRecords: items.length,
+      availableDates: Array.from(dateSet).sort((a, b) => b.localeCompare(a)),
+      autoSaveStatus: getViPhamAutoSaveStatusPayload(),
+      items
+    };
+    const pack = buildJsonPack(payload);
+    cachedDoiSoatHistoryPack = pack;
+    lastDoiSoatHistoryTime = Date.now();
+    return pack;
+  })().finally(() => {
+    doiSoatHistoryInFlight = null;
+  });
+}
+
+app.get('/api/ops-anomalies/history', requireMenuView('performance'), async (req, res) => {
+  try {
+    const force = req.query.force === '1';
+    const age = Date.now() - lastDoiSoatHistoryTime;
+    if (!force && cachedDoiSoatHistoryPack && age < 180000) {
+      if (age >= 45000 && !doiSoatHistoryInFlight) {
+        doiSoatHistoryInFlight = runDoiSoatHistoryFetchJob().catch(() => null);
+      }
+      return res.json({ ...(cachedDoiSoatHistoryPack.data || {}), autoSaveStatus: getViPhamAutoSaveStatusPayload() });
+    }
+    if (!force && doiSoatHistoryInFlight) {
+      const p = await doiSoatHistoryInFlight;
+      if (p) return sendJsonPack(req, res, p);
+    }
+    const job = runDoiSoatHistoryFetchJob();
+    doiSoatHistoryInFlight = job;
+    const pack = await job;
+    return sendJsonPack(req, res, pack);
+  } catch (err) {
+    res.status(500).json({ success: false, message: 'Lỗi đọc lịch sử báo cáo Đối soát OFF/BK: ' + err.message });
   }
 });
 

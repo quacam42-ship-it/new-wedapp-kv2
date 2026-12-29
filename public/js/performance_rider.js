@@ -2203,9 +2203,20 @@ window.renderBangCanhBaoPerfLive = function() {
           ${gwLabel}
           ${anom.perfDataDateDDMM ? `<span class="badge bg-secondary-subtle text-dark border" style="font-size:10.5px;">Data đơn trên Sheet: <b>${escPerfHtml(anom.perfDataDateDDMM)}</b></span>` : ''}
         </div>
-        <button type="button" class="btn btn-xs btn-outline-primary bg-white fw-bold py-1 px-2" style="font-size:11px;" onclick="window.taiDuLieuDoiSoatBatThuongPerf(true, currentOpsAnomDateParam)">
-          <i class="bi bi-arrow-repeat me-1"></i>Đối soát lại ngay
-        </button>
+        <div class="d-flex flex-wrap align-items-center gap-1">
+          <span class="badge bg-success-subtle text-success border border-success-subtle py-1 px-2" style="font-size:10.5px;" title="Hệ thống tự động lưu báo cáo Đối soát OFF/BK hằng ngày vào tab DOI_SOAT_OFF_BK (Sheet Báo Cáo)">
+            <i class="bi bi-clock-history me-1"></i>Auto lưu: <b>14h00 • 18h30 • 22h45</b>
+          </span>
+          <button type="button" class="btn btn-xs btn-success fw-bold py-1 px-2" style="font-size:11px;" id="btnSaveDoiSoatNgayNay" onclick="window.luuBaoCaoDoiSoatOffBkNgay()" title="Lưu báo cáo Đối soát OFF / BK của ngày đang chọn lên tab DOI_SOAT_OFF_BK &amp; Kho Vi Phạm">
+            <i class="bi bi-cloud-arrow-up-fill me-1"></i>Lưu Báo Cáo (${escPerfHtml(anom.targetDDMM || anom.todayDDMM || '')})
+          </button>
+          <button type="button" class="btn btn-xs btn-outline-success bg-white fw-bold py-1 px-2" style="font-size:11px;" onclick="window.xuatExcelDoiSoatOffBkHienTai()" title="Tải file Excel (.csv) báo cáo Đối soát ngày đang xem">
+            <i class="bi bi-file-earmark-spreadsheet-fill text-success me-1"></i>Xuất Excel
+          </button>
+          <button type="button" class="btn btn-xs btn-outline-primary bg-white fw-bold py-1 px-2" style="font-size:11px;" onclick="window.taiDuLieuDoiSoatBatThuongPerf(true, currentOpsAnomDateParam)">
+            <i class="bi bi-arrow-repeat me-1"></i>Đối soát lại
+          </button>
+        </div>
       </div>
       ${mismatchBannerHtml}
       ${bkWrongBoxHtml}
@@ -2253,8 +2264,72 @@ window.renderBangCanhBaoPerfLive = function() {
       });
       html += `</tbody></table></div>`;
     }
-    html += `</div></div></div>`;
+    html += `</div></div></div>
+      <!-- KHO BÁO CÁO ĐỐI SOÁT OFF / BK ĐÃ LƯU HẰNG NGÀY (TAB DOI_SOAT_OFF_BK) -->
+      <div class="card border-0 shadow-sm mt-3 overflow-hidden" id="boxLichSuBaoCaoDoiSoatOffBk">
+        <div class="card-header bg-white py-2 px-3 d-flex flex-wrap justify-content-between align-items-center gap-2 border-bottom">
+          <div class="d-flex flex-wrap align-items-center gap-2">
+            <span class="badge bg-primary py-1 px-2"><i class="bi bi-archive-fill me-1"></i>KHO BÁO CÁO ĐỐI SOÁT HẰNG NGÀY (TAB DOI_SOAT_OFF_BK)</span>
+            <span id="badgeAnomHistStats" class="small text-muted fw-semibold">Tự động lưu mỗi ngày lúc 14h00 • 18h30 • 22h45</span>
+          </div>
+          <div class="d-flex flex-wrap align-items-center gap-1">
+            <button type="button" class="btn btn-xs btn-outline-success bg-white fw-bold py-1 px-2" style="font-size:11px;" onclick="window.xuatExcelKhoBaoCaoDoiSoat()">
+              <i class="bi bi-file-earmark-excel-fill text-success me-1"></i>Xuất Excel Kho
+            </button>
+            <button type="button" class="btn btn-xs btn-dark fw-bold py-1 px-2" style="font-size:11px;" onclick="window.copyKhoBaoCaoDoiSoatZalo()">
+              <i class="bi bi-clipboard-check me-1"></i>Copy Báo Cáo Zalo
+            </button>
+            <a id="linkOpenSheetDoiSoatTab" href="https://docs.google.com/spreadsheets/d/1BCDLa-tnO2iFsaJXv5K5J63djVWPr89yPcLBQQjEP4Y/edit#gid=0" target="_blank" rel="noopener" class="btn btn-xs btn-outline-primary bg-white fw-bold py-1 px-2 text-decoration-none" style="font-size:11px;">
+              <i class="bi bi-box-arrow-up-right me-1"></i>Mở Sheet Lưu
+            </a>
+            <button type="button" class="btn btn-xs btn-outline-secondary bg-white fw-bold py-1 px-2" style="font-size:11px;" onclick="window.taiLichSuBaoCaoDoiSoatOffBk(true)">
+              <i class="bi bi-arrow-repeat"></i>
+            </button>
+          </div>
+        </div>
+        <div class="card-body p-2 bg-light">
+          <div class="d-flex flex-wrap align-items-center gap-1 mb-2">
+            <button type="button" class="btn btn-xs btn-outline-primary bg-white fw-bold py-0 px-2" style="font-size:11px;" onclick="window.chonNhanhNgayKhoDoiSoat('TODAY')">Hôm nay</button>
+            <button type="button" class="btn btn-xs btn-outline-primary bg-white fw-bold py-0 px-2" style="font-size:11px;" onclick="window.chonNhanhNgayKhoDoiSoat('YESTERDAY')">Hôm qua</button>
+            <button type="button" class="btn btn-xs btn-outline-primary bg-white fw-bold py-0 px-2" style="font-size:11px;" onclick="window.chonNhanhNgayKhoDoiSoat('LAST7')">7 ngày</button>
+            <button type="button" class="btn btn-xs btn-outline-secondary bg-white fw-bold py-0 px-2" style="font-size:11px;" onclick="window.chonNhanhNgayKhoDoiSoat('ALL')">Tất cả</button>
+            <input type="date" id="inpAnomHistFrom" class="form-control form-control-sm" style="width:132px; font-size:11px;" onchange="window.renderBangKhoBaoCaoDoiSoat()" title="Từ ngày">
+            <input type="date" id="inpAnomHistTo" class="form-control form-control-sm" style="width:132px; font-size:11px;" onchange="window.renderBangKhoBaoCaoDoiSoat()" title="Đến ngày">
+            <select id="selAnomHistLoai" class="form-select form-select-sm fw-semibold" style="width:168px; font-size:11px;" onchange="window.renderBangKhoBaoCaoDoiSoat()">
+              <option value="ALL">Tất cả phân loại</option>
+              <option value="BK sai tuyến >85%">🚨 BK sai tuyến &gt;85%</option>
+              <option value="OFF sai lịch">🚫 OFF sai lịch</option>
+              <option value="BK chưa quét">🛡️ BK chưa quét</option>
+            </select>
+            <input type="text" id="txtSearchAnomHist" class="form-control form-control-sm" style="width:190px; font-size:11px;" placeholder="Tìm tên, ID, tuyến, mã đơn..." oninput="window.renderBangKhoBaoCaoDoiSoat()">
+          </div>
+          <div class="table-responsive bg-white rounded border" style="max-height: 360px;">
+            <table class="table table-sm table-hover align-middle text-center mb-0" style="font-size:0.75rem;">
+              <thead class="table-dark sticky-top">
+                <tr>
+                  <th style="width:36px;">#</th>
+                  <th>Ngày</th>
+                  <th>Phân loại</th>
+                  <th class="text-start">Rider / BK</th>
+                  <th>Ca</th>
+                  <th class="text-start">Tuyến xếp / Quận</th>
+                  <th class="text-start">Khu vực quét / Chi tiết</th>
+                  <th>SL / Tổng</th>
+                  <th>Tỷ lệ / OH</th>
+                  <th>Nguồn chốt</th>
+                </tr>
+              </thead>
+              <tbody id="tbodyKhoBaoCaoDoiSoat">
+                <tr><td colspan="10" class="py-3 text-muted">Đang tải kho báo cáo Đối soát hằng ngày...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>`;
     wrap.innerHTML = html;
+    if (typeof window.taiLichSuBaoCaoDoiSoatOffBk === 'function') {
+      window.taiLichSuBaoCaoDoiSoatOffBk(false);
+    }
     return;
   }
 
@@ -2872,7 +2947,199 @@ window.copyTopViPhamKpiZalo = function() {
 };
 
 // ===== KHO LỊCH SỬ RIDER VI PHẠM LƯU CỐ ĐỊNH TRÊN SHEET DATA LƯU BÁO CÁO (CÓ BỘ LỌC ĐA CHIỀU) =====
+window._kv2DoiSoatHistData = null;
+
+window.luuBaoCaoDoiSoatOffBkNgay = async function() {
+  const btns = [
+    document.getElementById('btnSaveDoiSoatNgayNay'),
+    document.getElementById('btnSaveViPhamLiveQuick')
+  ].filter(Boolean);
+  const oldHtmls = btns.map(b => ({ b, h: b.innerHTML }));
+  btns.forEach(b => { b.disabled = true; b.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Đang lưu...'; });
+  try {
+    const nguoiLuu = typeof layTenNguoiThaoTac === 'function' ? layTenNguoiThaoTac() : '';
+    const targetDate = currentOpsAnomDateParam || globalOpsAnomaliesData?.targetIso || '';
+    const res = await fetch(`${window.API_BASE}/ops-anomalies/save`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ nguoiLuu, targetDate })
+    });
+    const data = await res.json();
+    if (res.ok && data.success) {
+      if (typeof kv2Notify === 'function') kv2Notify('✅ ' + data.message, 'success', 5500);
+      else alert('✅ ' + data.message);
+      window.taiLichSuBaoCaoDoiSoatOffBk(true);
+      if (globalViPhamHistData) window.taiLichSuViPhamTuSheet(true);
+    } else {
+      if (typeof kv2Notify === 'function') kv2Notify('⚠️ ' + (data.message || 'Không thể lưu báo cáo Đối soát!'), 'warning', 5000);
+    }
+  } catch (e) {
+    if (typeof kv2Notify === 'function') kv2Notify('❌ Lỗi kết nối máy chủ: ' + e.message, 'danger');
+  } finally {
+    oldHtmls.forEach(x => { x.b.disabled = false; x.b.innerHTML = x.h; });
+  }
+};
+
+window.taiLichSuBaoCaoDoiSoatOffBk = async function(force = false) {
+  const tbody = document.getElementById('tbodyKhoBaoCaoDoiSoat');
+  if (!force && window._kv2DoiSoatHistData) {
+    window.renderBangKhoBaoCaoDoiSoat();
+    return;
+  }
+  if (tbody) tbody.innerHTML = '<tr><td colspan="10" class="py-3 text-muted"><span class="spinner-border spinner-border-sm text-primary me-2"></span>Đang tải kho báo cáo Đối soát từ tab DOI_SOAT_OFF_BK...</td></tr>';
+  try {
+    const res = await fetch(`${window.API_BASE}/ops-anomalies/history?${force ? 'force=1&' : ''}_t=${Date.now()}`, { cache: 'no-store' });
+    const data = await res.json();
+    if (!data || !data.success) {
+      if (tbody) tbody.innerHTML = `<tr><td colspan="10" class="py-3 text-danger">Lỗi tải kho báo cáo: ${escPerfHtml(data?.message || '')}</td></tr>`;
+      return;
+    }
+    window._kv2DoiSoatHistData = data;
+    const linkEl = document.getElementById('linkOpenSheetDoiSoatTab');
+    if (linkEl && data.sheetUrl) linkEl.href = data.sheetUrl;
+    window.renderBangKhoBaoCaoDoiSoat();
+  } catch (e) {
+    if (tbody) tbody.innerHTML = `<tr><td colspan="10" class="py-3 text-danger">Lỗi kết nối: ${escPerfHtml(e.message)}</td></tr>`;
+  }
+};
+
+window.chonNhanhNgayKhoDoiSoat = function(preset) {
+  const fEl = document.getElementById('inpAnomHistFrom');
+  const tEl = document.getElementById('inpAnomHistTo');
+  const nowVN = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Ho_Chi_Minh' }));
+  const fmtIso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  if (preset === 'TODAY') {
+    const iso = fmtIso(nowVN);
+    if (fEl) fEl.value = iso;
+    if (tEl) tEl.value = iso;
+  } else if (preset === 'YESTERDAY') {
+    const y = new Date(nowVN.getFullYear(), nowVN.getMonth(), nowVN.getDate() - 1);
+    const iso = fmtIso(y);
+    if (fEl) fEl.value = iso;
+    if (tEl) tEl.value = iso;
+  } else if (preset === 'LAST7') {
+    const s = new Date(nowVN.getFullYear(), nowVN.getMonth(), nowVN.getDate() - 6);
+    if (fEl) fEl.value = fmtIso(s);
+    if (tEl) tEl.value = fmtIso(nowVN);
+  } else {
+    if (fEl) fEl.value = '';
+    if (tEl) tEl.value = '';
+  }
+  window.renderBangKhoBaoCaoDoiSoat();
+};
+
+function layDanhSachKhoDoiSoatDaLoc() {
+  const all = window._kv2DoiSoatHistData?.items || [];
+  const fD = document.getElementById('inpAnomHistFrom')?.value || '';
+  const tD = document.getElementById('inpAnomHistTo')?.value || '';
+  const loai = document.getElementById('selAnomHistLoai')?.value || 'ALL';
+  const kw = (document.getElementById('txtSearchAnomHist')?.value || '').trim().toLowerCase();
+  return all.filter(it => {
+    if (fD && it.iso && it.iso < fD) return false;
+    if (tD && it.iso && it.iso > tD) return false;
+    if (loai !== 'ALL' && it.loai !== loai) return false;
+    if (kw && !`${it.ngay} ${it.loai} ${it.id} ${it.name} ${it.tuyenQuan} ${it.chiTiet} ${it.maDonStr || ''}`.toLowerCase().includes(kw)) return false;
+    return true;
+  });
+}
+
+window.renderBangKhoBaoCaoDoiSoat = function() {
+  const tbody = document.getElementById('tbodyKhoBaoCaoDoiSoat');
+  const statsEl = document.getElementById('badgeAnomHistStats');
+  if (!tbody) return;
+  const list = layDanhSachKhoDoiSoatDaLoc();
+  const cBk = list.filter(x => x.loai.includes('sai tuyến')).length;
+  const cOff = list.filter(x => x.loai.includes('OFF')).length;
+  const cNo = list.filter(x => x.loai.includes('chưa quét')).length;
+  const daysCnt = new Set(list.map(x => x.ngay)).size;
+  if (statsEl) {
+    statsEl.innerHTML = `Đã lưu <b>${list.length}</b> dòng trên <b>${daysCnt}</b> ngày (🚨 BK sai tuyến: <b class="text-danger">${cBk}</b> • 🚫 OFF sai lịch: <b class="text-danger">${cOff}</b> • 🛡️ BK chưa quét: <b class="text-primary">${cNo}</b>)`;
+  }
+  if (list.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="10" class="py-3 text-muted">Chưa có bản ghi nào trong Kho Báo Cáo khớp bộ lọc. Bấm nút xanh <b>Lưu Báo Cáo</b> ở trên để lưu ngay ngày đang xem!</td></tr>';
+    return;
+  }
+  tbody.innerHTML = list.slice(0, 300).map((it, idx) => {
+    const caBadge = (it.ca || '').includes('2') ? 'badge-cot2' : 'badge-cot1';
+    const loaiCls = it.loai.includes('sai tuyến') ? 'bg-danger text-white' : (it.loai.includes('OFF') ? 'bg-warning text-dark' : 'bg-info text-dark');
+    return `
+      <tr>
+        <td class="text-muted">${idx + 1}</td>
+        <td class="fw-bold text-dark">${escPerfHtml(it.ngay)}<div class="text-muted" style="font-size:9.5px;">${escPerfHtml(it.gioChot)}</div></td>
+        <td><span class="badge ${loaiCls}">${escPerfHtml(it.loai)}</span></td>
+        <td class="text-start"><div class="fw-bold text-dark">${escPerfHtml(it.name)}</div><div class="text-primary font-monospace" style="font-size:10px;">${escPerfHtml(it.id)}</div></td>
+        <td><span class="badge ${caBadge}">${escPerfHtml(it.ca)}</span></td>
+        <td class="text-start fw-semibold text-primary">${escPerfHtml(it.tuyenQuan)}</td>
+        <td class="text-start text-danger">${escPerfHtml(it.chiTiet)}</td>
+        <td class="fw-bold">${it.soLuong}/${it.tongDon || '—'}</td>
+        <td class="fw-bold text-danger">${escPerfHtml(it.tyLeOh)}</td>
+        <td class="small text-muted">${escPerfHtml(it.nguonLuu)}</td>
+      </tr>`;
+  }).join('');
+};
+
+function taiCsvDoiSoatAnToan(filename, headerRow, dataRows) {
+  const escCsv = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const csv = '\uFEFF' + [headerRow, ...dataRows].map(r => r.map(escCsv).join(',')).join('\r\n');
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+window.xuatExcelDoiSoatOffBkHienTai = function() {
+  const anom = globalOpsAnomaliesData;
+  if (!anom) return (typeof kv2Notify === 'function' ? kv2Notify('Chưa có dữ liệu Đối soát để xuất!', 'warning') : null);
+  const dayLbl = anom.targetDDMM || anom.todayDDMM || '';
+  const rows = [];
+  (anom.bkWrongRouteAlerts || []).forEach(b => {
+    rows.push([dayLbl, 'BK sai tuyến >85%', b.id, b.name, b.ca, (b.assignedRoutes || []).join(', '), b.actualAreasSummary || '', b.wrongCount, b.totalScanned, `${b.wrongPct}%`, (b.wrongOrderIds || []).join(' ')]);
+  });
+  (anom.offButScanned || []).forEach(r => {
+    rows.push([dayLbl, 'OFF sai lịch', r.id, r.name, r.ca, `${r.quanGiao || ''} (${r.offType || 'OFF'})`, `Quét ${r.assigned} đơn (OH: ${r.onHold})`, r.assigned, r.assigned, `OH: ${r.onHold}`, '']);
+  });
+  (anom.bkAssignedNoScan || []).forEach(b => {
+    rows.push([dayLbl, 'BK chưa quét', b.id, b.name, b.ca, (b.routes || []).join(', '), b.thresholdLabel || 'Chưa quét', b.routeCount || 1, 0, '0 đơn', '']);
+  });
+  if (rows.length === 0) return (typeof kv2Notify === 'function' ? kv2Notify(`Ngày ${dayLbl} không có dòng bất thường nào để xuất Excel!`, 'info') : null);
+  taiCsvDoiSoatAnToan(
+    `Bao_Cao_Doi_Soat_OFF_BK_${(anom.targetIso || dayLbl).replace(/[\/\\]/g, '-')}.csv`,
+    ['Ngày đối soát', 'Phân loại', 'Mã Rider/BK', 'Họ và tên', 'Ca', 'Tuyến xếp / Lịch OFF', 'Khu vực quét thực tế / Chi tiết', 'SL Sai/Quét', 'Tổng đơn', 'Tỷ lệ / OH', 'Mã đơn mẫu'],
+    rows
+  );
+  if (typeof kv2Notify === 'function') kv2Notify(`✅ Đã xuất ${rows.length} dòng báo cáo Đối soát ngày ${dayLbl}!`, 'success');
+};
+
+window.xuatExcelKhoBaoCaoDoiSoat = function() {
+  const list = layDanhSachKhoDoiSoatDaLoc();
+  if (list.length === 0) return (typeof kv2Notify === 'function' ? kv2Notify('Không có dòng nào trong Kho Báo Cáo để xuất!', 'warning') : null);
+  taiCsvDoiSoatAnToan(
+    `Kho_Bao_Cao_Doi_Soat_OFF_BK_KV2.csv`,
+    ['Ngày đối soát', 'Giờ chốt', 'Phân loại', 'Mã Rider/BK', 'Họ và tên', 'Ca', 'Tuyến xếp / Quận', 'Khu vực quét / Chi tiết', 'SL', 'Tổng đơn', 'Tỷ lệ / OH', 'Mã đơn đối soát', 'Nguồn chốt'],
+    list.map(x => [x.ngay, x.gioChot, x.loai, x.id, x.name, x.ca, x.tuyenQuan, x.chiTiet, x.soLuong, x.tongDon, x.tyLeOh, x.maDonStr, x.nguonLuu])
+  );
+  if (typeof kv2Notify === 'function') kv2Notify(`✅ Đã xuất ${list.length} dòng Kho Báo Cáo Đối Soát OFF/BK!`, 'success');
+};
+
+window.copyKhoBaoCaoDoiSoatZalo = function() {
+  const list = layDanhSachKhoDoiSoatDaLoc();
+  if (list.length === 0) return (typeof kv2Notify === 'function' ? kv2Notify('Chưa có dữ liệu Kho Báo Cáo để sao chép!', 'info') : null);
+  const lines = [`📊 BÁO CÁO ĐỐI SOÁT OFF / BACKUP KV2 (${list.length} dòng):`];
+  list.slice(0, 40).forEach((x, i) => {
+    lines.push(`${i + 1}. [${x.ngay}] ${x.loai} — ${x.name} (${x.id} • ${x.ca}): ${x.tuyenQuan} → ${x.chiTiet} (${x.tyLeOh})`);
+  });
+  return saoChepTextAnToanPerf(lines.join('\n'), `✅ Đã copy ${Math.min(list.length, 40)} dòng báo cáo Đối soát — Dán thẳng Zalo (Ctrl+V)!`);
+};
+
 window.chotLuuViPhamHomNayLenSheet = async function() {
+  if (currentPerfMainMode === 'ANOMALIES') {
+    return window.luuBaoCaoDoiSoatOffBkNgay();
+  }
   const btns = [document.getElementById('btnSaveViPhamLiveQuick'), document.getElementById('btnSaveViPhamHistNow')].filter(Boolean);
   const oldHtmls = btns.map(b => ({ b, h: b.innerHTML }));
   btns.forEach(b => { b.disabled = true; b.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Đang lưu Sheet...'; });
@@ -2973,6 +3240,8 @@ function layDanhSachViPhamHistDaLoc() {
     if (viPhamHistFilter.loai !== 'ALL') {
       if (isOffSaiLich(viPhamHistFilter.loai)) {
         if (!isOffSaiLich(it.loai)) return false;
+      } else if (viPhamHistFilter.loai === 'BK sai tuyến >85%') {
+        if (!String(it.loai || '').toLowerCase().includes('bk sai tuyến')) return false;
       } else if (it.loai !== viPhamHistFilter.loai) {
         return false;
       }
@@ -2997,6 +3266,7 @@ window.locVaVeLichSuViPham = function() {
       { k: 'On-Hold nhiều', l: '⏸️ On-Hold nhiều', t: 'chip-red' },
       { k: 'Rider khác khu vực', l: '🚨 Khác khu vực', t: 'chip-red' },
       { k: 'OFF sai lịch', l: '🚫 OFF sai lịch', t: 'chip-red' },
+      { k: 'BK sai tuyến >85%', l: '🚨 BK sai tuyến (>85%)', t: 'chip-red' },
       { k: 'BK chưa quét', l: '🛡️ BK chưa quét', t: 'chip-blue' }
     ];
     loaiWrap.innerHTML = '<span class="small fw-bold text-secondary me-1">Loại:</span>' + loais.map(x => `<button type="button" class="kv2-chip ${x.t} ${viPhamHistFilter.loai === x.k ? 'is-active' : ''}" style="font-size:11px; padding:3px 10px;" onclick="window.chonLoaiViPhamHist('${x.k}')">${x.l}</button>`).join('');
