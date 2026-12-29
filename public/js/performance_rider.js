@@ -8,8 +8,9 @@ let isPerfTwoColumnMode = true;
 let currentPerfModalOrders = [];
 let currentPerfModalStatusFilter = 'ALL';
 let currentPerfShipmentIds = [];
-let currentPerfWarnTab = 'NGOAI_KHO'; // 'NGOAI_KHO' | 'KHAC_KV' | 'ON_HOLD' | 'ANOMALIES'
+let currentPerfWarnTab = 'NGOAI_KHO'; // 'NGOAI_KHO' | 'TRE_COT' | 'KHAC_KV' | 'ON_HOLD' | 'ANOMALIES'
 let currentPerfWarnNkFilter = 'TOP20'; // 'TOP20' | 'ALL' | 'COT1' | 'COT2'
+let currentPerfWarnTcFilter = 'ALL'; // 'ALL' | 'COT1' | 'COT2'
 let currentPerfWarnOhLevel = 'ALL'; // 'ALL' | 'RAT_CAO' | 'CAO' | 'TRUNG_BINH' | 'THAP'
 let isPerfWarnPanelCollapsed = false;
 let globalOpsAnomaliesData = null;
@@ -342,9 +343,9 @@ function khoiTaoGiaoDienPerformanceDOM() {
         </div>
         <div class="col">
           <div class="sheet-kpi-card perf-kpi-warn-amber" id="cardKpiPerfNgoaiKho" onclick="window.nhayDenCanhBaoPerf('NGOAI_KHO')">
-            <div class="sheet-kpi-title text-warning-emphasis"><span>⚠️ QUÉT NGOÀI KHO</span> <i class="bi bi-clock-history"></i></div>
+            <div class="sheet-kpi-title text-warning-emphasis"><span>🚨 QUÉT NGOÀI KHO</span> <i class="bi bi-clock-history"></i></div>
             <div class="sheet-kpi-val" style="color:#d97706;" id="perfKpiNgoaiKho">0</div>
-            <div class="sheet-kpi-sub" id="perfSubNgoaiKho">C1 &gt;13h30 • C2 &gt;17h30</div>
+            <div class="sheet-kpi-sub" id="perfSubNgoaiKho">C1 &gt;13h45 • C2 &gt;17h45</div>
           </div>
         </div>
         <div class="col">
@@ -361,8 +362,11 @@ function khoiTaoGiaoDienPerformanceDOM() {
         <div class="px-3 py-2 bg-white border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2">
           <div class="d-flex flex-wrap align-items-center gap-1" id="perfWarnTabsBar">
             <span class="fw-bold text-dark small me-1"><i class="bi bi-broadcast text-danger me-1"></i>CẢNH BÁO LIVE:</span>
-            <button type="button" class="kv2-chip chip-amber is-active" id="chipPerfWarnNgoaiKho" onclick="window.chonTabCanhBaoPerf('NGOAI_KHO')">
-              ⚠️ Quét ngoài kho (Trễ COT) <span class="badge bg-warning text-dark ms-1" id="badgePerfWarnNk">0</span>
+            <button type="button" class="kv2-chip chip-red is-active" id="chipPerfWarnNgoaiKho" onclick="window.chonTabCanhBaoPerf('NGOAI_KHO')">
+              🚨 Quét ngoài kho (&gt;13h45 / &gt;17h45) <span class="badge bg-danger text-white ms-1" id="badgePerfWarnNk">0</span>
+            </button>
+            <button type="button" class="kv2-chip chip-amber" id="chipPerfWarnTreCot" onclick="window.chonTabCanhBaoPerf('TRE_COT')">
+              ⏰ Quét trễ COT (13h30–13h45 / 17h30–17h45) <span class="badge bg-warning text-dark ms-1" id="badgePerfWarnTc">0</span>
             </button>
             <button type="button" class="kv2-chip chip-red" id="chipPerfWarnKhacKv" onclick="window.chonTabCanhBaoPerf('KHAC_KV')">
               🚨 Rider khác khu vực <span class="badge bg-secondary ms-1" id="badgePerfWarnKv">0</span>
@@ -1653,13 +1657,14 @@ window.capNhatGiaoDienPerformance = function() {
   if (document.getElementById('perfSubOnHold')) document.getElementById('perfSubOnHold').innerText = `${pct(t.onHold || 0)} • ${cb.onHoldNhieu?.soRider || 0} RD (${cb.onHoldNhieu?.soRatCao || 0} rất cao)`;
 
   const nkDon = cb.ngoaiKho?.tongDon ?? (t.banNgoaiKho || 0);
+  const tcDon = cb.treCot?.tongDon ?? (t.treCotCount || 0);
   if (document.getElementById('perfKpiNgoaiKho')) document.getElementById('perfKpiNgoaiKho').innerText = nkDon.toLocaleString('vi-VN');
   if (document.getElementById('perfSubNgoaiKho')) {
     const c1Nk = cb.ngoaiKho?.tongDonCot1 || 0;
     const c2Nk = cb.ngoaiKho?.tongDonCot2 || 0;
     document.getElementById('perfSubNgoaiKho').innerText = (c1Nk + c2Nk > 0)
-      ? `C1 >13h30: ${c1Nk} • C2 >17h30: ${c2Nk}`
-      : `C1 >13h30 • C2 >17h30 (${cb.ngoaiKho?.soRider || 0} RD)`;
+      ? `C1 >13h45: ${c1Nk} • C2 >17h45: ${c2Nk}${tcDon > 0 ? ` • Trễ COT: ${tcDon}` : ''}`
+      : `C1 >13h45 • C2 >17h45${tcDon > 0 ? ` • Trễ COT: ${tcDon}` : ''}`;
   }
 
   const kvDon = cb.khacKhuVuc?.tongDon ?? (t.quetCheoKV || 0);
@@ -1684,6 +1689,7 @@ window.capNhatGiaoDienPerformance = function() {
   }
 
   if (document.getElementById('badgePerfWarnNk')) document.getElementById('badgePerfWarnNk').innerText = `${nkDon} đơn`;
+  if (document.getElementById('badgePerfWarnTc')) document.getElementById('badgePerfWarnTc').innerText = `${tcDon} đơn`;
   if (document.getElementById('badgePerfWarnKv')) {
     const bKv = document.getElementById('badgePerfWarnKv');
     bKv.innerText = `${kvDon} đơn`;
@@ -1706,6 +1712,7 @@ window.chonTabCanhBaoPerf = function(tabKey) {
   if (btnCol) btnCol.innerHTML = '<i class="bi bi-chevron-up me-1"></i>Thu gọn';
 
   document.getElementById('chipPerfWarnNgoaiKho')?.classList.toggle('is-active', currentPerfWarnTab === 'NGOAI_KHO');
+  document.getElementById('chipPerfWarnTreCot')?.classList.toggle('is-active', currentPerfWarnTab === 'TRE_COT');
   document.getElementById('chipPerfWarnKhacKv')?.classList.toggle('is-active', currentPerfWarnTab === 'KHAC_KV');
   document.getElementById('chipPerfWarnOnHold')?.classList.toggle('is-active', currentPerfWarnTab === 'ON_HOLD');
   document.getElementById('chipPerfWarnAnomalies')?.classList.toggle('is-active', currentPerfWarnTab === 'ANOMALIES');
@@ -1743,6 +1750,11 @@ window.chonBoLocNgoaiKhoPerf = function(mode) {
   window.renderBangCanhBaoPerfLive();
 };
 
+window.chonBoLocTreCotPerf = function(mode) {
+  currentPerfWarnTcFilter = mode || 'ALL';
+  window.renderBangCanhBaoPerfLive();
+};
+
 window.chonMucDoOnHoldPerf = function(lvl) {
   currentPerfWarnOhLevel = lvl || 'ALL';
   window.renderBangCanhBaoPerfLive();
@@ -1771,8 +1783,82 @@ window.renderBangCanhBaoPerfLive = function() {
 
   const cb = globalPerformanceData.canhBaoVanHanh || {};
   const nk = cb.ngoaiKho || { tongDon: 0, tongTop20Don: 0, tongDonCot1: 0, tongDonCot2: 0, soRider: 0, top20List: [], allList: [] };
+  const tc = cb.treCot || { tongDon: 0, tongDonCot1: 0, tongDonCot2: 0, soRider: 0, list: [] };
   const kv = cb.khacKhuVuc || { tongDon: 0, soRider: 0, list: [] };
   const oh = cb.onHoldNhieu || { tongDon: 0, soRider: 0, soRatCao: 0, soCao: 0, list: [] };
+
+  if (currentPerfWarnTab === 'TRE_COT') {
+    const baseTc = tc.list || [];
+    let rows = baseTc;
+    if (currentPerfWarnTcFilter === 'COT1') rows = baseTc.filter(r => !(r.ca || '').includes('2'));
+    else if (currentPerfWarnTcFilter === 'COT2') rows = baseTc.filter(r => (r.ca || '').includes('2'));
+
+    const mkTcChip = (k, label) => `<button type="button" class="kv2-chip chip-amber ${currentPerfWarnTcFilter === k ? 'is-active' : ''}" style="font-size:11px; padding:3px 10px;" onclick="window.chonBoLocTreCotPerf('${k}')">${label}</button>`;
+    let html = `
+      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2 px-1">
+        <div class="d-flex flex-wrap align-items-center gap-1">
+          <span class="badge bg-info-subtle text-primary border border-info-subtle fw-bold py-1 px-2" style="font-size:11px;">
+            <i class="bi bi-building-fill-check me-1"></i>Rider ở lại kho trễ (tách riêng khỏi Ngoài kho): <b>☀️ COT 1: 13h30–13h45</b> • <b>🌙 COT 2: 17h30–17h45</b>
+          </span>
+          ${mkTcChip('ALL', `Tất cả (${baseTc.length} RD)`)}
+          ${mkTcChip('COT1', `☀️ Trễ COT 1: 13h30–13h45 (${tc.tongDonCot1 || 0} đơn)`)}
+          ${mkTcChip('COT2', `🌙 Trễ COT 2: 17h30–17h45 (${tc.tongDonCot2 || 0} đơn)`)}
+        </div>
+        <div class="d-flex flex-wrap align-items-center gap-1">
+          <button type="button" class="btn btn-xs btn-outline-success bg-white fw-bold py-1 px-2" style="font-size:11px;" onclick="window.xuatExcelQuetTreCotPerf('TRE_COT')">
+            <i class="bi bi-file-earmark-excel-fill text-success me-1"></i>Xuất Excel Quét Trễ COT
+          </button>
+          <button type="button" class="btn btn-xs btn-outline-primary bg-white fw-bold py-1 px-2" style="font-size:11px;" onclick="window.xemChiTietDonPerformance('ALL', 'TẤT CẢ ĐƠN QUÉT TRỄ COT (13h30–13h45 / 17h30–17h45)', 'TRE_COT')">
+            <i class="bi bi-list-ul me-1"></i>Xem tất cả ${tc.tongDon || 0} mã đơn trễ COT
+          </button>
+        </div>
+      </div>`;
+
+    if (rows.length === 0) {
+      html += `<div class="bg-white rounded-3 border p-3 text-center text-success fw-semibold small">✅ Không có Rider nào quét trễ COT (13h30–13h45 / 17h30–17h45) trong mục lọc này.</div>`;
+    } else {
+      html += `
+        <div class="table-responsive bg-white rounded-3 border" style="max-height: 330px;">
+          <table class="table table-hover table-sm perf-alert-table align-middle mb-0 text-center">
+            <thead class="sticky-top">
+              <tr>
+                <th style="width:42px;">STT</th>
+                <th class="text-start">Rider (ID - Họ và tên)</th>
+                <th>Ca / Quận</th>
+                <th>Mốc Quét Trễ COT</th>
+                <th>Số đơn</th>
+                <th>% Tổng đơn</th>
+                <th>Giờ quét muộn</th>
+                <th>Mức độ</th>
+                <th style="width:92px;">Chi tiết</th>
+              </tr>
+            </thead>
+            <tbody>`;
+      rows.forEach((r, idx) => {
+        const isCot2 = (r.ca || '').includes('2');
+        const caBadge = isCot2 ? 'badge-cot2' : 'badge-cot1';
+        const safeT = `${r.id || ''} - ${r.name} (Quét trễ ${isCot2 ? 'COT 2 • 17h30–17h45' : 'COT 1 • 13h30–13h45'})`.replace(/'/g, "\\'");
+        html += `
+          <tr style="cursor:pointer;" onclick="window.xemChiTietDonPerformance('${escPerfHtml(r.id)}', '${safeT}', 'TRE_COT')">
+            <td class="text-muted fw-semibold">${idx + 1}</td>
+            <td class="text-start">
+              <div class="fw-bold text-dark">${escPerfHtml(r.name)}</div>
+              <div class="text-primary fw-semibold" style="font-size:0.68rem;">${escPerfHtml(r.id)}</div>
+            </td>
+            <td><span class="badge ${caBadge}" style="font-size:0.66rem;">${escPerfHtml(r.ca)}</span> <span class="small fw-semibold text-secondary ms-1">${escPerfHtml(rutGonTenQuanPerf(r.quanGiao))}</span></td>
+            <td><span class="badge ${isCot2 ? 'bg-primary-subtle text-primary border border-primary-subtle' : 'bg-warning-subtle text-dark border border-warning'} fw-bold">${isCot2 ? '🌙 Trễ COT 2 (17h30–17h45)' : '☀️ Trễ COT 1 (13h30–13h45)'}</span></td>
+            <td><span class="badge bg-warning text-dark px-2 py-1">${r.soDonTreCot}</span></td>
+            <td class="fw-bold text-warning-emphasis">${escPerfHtml(r.tyLeStr || '—')}</td>
+            <td class="fw-semibold text-dark font-monospace">${escPerfHtml(r.gioQuetMuonNhat || '—')}</td>
+            <td>${renderBadgeMucDoPerf(r.mucDo, r.levelKey)}</td>
+            <td><button type="button" class="btn btn-xs btn-outline-primary bg-white py-0 px-2 fw-bold" style="font-size:11px;" onclick="event.stopPropagation(); window.xemChiTietDonPerformance('${escPerfHtml(r.id)}', '${safeT}', 'TRE_COT')">Xem đơn</button></td>
+          </tr>`;
+      });
+      html += `</tbody></table></div>`;
+    }
+    wrap.innerHTML = html;
+    return;
+  }
 
   if (currentPerfWarnTab === 'NGOAI_KHO') {
     const baseAll = (nk.allList && nk.allList.length > 0) ? nk.allList : (nk.top20List || []);
@@ -1787,32 +1873,32 @@ window.renderBangCanhBaoPerfLive = function() {
     let html = `
       <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2 px-1">
         <div class="d-flex flex-wrap align-items-center gap-1">
-          <span class="badge bg-warning-subtle text-dark border border-warning fw-bold py-1 px-2" style="font-size:11px;">
-            <i class="bi bi-clock-fill text-danger me-1"></i>Phân biệt rõ: <b>☀️ Trễ COT 1 (&gt;13h30)</b> • <b>🌙 Trễ COT 2 (&gt;17h30)</b> • <b>🚨 Ngoài kho (Chốt SPX không Transfer)</b>
+          <span class="badge bg-danger-subtle text-danger border border-danger fw-bold py-1 px-2" style="font-size:11px;">
+            <i class="bi bi-clock-fill me-1"></i>Mốc Ngoài kho: <b>COT 1 sau 13h45</b> • <b>COT 2 sau 17h45</b> (đã tách riêng Rider ở kho trễ 13h30–13h45 / 17h30–17h45!)
           </span>
-          ${mkSubChip('TOP20', `Top 20 Sheet (${(nk.top20List || []).length})`)}
+          ${mkSubChip('TOP20', `Top 20 (${(nk.top20List || []).length})`)}
           ${mkSubChip('ALL', `Tất cả (${baseAll.length} RD)`)}
-          ${mkSubChip('COT1', `☀️ Trễ COT 1 >13h30 (${nk.tongDonCot1 || 0} đơn)`)}
-          ${mkSubChip('COT2', `🌙 Trễ COT 2 >17h30 (${nk.tongDonCot2 || 0} đơn)`)}
+          ${mkSubChip('COT1', `☀️ Ngoài kho COT 1 >13h45 (${nk.tongDonCot1 || 0} đơn)`)}
+          ${mkSubChip('COT2', `🌙 Ngoài kho COT 2 >17h45 (${nk.tongDonCot2 || 0} đơn)`)}
         </div>
         <div class="d-flex flex-wrap align-items-center gap-1">
-          <button type="button" class="btn btn-xs btn-success fw-bold py-1 px-2 shadow-sm" style="font-size:11px;" onclick="window.chayChotNgoaiKhoSpx && window.chayChotNgoaiKhoSpx()" title="Kiểm tra log LMHub_Delivery_transfer trên SPX — đơn không có transfer sẽ tự ghi Sheet Báo Cáo &amp; bật cảnh báo Rider vô bàn gặp FTE">
-            <i class="bi bi-shield-check me-1"></i>Chốt Ngoài Kho (Check Transfer)
+          <button type="button" class="btn btn-xs btn-success fw-bold py-1 px-2 shadow-sm" style="font-size:11px;" onclick="window.chayChotNgoaiKhoSpx && window.chayChotNgoaiKhoSpx()" title="Kiểm tra log LMHub_Delivery_transfer trên SPX cho các đơn quét sau 13h45 (COT1) / sau 17h45 (COT2)">
+            <i class="bi bi-shield-check me-1"></i>Chốt Ngoài Kho (&gt;13h45 / &gt;17h45)
           </button>
-          <button type="button" class="btn btn-xs btn-outline-success bg-white fw-bold py-1 px-2" style="font-size:11px;" onclick="window.xuatExcelQuetTreCotPerf && window.xuatExcelQuetTreCotPerf()" title="Xuất file Excel chi tiết từng mã đơn quét trễ COT kèm giờ quét &amp; kết quả đối soát Transfer">
-            <i class="bi bi-file-earmark-excel-fill text-success me-1"></i>Xuất Excel Trễ COT
+          <button type="button" class="btn btn-xs btn-outline-success bg-white fw-bold py-1 px-2" style="font-size:11px;" onclick="window.xuatExcelQuetTreCotPerf && window.xuatExcelQuetTreCotPerf('ALL')" title="Xuất file Excel tách rõ 2 nhóm: Quét ngoài kho (>13h45/>17h45) &amp; Quét trễ COT (13h30–13h45 / 17h30–17h45)">
+            <i class="bi bi-file-earmark-excel-fill text-success me-1"></i>Xuất Excel Ngoài Kho &amp; Trễ COT
           </button>
           <button type="button" class="btn btn-xs btn-outline-primary bg-white fw-bold py-1 px-2" style="font-size:11px;" onclick="window.moModalXuLyIssueRider && window.moModalXuLyIssueRider('Quét ngoài kho')">
             <i class="bi bi-clipboard2-pulse-fill text-danger me-1"></i>Note Issue RD
           </button>
-          <button type="button" class="btn btn-xs btn-outline-danger fw-bold py-1 px-2" style="font-size:11px;" onclick="window.xemChiTietDonPerformance('ALL', 'TẤT CẢ ĐƠN QUÉT NGOÀI KHO (TRỄ COT)', 'NGOAI_KHO')">
+          <button type="button" class="btn btn-xs btn-outline-danger bg-white fw-bold py-1 px-2" style="font-size:11px;" onclick="window.xemChiTietDonPerformance('ALL', 'TẤT CẢ ĐƠN QUÉT NGOÀI KHO (>13h45 / >17h45)', 'NGOAI_KHO')">
             <i class="bi bi-list-ul me-1"></i>Xem tất cả ${nk.tongDon || 0} mã đơn ngoài kho
           </button>
         </div>
       </div>`;
 
     if (rows.length === 0) {
-      html += `<div class="bg-white rounded-3 border p-3 text-center text-success fw-semibold small">✅ Không có Rider nào quét ngoài kho / trễ COT trong mục lọc này.</div>`;
+      html += `<div class="bg-white rounded-3 border p-3 text-center text-success fw-semibold small">✅ Không có Rider nào quét ngoài kho (&gt;13h45 COT1 / &gt;17h45 COT2) trong mục lọc này.</div>`;
     } else {
       html += `
         <div class="table-responsive bg-white rounded-3 border" style="max-height: 330px;">
@@ -1822,7 +1908,7 @@ window.renderBangCanhBaoPerfLive = function() {
                 <th style="width:42px;">STT</th>
                 <th class="text-start">Rider (ID - Họ và tên)</th>
                 <th>Ca / Quận</th>
-                <th>Phân loại (Trễ COT vs Ngoài kho)</th>
+                <th>Trạng thái Ngoài kho (&gt;13h45 / &gt;17h45)</th>
                 <th>Số đơn</th>
                 <th>% Tổng đơn</th>
                 <th>Giờ quét muộn</th>
@@ -1844,9 +1930,9 @@ window.renderBangCanhBaoPerfLive = function() {
         const typeBadgeHtml = isConfirmedSpx
           ? `<span class="badge bg-danger text-white fw-bold" title="Đã đối soát SPX: KHÔNG có log LMHub_Delivery_transfer">🚨 Ngoài kho (Chốt SPX)</span>`
           : (isCot2
-            ? `<span class="badge bg-primary-subtle text-primary border border-primary-subtle fw-bold" title="Quét sau 17h30 (chưa chốt log transfer SPX)">🌙 Quét trễ COT 2 (&gt;17h30)</span>`
-            : `<span class="badge bg-warning-subtle text-dark border border-warning fw-bold" title="Quét sau 13h30 (chưa chốt log transfer SPX)">☀️ Quét trễ COT 1 (&gt;13h30)</span>`);
-        const safeT = `${r.id || ''} - ${r.name} (${isConfirmedSpx ? 'Quét ngoài kho' : (isCot2 ? 'Quét trễ COT 2' : 'Quét trễ COT 1')})`.replace(/'/g, "\\'");
+            ? `<span class="badge bg-danger-subtle text-danger border border-danger fw-bold" title="Quét sau 17h45 — cần đối soát log LMHub_Delivery_transfer">🌙 Nghi ngoài kho COT 2 (&gt;17h45)</span>`
+            : `<span class="badge bg-danger-subtle text-danger border border-danger fw-bold" title="Quét sau 13h45 — cần đối soát log LMHub_Delivery_transfer">☀️ Nghi ngoài kho COT 1 (&gt;13h45)</span>`);
+        const safeT = `${r.id || ''} - ${r.name} (${isConfirmedSpx ? 'Quét ngoài kho' : (isCot2 ? 'Ngoài kho COT 2 >17h45' : 'Ngoài kho COT 1 >13h45')})`.replace(/'/g, "\\'");
         const canClick = Boolean(r.id);
         html += `
           <tr ${canClick ? `style="cursor:pointer;" onclick="window.xemChiTietDonPerformance('${escPerfHtml(r.id)}', '${safeT}', 'NGOAI_KHO')"` : ''}>
@@ -1866,7 +1952,7 @@ window.renderBangCanhBaoPerfLive = function() {
             <td>${renderBadgeMucDoPerf(r.mucDo, r.levelKey)}</td>
             <td>
               ${canClick
-                ? `<button type="button" class="btn btn-xs btn-outline-primary py-0 px-2 fw-bold" style="font-size:11px;" onclick="event.stopPropagation(); window.xemChiTietDonPerformance('${escPerfHtml(r.id)}', '${safeT}', 'NGOAI_KHO')">Xem đơn</button>`
+                ? `<button type="button" class="btn btn-xs btn-outline-primary bg-white py-0 px-2 fw-bold" style="font-size:11px;" onclick="event.stopPropagation(); window.xemChiTietDonPerformance('${escPerfHtml(r.id)}', '${safeT}', 'NGOAI_KHO')">Xem đơn</button>`
                 : '<span class="text-muted small">—</span>'}
             </td>
           </tr>`;
@@ -2209,12 +2295,14 @@ window.copyCanhBaoPerfZalo = function(tabOverride) {
   return saoChepTextAnToanPerf(lines.join('\n'), '✅ Đã sao chép báo cáo Đối soát OFF/BK — Dán thẳng vào Zalo!');
 };
 
-// ===== XUẤT FILE EXCEL QUÉT TRỄ COT (MÃ ĐƠN + GIỜ QUÉT + TỔNG HỢP THEO RIDER) =====
-window.xuatExcelQuetTreCotPerf = async function() {
+// ===== XUẤT FILE EXCEL QUÉT NGOÀI KHO (>13h45 / >17h45) & QUÉT TRỄ COT (13h30–13h45 / 17h30–17h45) =====
+window.xuatExcelQuetTreCotPerf = async function(exportScope = 'ALL') {
   try {
-    const caParam = currentPerfWarnNkFilter === 'COT1' ? 'COT 1' : (currentPerfWarnNkFilter === 'COT2' ? 'COT 2' : 'ALL');
-    const url = `${window.API_BASE}/performance-rider-orders?mode=NGOAI_KHO&riderId=ALL&ca=${encodeURIComponent(caParam)}&_t=${Date.now()}`;
-    if (typeof kv2Notify === 'function') kv2Notify('📥 Đang gom danh sách mã đơn & giờ quét trễ COT để xuất Excel...', 'info', 2500);
+    const activeF = exportScope === 'TRE_COT' ? currentPerfWarnTcFilter : currentPerfWarnNkFilter;
+    const caParam = activeF === 'COT1' ? 'COT 1' : (activeF === 'COT2' ? 'COT 2' : 'ALL');
+    const apiMode = exportScope === 'TRE_COT' ? 'TRE_COT' : (exportScope === 'NGOAI_KHO' ? 'NGOAI_KHO' : 'TRE_COT_ALL');
+    const url = `${window.API_BASE}/performance-rider-orders?mode=${apiMode}&riderId=ALL&ca=${encodeURIComponent(caParam)}&_t=${Date.now()}`;
+    if (typeof kv2Notify === 'function') kv2Notify('📥 Đang gom danh sách mã đơn Ngoài kho (>13h45/>17h45) & Trễ COT (13h30–13h45 / 17h30–17h45)...', 'info', 2500);
     const res = await fetch(url, { credentials: 'same-origin', cache: 'no-store' });
     const data = await res.json();
     let orders = (res.ok && data.success && Array.isArray(data.orders)) ? data.orders : [];
@@ -2225,8 +2313,8 @@ window.xuatExcelQuetTreCotPerf = async function() {
     }
 
     if (orders.length === 0) {
-      if (typeof kv2Notify === 'function') kv2Notify('Không có mã đơn quét trễ COT nào trong bộ lọc hiện tại!', 'warning');
-      else alert('Không có mã đơn quét trễ COT nào để xuất!');
+      if (typeof kv2Notify === 'function') kv2Notify('Không có mã đơn ngoài kho / quét trễ COT nào trong bộ lọc hiện tại!', 'warning');
+      else alert('Không có mã đơn ngoài kho / quét trễ COT nào để xuất!');
       return;
     }
 
@@ -2237,11 +2325,18 @@ window.xuatExcelQuetTreCotPerf = async function() {
 
     const detailRows = orders.map((o, idx) => {
       const tc = o.transferCheck || null;
-      const trStatus = !tc ? 'Chưa đối soát SPX' : (tc.hasDeliveryTransfer === true ? 'Hợp lệ (Có LMHub_Delivery_transfer)' : (tc.hasDeliveryTransfer === false ? 'VI PHẠM THẬT (Không có Transfer)' : 'Lỗi tra cứu'));
+      const isNkOrder = o.scanCategory === 'NGOAI_KHO' || o.isNgoaiKho;
+      const loaiMoc = isNkOrder
+        ? 'Quét ngoài kho (>13h45 COT1 / >17h45 COT2)'
+        : 'Quét trễ COT — Ở kho trễ (13h30–13h45 / 17h30–17h45)';
+      const trStatus = !isNkOrder
+        ? 'Ở lại kho trễ (Không tính ngoài kho)'
+        : (!tc ? 'Chưa đối soát SPX' : (tc.hasDeliveryTransfer === true ? 'Hợp lệ (Có LMHub_Delivery_transfer)' : (tc.hasDeliveryTransfer === false ? 'VI PHẠM THẬT (Không có Transfer)' : 'Lỗi tra cứu')));
       const trNote = tc && tc.hasDeliveryTransfer === true ? `Transfer lúc ${tc.transferTime || ''} • Quét gốc ${tc.firstDeliveringTime || ''} (${tc.firstDeliveringOperator || ''})` : '';
       return {
         'STT': idx + 1,
         'Ngày': ngayStr,
+        'Phân Loại Mốc Giờ': loaiMoc,
         'Mã Đơn (Order ID)': o.shipmentId || '',
         'Mã Rider': o.driverId || '',
         'Họ Tên Rider': o.driverName || '',
@@ -2251,7 +2346,7 @@ window.xuatExcelQuetTreCotPerf = async function() {
         'Mã Zone': o.zoneId || '',
         'Giờ Quét (Delivering Time)': o.deliveringTime || o.scanTimeOnly || '',
         'Giờ Nhập Kho': o.receivedTime || '',
-        'Quy Chuẩn Trễ': o.ngoaiKhoRule || '',
+        'Quy Chuẩn Mốc': o.ngoaiKhoRule || '',
         'Trạng Thái Hiện Tại': o.rawStatus || '',
         'Check LMHub_Delivery_transfer': trStatus,
         'Ghi Chú Transfer': trNote
@@ -2713,7 +2808,8 @@ window.locVaVeLichSuViPham = function() {
   if (loaiWrap) {
     const loais = [
       { k: 'ALL', l: `Tất cả (${all.length})`, t: '' },
-      { k: 'Quét ngoài kho', l: '⚠️ Quét ngoài kho', t: 'chip-amber' },
+      { k: 'Quét ngoài kho', l: '🚨 Quét ngoài kho (>13h45/>17h45)', t: 'chip-red' },
+      { k: 'Quét trễ COT', l: '⏰ Quét trễ COT (13h30–13h45 / 17h30–17h45)', t: 'chip-amber' },
       { k: 'On-Hold nhiều', l: '⏸️ On-Hold nhiều', t: 'chip-red' },
       { k: 'Rider khác khu vực', l: '🚨 Khác khu vực', t: 'chip-red' },
       { k: 'OFF sai lịch', l: '🚫 OFF sai lịch', t: 'chip-red' },

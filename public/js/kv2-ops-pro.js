@@ -86,8 +86,9 @@
             <span class="badge bg-white text-primary border border-primary-subtle fw-semibold">📍 ${esc(scopeLbl)}</span>
             ${c.bkWrongRoute > 0 ? `<button type="button" class="btn btn-xs btn-danger py-0 px-2 fw-bold" style="font-size:11px;" onclick="window.moModalViecDoTrongCa('BK_WRONG_ROUTE')">🚨 BK sai tuyến: ${c.bkWrongRoute}</button>` : ''}
             ${c.ngoaiKhoSpx > 0 ? `<button type="button" class="btn btn-xs btn-danger py-0 px-2 fw-bold" style="font-size:11px;" onclick="window.moModalViecDoTrongCa('NGOAI_KHO_SPX')">🚨 Ngoài kho SPX: ${c.ngoaiKhoSpx}</button>` : ''}
-            ${c.treCot1 > 0 ? `<button type="button" class="btn btn-xs btn-outline-warning text-dark bg-white py-0 px-2 fw-bold" style="font-size:11px;" onclick="window.moModalViecDoTrongCa('TRE_COT1')">☀️ Trễ COT1: ${c.treCot1}</button>` : ''}
-            ${c.treCot2 > 0 ? `<button type="button" class="btn btn-xs btn-outline-primary bg-white py-0 px-2 fw-bold" style="font-size:11px;" onclick="window.moModalViecDoTrongCa('TRE_COT2')">🌙 Trễ COT2: ${c.treCot2}</button>` : ''}
+            ${c.ngoaiKhoLive > 0 ? `<button type="button" class="btn btn-xs btn-outline-danger bg-white py-0 px-2 fw-bold" style="font-size:11px;" onclick="window.moModalViecDoTrongCa('NGOAI_KHO_LIVE')">🚨 Nghi ngoài kho (&gt;13h45/&gt;17h45): ${c.ngoaiKhoLive}</button>` : ''}
+            ${c.treCot1 > 0 ? `<button type="button" class="btn btn-xs btn-outline-warning text-dark bg-white py-0 px-2 fw-bold" style="font-size:11px;" onclick="window.moModalViecDoTrongCa('TRE_COT1')">☀️ Trễ COT1 (13h30–13h45): ${c.treCot1}</button>` : ''}
+            ${c.treCot2 > 0 ? `<button type="button" class="btn btn-xs btn-outline-primary bg-white py-0 px-2 fw-bold" style="font-size:11px;" onclick="window.moModalViecDoTrongCa('TRE_COT2')">🌙 Trễ COT2 (17h30–17h45): ${c.treCot2}</button>` : ''}
             ${c.otherIssue > 0 ? `<button type="button" class="btn btn-xs btn-outline-danger bg-white py-0 px-2 fw-bold" style="font-size:11px;" onclick="window.moModalViecDoTrongCa('OTHER_ISSUE')">📋 Issue RD: ${c.otherIssue}</button>` : ''}
             ${c.ghqd > 0 ? `<button type="button" class="btn btn-xs btn-outline-warning text-dark bg-white py-0 px-2 fw-bold" style="font-size:11px;" onclick="window.moModalViecDoTrongCa('GHQD_PENDING')">📦 GHQĐ tồn: ${c.ghqd}</button>` : ''}
             ${c.highTonNoBk > 0 ? `<button type="button" class="btn btn-xs btn-outline-primary bg-white py-0 px-2 fw-bold" style="font-size:11px;" onclick="window.moModalViecDoTrongCa('HIGH_TON_NO_BK')">🛡️ Thiếu BK: ${c.highTonNoBk}</button>` : ''}
@@ -149,6 +150,9 @@
     } else if (actionType === 'OPEN_PERF_NGOAI_KHO') {
       if (typeof window.chuyenTab === 'function') window.chuyenTab('performance');
       setTimeout(() => { if (typeof window.chonTabCanhBaoPerf === 'function') window.chonTabCanhBaoPerf('NGOAI_KHO'); }, 450);
+    } else if (actionType === 'OPEN_PERF_TRE_COT') {
+      if (typeof window.chuyenTab === 'function') window.chuyenTab('performance');
+      setTimeout(() => { if (typeof window.chonTabCanhBaoPerf === 'function') window.chonTabCanhBaoPerf('TRE_COT'); }, 450);
     }
   };
 
@@ -231,8 +235,9 @@
       const defs = [
         ['ALL', `Tất cả (${itemsInCa.length})`, 'btn-outline-dark'],
         ['NGOAI_KHO_SPX', `🚨 Ngoài kho SPX (${cntOf('NGOAI_KHO_SPX')})`, 'btn-outline-danger'],
-        ['TRE_COT1', `☀️ Trễ COT 1 (${cntOf('TRE_COT1')})`, 'btn-outline-warning text-dark'],
-        ['TRE_COT2', `🌙 Trễ COT 2 (${cntOf('TRE_COT2')})`, 'btn-outline-primary'],
+        ['NGOAI_KHO_LIVE', `🚨 Nghi ngoài kho >13h45/>17h45 (${cntOf('NGOAI_KHO_LIVE')})`, 'btn-outline-danger'],
+        ['TRE_COT1', `☀️ Trễ COT1 13h30–13h45 (${cntOf('TRE_COT1')})`, 'btn-outline-warning text-dark'],
+        ['TRE_COT2', `🌙 Trễ COT2 17h30–17h45 (${cntOf('TRE_COT2')})`, 'btn-outline-primary'],
         ['OTHER_ISSUE', `📋 Issue khác (${cntOf('OTHER_ISSUE')})`, 'btn-outline-danger'],
         ['GHQD_PENDING', `📦 GHQĐ (${cntOf('GHQD_PENDING')})`, 'btn-outline-warning text-dark'],
         ['HIGH_TON_NO_BK', `🛡️ Thiếu BK (${cntOf('HIGH_TON_NO_BK')})`, 'btn-outline-primary'],
@@ -253,7 +258,7 @@
     }
     const rows = itemsInCa.filter(it => {
       if (_actionQueueFilter === 'ALL') return true;
-      if (_actionQueueFilter === 'NGOAI_KHO') return it.parentCategory === 'NGOAI_KHO' || it.category === 'NGOAI_KHO_SPX' || it.category === 'TRE_COT1' || it.category === 'TRE_COT2' || it.category === 'OTHER_ISSUE';
+      if (_actionQueueFilter === 'NGOAI_KHO') return it.parentCategory === 'NGOAI_KHO' || it.category === 'NGOAI_KHO_SPX' || it.category === 'NGOAI_KHO_LIVE' || it.category === 'OTHER_ISSUE';
       return it.category === _actionQueueFilter;
     });
     if (rows.length === 0) {

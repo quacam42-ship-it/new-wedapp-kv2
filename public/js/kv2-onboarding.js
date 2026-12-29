@@ -968,7 +968,7 @@
       title: '📊 MỤC 4: PERFORMANCE LIVE & BÁO CÁO VI PHẠM',
       summary: 'Theo dõi hiệu suất giao/nhận trực tiếp, quét ngoài kho/trễ COT, Rider khác khu vực quét hàng và tổng đơn OH cao.',
       steps: [
-        '<b>Theo dõi cảnh báo nóng:</b> Xem nhanh các nhóm cảnh báo <b>Quét trễ COT</b> (sau 13h30 COT1 / 17h30 COT2), <b>Rider khác khu vực quét</b> và <b>OH nhiều</b>.',
+        '<b>Theo dõi 2 mốc cảnh báo rõ ràng:</b> <b>⏰ Quét trễ COT</b> (ở lại kho trễ: <b>COT 1 từ 13h30–13h45</b>, <b>COT 2 từ 17h30–17h45</b>) tách biệt hoàn toàn với <b>🚨 Quét ngoài kho</b> (<b>COT 1 sau 13h45</b>, <b>COT 2 sau 17h45</b> — đối soát log <code>LMHub_Delivery_transfer</code>), kèm Rider khác khu vực quét và OH nhiều.',
         '<b>Đối soát vi phạm cố định:</b> Dữ liệu vi phạm tự động lưu về Sheet đối soát theo mốc giờ (có mã đơn cứng) để tra lại bất cứ khi nào cần.'
       ],
       tip: 'Dùng ô tìm kiếm nhanh trong bảng để tra riêng từng Rider hoặc lọc theo nhóm lỗi cần nhắc nhở cuối ca.'
@@ -1014,7 +1014,7 @@
       summary: 'Gom toàn bộ điểm nóng cần xử lý ngay theo Ca (COT 1 / COT 2) và Quận bạn phụ trách — không bỏ sót bất kỳ đơn lỗi nào.',
       steps: [
         '<b>Lọc nhanh theo Ca COT 1 / COT 2:</b> Bấm nút <b>☀️ Ca COT 1</b> hoặc <b>🌙 Ca COT 2</b> trên thanh ghim để tách riêng việc từng ca.',
-        '<b>Phân biệt rõ Ngoài kho vs Trễ COT:</b> <b>🚨 Ngoài kho SPX</b> là đơn đã kiểm tra KHÔNG có log chuyển đơn (137); <b>☀️ Trễ COT 1</b> / <b>🌙 Trễ COT 2</b> là đơn quét sau giờ COT cần bấm <b>Soi &amp; Chốt SPX</b>.',
+        '<b>Phân biệt rõ Ngoài kho vs Trễ COT:</b> <b>🚨 Ngoài kho</b> chỉ tính khi quét <b>sau 13h45 (COT 1)</b> / <b>sau 17h45 (COT 2)</b> (chốt SPX không có Transfer); còn khung <b>13h30–13h45 (COT 1)</b> &amp; <b>17h30–17h45 (COT 2)</b> tách riêng thành <b>⏰ Trễ COT (ở kho trễ)</b>.',
         '<b>Bấm nút hành động bên phải từng thẻ</b> để nhảy thẳng vào đúng màn hình xử lý (Issue RD, GHQĐ 22h, Xếp BK Deli hoặc Duyệt OFF).'
       ],
       tip: 'Dùng nút <b>Chốt Bàn Giao Ca</b> ngay trên đầu bảng cuối ca COT 1 để chuyển gọn toàn bộ tồn đọng sang ca COT 2.'

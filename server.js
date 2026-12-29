@@ -2417,6 +2417,7 @@ let perfComputeInFlight = null;
 let cachedPerfOrdersByRider = {};
 let cachedTodayOnHoldOrders = [];
 let cachedNgoaiKhoOrders = [];
+let cachedTreCotOrders = [];
 let cachedCrossAreaOrders = [];
 
 function cleanZeroVal(val) {
@@ -2436,13 +2437,14 @@ function parseIntSheetNum(val) {
 function parseTimeMinutesVN(timeStr) {
   const s = String(timeStr || '').trim();
   const m = s.match(/(\d{1,2}):(\d{2})(?::(\d{2}))?/);
-  if (!m) return { mins: -1, hhmmss: '' };
+  if (!m) return { mins: -1, secs: -1, hhmmss: '' };
   const h = parseInt(m[1], 10);
   const mi = parseInt(m[2], 10);
   const sec = parseInt(m[3] || '0', 10);
-  if (h < 0 || h > 23 || mi < 0 || mi > 59) return { mins: -1, hhmmss: '' };
+  if (h < 0 || h > 23 || mi < 0 || mi > 59) return { mins: -1, secs: -1, hhmmss: '' };
   return {
     mins: h * 60 + mi,
+    secs: h * 3600 + mi * 60 + sec,
     hhmmss: `${String(h).padStart(2, '0')}:${String(mi).padStart(2, '0')}:${String(sec).padStart(2, '0')}`
   };
 }
@@ -2905,21 +2907,39 @@ function runPerformanceDataComputeJob() {
       const phuong = cleanZeroVal(r[14]);
       const cotRd = cleanZeroVal(r[15] || r[20] || r[16]).toUpperCase();
       const scanTimeCot = cleanZeroVal(r[21]);
-      const { mins: delivMins, hhmmss: delivHhmmss } = parseTimeMinutesVN(deliveringTime);
+      const { mins: delivMins, secs: delivSecs, hhmmss: delivHhmmss } = parseTimeMinutesVN(deliveringTime);
       const caForRule = (driverId && (sheetPerfFallback[driverId]?.ca || riderDirectory[driverId]?.ca)) || (cotRd.includes('2') ? 'COT 2' : 'COT 1');
-      const isLateCot1 = !caForRule.includes('2') && delivMins > (13 * 60 + 30);
-      const isLateCot2 = caForRule.includes('2') && delivMins > (17 * 60 + 30);
-      const isFlagNgoaiKho = scanTimeCot.toUpperCase().includes('NGOÀI');
-      const isNgoaiKho = Boolean(driverId && (isFlagNgoaiKho || isLateCot1 || isLateCot2));
-      const ngoaiKhoRule = isLateCot1
-        ? 'COT 1 (>13h30)'
-        : (isLateCot2 ? 'COT 2 (>17h30)' : (isFlagNgoaiKho ? `${caForRule} (Ngoài kho)` : ''));
+      const isCa2Rule = caForRule.includes('2');
+      // Quy chuẩn tách 2 mốc thời gian rõ ràng:
+      // - Quét TRỄ COT (ở lại kho trễ): COT 1 từ 13h30 → 13h45 | COT 2 từ 17h30 → 17h45
+      // - Quét NGOÀI KHO (nghi vấn quét ngoài kho cần chốt SPX Transfer): COT 1 sau 13h45 | COT 2 sau 17h45
+      const COT1_TRE_S = 13 * 3600 + 30 * 60;
+      const COT1_NK_S = 13 * 3600 + 45 * 60;
+      const COT2_TRE_S = 17 * 3600 + 30 * 60;
+      const COT2_NK_S = 17 * 3600 + 45 * 60;
+
+      const isNgoaiKhoCot1 = !isCa2Rule && delivSecs > COT1_NK_S;
+      const isNgoaiKhoCot2 = isCa2Rule && delivSecs > COT2_NK_S;
+      const isTreCot1 = !isCa2Rule && delivSecs > COT1_TRE_S && delivSecs <= COT1_NK_S;
+      const isTreCot2 = isCa2Rule && delivSecs > COT2_TRE_S && delivSecs <= COT2_NK_S;
+      const isFlagNgoaiKho = scanTimeCot.toUpperCase().includes('NGOÀI') && !isTreCot1 && !isTreCot2 && delivSecs <= 0;
+
+      const isNgoaiKho = Boolean(driverId && (isNgoaiKhoCot1 || isNgoaiKhoCot2 || isFlagNgoaiKho));
+      const isTreCot = Boolean(driverId && (isTreCot1 || isTreCot2));
+      const scanCategory = isNgoaiKho ? 'NGOAI_KHO' : (isTreCot ? 'TRE_COT' : 'ON_TIME');
+      const ngoaiKhoRule = isNgoaiKhoCot1
+        ? 'COT 1 (>13h45 • Ngoài kho)'
+        : (isNgoaiKhoCot2
+            ? 'COT 2 (>17h45 • Ngoài kho)'
+            : (isTreCot1
+                ? 'COT 1 (13h30–13h45 • Trễ COT)'
+                : (isTreCot2 ? 'COT 2 (17h30–17h45 • Trễ COT)' : (isFlagNgoaiKho ? `${caForRule} (Ngoài kho)` : ''))));
 
       const ordBase = {
         shipmentId, zoneId, driverId, driverName, receivedTime,
         onHoldTime, onHoldReason, loaiHang, rawStatus, deliveringTime,
         isHv, quan, phuong, cotRd: caForRule,
-        scanTimeCot, isNgoaiKho, ngoaiKhoRule, scanTimeOnly: delivHhmmss
+        scanTimeCot, isNgoaiKho, isTreCot, scanCategory, ngoaiKhoRule, scanTimeOnly: delivHhmmss
       };
       allInboundOrderLookup.set(shipmentId, ordBase);
 
@@ -3161,6 +3181,8 @@ function runPerformanceDataComputeJob() {
 
     const ngoaiKhoOrdersMap = new Map();
     const ngoaiKhoByRiderMap = {};
+    const treCotOrdersMap = new Map();
+    const treCotByRiderMap = {};
     const crossAreaOrdersMap = new Map();
     const crossAreaByRiderMap = {};
 
@@ -3196,6 +3218,24 @@ function runPerformanceDataComputeJob() {
         if (ord.scanTimeOnly && (!ngoaiKhoByRiderMap[rKey].gioQuetMuonNhat || ord.scanTimeOnly > ngoaiKhoByRiderMap[rKey].gioQuetMuonNhat)) {
           ngoaiKhoByRiderMap[rKey].gioQuetMuonNhat = ord.scanTimeOnly;
         }
+      } else if (ord.isTreCot) {
+        treCotOrdersMap.set(ord.shipmentId, ord);
+        const rKey = stObj.id;
+        if (!treCotByRiderMap[rKey]) {
+          treCotByRiderMap[rKey] = {
+            id: rKey,
+            name: stObj.name,
+            ca: stObj.ca,
+            quanGiao: stObj.quanGiao,
+            soDonTreCot: 0,
+            gioQuetMuonNhat: '',
+            cotRule: ord.ngoaiKhoRule || ''
+          };
+        }
+        treCotByRiderMap[rKey].soDonTreCot++;
+        if (ord.scanTimeOnly && (!treCotByRiderMap[rKey].gioQuetMuonNhat || ord.scanTimeOnly > treCotByRiderMap[rKey].gioQuetMuonNhat)) {
+          treCotByRiderMap[rKey].gioQuetMuonNhat = ord.scanTimeOnly;
+        }
       }
 
       if (riderKv2IdSet.size > 0 && !riderKv2IdSet.has(stObj.id) && !sheetPerfFallback[stObj.id]) {
@@ -3211,6 +3251,7 @@ function runPerformanceDataComputeJob() {
 
     cachedPerfOrdersByRider = newOrdersByRiderCache;
     cachedNgoaiKhoOrders = Array.from(ngoaiKhoOrdersMap.values()).sort((a, b) => (b.deliveringTime || '').localeCompare(a.deliveringTime || ''));
+    cachedTreCotOrders = Array.from(treCotOrdersMap.values()).sort((a, b) => (b.deliveringTime || '').localeCompare(a.deliveringTime || ''));
     cachedCrossAreaOrders = Array.from(crossAreaOrdersMap.values());
 
     const districtOrderPriority = ['Quận 2', 'Quận 4', 'Quận 7', 'Quận 9', 'Bình Thạnh', 'Backup (BK)', 'Chưa phân tuyến'];
@@ -3223,6 +3264,7 @@ function runPerformanceDataComputeJob() {
     const mapRiderToClientObj = (r, isFromSheet = false) => {
       const inbStat = riderStatsMap[r.id] || {};
       const nkInfo = ngoaiKhoByRiderMap[r.id] || null;
+      const tcInfo = treCotByRiderMap[r.id] || null;
       let finalQuan = r.quanGiao;
       const topOrderQuan = Object.keys(inbStat.quanOrderCounts || {}).sort((a, b) => inbStat.quanOrderCounts[b] - inbStat.quanOrderCounts[a])[0];
 
@@ -3250,7 +3292,8 @@ function runPerformanceDataComputeJob() {
         onHold,
         hvCount: inbStat.hvCount || 0,
         ngoaiKhoCount: nkInfo ? nkInfo.soDonNgoaiKho : 0,
-        gioQuetMuonNhat: nkInfo ? nkInfo.gioQuetMuonNhat : '',
+        treCotCount: tcInfo ? tcInfo.soDonTreCot : 0,
+        gioQuetMuonNhat: nkInfo ? nkInfo.gioQuetMuonNhat : (tcInfo ? tcInfo.gioQuetMuonNhat : ''),
         rate: rateNum,
         rateStr: `${rateNum.toFixed(1)}%`,
         orderInSheet: r.orderInSheet ?? 9999
@@ -3300,7 +3343,7 @@ function runPerformanceDataComputeJob() {
           tyLe,
           tyLeStr: `${tyLe.toFixed(1)}%`,
           gioQuetMuonNhat: nk.gioQuetMuonNhat || '',
-          cotRule: nk.cotRule || ((rdRef.ca || nk.ca || '').includes('2') ? 'COT 2 (>17h30)' : 'COT 1 (>13h30)'),
+          cotRule: nk.cotRule || ((rdRef.ca || nk.ca || '').includes('2') ? 'COT 2 (>17h45 • Ngoài kho)' : 'COT 1 (>13h45 • Ngoài kho)'),
           mucDo,
           levelKey: phanLoaiMucDoCanhBaoKey(mucDo)
         };
@@ -3308,7 +3351,33 @@ function runPerformanceDataComputeJob() {
       .sort((a, b) => b.soDonNgoaiKho - a.soDonNgoaiKho || b.tyLe - a.tyLe)
       .map((item, idx) => ({ stt: idx + 1, ...item }));
 
-    const ngoaiKhoTop20Enriched = (sheetNgoaiKhoTop20.length > 0 ? sheetNgoaiKhoTop20 : ngoaiKhoAllList.slice(0, 20)).map(item => {
+    // Danh sách tách riêng: QUÉT TRỄ COT (ở lại kho trễ: COT 1 13h30–13h45 • COT 2 17h30–17h45)
+    const treCotAllList = Object.values(treCotByRiderMap)
+      .map(tc => {
+        const rdRef = allRiderMap[tc.id] || sheetPerfFallback[tc.id] || {};
+        const tongDon = rdRef.assigned || riderStatsMap[tc.id]?.assigned || tc.soDonTreCot;
+        const tyLe = tongDon > 0 ? Number(((tc.soDonTreCot / tongDon) * 100).toFixed(1)) : 0;
+        const mucDo = tc.soDonTreCot >= 10 || tyLe >= 20 ? '⚠️ Cao' : (tc.soDonTreCot >= 3 ? '🟡 Trung bình' : 'ℹ️ Thấp');
+        return {
+          id: tc.id,
+          name: (rdRef.name || tc.name || tc.id).normalize('NFC').trim(),
+          ca: rdRef.ca || tc.ca || 'COT 1',
+          quanGiao: rdRef.quanGiao || tc.quanGiao || '—',
+          soDonTreCot: tc.soDonTreCot,
+          tongDon,
+          tyLe,
+          tyLeStr: `${tyLe.toFixed(1)}%`,
+          gioQuetMuonNhat: tc.gioQuetMuonNhat || '',
+          cotRule: tc.cotRule || ((rdRef.ca || tc.ca || '').includes('2') ? 'COT 2 (17h30–17h45 • Trễ COT)' : 'COT 1 (13h30–13h45 • Trễ COT)'),
+          mucDo,
+          levelKey: phanLoaiMucDoCanhBaoKey(mucDo)
+        };
+      })
+      .sort((a, b) => b.soDonTreCot - a.soDonTreCot || b.tyLe - a.tyLe)
+      .map((item, idx) => ({ stt: idx + 1, ...item }));
+
+    // Top 20 ưu tiên dữ liệu chuẩn >13h45/>17h45 (tránh lẫn Rider ở kho trễ 13h30–13h45 từ Sheet cũ!)
+    const ngoaiKhoTop20Enriched = (ngoaiKhoAllList.length > 0 ? ngoaiKhoAllList.slice(0, 20) : sheetNgoaiKhoTop20).map(item => {
       const liveNk = (item.id && ngoaiKhoByRiderMap[item.id]) || Object.values(ngoaiKhoByRiderMap).find(x => chuanHoaTenKey(x.name) === chuanHoaTenKey(item.name));
       const rdRef = (item.id && allRiderMap[item.id]) || (liveNk?.id && allRiderMap[liveNk.id]) || null;
       return {
@@ -3318,12 +3387,14 @@ function runPerformanceDataComputeJob() {
         quanGiao: (item.quanGiao && item.quanGiao !== '—') ? item.quanGiao : (rdRef?.quanGiao || liveNk?.quanGiao || '—'),
         tongDon: item.tongDon || rdRef?.assigned || 0,
         gioQuetMuonNhat: item.gioQuetMuonNhat || liveNk?.gioQuetMuonNhat || '',
-        cotRule: item.cotRule || liveNk?.cotRule || ((item.ca || rdRef?.ca || '').includes('2') ? 'COT 2 (>17h30)' : 'COT 1 (>13h30)')
+        cotRule: item.cotRule || liveNk?.cotRule || ((item.ca || rdRef?.ca || '').includes('2') ? 'COT 2 (>17h45 • Ngoài kho)' : 'COT 1 (>13h45 • Ngoài kho)')
       };
     });
 
     const ngoaiKhoCot1Don = cachedNgoaiKhoOrders.filter(o => !(o.cotRd || '').includes('2')).length;
     const ngoaiKhoCot2Don = cachedNgoaiKhoOrders.filter(o => (o.cotRd || '').includes('2')).length;
+    const treCotCot1Don = cachedTreCotOrders.filter(o => !(o.cotRd || '').includes('2')).length;
+    const treCotCot2Don = cachedTreCotOrders.filter(o => (o.cotRd || '').includes('2')).length;
 
     const finalKhacKhuVucList = sheetKhacKhuVucList.length > 0
       ? sheetKhacKhuVucList
@@ -3407,6 +3478,7 @@ function runPerformanceDataComputeJob() {
         tua1: sheetSummary.tua1 ?? 0,
         tua3: sheetSummary.tua3 ?? 0,
         banNgoaiKho: tongNgoaiKhoFinal,
+        treCotCount: cachedTreCotOrders.length,
         quetCheoKV: tongKhacKvFinal
       },
       tongCaSang: calcSum(caSangList),
@@ -3416,13 +3488,21 @@ function runPerformanceDataComputeJob() {
       canhBaoVanHanh: {
         ngoaiKho: {
           tongDon: tongNgoaiKhoFinal,
-          tongTop20Don: sheetNgoaiKhoTop20TotalDon || ngoaiKhoTop20Enriched.reduce((s, x) => s + x.soDonNgoaiKho, 0),
+          tongTop20Don: ngoaiKhoTop20Enriched.reduce((s, x) => s + (x.soDonNgoaiKho || 0), 0),
           tongDonCot1: ngoaiKhoCot1Don,
           tongDonCot2: ngoaiKhoCot2Don,
           soRider: ngoaiKhoAllList.length || ngoaiKhoTop20Enriched.length,
-          ruleText: 'COT 1 quét sau 13h30 • COT 2 quét sau 17h30',
+          ruleText: 'Ngoài kho: COT 1 sau 13h45 • COT 2 sau 17h45',
           top20List: ngoaiKhoTop20Enriched,
           allList: ngoaiKhoAllList
+        },
+        treCot: {
+          tongDon: cachedTreCotOrders.length,
+          tongDonCot1: treCotCot1Don,
+          tongDonCot2: treCotCot2Don,
+          soRider: treCotAllList.length,
+          ruleText: 'Quét trễ COT (ở lại kho trễ): COT 1 13h30–13h45 • COT 2 17h30–17h45',
+          list: treCotAllList
         },
         khacKhuVuc: {
           tongDon: tongKhacKvFinal,
@@ -3462,8 +3542,12 @@ app.get('/api/performance-rider-orders', requireMenuView('performance'), async (
     const modeUpper = String(mode || '').toUpperCase();
     let orders = [];
 
-    if (modeUpper === 'NGOAI_KHO') {
-      orders = cachedNgoaiKhoOrders.slice();
+    if (modeUpper === 'NGOAI_KHO' || modeUpper === 'TRE_COT' || modeUpper === 'TRE_COT_ALL') {
+      orders = modeUpper === 'TRE_COT'
+        ? cachedTreCotOrders.slice()
+        : (modeUpper === 'TRE_COT_ALL'
+            ? [...cachedNgoaiKhoOrders, ...cachedTreCotOrders].sort((a, b) => (b.deliveringTime || '').localeCompare(a.deliveringTime || ''))
+            : cachedNgoaiKhoOrders.slice());
       if (riderId && riderId !== 'ALL') {
         orders = orders.filter(o => String(o.driverId) === String(riderId));
       }
@@ -17082,6 +17166,14 @@ async function luuDuLieuViPhamLenSheet(nguonLuu = 'Auto') {
       }
     });
 
+    // 1B. Quét trễ COT (ở lại kho trễ: COT 1 13h30–13h45 • COT 2 17h30–17h45 — tách riêng khỏi Quét ngoài kho!)
+    (cb.treCot?.list || []).forEach(r => {
+      const matchedOrders = (cachedTreCotOrders || []).filter(o => matchOrderRider(o, r.id, r.name));
+      const detail = `${r.tyLeStr || '—'}${r.gioQuetMuonNhat ? ` • Muộn nhất ${r.gioQuetMuonNhat}` : ''}${r.cotRule ? ` (${r.cotRule})` : ''}`;
+      const { maDonStr, chiTietDonStr } = dongGoiMaDonVaChiTietViPham(matchedOrders, 'Quét ngoài kho');
+      pushItem('Quét trễ COT', r.id || r.name, r.name, r.ca, r.quanGiao, r.soDonTreCot, r.tongDon, detail, r.mucDo || '🟡 Trung bình', maDonStr, chiTietDonStr);
+    });
+
     // 2. Rider khác khu vực quét hàng (lưu cứng toàn bộ mã đơn quét chéo KV)
     (cb.khacKhuVuc?.list || []).forEach(r => {
       const matchedOrders = (cachedCrossAreaOrders || []).filter(o => matchOrderRider(o, r.id, r.name));
@@ -19256,65 +19348,95 @@ async function buildLiveOpsActionQueue(districtFilter = [], force = false) {
     });
   });
 
-  // (B) Phân tách rõ: Quét ngoài kho (Đã chốt SPX) vs Quét trễ COT 1 (>13h30) vs Quét trễ COT 2 (>17h30) vs Issue khác
-  const perf = lastValidPerformanceResponse || {};
-  const nkLive = ((perf.canhBaoVanHanh?.ngoaiKho?.allList && perf.canhBaoVanHanh.ngoaiKho.allList.length)
-    ? perf.canhBaoVanHanh.ngoaiKho.allList
-    : (perf.canhBaoVanHanh?.ngoaiKho?.top20List || []));
-  const openNkIssueIds = new Set();
-  (issues || []).forEach(it => {
-    if (it.status === 'Đã xử lý xong' || it.status === 'Bỏ qua / Hợp lệ') return;
-    const rd = riderById.get(String(it.riderId || '').trim());
-    const q = chuanHoaQuanOpsPro(it.quan || rd?.quanDeli || '');
-    if (!matchesDistrictListOps(q, districtFilter)) return;
-    const isNkSpx = it.loaiIssue === 'Quét ngoài kho';
-    if (isNkSpx) {
-      openNkIssueIds.add(String(it.riderId || '').trim());
-      counts.ngoaiKhoSpx++;
-    } else {
-      counts.otherIssue++;
-    }
-    counts.ngoaiKho++;
-    items.push({
-      id: `ISSUE_${it.issueId}`,
-      category: isNkSpx ? 'NGOAI_KHO_SPX' : 'OTHER_ISSUE',
-      parentCategory: 'NGOAI_KHO',
-      severity: isNkSpx ? 'CRITICAL' : 'HIGH',
-      badge: isNkSpx ? '🚨 Quét ngoài kho (Chốt SPX)' : `📋 Issue: ${it.loaiIssue}`,
-      district: q || it.quan || 'KV2',
-      ca: normCaLabel(it.ca, rd),
-      title: `${it.riderName} (${it.riderId}) • ${it.soDon || 1} đơn — ${it.status}`,
-      detail: it.chiTiet || it.noteFte || 'Đang chờ FTE xử lý / mời Rider vô bàn',
-      actionType: 'OPEN_ISSUES',
-      actionLabel: 'Xử lý Issue RD'
+    // (B) Phân tách rõ:
+    // - NGOAI_KHO_SPX: Quét ngoài kho đã chốt SPX (không có LMHub_Delivery_transfer)
+    // - NGOAI_KHO_LIVE: Nghi vấn quét ngoài kho sau 13h45 (COT1) / sau 17h45 (COT2) chưa chốt SPX
+    // - TRE_COT1: Quét trễ COT 1 trong khung 13h30–13h45 (ở lại kho trễ)
+    // - TRE_COT2: Quét trễ COT 2 trong khung 17h30–17h45 (ở lại kho trễ)
+    const perf = lastValidPerformanceResponse || {};
+    const nkLive = ((perf.canhBaoVanHanh?.ngoaiKho?.allList && perf.canhBaoVanHanh.ngoaiKho.allList.length)
+      ? perf.canhBaoVanHanh.ngoaiKho.allList
+      : (perf.canhBaoVanHanh?.ngoaiKho?.top20List || []));
+    const tcLive = perf.canhBaoVanHanh?.treCot?.list || [];
+    const openNkIssueIds = new Set();
+    (issues || []).forEach(it => {
+      if (it.status === 'Đã xử lý xong' || it.status === 'Bỏ qua / Hợp lệ') return;
+      const rd = riderById.get(String(it.riderId || '').trim());
+      const q = chuanHoaQuanOpsPro(it.quan || rd?.quanDeli || '');
+      if (!matchesDistrictListOps(q, districtFilter)) return;
+      const isNkSpx = it.loaiIssue === 'Quét ngoài kho';
+      if (isNkSpx) {
+        openNkIssueIds.add(String(it.riderId || '').trim());
+        counts.ngoaiKhoSpx++;
+      } else {
+        counts.otherIssue++;
+      }
+      counts.ngoaiKho++;
+      items.push({
+        id: `ISSUE_${it.issueId}`,
+        category: isNkSpx ? 'NGOAI_KHO_SPX' : 'OTHER_ISSUE',
+        parentCategory: 'NGOAI_KHO',
+        severity: isNkSpx ? 'CRITICAL' : 'HIGH',
+        badge: isNkSpx ? '🚨 Quét ngoài kho (Chốt SPX)' : `📋 Issue: ${it.loaiIssue}`,
+        district: q || it.quan || 'KV2',
+        ca: normCaLabel(it.ca, rd),
+        title: `${it.riderName} (${it.riderId}) • ${it.soDon || 1} đơn — ${it.status}`,
+        detail: it.chiTiet || it.noteFte || 'Đang chờ FTE xử lý / mời Rider vô bàn',
+        actionType: 'OPEN_ISSUES',
+        actionLabel: 'Xử lý Issue RD'
+      });
     });
-  });
-  nkLive.forEach(r => {
-    const rid = String(r.id || '').trim();
-    if (!rid || openNkIssueIds.has(rid)) return;
-    const rd = riderById.get(rid);
-    const q = chuanHoaQuanOpsPro(r.quanGiao || rd?.quanDeli || '');
-    if (!matchesDistrictListOps(q, districtFilter)) return;
-    const caNorm = normCaLabel(r.ca, rd) || 'COT 1';
-    const isCot2 = caNorm === 'COT 2';
-    if (isCot2) counts.treCot2++; else counts.treCot1++;
-    counts.ngoaiKho++;
-    const soDonNk = Number(r.soDonNgoaiKho || r.soDon || 0);
-    const gioMuon = r.gioQuetMuonNhat || r.gioMuonNhat || '';
-    items.push({
-      id: `NK_LIVE_${rid}`,
-      category: isCot2 ? 'TRE_COT2' : 'TRE_COT1',
-      parentCategory: 'NGOAI_KHO',
-      severity: soDonNk >= 3 ? 'CRITICAL' : 'HIGH',
-      badge: isCot2 ? '🌙 Quét trễ COT 2 (>17h30)' : '☀️ Quét trễ COT 1 (>13h30)',
-      district: q || r.quanGiao || 'KV2',
-      ca: caNorm,
-      title: `${r.name} (${rid}) có ${soDonNk} đơn quét sau giờ ${caNorm}${gioMuon ? ` (${gioMuon})` : ''}`,
-      detail: 'Chưa chốt SPX — Bấm Chốt Ngoài Kho để kiểm tra log LMHub_Delivery_transfer (phân biệt chuyển đơn vs ngoài kho)',
-      actionType: 'OPEN_PERF_NGOAI_KHO',
-      actionLabel: 'Soi & Chốt SPX'
+    nkLive.forEach(r => {
+      const rid = String(r.id || '').trim();
+      if (!rid || openNkIssueIds.has(rid)) return;
+      const rd = riderById.get(rid);
+      const q = chuanHoaQuanOpsPro(r.quanGiao || rd?.quanDeli || '');
+      if (!matchesDistrictListOps(q, districtFilter)) return;
+      const caNorm = normCaLabel(r.ca, rd) || 'COT 1';
+      const isCot2 = caNorm === 'COT 2';
+      counts.ngoaiKho++;
+      counts.ngoaiKhoLive = (counts.ngoaiKhoLive || 0) + 1;
+      const soDonNk = Number(r.soDonNgoaiKho || r.soDon || 0);
+      const gioMuon = r.gioQuetMuonNhat || r.gioMuonNhat || '';
+      items.push({
+        id: `NK_LIVE_${rid}`,
+        category: 'NGOAI_KHO_LIVE',
+        parentCategory: 'NGOAI_KHO',
+        severity: 'CRITICAL',
+        badge: isCot2 ? '🚨 Nghi ngoài kho COT 2 (>17h45)' : '🚨 Nghi ngoài kho COT 1 (>13h45)',
+        district: q || r.quanGiao || 'KV2',
+        ca: caNorm,
+        title: `${r.name} (${rid}) có ${soDonNk} đơn quét sau ${isCot2 ? '17h45' : '13h45'}${gioMuon ? ` (${gioMuon})` : ''}`,
+        detail: 'Quét quá mốc 13h45/17h45 — Bấm Soi & Chốt SPX để kiểm tra log LMHub_Delivery_transfer',
+        actionType: 'OPEN_PERF_NGOAI_KHO',
+        actionLabel: 'Chốt Ngoài Kho SPX'
+      });
     });
-  });
+    tcLive.forEach(r => {
+      const rid = String(r.id || '').trim();
+      if (!rid) return;
+      const rd = riderById.get(rid);
+      const q = chuanHoaQuanOpsPro(r.quanGiao || rd?.quanDeli || '');
+      if (!matchesDistrictListOps(q, districtFilter)) return;
+      const caNorm = normCaLabel(r.ca, rd) || 'COT 1';
+      const isCot2 = caNorm === 'COT 2';
+      if (isCot2) counts.treCot2++; else counts.treCot1++;
+      const soDonTc = Number(r.soDonTreCot || 0);
+      const gioMuon = r.gioQuetMuonNhat || '';
+      items.push({
+        id: `TC_LIVE_${rid}`,
+        category: isCot2 ? 'TRE_COT2' : 'TRE_COT1',
+        parentCategory: 'TRE_COT',
+        severity: 'MEDIUM',
+        badge: isCot2 ? '🌙 Trễ COT 2 (17h30–17h45)' : '☀️ Trễ COT 1 (13h30–13h45)',
+        district: q || r.quanGiao || 'KV2',
+        ca: caNorm,
+        title: `${r.name} (${rid}) có ${soDonTc} đơn quét trễ COT ${isCot2 ? '(17h30–17h45)' : '(13h30–13h45)'}${gioMuon ? ` • Muộn nhất ${gioMuon}` : ''}`,
+        detail: 'Rider ở lại kho trễ (chưa vượt mốc ngoài kho 13h45/17h45) — Nhắc nhở đúng giờ COT',
+        actionType: 'OPEN_PERF_TRE_COT',
+        actionLabel: 'Xem Quét Trễ COT'
+      });
+    });
 
   // (C) Đơn GHQĐ vẫn còn tại Hub chưa đổi trạng thái — CHỈ giữ đơn của Rider thuộc KV2 trong 2 ngày chốt gần nhất
   const ghqdItemsArr = Array.isArray(ghqdList) ? ghqdList : (Array.isArray(ghqdList?.items) ? ghqdList.items : []);
