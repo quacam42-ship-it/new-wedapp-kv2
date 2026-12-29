@@ -2068,8 +2068,12 @@ window.moModalPreviewOffTuanSau = async function(isRefreshOnly = false, opts = {
       window._previewHighlightDates = [];
       window._previewHighlightIsCancel = false;
     }
-    const isOverDuyet = document.getElementById('modalDuyetOff')?.classList.contains('show');
-    bootstrap.Modal.getOrCreateInstance(modalEl, { backdrop: isOverDuyet ? false : true }).show();
+    if (typeof window.kv2ShowStackedModal === 'function') {
+      window.kv2ShowStackedModal(modalEl);
+    } else {
+      const isOverDuyet = document.getElementById('modalDuyetOff')?.classList.contains('show');
+      bootstrap.Modal.getOrCreateInstance(modalEl, { backdrop: isOverDuyet ? false : true }).show();
+    }
     const selCa0 = document.getElementById('selCaPreviewNext');
     const selQuan0 = document.getElementById('selQuanPreviewNext');
     const selNhom0 = document.getElementById('selNhomPreviewNext');
@@ -3306,8 +3310,12 @@ window.guiPushNhacRiderChuaDienTuan = async function(btnEl) {
 
 window.moModalLogFullVaChuaDienTuan = async function(defaultTab = 'FULL', presetWeekIdx = null, forceRefresh = false) {
   const modalEl = damBaoModalLogFullVaChuaDienDOM();
-  const isOverPreview = document.getElementById('modalPreviewOffTuanSau')?.classList.contains('show');
-  bootstrap.Modal.getOrCreateInstance(modalEl, { backdrop: isOverPreview ? false : true }).show();
+  if (typeof window.kv2ShowStackedModal === 'function') {
+    window.kv2ShowStackedModal(modalEl);
+  } else {
+    const isOverPreview = document.getElementById('modalPreviewOffTuanSau')?.classList.contains('show') || document.getElementById('modalDuyetOff')?.classList.contains('show');
+    bootstrap.Modal.getOrCreateInstance(modalEl, { backdrop: isOverPreview ? false : true }).show();
+  }
   window._activeTabLogFullUnreg = defaultTab === 'UNREG' ? 'UNREG' : 'FULL';
 
   const bodyEl = document.getElementById('bodyModalLogFullVaChuaDien');

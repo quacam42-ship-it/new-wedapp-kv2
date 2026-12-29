@@ -1404,7 +1404,9 @@
 
   window.moModalTongQuanOffTuanCacNhomStaff = async function () {
     ensureStaffGroupOffModalDOM();
-    bootstrap.Modal.getOrCreateInstance(document.getElementById('modalTongQuanOffNhomStaff')).show();
+    const modalEl = document.getElementById('modalTongQuanOffNhomStaff');
+    if (typeof window.kv2ShowStackedModal === 'function') window.kv2ShowStackedModal(modalEl);
+    else bootstrap.Modal.getOrCreateInstance(modalEl).show();
     const curRd = (typeof ridersData !== 'undefined' && Array.isArray(ridersData)) ? ridersData : (window.ridersData || []);
     if (curRd.length === 0 && typeof window.loadRiderData === 'function') {
       await window.loadRiderData(false);

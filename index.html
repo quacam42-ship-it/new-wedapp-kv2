@@ -2402,7 +2402,9 @@
       min-height: 30px;
     }
     body.kv2-top-strips-compact:not(.role-rider) #kv2OpsActionQueueHost,
-    body.kv2-top-strips-compact:not(.role-rider) #adminControlCenterStrip {
+    body.kv2-top-strips-compact:not(.role-rider) #adminControlCenterStrip,
+    body.kv2-top-strips-compact:not(.role-rider) #bannerDuyetOffDauTrang,
+    body.kv2-top-strips-compact:not(.role-rider) #kv2FteDistrictScopeBar {
       display: none !important;
     }
     body.kv2-top-strips-compact:not(.role-rider) #kv2CompactTopBarStrip {
@@ -2901,8 +2903,8 @@
         <button type="button" class="btn btn-xs btn-outline-secondary py-0 px-2 fw-bold" style="font-size:0.7rem;" onclick="toggleAdminControlCenter(false)">
           <i class="bi bi-chevron-down me-1"></i>Mở 4 thẻ KPI
         </button>
-        <button type="button" class="btn btn-xs btn-outline-dark bg-white py-0 px-2 fw-bold" style="font-size:0.7rem;" onclick="window.kv2ToggleCompactTopStrips(true)" title="Thu gọn cả 2 thanh Việc Đỏ Ca &amp; Điều Hành thành 1 dòng mảnh 28px để bảng bên dưới rộng tối đa">
-          <i class="bi bi-arrows-collapse me-1"></i>Gọn đầu trang
+        <button type="button" class="btn btn-xs btn-dark text-white py-0 px-2 fw-bold shadow-sm" style="font-size:0.7rem;" onclick="window.kv2ToggleCompactTopStrips(true)" title="Thu gọn cả 2 thanh Việc Đỏ Ca &amp; Điều Hành thành 1 dòng mảnh 28px để bảng bên dưới rộng tối đa">
+          <i class="bi bi-chevron-up me-1"></i>Gọn đầu trang
         </button>
       </div>
     </div>
@@ -2926,8 +2928,8 @@
           <button type="button" class="btn btn-xs btn-outline-secondary py-0 px-2 fw-semibold" style="font-size:0.7rem;" id="btnToggleAdminCc" onclick="toggleAdminControlCenter(true)">
             <i class="bi bi-chevron-up me-1"></i>Thu gọn 1 dòng
           </button>
-          <button type="button" class="btn btn-xs btn-outline-dark bg-white py-0 px-2 fw-bold" style="font-size:0.7rem;" onclick="window.kv2ToggleCompactTopStrips(true)" title="Thu gọn cả 2 thanh Việc Đỏ Ca &amp; Điều Hành thành 1 dòng mảnh 28px">
-            <i class="bi bi-arrows-collapse me-1"></i>Gọn đầu trang
+          <button type="button" class="btn btn-xs btn-dark text-white py-0 px-2 fw-bold shadow-sm" style="font-size:0.7rem;" onclick="window.kv2ToggleCompactTopStrips(true)" title="Thu gọn cả 2 thanh Việc Đỏ Ca &amp; Điều Hành thành 1 dòng mảnh 28px">
+            <i class="bi bi-chevron-up me-1"></i>Gọn đầu trang
           </button>
         </div>
       </div>
@@ -5617,16 +5619,16 @@
           </div>
           <div class="d-flex align-items-center gap-1 gap-sm-2 flex-shrink-0 flex-wrap justify-content-end">
             <button type="button" class="btn btn-sm btn-outline-primary bg-white fw-bold py-1 px-2 shadow-sm text-nowrap" style="font-size:11.5px;" onclick="moModalPreviewOffTuanSau()" title="Xem trước lịch OFF tuần sau theo nhóm">
-              <i class="bi bi-calendar2-range-fill me-1"></i><span class="d-none d-lg-inline">Preview Tuần Sau</span><span class="d-lg-none">Preview</span>
+              <i class="bi bi-calendar2-range-fill me-1"></i><span class="d-none d-md-inline">Preview Tuần Sau</span><span class="d-md-none">Preview</span>
             </button>
             <button type="button" class="btn btn-sm btn-outline-success bg-white fw-bold py-1 px-2 shadow-sm text-nowrap" style="font-size:11.5px;" onclick="window.moModalLogFullVaChuaDienTuan('FULL')" title="Xem Log đăng ký làm FULL &amp; Rider chưa điền lịch tuần">
-              <i class="bi bi-journal-check me-1"></i><span class="d-none d-lg-inline">Log FULL &amp; Chưa điền</span><span class="d-lg-none">FULL</span>
+              <i class="bi bi-journal-check me-1"></i><span class="d-none d-md-inline">Log FULL &amp; Chưa điền</span><span class="d-md-none">FULL</span>
             </button>
             <button type="button" class="btn btn-sm btn-outline-info text-dark bg-white fw-bold py-1 px-2 shadow-sm text-nowrap" style="font-size:11.5px;" onclick="window.moModalTongQuanOffTuanCacNhomStaff()" title="Xem tổng quan lịch OFF tuần theo từng Nhóm">
-              <i class="bi bi-people-fill text-success me-1"></i><span class="d-none d-xl-inline">OFF Nhóm</span>
+              <i class="bi bi-people-fill text-success me-1"></i><span class="d-none d-md-inline">OFF Nhóm</span><span class="d-md-none">Nhóm</span>
             </button>
             <button type="button" class="btn btn-sm btn-outline-dark bg-white fw-bold py-1 px-2 shadow-sm text-nowrap" style="font-size:11.5px;" onclick="moModalLogDuyetPhep()">
-              <i class="bi bi-clock-history text-primary me-1"></i><span class="d-none d-xl-inline">Log duyệt phép</span><span class="d-xl-none">Log</span>
+              <i class="bi bi-clock-history text-primary me-1"></i><span class="d-none d-lg-inline">Log duyệt phép</span><span class="d-lg-none">Log</span>
             </button>
             <button type="button" class="btn btn-sm btn-dark fw-bold py-1 px-2 shadow-sm text-nowrap" style="font-size:11.5px;" onclick="moModalTongHopDonXinPhep()">
               <i class="bi bi-folder2-open text-warning me-1"></i><span class="d-none d-md-inline">Tổng hợp đơn</span><span class="d-md-none">Tổng</span>
@@ -5740,6 +5742,24 @@
             <button type="button" class="kv2-help-btn" onclick="moModalHuongDanFTE('BACKUP')" title="Hướng dẫn nhanh mục Xếp Backup Deli / Pick">?</button>
           </div>
           <button type="button" class="btn-close btn-close-white m-0" data-bs-dismiss="modal"></button>
+        </div>
+        <!-- BỘ LỌC NGÀY XẾP BACKUP DELI / PICK (ĐỔI NHANH HÔM QUA • HÔM NAY • NGÀY MAI HOẶC CHỌN BẤT KỲ NGÀY NÀO) -->
+        <div id="barLocNgayXepBackupModal" class="px-2 px-md-3 py-2 bg-white border-bottom d-flex flex-wrap align-items-center justify-content-between gap-2 shadow-sm" style="font-size:12px;">
+          <div class="d-flex flex-wrap align-items-center gap-1">
+            <span class="fw-bold text-dark me-1"><i class="bi bi-calendar-event-fill text-success me-1"></i>Ngày xếp BK:</span>
+            <button type="button" class="btn btn-xs btn-outline-secondary fw-bold py-1 px-2" onclick="window.buocNgayTrongModalXepBackup && window.buocNgayTrongModalXepBackup(-1)" title="Lùi 1 ngày"><i class="bi bi-chevron-left"></i></button>
+            <div class="btn-group btn-group-sm">
+              <button type="button" id="btnBkDateYesterday" class="btn btn-outline-secondary fw-bold py-0 px-2" style="font-size:11.5px;" onclick="window.chonNhanhNgayXepBackup && window.chonNhanhNgayXepBackup('YESTERDAY')">Hôm qua</button>
+              <button type="button" id="btnBkDateToday" class="btn btn-success fw-bold py-0 px-2" style="font-size:11.5px;" onclick="window.chonNhanhNgayXepBackup && window.chonNhanhNgayXepBackup('TODAY')">Hôm nay</button>
+              <button type="button" id="btnBkDateTomorrow" class="btn btn-outline-primary fw-bold py-0 px-2" style="font-size:11.5px;" onclick="window.chonNhanhNgayXepBackup && window.chonNhanhNgayXepBackup('TOMORROW')">Ngày mai</button>
+            </div>
+            <select id="selNgayXepBackupModal" class="form-select form-select-sm fw-bold bg-light" style="width:auto; min-width:145px; font-size:11.5px; cursor:pointer;" onchange="window.chonNgayTrongModalXepBackup && window.chonNgayTrongModalXepBackup(this.value)" title="Chọn nhanh ngày trong lịch tháng"></select>
+            <input type="date" id="inpNgayXepBackupModal" class="form-control form-control-sm fw-bold" style="width:136px; font-size:11.5px;" onchange="window.chonNgayTrongModalXepBackup && window.chonNgayTrongModalXepBackup(this.value)" title="Hoặc chọn bất kỳ ngày nào để tra lịch sử / xếp trước BK">
+            <button type="button" class="btn btn-xs btn-outline-secondary fw-bold py-1 px-2" onclick="window.buocNgayTrongModalXepBackup && window.buocNgayTrongModalXepBackup(1)" title="Tiến 1 ngày"><i class="bi bi-chevron-right"></i></button>
+          </div>
+          <div class="d-flex align-items-center gap-2">
+            <span id="badgeTrangThaiNgayXepBk" class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1" style="font-size:11px;">📌 Hôm nay</span>
+          </div>
         </div>
         <div class="modal-body p-2">
           <!-- Ẩn mặc định hộp vàng cũ (chỉ dùng thanh Dock gọn ở đáy modal khi tắt Lưu liền hoặc đang chọn dở tuyến) -->
@@ -6472,7 +6492,7 @@
   <script src="/js/profile_rider.js?v=20261226f"></script>
   <script src="/js/kv2-smart-ops.js?v=20261230a"></script>
   <script src="/js/rider-off-hub.js?v=20261228a"></script>
-  <script src="/js/kv2-onboarding.js?v=20261229h"></script>
+  <script src="/js/kv2-onboarding.js?v=20261230b"></script>
 
 
   <script>
@@ -6706,8 +6726,8 @@
     try { window.kv2SyncThemeUi(); } catch (e) {}
 
     const KV2_STAFF_BUNDLES = [
-      { url: '/js/duyet-off.js?v=20261229b', check: () => typeof window.moBangDuyetOff === 'function' && !window.moBangDuyetOff._isKv2LazyStub },
-      { url: '/js/xep-backup.js?v=20261229c', check: () => typeof window.moXepBackupDeliHomNayNgay === 'function' && !window.moXepBackupDeliHomNayNgay._isKv2LazyStub },
+      { url: '/js/duyet-off.js?v=20261230b', check: () => typeof window.moBangDuyetOff === 'function' && !window.moBangDuyetOff._isKv2LazyStub },
+      { url: '/js/xep-backup.js?v=20261230b', check: () => typeof window.moXepBackupDeliHomNayNgay === 'function' && !window.moXepBackupDeliHomNayNgay._isKv2LazyStub },
       { url: '/js/lich-thang.js?v=20261228a', check: () => typeof window.renderMaTranOff === 'function' && !window.renderMaTranOff._isKv2LazyStub },
       { url: '/js/performance_rider.js?v=20261230a', check: () => typeof window.loadPerformanceData === 'function' },
       { url: '/js/tv-dashboard.js?v=20261221o', check: () => typeof window.moCheDoManHinhTvKv2 === 'function' },
@@ -9082,8 +9102,9 @@ let currentModalAllOrders = [];
 // Đăng ký Service Worker để biến Web thành App
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('/sw.js?v=6').then(() => {
+        navigator.serviceWorker.register('/sw.js?v=7').then((reg) => {
           console.log('App KV2 đã sẵn sàng tải về!');
+          try { reg.update(); } catch (e) {}
         }).catch(() => {});
       });
     }

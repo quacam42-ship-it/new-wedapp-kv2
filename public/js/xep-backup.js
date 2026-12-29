@@ -1,24 +1,207 @@
 // ================= MODULE XẾP BACKUP DELI / PICK (STAFF LAZY-LOAD) =================
-window.moXepBackupDeliHomNayNgay = async function() {
+window._kv2ActiveBkDate = window._kv2ActiveBkDate || '';
+
+function chuanHoaDdmmTuChuoiNgayBk(rawVal) {
+  const s = String(rawVal || '').trim();
+  if (!s) return '';
+  let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  if (m) return `${String(parseInt(m[3], 10)).padStart(2, '0')}/${String(parseInt(m[2], 10)).padStart(2, '0')}`;
+  m = s.match(/^(\d{1,2})[\/\-](\d{1,2})(?:[\/\-](\d{2,4}))?$/);
+  if (m) return `${String(parseInt(m[1], 10)).padStart(2, '0')}/${String(parseInt(m[2], 10)).padStart(2, '0')}`;
+  return s;
+}
+
+function ddmmSangIsoBk(ddmm) {
+  const norm = chuanHoaDdmmTuChuoiNgayBk(ddmm);
+  const m = norm.match(/^(\d{2})\/(\d{2})$/);
+  if (!m) return '';
+  const dInt = parseInt(m[1], 10);
+  const mInt = parseInt(m[2], 10);
+  const nowVN = (typeof layNgayHomNayVNClient === 'function') ? layNgayHomNayVNClient() : new Date();
+  let yr = nowVN.getFullYear();
+  if (nowVN.getMonth() === 11 && mInt === 1) yr += 1;
+  else if (nowVN.getMonth() === 0 && mInt === 12) yr -= 1;
+  return `${yr}-${String(mInt).padStart(2, '0')}-${String(dInt).padStart(2, '0')}`;
+}
+
+function layLichRiderTheoNgayBk(rd, ngayDdmm) {
+  if (!rd || !rd.dailySchedule) return '';
+  if (typeof layGiaTriLichSheetTheoDDMM === 'function') {
+    return layGiaTriLichSheetTheoDDMM(rd, ngayDdmm).toLowerCase();
+  }
+  const exact = rd.dailySchedule[ngayDdmm];
+  if (exact !== undefined) return String(exact || '').toLowerCase().trim();
+  const shortKey = chuanHoaDdmmTuChuoiNgayBk(ngayDdmm);
+  const hitKey = Object.keys(rd.dailySchedule).find(k => String(k).startsWith(shortKey));
+  return hitKey ? String(rd.dailySchedule[hitKey] || '').toLowerCase().trim() : '';
+}
+
+window.layNgayXepBackupHienTai = function() {
+  const active = chuanHoaDdmmTuChuoiNgayBk(window._kv2ActiveBkDate);
+  if (active) return active;
+  const fromSelect = chuanHoaDdmmTuChuoiNgayBk(document.getElementById('selectNgayTongQuanOff')?.value || '');
+  if (fromSelect) return fromSelect;
+  return (typeof layNgayHomNayVNDDMM === 'function') ? layNgayHomNayVNDDMM().ddmm : '';
+};
+
+function tinhLaiDanhSachBackupChoNgay(ngayChon) {
+  const rdList = (typeof ridersData !== 'undefined' && Array.isArray(ridersData)) ? ridersData : (window.ridersData || []);
+  const targetDdmm = chuanHoaDdmmTuChuoiNgayBk(ngayChon);
+  window.dataBackupPickCot1 = [];
+  window.dataBackupPickCot2 = [];
+  window.dataBackupDeliCot1 = [];
+  window.dataBackupDeliCot2 = [];
+
+  rdList.forEach(rd => {
+    const isBK = (typeof laRiderBackupBatKy === 'function') ? laRiderBackupBatKy(rd) : false;
+    const isPick = (rd.tuyenPick && rd.tuyenPick.trim() !== '') ||
+                   (rd.quanPick && rd.quanPick.trim() !== '') ||
+                   (rd.quanDeli || '').toLowerCase().includes('pick') ||
+                   (rd.ca || '').toLowerCase().includes('pick');
+    const isDeli = (rd.quanDeli && rd.quanDeli.trim() !== '' && !rd.quanDeli.toLowerCase().includes('pick')) ||
+                   (rd.phuongDeli && rd.phuongDeli.trim() !== '') ||
+                   (!isPick);
+    const sched = layLichRiderTheoNgayBk(rd, targetDdmm);
+    if (!sched.includes('off')) return;
+    const isCot2 = String(rd.ca || '').includes('2');
+    if (isPick && !isBK) {
+      if (isCot2) window.dataBackupPickCot2.push(rd);
+      else window.dataBackupPickCot1.push(rd);
+    }
+    if (isDeli && !isBK && !sched.includes('pick')) {
+      if (isCot2) window.dataBackupDeliCot2.push(rd);
+      else window.dataBackupDeliCot1.push(rd);
+    }
+  });
+
+  const isPickMode = window.loaiBackupHienTai === 'PICK';
+  const c1El = document.getElementById('countBackupCot1');
+  const c2El = document.getElementById('countBackupCot2');
+  if (c1El) c1El.innerText = String(isPickMode ? window.dataBackupPickCot1.length : window.dataBackupDeliCot1.length);
+  if (c2El) c2El.innerText = String(isPickMode ? window.dataBackupPickCot2.length : window.dataBackupDeliCot2.length);
+}
+
+window.dongBoThanhChonNgayModalBackup = function() {
+  const curDdmm = window.layNgayXepBackupHienTai();
+  const todayObj = (typeof layNgayHomNayVNClient === 'function') ? layNgayHomNayVNClient() : new Date();
+  const fmtDdmm = (dt) => `${String(dt.getDate()).padStart(2, '0')}/${String(dt.getMonth() + 1).padStart(2, '0')}`;
+  const todayDdmm = fmtDdmm(todayObj);
+  const yestObj = new Date(todayObj.getFullYear(), todayObj.getMonth(), todayObj.getDate() - 1);
+  const tomObj = new Date(todayObj.getFullYear(), todayObj.getMonth(), todayObj.getDate() + 1);
+  const yestDdmm = fmtDdmm(yestObj);
+  const tomDdmm = fmtDdmm(tomObj);
+
+  const sel = document.getElementById('selNgayXepBackupModal');
+  if (sel) {
+    const hdrs = (typeof dateHeadersGlobal !== 'undefined' && Array.isArray(dateHeadersGlobal)) ? dateHeadersGlobal : (window.dateHeadersGlobal || []);
+    const seen = new Set();
+    let optsHtml = '';
+    hdrs.forEach(dh => {
+      const dKey = chuanHoaDdmmTuChuoiNgayBk(dh.date);
+      if (!dKey || seen.has(dKey)) return;
+      seen.add(dKey);
+      const star = dKey === todayDdmm ? ' ★ Hôm nay' : '';
+      const thuTxt = dh.thu ? `${dh.thu} ` : '';
+      optsHtml += `<option value="${dKey}">${thuTxt}(${dKey})${star}</option>`;
+    });
+    if (curDdmm && !seen.has(curDdmm)) {
+      optsHtml = `<option value="${curDdmm}">Ngày (${curDdmm})</option>` + optsHtml;
+    }
+    if (optsHtml) sel.innerHTML = optsHtml;
+    if (curDdmm) sel.value = curDdmm;
+  }
+
+  const inp = document.getElementById('inpNgayXepBackupModal');
+  if (inp) {
+    const iso = ddmmSangIsoBk(curDdmm);
+    if (iso) inp.value = iso;
+  }
+
+  const setBtn = (id, active, activeCls, idleCls) => {
+    const b = document.getElementById(id);
+    if (b) b.className = `btn fw-bold py-0 px-2 ${active ? activeCls : idleCls}`;
+  };
+  setBtn('btnBkDateYesterday', curDdmm === yestDdmm, 'btn-secondary text-white', 'btn-outline-secondary');
+  setBtn('btnBkDateToday', curDdmm === todayDdmm, 'btn-success text-white', 'btn-outline-success');
+  setBtn('btnBkDateTomorrow', curDdmm === tomDdmm, 'btn-primary text-white', 'btn-outline-primary');
+
+  const badge = document.getElementById('badgeTrangThaiNgayXepBk');
+  if (badge) {
+    const curIso = ddmmSangIsoBk(curDdmm);
+    const todayIso = ddmmSangIsoBk(todayDdmm);
+    if (!curDdmm || curDdmm === todayDdmm) {
+      badge.className = 'badge bg-success-subtle text-success border border-success-subtle px-2 py-1';
+      badge.innerHTML = `📌 Hôm nay (${todayDdmm})`;
+    } else if (curIso && todayIso && curIso < todayIso) {
+      badge.className = 'badge bg-warning-subtle text-dark border border-warning px-2 py-1';
+      badge.innerHTML = `⏪ Đang xem ngày cũ (${curDdmm}) • Đối soát Sheet BK`;
+    } else {
+      badge.className = 'badge bg-primary-subtle text-primary border border-primary-subtle px-2 py-1';
+      badge.innerHTML = `⏩ Đang xếp trước ngày (${curDdmm})`;
+    }
+  }
+};
+
+window.chonNgayTrongModalXepBackup = async function(rawVal) {
+  const targetDdmm = chuanHoaDdmmTuChuoiNgayBk(rawVal);
+  if (!targetDdmm) return;
+  const oldDdmm = window.layNgayXepBackupHienTai();
+  if (targetDdmm === oldDdmm) return;
+
+  // Lưu ngầm nháp giỏ gán của ngày cũ trước khi nhảy sang ngày mới
+  luuSessionGioGanNgam();
+  window._kv2ActiveBkDate = targetDdmm;
+
+  // Nếu ngày mới nằm trong selectNgayTongQuanOff thì đồng bộ luôn cho khớp giao diện nền
+  const selNgay = document.getElementById('selectNgayTongQuanOff');
+  if (selNgay) {
+    const hitOpt = Array.from(selNgay.options).find(o => chuanHoaDdmmTuChuoiNgayBk(o.value) === targetDdmm);
+    if (hitOpt) {
+      selNgay.value = hitOpt.value;
+      if (typeof capNhatTongQuanOffTheoQuan === 'function') {
+        capNhatTongQuanOffTheoQuan(hitOpt.value, hitOpt.getAttribute('data-thu') || '');
+      }
+    }
+  }
+  await moModalBackup(window.loaiBackupHienTai || 'DELI', targetDdmm);
+};
+
+window.chonNhanhNgayXepBackup = async function(preset) {
+  const nowVN = (typeof layNgayHomNayVNClient === 'function') ? layNgayHomNayVNClient() : new Date();
+  const offset = preset === 'YESTERDAY' ? -1 : (preset === 'TOMORROW' ? 1 : 0);
+  const dt = new Date(nowVN.getFullYear(), nowVN.getMonth(), nowVN.getDate() + offset);
+  const ddmm = `${String(dt.getDate()).padStart(2, '0')}/${String(dt.getMonth() + 1).padStart(2, '0')}`;
+  await window.chonNgayTrongModalXepBackup(ddmm);
+};
+
+window.buocNgayTrongModalXepBackup = async function(deltaDays) {
+  const curIso = ddmmSangIsoBk(window.layNgayXepBackupHienTai());
+  const base = curIso ? new Date(`${curIso}T12:00:00`) : ((typeof layNgayHomNayVNClient === 'function') ? layNgayHomNayVNClient() : new Date());
+  const next = new Date(base.getFullYear(), base.getMonth(), base.getDate() + Number(deltaDays || 0));
+  const ddmm = `${String(next.getDate()).padStart(2, '0')}/${String(next.getMonth() + 1).padStart(2, '0')}`;
+  await window.chonNgayTrongModalXepBackup(ddmm);
+};
+
+window.moXepBackupDeliHomNayNgay = async function(dateOverride = '') {
   try {
     if ((!window.ridersData || window.ridersData.length === 0 || !window.dateHeadersGlobal || window.dateHeadersGlobal.length === 0) && typeof loadRiderData === 'function') {
       await loadRiderData();
     }
-    const selTuan = document.getElementById('selectTuanOff');
     const selNgay = document.getElementById('selectNgayTongQuanOff');
     if (typeof taoDropdownTuanOff === 'function' && (!selNgay || selNgay.options.length === 0) && Array.isArray(dateHeadersGlobal) && dateHeadersGlobal.length > 0) {
       taoDropdownTuanOff(dateHeadersGlobal);
     }
+    const targetDdmm = chuanHoaDdmmTuChuoiNgayBk(dateOverride) || layNgayHomNayVNDDMM().ddmm;
+    window._kv2ActiveBkDate = targetDdmm;
     if (selNgay && selNgay.options.length > 0) {
-      const todayDdmm = layNgayHomNayVNDDMM().ddmm;
-      const hitOpt = Array.from(selNgay.options).find(o => String(o.value || '').startsWith(todayDdmm));
+      const hitOpt = Array.from(selNgay.options).find(o => chuanHoaDdmmTuChuoiNgayBk(o.value) === targetDdmm);
       if (hitOpt) {
         selNgay.value = hitOpt.value;
         const thu = hitOpt.getAttribute('data-thu') || '';
         capNhatTongQuanOffTheoQuan(hitOpt.value, thu);
       }
     }
-    await moModalBackup('DELI');
+    await moModalBackup('DELI', targetDdmm);
   } catch (e) {
     console.error('Lỗi mở bảng Xếp Backup Deli hôm nay:', e);
     alert('Không thể mở bảng Xếp Backup Deli lúc này, vui lòng thử lại!');
@@ -57,10 +240,11 @@ window.isIsolationMode = false;
 window.loaiBackupHienTai = 'DELI'; 
 window.danhSachTuyenDaGanGlobal = [];
 
-// ================= HÀM LƯU / PHỤC HỒI SESSION GIỎ GÁN NGẦM =================
+// ================= HÀM LƯU / PHỤC HỒI SESSION GIỎ GÁN NGẦM (TÁCH RIÊNG THEO TỪNG NGÀY) =================
 function luuSessionGioGanNgam() {
   if (!window.loaiBackupHienTai) return;
-  const sessionKey = `KV2_DRAFT_BACKUP_${window.loaiBackupHienTai}`;
+  const ngayKey = window.layNgayXepBackupHienTai() || 'TODAY';
+  const sessionKey = `KV2_DRAFT_BACKUP_${window.loaiBackupHienTai}_${ngayKey}`;
   if (Object.keys(window.cartGhepTuyen).length > 0 || window.pendingLeftRoutes.length > 0) {
     sessionStorage.setItem(sessionKey, JSON.stringify({
       cart: window.cartGhepTuyen,
@@ -71,8 +255,9 @@ function luuSessionGioGanNgam() {
   }
 }
 
-function phucHoiSessionGioGanNgam(loaiBackup) {
-  const sessionKey = `KV2_DRAFT_BACKUP_${loaiBackup}`;
+function phucHoiSessionGioGanNgam(loaiBackup, ngayKeyOverride = '') {
+  const ngayKey = chuanHoaDdmmTuChuoiNgayBk(ngayKeyOverride) || window.layNgayXepBackupHienTai() || 'TODAY';
+  const sessionKey = `KV2_DRAFT_BACKUP_${loaiBackup}_${ngayKey}`;
   const saved = sessionStorage.getItem(sessionKey);
   if (saved) {
     try {
@@ -111,15 +296,21 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 });
 
-// ================= HÀM MỞ MODAL XẾP BACKUP (BẢNG TO & GIỎ HÀNG) =================
-async function moModalBackup(loaiBackup) {
+// ================= HÀM MỞ MODAL XẾP BACKUP (BẢNG TO & GIỎ HÀNG — CÓ BỘ LỌC NGÀY TRỰC TIẾP) =================
+async function moModalBackup(loaiBackup, dateOverride = '') {
   const header = document.getElementById('modalHeaderBackup');
   const title = document.getElementById('titleModalBackup');
   const vungGhep = document.getElementById('vungGhepCapBackup');
-  const ngayXem = document.getElementById('selectNgayTongQuanOff')?.value || '';
-  
+  const targetDdmm = chuanHoaDdmmTuChuoiNgayBk(dateOverride)
+    || chuanHoaDdmmTuChuoiNgayBk(document.getElementById('selectNgayTongQuanOff')?.value || '')
+    || window.layNgayXepBackupHienTai();
+  window._kv2ActiveBkDate = targetDdmm;
+  const ngayXem = targetDdmm;
+
   window.loaiBackupHienTai = loaiBackup;
-  phucHoiSessionGioGanNgam(loaiBackup);
+  tinhLaiDanhSachBackupChoNgay(ngayXem);
+  window.dongBoThanhChonNgayModalBackup();
+  phucHoiSessionGioGanNgam(loaiBackup, ngayXem);
   if (typeof window.kiemTraHuongDanMucFte === 'function') {
     setTimeout(() => window.kiemTraHuongDanMucFte('xepBackup', false), 350);
   }
@@ -179,15 +370,16 @@ async function moModalBackup(loaiBackup) {
 
   if (loaiBackup === 'PICK') {
     header.className = "modal-header py-2 bg-warning text-dark";
-    title.innerHTML = `<i class="bi bi-box-seam me-1"></i>XẾP BACKUP PICK (GHÉP TUYẾN)`;
+    title.innerHTML = `<i class="bi bi-box-seam me-1"></i>XẾP BACKUP PICK — NGÀY ${escapeHtmlOffTip(ngayXem)}`;
     renderNoiDungCaAccordion('vungBangCot1', window.dataBackupPickCot1 || [], loaiBackup, 'COT1');
     renderNoiDungCaAccordion('vungBangCot2', window.dataBackupPickCot2 || [], loaiBackup, 'COT2');
   } else {
     header.className = "modal-header py-2 bg-success text-white";
-    title.innerHTML = `<i class="bi bi-motorcycle me-1"></i>XẾP BACKUP DELI (GHÉP TUYẾN)`;
+    title.innerHTML = `<i class="bi bi-motorcycle me-1"></i>XẾP BACKUP DELI — NGÀY ${escapeHtmlOffTip(ngayXem)}`;
     renderNoiDungCaAccordion('vungBangCot1', window.dataBackupDeliCot1 || [], loaiBackup, 'COT1');
     renderNoiDungCaAccordion('vungBangCot2', window.dataBackupDeliCot2 || [], loaiBackup, 'COT2');
   }
+  window.dongBoThanhChonNgayModalBackup();
 
   capNhatGiaoDienGhepCap();
 
@@ -225,7 +417,7 @@ window.timDanhSachNguoiDangGanhTuyen = function(routeId) {
 function renderNoiDungCaAccordion(containerId, listOff, loaiBackup, caFilter) {
   const container = document.getElementById(containerId);
   if (!container) return;
-  const ngayXem = document.getElementById('selectNgayTongQuanOff')?.value || '';
+  const ngayXem = window.layNgayXepBackupHienTai();
 
   const listDiLamDeli = ridersData.filter(rd => {
     const isBK = laRiderBackupBatKy(rd);
@@ -239,7 +431,7 @@ function renderNoiDungCaAccordion(containerId, listOff, loaiBackup, caFilter) {
                    (rd.phuongDeli && rd.phuongDeli.trim() !== '') || 
                    (!isPick);
     const isCa = (rd.ca || '').includes(caFilter === 'COT1' ? '1' : '2');
-    const sched = (rd.dailySchedule && rd.dailySchedule[ngayXem]) ? rd.dailySchedule[ngayXem].toLowerCase() : '';
+    const sched = layLichRiderTheoNgayBk(rd, ngayXem);
     return !isBK && isDeli && isCa && !sched.includes('off');
   });
 
@@ -443,7 +635,7 @@ function renderNoiDungCaAccordion(containerId, listOff, loaiBackup, caFilter) {
         rd: r,
         normQuan: chuanHoaQuanFilterBk(r.quanDeli),
         wardTokens: tachTokenPhuongDeliChuan(r.phuongDeli),
-        isOff: String(r.dailySchedule?.[ngayXem] || '').toLowerCase().includes('off')
+        isOff: layLichRiderTheoNgayBk(r, ngayXem).includes('off')
       }))
     : [];
 
@@ -717,7 +909,7 @@ function renderNoiDungCaAccordion(containerId, listOff, loaiBackup, caFilter) {
     const isBK = laRiderBackupBatKy(rd);
 
     const isCa = rd.ca.includes(caFilter === 'COT1' ? '1' : '2');
-    const sched = (rd.dailySchedule && rd.dailySchedule[ngayXem]) ? rd.dailySchedule[ngayXem].toLowerCase() : '';
+    const sched = layLichRiderTheoNgayBk(rd, ngayXem);
     if (!isCa || sched.includes('off')) return false;
     if (loaiBackup === 'DELI' && !isBK) return false; 
     return true; 
@@ -1552,7 +1744,7 @@ window.capNhatGoiYBackupThongMinh = function(caFilter) {
 };
 
 window.tuDongGoiYBackupThongMinh = function(caFilter) {
-  const ngayXem = document.getElementById('selectNgayTongQuanOff')?.value || '';
+  const ngayXem = window.layNgayXepBackupHienTai();
   const listOffCa = caFilter === 'COT1' ? (window.dataBackupDeliCot1 || []) : (window.dataBackupDeliCot2 || []);
   const unassignedOff = listOffCa.filter(rd => {
     const isInSheet = (window.danhSachTuyenDaGanGlobal || []).includes(String(rd.id));
@@ -1567,7 +1759,7 @@ window.tuDongGoiYBackupThongMinh = function(caFilter) {
   const availableBks = (ridersData || []).filter(rd => {
     if (!laRiderBackupBatKy(rd)) return false;
     if (!rd.ca.includes(caFilter === 'COT1' ? '1' : '2')) return false;
-    const sched = (rd.dailySchedule && rd.dailySchedule[ngayXem]) ? rd.dailySchedule[ngayXem].toLowerCase() : '';
+    const sched = layLichRiderTheoNgayBk(rd, ngayXem);
     if (sched.includes('off')) return false;
     const cartObj = window.cartGhepTuyen[rd.id];
     const lsObj = (window.lichSuGanGlobal || []).find(l => String(l.idBk) === String(rd.id));
@@ -1933,7 +2125,7 @@ window.exitIsolationMode = async function(e) {
   if (e) e.stopPropagation();
   
   let nguoiThaoTac = typeof layTenNguoiThaoTac === 'function' ? layTenNguoiThaoTac() : 'FTE / Admin';
-  const ngayXem = document.getElementById('selectNgayTongQuanOff')?.value || '';
+  const ngayXem = window.layNgayXepBackupHienTai();
   const bkIdsToDelete = [];
   const backupMatchesHuy = [];
 
@@ -2023,7 +2215,7 @@ window.luuNhanhMotLuotGhepBk = async function(bkId, bkName, routesList) {
   if (typeof window.kiemTraQuyenSua === 'function' && !window.kiemTraQuyenSua('lichOff')) return;
   if (!bkId || !Array.isArray(routesList) || routesList.length === 0) return;
 
-  const ngayXem = document.getElementById('selectNgayTongQuanOff')?.value || '';
+  const ngayXem = window.layNgayXepBackupHienTai();
   const nguoiThaoTac = typeof layTenNguoiThaoTac === 'function' ? layTenNguoiThaoTac() : 'FTE / Admin';
   const backupMatches = routesList.map(rt => ({
     ngay: ngayXem,
@@ -2088,7 +2280,7 @@ window.goNhanhBkDaLuuTrenTuyen = async function(bkId, bkName) {
     : confirm(`Gỡ lượt xếp Backup của ${bkName} (${bkId})?`);
   if (!ok) return;
 
-  const ngayXem = document.getElementById('selectNgayTongQuanOff')?.value || '';
+  const ngayXem = window.layNgayXepBackupHienTai();
   const nguoiThaoTac = typeof layTenNguoiThaoTac === 'function' ? layTenNguoiThaoTac() : 'FTE / Admin';
 
   // Xóa trong state hiện tại
@@ -2241,7 +2433,7 @@ if (typeof window.kiemTraQuyenSua === 'function' && !window.kiemTraQuyenSua('lic
     modalEl = document.getElementById('modalConfirmGhepBackup');
   }
 
-  const ngayXem = document.getElementById('selectNgayTongQuanOff')?.value || '';
+  const ngayXem = window.layNgayXepBackupHienTai();
   const loai = window.loaiBackupHienTai;
   let totalRoutes = 0;
 
@@ -2331,7 +2523,7 @@ if (typeof window.kiemTraQuyenSua === 'function' && !window.kiemTraQuyenSua('lic
     btnConfirm.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span> Đang lưu lên Sheet...';
   }
 
-  const ngayXem = document.getElementById('selectNgayTongQuanOff')?.value || '';
+  const ngayXem = window.layNgayXepBackupHienTai();
   const backupMatches = [];
   const nguoiThaoTac = typeof layTenNguoiThaoTac === 'function' ? layTenNguoiThaoTac() : 'FTE / Admin';
 
@@ -2584,7 +2776,8 @@ function layDanhSachDongTongHopBackup() {
 window.moModalTongHopBackupDaXep = async function() {
   const modalEl = damBaoModalTongHopBackupDaXep();
   const bodyEl = document.getElementById('bodyModalTongHopBangBk');
-  bootstrap.Modal.getOrCreateInstance(modalEl, { backdrop: false }).show();
+  if (typeof window.kv2ShowStackedModal === 'function') window.kv2ShowStackedModal(modalEl);
+  else bootstrap.Modal.getOrCreateInstance(modalEl, { backdrop: false }).show();
   if (bodyEl) {
     bodyEl.innerHTML = '<div class="text-center py-5 text-muted"><span class="spinner-border spinner-border-sm text-primary me-2"></span>Đang tổng hợp tuyến Backup &amp; tra cứu Hub trả hàng...</div>';
   }
@@ -2604,7 +2797,7 @@ window.renderBangTongHopBackupDaXep = function() {
   const footerEl = document.getElementById('footerModalTongHopBangBk');
   if (!bodyEl) return;
 
-  const ngayXem = document.getElementById('selectNgayTongQuanOff')?.value || layNgayHomNayVNDDMM().ddmm;
+  const ngayXem = window.layNgayXepBackupHienTai();
   const loai = window.loaiBackupHienTai || 'DELI';
   const fKey = window._kv2BangTongHopBkFilter || 'ALL';
   const kw = (document.getElementById('txtSearchTongHopBk')?.value || '').trim().toLowerCase();
@@ -2710,7 +2903,7 @@ window.renderBangTongHopBackupDaXep = function() {
 window.copyBangTongHopBackupZalo = function() {
   const rows = window._kv2LastFilteredSummaryBkRows || [];
   if (rows.length === 0) return kv2Notify('Không có dữ liệu để sao chép!', 'warning');
-  const ngayXem = document.getElementById('selectNgayTongQuanOff')?.value || layNgayHomNayVNDDMM().ddmm;
+  const ngayXem = window.layNgayXepBackupHienTai();
   const loai = window.loaiBackupHienTai || 'DELI';
   const lines = [`📋 TỔNG HỢP XẾP BACKUP ${loai} — NGÀY ${ngayXem} (${rows.length} tuyến):`];
   rows.forEach((r, idx) => {
