@@ -6370,6 +6370,117 @@ app.get('/api/thong-tin-chung-rider', requireAuth, async (req, res) => {
   }
 });
 
+// API CHO FTE / ADMIN CHỈNH SỬA TRỰC TIẾP TAB "QUY ĐỊNH & GIỜ GIẤC" TRÊN WEB VÀ LƯU THẲNG LÊN GOOGLE SHEET
+app.post('/api/thong-tin-chung/quy-dinh', requireStaff, async (req, res) => {
+  try {
+    const acc = req.authAccess || {};
+    const u = req.authUser || {};
+    const roleUpper = String(acc.role || u.role || '').toUpperCase();
+    const canEdit = roleUpper === 'SUPER_ADMIN'
+      || roleUpper === 'FTE'
+      || Boolean(acc.permissions?.thongTinRider?.edit);
+    if (!canEdit) {
+      return res.status(403).json({ success: false, message: '⛔ Tài khoản của bạn chưa được cấp quyền chỉnh sửa Quy Định & Giờ Giấc!' });
+    }
+
+    const cleanList = (arr) => (Array.isArray(arr) ? arr : [])
+      .map(v => String(v ?? '').replace(/\r\n/g, '\n').trim())
+      .filter(Boolean)
+      .slice(0, 50);
+
+    const cot1Items = cleanList(req.body?.cot1);
+    const cot2Items = cleanList(req.body?.cot2);
+    const chungItems = cleanList(req.body?.quyDinhChung);
+
+    if (cot1Items.length === 0 && cot2Items.length === 0 && chungItems.length === 0) {
+      return res.status(400).json({ success: false, message: 'Vui lòng nhập ít nhất 1 dòng nội dung trước khi lưu!' });
+    }
+
+    const SHEET_ID_THONG_TIN = '1tBjwEVJrbv4UNxdKH0wIEX5ar62gg3YQIVNWwE5ik54';
+    const TAB_QD = 'QUY ĐỊNH & GIỜ GIẤC';
+
+    // Đọc dòng 1 & số dòng đang có để xác định chính xác vị trí cột COT 1 / COT 2 / QUY ĐỊNH CHUNG (không đụng cột khác!)
+    const curRes = await sheets.spreadsheets.values.get({
+      spreadsheetId: SHEET_ID_THONG_TIN,
+      range: `'${TAB_QD}'!A1:F60`
+    });
+    const curRows = curRes.data.values || [];
+    const qdHeader = (curRows[0] || []).map(h => String(h || '').trim().toUpperCase());
+    const colCot1 = qdHeader.findIndex(h => h.includes('COT 1') || h === 'COT1');
+    const colCot2 = qdHeader.findIndex(h => h.includes('COT 2') || h === 'COT2');
+    const colChung = qdHeader.findIndex(h => h.includes('QUY ĐỊNH') || h.includes('QUY DINH') || h.includes('CHUNG'));
+    const idxC1 = colCot1 !== -1 ? colCot1 : 0;
+    const idxC2 = colCot2 !== -1 ? colCot2 : 1;
+    const idxCh = colChung !== -1 ? colChung : 3;
+
+    const colLetter = (idx) => String.fromCharCode(65 + idx);
+    const maxClearRows = Math.max(curRows.length, cot1Items.length + 1, cot2Items.length + 1, chungItems.length + 1, 30);
+    const dataRowCount = Math.min(Math.max(maxClearRows - 1, 20), 55);
+
+    const padColValues = (items) => {
+      const out = [];
+      for (let i = 0; i < dataRowCount; i++) {
+        out.push([i < items.length ? items[i] : '']);
+      }
+      return out;
+    };
+
+    const endRow = 1 + dataRowCount;
+    const updateData = [
+      { range: `'${TAB_QD}'!${colLetter(idxC1)}2:${colLetter(idxC1)}${endRow}`, values: padColValues(cot1Items) },
+      { range: `'${TAB_QD}'!${colLetter(idxC2)}2:${colLetter(idxC2)}${endRow}`, values: padColValues(cot2Items) },
+      { range: `'${TAB_QD}'!${colLetter(idxCh)}2:${colLetter(idxCh)}${endRow}`, values: padColValues(chungItems) }
+    ];
+
+    // Nếu Sheet chưa có dòng header dòng 1 thì khởi tạo luôn header chuẩn
+    if (!curRows[0] || curRows[0].every(c => !String(c || '').trim())) {
+      updateData.unshift(
+        { range: `'${TAB_QD}'!${colLetter(idxC1)}1`, values: [['COT 1']] },
+        { range: `'${TAB_QD}'!${colLetter(idxC2)}1`, values: [['COT 2']] },
+        { range: `'${TAB_QD}'!${colLetter(idxCh)}1`, values: [['QUY ĐỊNH CHUNG']] }
+      );
+    }
+
+    await sheets.spreadsheets.values.batchUpdate({
+      spreadsheetId: SHEET_ID_THONG_TIN,
+      resource: {
+        valueInputOption: 'RAW',
+        data: updateData
+      }
+    });
+
+    const quyDinhStruct = { cot1: cot1Items, cot2: cot2Items, quyDinhChung: chungItems };
+    const quyDinh = [
+      ...(cot1Items.length ? [{ tieuDe: 'CA COT 1 — GIỜ GIẤC & ĐIỂM DANH', noiDung: cot1Items.join('\n') }] : []),
+      ...(cot2Items.length ? [{ tieuDe: 'CA COT 2 — GIỜ GIẤC & ĐIỂM DANH', noiDung: cot2Items.join('\n') }] : []),
+      ...(chungItems.length ? [{ tieuDe: 'QUY ĐỊNH CHUNG KHU VỰC 2', noiDung: chungItems.join('\n') }] : [])
+    ];
+
+    // Cập nhật tức thì cache RAM để toàn bộ Rider & FTE thấy bản mới ngay lập tức!
+    if (cachedThongTinChungData) {
+      cachedThongTinChungData = { ...cachedThongTinChungData, quyDinh, quyDinhStruct };
+      cachedThongTinChungPack = buildJsonPack(cachedThongTinChungData);
+      lastThongTinChungFetchTime = Date.now();
+    } else {
+      cachedThongTinChungPack = null;
+      lastThongTinChungFetchTime = 0;
+    }
+
+    const updatedAt = new Date().toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' });
+    return res.json({
+      success: true,
+      message: `Đã lưu Quy Định & Giờ Giấc lên Google Sheet (${cot1Items.length} dòng COT1, ${cot2Items.length} dòng COT2, ${chungItems.length} quy định chung)!`,
+      quyDinhStruct,
+      quyDinh,
+      updatedBy: u.name || u.username || roleUpper,
+      updatedAt
+    });
+  } catch (error) {
+    console.error('Lỗi lưu sheet QUY ĐỊNH & GIỜ GIẤC:', error.message);
+    return res.status(500).json({ success: false, message: 'Lỗi ghi Google Sheet: ' + error.message });
+  }
+});
+
 // ================= HỆ THỐNG PHÂN QUYỀN VÀ TÀI KHOẢN (ACCOUNT WED APP KV2) =================
 
 // HẰNG SỐ ĐỌC TAB "data FTE" (CÙNG FILE DASHBOARD KV2)

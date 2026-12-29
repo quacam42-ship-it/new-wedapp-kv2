@@ -945,11 +945,11 @@
       tip: 'Khi tìm tuyến Backup hoặc kiểm tra quân số đột xuất, kết hợp ô tìm Phường (VD: "An Phú", "P.25") để lọc đúng khu vực trong 1 giây.'
     },
     lichOff: {
-      title: '📅 TAB RIÊNG: MA TRẬN LỊCH OFF (THỨ 2 → CHỦ NHẬT)',
-      summary: 'Hiển thị FULL màn hình toàn bộ Ma trận OFF tuần của 5 Quận × 2 Ca — các công cụ Duyệt đơn, Xếp Backup & Tổng quan ngày đều đã tách gọn thành từng mục riêng bên menu trái!',
+      title: '📅 LỊCH OFF, TỔNG QUAN NGÀY & BACKUP',
+      summary: 'Hiển thị đồng thời cả Tổng Quan Ngày OFF (5 Quận / Ca COT), 3 cửa mở nhanh Backup Pick / Backup Deli / OFF Đột Xuất VÀ Ma Trận Lịch OFF (T2 → CN) — các công cụ Duyệt đơn & Xếp Backup nằm gọn bên menu trái!',
       steps: [
-        '<b>Soi nhanh cả 7 ngày T2 → CN:</b> Chọn tuần ở góc phải trên bảng để xem số Rider OFF mỗi Quận/Ca & badge <i>ĐK FULL / Chưa điền tuần</i>.',
-        '<b>Mở Tổng Quan Ngày &amp; 3 thẻ Backup:</b> Bấm <b>📊 Tổng Quan Ngày &amp; BK</b> ở menu trái (hoặc nút chuyển nhanh góc trên phải).',
+        '<b>Xem nhanh trong ngày &amp; cả tuần cùng 1 màn hình:</b> Phía trên là Tổng quan theo Quận/Ca &amp; 3 nút Backup; ngay bên dưới là Ma trận OFF cả 7 ngày T2 → CN.',
+        '<b>Mở rộng tối đa Ma trận khi cần:</b> Bấm nút <b>▴ Gọn Tổng quan</b> ở thanh trên nếu muốn tạm thu gọn Khối Tổng quan để soi Ma trận full màn hình.',
         '<b>Thao tác Duyệt / Xếp BK / Preview:</b> Chọn thẳng mục cần làm trong nhóm <b>Lịch OFF &amp; Backup</b> bên trái mà không bị thanh nút dài choán chỗ.'
       ],
       tip: 'Cổng đăng ký tuần sau của Rider mở từ <b>Thứ 5 → 23:59 Thứ 7</b>. Bấm vào bất kỳ ô số màu đỏ nào trên Ma trận để xem danh sách tên Rider OFF ngày đó.'
@@ -965,14 +965,14 @@
       tip: 'Bấm nút <b>← Về Ma Trận Lịch OFF</b> ở góc trên phải bất cứ lúc nào để quay lại bảng tổng tuần.'
     },
     hangHoa: {
-      title: '📦 TAB RIÊNG: PENDING ATTEMPT — TỔNG QUAN & ĐIỂM NÓNG',
-      summary: 'Trang tổng quan tồn kho Pending Attempt với 2 thẻ Tổng/HV, 5 thẻ Quận và Biểu đồ tỷ trọng — các bảng Bàn giao HV, Chi tiết Phường & Inbound đã tách thành 4 tab riêng sạch sẽ bên menu trái!',
+      title: '📦 PENDING ATTEMPT — TỔNG QUAN, ĐƠN HV & CHI TIẾT PHƯỜNG',
+      summary: 'Theo dõi tồn kho Pending Attempt gọn trong 1 điểm vào duy nhất — bấm thẳng "Xem tất cả →" ở khung Bàn giao HV hoặc nút "📍 Chi tiết Quận/Phường" để mở full màn hình khi cần!',
       steps: [
-        '<b>Soi nhanh tồn kho theo 5 Quận:</b> Chạm vào bất kỳ thẻ Quận nào (Q2, Q4, Q7, Q9, Bình Thạnh) để xem ngay đơn tồn từng Phường.',
-        '<b>Cập nhật trực tiếp SPX Live:</b> Bấm <b>Cập nhật ngay (SPX Live)</b> để cào trực tiếp 61 Zone KV2 không cần chờ Python 1 phút.',
-        '<b>Chụp ảnh báo cáo &amp; gửi Zalo:</b> Bấm <b>Tạo Ảnh Báo Cáo</b> (nhắc tự động 13h30 COT1 &amp; 17h30 COT2) để xuất ảnh gửi Group Zalo.'
+        '<b>Soi nhanh tồn kho theo 5 Quận:</b> Chạm vào từng thẻ Quận (Q2, Q4, Q7, Q9, Bình Thạnh) để xem ngay đơn tồn từng Phường.',
+        '<b>Mở FULL Bàn Giao Đơn HV &amp; Chi tiết Phường:</b> Bấm <b>Xem tất cả →</b> ngay góc khung Bàn Giao HV hoặc nút <b>📍 Chi tiết Quận/Phường</b> trên thanh lọc — trang tự ẩn 7 thẻ KPI để xem trọn bảng full chiều cao!',
+        '<b>Cập nhật trực tiếp SPX Live &amp; Tạo ảnh báo cáo:</b> Bấm <b>Cập nhật ngay (SPX Live)</b> để cào trực tiếp 61 Zone KV2 và <b>Tạo Ảnh Báo Cáo</b> đúng mốc 13h30 / 17h30.'
       ],
-      tip: 'Cần soi chi tiết hàng chục đơn HV hay danh sách toàn bộ Phường? Mở tab riêng <b>🛡️ Bàn Giao Đơn HV</b> hoặc <b>📍 Chi Tiết Quận/Phường</b> ngay bên menu trái!'
+      tip: 'Khi đang ở màn hình Full Bàn giao HV hay Chi tiết Phường, bấm <b>← Về Tổng Quan</b> ở góc trái để quay lại trong 1 chạm!'
     },
     hhPendingHv: {
       title: '🛡️ TAB RIÊNG: BÀN GIAO TRẠNG THÁI ĐƠN HÀNG HV (FULL MÀN HÌNH)',
@@ -993,11 +993,11 @@
       tip: 'Dùng tab này khi cần kiểm tra điểm nóng rớt đơn theo từng Phường để điều phối Backup gánh tuyến.'
     },
     hhInboundDaily: {
-      title: '📥 TAB RIÊNG: INBOUND — THỐNG KÊ THEO NGÀY & CA COT',
-      summary: 'Theo dõi sản lượng Inbound hôm nay theo Toàn trạm, Ca COT 1/COT 2, 5 Quận và bảng lịch sử từng ngày trong tuần hiện tại.',
+      title: '📥 INBOUND — THỐNG KÊ THEO NGÀY & LŨY KẾ TUẦN',
+      summary: 'Theo dõi sản lượng Inbound hôm nay, từng ngày trong tuần và chuyển nhanh sang Lũy kế Theo Tuần (T2 → CN) ngay trên thanh 2 nút đầu trang.',
       steps: [
-        '<b>Bấm trực tiếp vào từng ô số liệu Quận / COT:</b> Mở bảng phân rã chi tiết sản lượng theo từng Phường &amp; Ca.',
-        '<b>Xem lũy kế nhiều tuần:</b> Chuyển sang tab riêng <b>📅 Inbound: Theo Tuần</b> ngay bên menu trái.'
+        '<b>Chuyển nhanh 2 chế độ ngay đầu trang:</b> Bấm <b>📊 Theo Ngày &amp; Ca (Tuần Này)</b> hoặc <b>📅 Lũy Kế Theo Tuần (T2 → CN)</b> mà không cần rẽ nhiều mục trên menu.',
+        '<b>Bấm trực tiếp vào từng ô số liệu Quận / COT:</b> Mở bảng phân rã chi tiết sản lượng theo từng Phường &amp; Ca.'
       ],
       tip: 'Dữ liệu tự động lấy từ sheet LƯU DAILY và dữ liệu Live hôm nay.'
     },
@@ -1124,13 +1124,14 @@
       tip: 'Xong khung giờ điểm danh (COT1: 12h15, COT2: 16h15) nên bấm khóa cổng lại để chốt danh sách chính xác.'
     },
     thongTinRider: {
-      title: 'ℹ️ MỤC 8: THÔNG TIN CHUNG (HUB TO HUB, GROUP ZALO & QUY ĐỊNH)',
-      summary: 'Kho tra cứu nhanh Mã Zone → Hub Trả Hàng (có chỉ đường Google Maps), danh sách Group Zalo và Quy định giờ giấc đồng bộ trực tiếp từ Sheet.',
+      title: 'ℹ️ NHÓM THÔNG TIN: HUB TO HUB, GROUP ZALO & QUY ĐỊNH (SỬA TRỰC TIẾP)',
+      summary: 'Nhóm menu Thông Tin riêng biệt gồm 3 mục: Tra Hub To Hub, Group Zalo Vận Hành và Quy Định & Giờ Giấc (hỗ trợ FTE/Admin chỉnh sửa trực tiếp trên web và lưu thẳng lên Google Sheet!).',
       steps: [
-        '<b>Tra Hub To Hub siêu nhanh:</b> Gõ Mã Zone (VD: <code>AK.04</code>), Phường cũ hoặc Phường mới không dấu để ra ngay tên Hub trả + nút <b>Copy</b> / <b>Mở Google Maps</b>.',
-        '<b>Quy định &amp; Giờ giấc (Live Sheet):</b> Toàn bộ giờ chia hàng, giờ quét, giờ điểm danh COT1/COT2 và điều cấm tự đồng bộ trực tiếp từ Google Sheet — sửa trên Sheet là Web tự cập nhật.'
+        '<b>Tra Hub To Hub siêu nhanh:</b> Gõ Mã Zone (VD: <code>AK.04</code>), Phường cũ/mới không dấu để ra ngay Hub trả + nút <b>Mở Google Maps</b>.',
+        '<b>Chỉnh sửa Quy Định &amp; Giờ Giấc ngay trên web:</b> Vào mục <b>Quy Định &amp; Giờ Giấc</b> → bấm nút vàng <b>✏️ Chỉnh sửa &amp; Lưu Sheet</b> → thêm/sửa/xóa hoặc sắp xếp dòng cho COT 1, COT 2, Quy định chung → bấm <b>💾 Lưu lên Google Sheet</b>!',
+        '<b>Cập nhật tức thì toàn hệ thống:</b> Ngay sau khi lưu, toàn bộ App Rider &amp; FTE sẽ tự thấy quy định mới mà không cần mở file Google Sheet thủ công.'
       ],
-      tip: 'Có thể bấm nút Copy nhanh thông tin Hub trả gửi thẳng cho Rider mới chưa rành đường.'
+      tip: 'Trong mỗi ô chỉnh sửa Quy Định, bạn có thể nhấn Enter để xuống dòng (ví dụ khối GIỜ ĐIỂM DANH gồm 3 dòng).'
     },
     viecDoCa: {
       title: '🔥 HƯỚNG DẪN: HÀNG ĐỢI VIỆC ĐỎ TRONG CA (ACTION QUEUE)',
@@ -1200,12 +1201,12 @@
       tip: 'Đơn nào đã rời Hub (chuyển trạm khác) hệ thống tự đánh dấu đã xử lý và ngừng báo về App Rider.'
     },
     duyetOff: {
-      title: '✅ HƯỚNG DẪN: DUYỆT ĐƠN XIN OFF & AUTO GỬI ZALO OFF PHÉP',
-      summary: 'Xử lý nhanh đơn OFF tuần, OFF đột xuất, OFF Phép và Hủy OFF — tự động điền TỔNG QUAN RD, Lịch Ops 1-2 và mở tin nhắn gửi Group Zalo.',
+      title: '✅ HƯỚNG DẪN: DUYỆT ĐƠN XIN OFF & BỘ CÔNG CỤ CUỐI TUẦN',
+      summary: 'Xử lý nhanh đơn OFF tuần, OFF đột xuất, OFF Phép, Hủy OFF — tích hợp luôn 3 công cụ cuối tuần (Preview Tuần Sau, Log FULL & Chưa điền, Tổng Quan OFF Nhóm) ngay trên thanh đầu cửa sổ!',
       steps: [
         '<b>Ưu tiên lọc theo nhóm nóng:</b> Dùng các nút lọc nhanh (<b>Trùng slot</b>, <b>Đột xuất</b>, <b>OFF Phép</b>, <b>Hủy OFF</b>) để duyệt chính xác.',
-        '<b>Auto gửi Group Zalo Duyệt Phép:</b> Khi bấm <b>Duyệt</b> một đơn <b>[OFF PHÉP]</b>, hệ thống tự động bật bảng tin nhắn chuẩn sẵn (đủ ID, Tên, Ca, Quận/Phường, Ngày nghỉ, Lý do) → bấm 1 chạm <b>Copy &amp; Mở Group Zalo Duyệt Phép</b>!',
-        '<b>Kiểm tra log làm FULL &amp; chưa điền:</b> Xem ngay bảng Preview tuần sau để biết ai đã đăng ký FULL và đếm số Rider chưa nộp lịch.'
+        '<b>Bộ 3 công cụ cuối tuần ngay trên thanh đầu:</b> Bấm thẳng <b>Preview Tuần Sau</b>, <b>Log FULL &amp; Chưa điền</b> hoặc <b>OFF Nhóm</b> ngay góc trên phải mà không cần đóng cửa sổ duyệt đơn!',
+        '<b>Auto gửi Group Zalo Duyệt Phép:</b> Khi bấm <b>Duyệt</b> một đơn <b>[OFF PHÉP]</b>, hệ thống tự bật bảng tin nhắn chuẩn sẵn → bấm 1 chạm <b>Copy &amp; Mở Group Zalo Duyệt Phép</b>!'
       ],
       tip: 'Khi Rider xin Hủy OFF, bấm <b>Review</b> hệ thống sẽ nhấp nháy đúng ô OFF cũ và tô sáng dòng Rider để kiểm tra trong 2 giây.'
     },

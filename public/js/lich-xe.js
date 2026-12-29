@@ -353,8 +353,7 @@ window.switchLichXeSubMode = function(mode = 'LOAD', silentGuide = false) {
   if (bmT) bmT.className = target === 'TRIPS' ? 'btn btn-primary fw-bold' : 'btn btn-outline-primary bg-white fw-bold';
 
   if (typeof currentTab !== 'undefined' && currentTab === 'lichXe') {
-    document.getElementById('btn-lichXe')?.classList.toggle('active', target === 'LOAD');
-    document.getElementById('sbLxSub_TRIPS')?.classList.toggle('is-sub-active', target === 'TRIPS');
+    document.getElementById('btn-lichXe')?.classList.add('active');
   }
   if (!silentGuide && target === 'TRIPS' && typeof window.kiemTraHuongDanMucFte === 'function') {
     setTimeout(() => window.kiemTraHuongDanMucFte('lichXeTrips', false), 220);

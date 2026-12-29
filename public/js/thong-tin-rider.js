@@ -122,11 +122,11 @@ function chuyenSubTabThongTin(subTab) {
     btnActive.classList.add('active', 'btn-primary');
   }
 
-  // Đồng bộ header Desktop Staff & highlight Sidebar (chỉ khi đang ở tab Thông Tin Chung)
+  // Đồng bộ header Desktop Staff & highlight Sidebar (nhóm Thông Tin riêng)
   const metaTt = {
     hubToHub: { cls: 'badge bg-primary py-1 px-2', html: '<i class="bi bi-diagram-3-fill me-1"></i>TRA CỨU HUB TO HUB', sub: 'Tra nhanh tuyến trả hàng Hub To Hub & mở Google Maps chỉ đường 1 chạm' },
     groupZalo: { cls: 'badge bg-info text-dark py-1 px-2', html: '<i class="bi bi-chat-dots-fill me-1"></i>GROUP ZALO VẬN HÀNH KV2', sub: 'Tổng hợp link các nhóm Zalo điều phối theo Quận & Bộ phận' },
-    quyDinh: { cls: 'badge bg-warning text-dark py-1 px-2', html: '<i class="bi bi-journal-text me-1"></i>QUY ĐỊNH &amp; GIỜ GIẤC KV2', sub: 'Mốc giờ COT 1, COT 2 & các quy định vận hành chuẩn của kho' }
+    quyDinh: { cls: 'badge bg-warning text-dark py-1 px-2', html: '<i class="bi bi-journal-text me-1"></i>QUY ĐỊNH &amp; GIỜ GIẤC KV2', sub: 'Đồng bộ trực tiếp Google Sheet — FTE/Admin có thể bấm Chỉnh sửa trực tiếp & Lưu lên Sheet!' }
   };
   const bDesk = document.getElementById('badgeThongTinDesktopTab');
   const sDesk = document.getElementById('subThongTinDesktopTab');
@@ -514,11 +514,20 @@ function formatDongQuyDinhHtml(text, tone = 'info') {
     </div>`;
 }
 
-function renderQuyDinh(list) {
-  const container = document.getElementById('vungDuLieuThongTin');
-  if (!container) return;
+let _isEditingQuyDinh = false;
+let _quyDinhDraft = { cot1: [], cot2: [], quyDinhChung: [] };
 
-  const fallbackStruct = {
+function kiemTraQuyenSuaQuyDinh() {
+  const u = window.currentUser || (typeof currentUser !== 'undefined' ? currentUser : null);
+  if (!u) return false;
+  const roleUpper = String(u.role || '').toUpperCase();
+  if (roleUpper === 'RIDER') return false;
+  if (roleUpper === 'SUPER_ADMIN' || roleUpper === 'FTE') return true;
+  return Boolean(u.permissions?.thongTinRider?.edit);
+}
+
+function getQuyDinhFallbackStruct() {
+  return {
     cot1: [
       'Có mặt ở kho chia hàng lúc 11h45',
       'Kéo hàng ra quét lúc 12h40, quét xong quay về khu vực lấy hàng sót / trễ',
@@ -540,10 +549,204 @@ function renderQuyDinh(list) {
       'Nghiêm cấm tự ý chia hàng cho rider khu vực khác/ BACKUP khi không có sự điều phối của FTE'
     ]
   };
+}
+
+function dongBoDraftTuInputsQuyDinh() {
+  ['cot1', 'cot2', 'quyDinhChung'].forEach(secKey => {
+    const inputs = document.querySelectorAll(`textarea[data-qd-sec="${secKey}"]`);
+    if (inputs.length > 0) {
+      _quyDinhDraft[secKey] = Array.from(inputs).map(el => el.value);
+    }
+  });
+}
+
+window.batCheDoSuaQuyDinh = function() {
+  if (!kiemTraQuyenSuaQuyDinh()) {
+    alert('⛔ Chỉ FTE / Admin mới có quyền chỉnh sửa Quy Định & Giờ Giấc!');
+    return;
+  }
+  const st = cachedThongTinChung?.quyDinhStruct;
+  const hasSheetStruct = st && ((st.cot1 && st.cot1.length) || (st.cot2 && st.cot2.length) || (st.quyDinhChung && st.quyDinhChung.length));
+  const src = hasSheetStruct ? st : getQuyDinhFallbackStruct();
+  _quyDinhDraft = {
+    cot1: [...(src.cot1 || [])],
+    cot2: [...(src.cot2 || [])],
+    quyDinhChung: [...(src.quyDinhChung || [])]
+  };
+  _isEditingQuyDinh = true;
+  renderQuyDinh(cachedThongTinChung?.quyDinh || []);
+};
+
+window.huyCheDoSuaQuyDinh = function() {
+  _isEditingQuyDinh = false;
+  renderQuyDinh(cachedThongTinChung?.quyDinh || []);
+};
+
+window.themDongQuyDinhDraft = function(secKey) {
+  dongBoDraftTuInputsQuyDinh();
+  if (!Array.isArray(_quyDinhDraft[secKey])) _quyDinhDraft[secKey] = [];
+  _quyDinhDraft[secKey].push('');
+  renderQuyDinh(cachedThongTinChung?.quyDinh || []);
+  setTimeout(() => {
+    const all = document.querySelectorAll(`textarea[data-qd-sec="${secKey}"]`);
+    if (all.length) all[all.length - 1].focus();
+  }, 50);
+};
+
+window.xoaDongQuyDinhDraft = function(secKey, idx) {
+  dongBoDraftTuInputsQuyDinh();
+  if (!Array.isArray(_quyDinhDraft[secKey])) return;
+  _quyDinhDraft[secKey].splice(idx, 1);
+  renderQuyDinh(cachedThongTinChung?.quyDinh || []);
+};
+
+window.diChuyenDongQuyDinhDraft = function(secKey, idx, delta) {
+  dongBoDraftTuInputsQuyDinh();
+  const arr = _quyDinhDraft[secKey];
+  if (!Array.isArray(arr)) return;
+  const targetIdx = idx + delta;
+  if (targetIdx < 0 || targetIdx >= arr.length) return;
+  const tmp = arr[idx];
+  arr[idx] = arr[targetIdx];
+  arr[targetIdx] = tmp;
+  renderQuyDinh(cachedThongTinChung?.quyDinh || []);
+};
+
+window.luuQuyDinhLenGoogleSheet = async function() {
+  dongBoDraftTuInputsQuyDinh();
+  const payload = {
+    cot1: (_quyDinhDraft.cot1 || []).map(v => String(v || '').trim()).filter(Boolean),
+    cot2: (_quyDinhDraft.cot2 || []).map(v => String(v || '').trim()).filter(Boolean),
+    quyDinhChung: (_quyDinhDraft.quyDinhChung || []).map(v => String(v || '').trim()).filter(Boolean)
+  };
+  if (payload.cot1.length === 0 && payload.cot2.length === 0 && payload.quyDinhChung.length === 0) {
+    alert('⚠️ Vui lòng nhập ít nhất 1 dòng nội dung trước khi lưu!');
+    return;
+  }
+
+  const btn = document.getElementById('btnLuuQuyDinhSheet');
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Đang lưu lên Google Sheet...';
+  }
+  try {
+    const res = await fetch(`${API_BASE}/thong-tin-chung/quy-dinh`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json();
+    if (!res.ok || !data.success) {
+      throw new Error(data.message || `HTTP ${res.status}`);
+    }
+    if (!cachedThongTinChung) cachedThongTinChung = {};
+    cachedThongTinChung.quyDinhStruct = data.quyDinhStruct || payload;
+    cachedThongTinChung.quyDinh = data.quyDinh || [];
+    _isEditingQuyDinh = false;
+    renderQuyDinh(cachedThongTinChung.quyDinh);
+    if (typeof window.kv2Notify === 'function') {
+      window.kv2Notify(`✅ ${data.message}`, 'success', 4500);
+    } else if (typeof window.kv2Toast === 'function') {
+      window.kv2Toast(`✅ ${data.message}`, 'success', 4500);
+    } else {
+      alert(`✅ ${data.message}`);
+    }
+  } catch (err) {
+    if (typeof window.kv2Notify === 'function') window.kv2Notify(`❌ Lưu thất bại: ${err.message}`, 'danger', 5000);
+    else alert(`❌ Lưu thất bại: ${err.message}`);
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = '<i class="bi bi-cloud-arrow-up-fill me-1"></i>Lưu lên Google Sheet';
+    }
+  }
+};
+
+function renderEditorBlockQuyDinh(secKey, title, badgeTxt, headerStyle, placeholder) {
+  const items = _quyDinhDraft[secKey] || [];
+  const rowsHtml = items.length === 0
+    ? '<div class="text-center text-muted small py-3 border rounded-3 bg-light">Chưa có dòng nào — bấm <b>+ Thêm dòng</b> bên dưới để thêm mới.</div>'
+    : items.map((val, idx) => {
+        const lineCount = Math.min(Math.max(String(val || '').split('\n').length, 2), 6);
+        return `
+          <div class="d-flex align-items-start gap-2 bg-light border rounded-3 p-2">
+            <span class="badge bg-secondary-subtle text-dark border font-monospace mt-1" style="min-width:26px;">${idx + 1}</span>
+            <textarea class="form-control form-control-sm fw-semibold" data-qd-sec="${secKey}" rows="${lineCount}" placeholder="${escHubHtml(placeholder)}" style="font-size:0.81rem; line-height:1.45;">${escHubHtml(val)}</textarea>
+            <div class="d-flex flex-column gap-1 flex-shrink-0">
+              <button type="button" class="btn btn-xs btn-outline-secondary bg-white py-0 px-1" style="font-size:10px;" title="Đẩy lên trên" onclick="window.diChuyenDongQuyDinhDraft('${secKey}', ${idx}, -1)" ${idx === 0 ? 'disabled' : ''}><i class="bi bi-arrow-up"></i></button>
+              <button type="button" class="btn btn-xs btn-outline-secondary bg-white py-0 px-1" style="font-size:10px;" title="Đẩy xuống dưới" onclick="window.diChuyenDongQuyDinhDraft('${secKey}', ${idx}, 1)" ${idx === items.length - 1 ? 'disabled' : ''}><i class="bi bi-arrow-down"></i></button>
+              <button type="button" class="btn btn-xs btn-outline-danger bg-white py-0 px-1" style="font-size:10px;" title="Xóa dòng này" onclick="window.xoaDongQuyDinhDraft('${secKey}', ${idx})"><i class="bi bi-trash3-fill"></i></button>
+            </div>
+          </div>`;
+      }).join('');
+
+  return `
+    <div class="card border-0 shadow-sm rounded-4 overflow-hidden bg-white h-100">
+      <div class="px-3 py-2 text-white fw-bold d-flex align-items-center justify-content-between" style="${headerStyle}">
+        <span>${title}</span>
+        <span class="badge bg-white text-dark font-monospace" style="font-size:0.7rem;">${items.length} ${badgeTxt}</span>
+      </div>
+      <div class="p-3 d-flex flex-column gap-2">
+        ${rowsHtml}
+        <button type="button" class="btn btn-sm btn-outline-primary bg-white fw-bold align-self-start mt-1" onclick="window.themDongQuyDinhDraft('${secKey}')">
+          <i class="bi bi-plus-circle-fill me-1"></i>Thêm dòng mới
+        </button>
+      </div>
+    </div>`;
+}
+
+function renderQuyDinh(list) {
+  const container = document.getElementById('vungDuLieuThongTin');
+  if (!container) return;
+
+  const canEdit = kiemTraQuyenSuaQuyDinh();
+
+  if (_isEditingQuyDinh && canEdit) {
+    container.innerHTML = `
+      <div class="card border-2 border-primary shadow-sm rounded-4 p-3 mb-3 bg-white">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+          <div>
+            <h6 class="fw-bold text-primary mb-1"><i class="bi bi-pencil-square me-1"></i>CHẾ ĐỘ CHỈNH SỬA TRỰC TIẾP: QUY ĐỊNH &amp; GIỜ GIẤC</h6>
+            <div class="small text-muted" style="font-size:0.76rem;">
+              Thêm, sửa, sắp xếp thứ tự từng dòng ngay trên web (hỗ trợ nhấn <b>Enter</b> để xuống dòng trong cùng 1 ô) rồi bấm <b>Lưu lên Google Sheet</b> — toàn bộ App Rider &amp; FTE sẽ tự cập nhật tức thì!
+            </div>
+          </div>
+          <div class="d-flex align-items-center gap-2">
+            <button type="button" class="btn btn-sm btn-outline-secondary bg-white fw-bold px-3" onclick="window.huyCheDoSuaQuyDinh()">
+              <i class="bi bi-x-lg me-1"></i>Hủy
+            </button>
+            <button type="button" class="btn btn-sm btn-success fw-bold px-3 shadow-sm" id="btnLuuQuyDinhSheet" onclick="window.luuQuyDinhLenGoogleSheet()">
+              <i class="bi bi-cloud-arrow-up-fill me-1"></i>Lưu lên Google Sheet
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="row g-3 mb-3">
+        <div class="col-12 col-lg-6">
+          ${renderEditorBlockQuyDinh('cot1', '<i class="bi bi-sun-fill text-warning me-2"></i>CHỈNH SỬA GIỜ GIẤC CA COT 1', 'dòng', 'background: linear-gradient(135deg, #2563eb, #1d4ed8);', 'VD: Có mặt ở kho chia hàng lúc 11h45...')}
+        </div>
+        <div class="col-12 col-lg-6">
+          ${renderEditorBlockQuyDinh('cot2', '<i class="bi bi-moon-stars-fill text-warning me-2"></i>CHỈNH SỬA GIỜ GIẤC CA COT 2', 'dòng', 'background: linear-gradient(135deg, #0f766e, #0d9488);', 'VD: Kéo hàng ra quét lúc 16h40...')}
+        </div>
+      </div>
+
+      <div class="mb-3">
+        ${renderEditorBlockQuyDinh('quyDinhChung', '<i class="bi bi-shield-exclamation text-warning me-2"></i>CHỈNH SỬA QUY ĐỊNH CHUNG — BẮT BUỘC TUÂN THỦ', 'điều', 'background: linear-gradient(135deg, #b91c1c, #dc2626);', 'VD: Nghiêm cấm giữ hàng / treo app / treo COD qua đêm...')}
+      </div>
+
+      <div class="d-flex justify-content-end gap-2 pb-2">
+        <button type="button" class="btn btn-sm btn-outline-secondary bg-white fw-bold px-3" onclick="window.huyCheDoSuaQuyDinh()">Hủy chỉnh sửa</button>
+        <button type="button" class="btn btn-sm btn-success fw-bold px-4 shadow-sm" onclick="window.luuQuyDinhLenGoogleSheet()">
+          <i class="bi bi-cloud-arrow-up-fill me-1"></i>Lưu lên Google Sheet
+        </button>
+      </div>`;
+    return;
+  }
 
   const st = cachedThongTinChung?.quyDinhStruct;
   const hasSheetStruct = st && ((st.cot1 && st.cot1.length) || (st.cot2 && st.cot2.length) || (st.quyDinhChung && st.quyDinhChung.length));
-  const dataStruct = hasSheetStruct ? st : fallbackStruct;
+  const dataStruct = hasSheetStruct ? st : getQuyDinhFallbackStruct();
 
   container.innerHTML = `
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2 px-1">
@@ -553,9 +756,15 @@ function renderQuyDinh(list) {
           ${hasSheetStruct ? '✅ Đang đồng bộ trực tiếp từ Sheet <b>QUY ĐỊNH &amp; GIỜ GIẤC</b>' : 'Hiển thị bản chuẩn KV2'}
         </div>
       </div>
-      <button type="button" class="btn btn-xs btn-outline-primary bg-white fw-bold py-1 px-2" style="font-size:0.74rem;" onclick="cachedThongTinChung=null; currentSubTabThongTin='quyDinh'; loadThongTinChungData();">
-        <i class="bi bi-arrow-clockwise me-1"></i>Làm mới từ Sheet
-      </button>
+      <div class="d-flex align-items-center gap-2 flex-wrap">
+        ${canEdit ? `
+          <button type="button" class="btn btn-sm btn-warning text-dark fw-bold py-1 px-3 shadow-sm" id="btnMoSuaQuyDinhWeb" onclick="window.batCheDoSuaQuyDinh()">
+            <i class="bi bi-pencil-square me-1"></i>Chỉnh sửa &amp; Lưu Sheet
+          </button>` : ''}
+        <button type="button" class="btn btn-xs btn-outline-primary bg-white fw-bold py-1 px-2" style="font-size:0.74rem;" onclick="cachedThongTinChung=null; currentSubTabThongTin='quyDinh'; loadThongTinChungData();">
+          <i class="bi bi-arrow-clockwise me-1"></i>Làm mới từ Sheet
+        </button>
+      </div>
     </div>
 
     <div class="row g-3 mb-3">

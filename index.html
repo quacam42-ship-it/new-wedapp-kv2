@@ -2386,6 +2386,36 @@
         display: none !important;
       }
     }
+    /* CHẾ ĐỘ THU GỌN 2 THANH ĐẦU TRANG (VIỆC ĐỎ CA + ĐIỀU HÀNH) THÀNH 1 DẢI MẢNH 28PX TIẾT KIỆM ~70PX CHIỀU CAO */
+    #kv2CompactTopBarStrip {
+      display: none;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin: 0 12px 6px 12px;
+      padding: 4px 12px;
+      border-radius: 10px;
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      box-shadow: 0 1px 4px rgba(15, 23, 42, 0.06);
+      font-size: 0.73rem;
+      min-height: 30px;
+    }
+    body.kv2-top-strips-compact:not(.role-rider) #kv2OpsActionQueueHost,
+    body.kv2-top-strips-compact:not(.role-rider) #adminControlCenterStrip {
+      display: none !important;
+    }
+    body.kv2-top-strips-compact:not(.role-rider) #kv2CompactTopBarStrip {
+      display: flex !important;
+    }
+    body.role-rider #kv2CompactTopBarStrip {
+      display: none !important;
+    }
+    html.kv2-dark-mode #kv2CompactTopBarStrip {
+      background: #1e293b;
+      border-color: #334155;
+      color: #e2e8f0;
+    }
 
   </style>
 </head>
@@ -2425,11 +2455,11 @@
       </button>
       <div class="menu-group" id="mainMenuGroup" onscroll="capNhatMuiTenMenu()">
 
-        <!-- NHÓM 1: TUYẾN & NHÂN SỰ -->
+        <!-- NHÓM 1: NHÂN SỰ & ĐIỂM DANH (ĐÃ TÁCH RIÊNG NHÓM THÔNG TIN RA NGOÀI CHO GỌN!) -->
         <div class="kv2-sb-acc-group is-open" id="sbAccGroup_tuyen" data-acc-group="tuyen">
-          <button type="button" class="kv2-sb-acc-head" onclick="window.toggleSidebarAccGroup('tuyen')" title="Tuyến Rider, Sức khỏe 14 ngày, Điểm Danh QR &amp; Thông Tin Chung">
+          <button type="button" class="kv2-sb-acc-head" onclick="window.toggleSidebarAccGroup('tuyen')" title="Tuyến Rider, Cảnh báo 14 ngày &amp; Điểm Danh QR">
             <i class="bi bi-people-fill text-info"></i>
-            <span class="kv2-sb-text">Tuyến &amp; Nhân Sự</span>
+            <span class="kv2-sb-text">Nhân Sự &amp; Điểm Danh</span>
             <i class="bi bi-chevron-down kv2-sb-acc-chev"></i>
           </button>
           <div class="kv2-sb-acc-body">
@@ -2445,58 +2475,37 @@
             <button type="button" class="kv2-sb-sublink" id="sbDdSub_HISTORY" data-perm-parent="btn-diemDanh" onclick="window.moMucDiemDanhTuSidebar('HISTORY')" title="Tab riêng: Lịch sử Điểm danh hôm nay (Đúng giờ / Trễ / Ngoài kho)">
               <i class="bi bi-clock-history text-success"></i> <span class="kv2-sb-text">Điểm Danh: Lịch Sử</span>
             </button>
-            <button class="menu-btn" id="btn-thongTinRider" onclick="window.moMucThongTinTuSidebar('hubToHub')" title="Tab riêng: Tra cứu Hub To Hub">
-              <i class="bi bi-diagram-3-fill"></i> <span class="kv2-sb-text">Tra Hub To Hub</span>
-            </button>
-            <button type="button" class="kv2-sb-sublink" id="sbTtSub_groupZalo" data-perm-parent="btn-thongTinRider" onclick="window.moMucThongTinTuSidebar('groupZalo')" title="Tab riêng: Danh sách Group Zalo Vận Hành">
-              <i class="bi bi-chat-dots-fill text-info"></i> <span class="kv2-sb-text">Group Zalo Vận Hành</span>
-            </button>
-            <button type="button" class="kv2-sb-sublink" id="sbTtSub_quyDinh" data-perm-parent="btn-thongTinRider" onclick="window.moMucThongTinTuSidebar('quyDinh')" title="Tab riêng: Quy Định &amp; Giờ Giấc KV2">
-              <i class="bi bi-journal-text text-warning"></i> <span class="kv2-sb-text">Quy Định &amp; Giờ Giấc</span>
-            </button>
           </div>
         </div>
 
-        <!-- NHÓM 2: LỊCH OFF & BACKUP -->
+        <!-- NHÓM 2: LỊCH OFF & BACKUP (TINH GỌN 6 MỤC CỐT LÕI — 3 MỤC CUỐI TUẦN NẰM NGAY TRÊN ĐẦU DUYỆT ĐƠN OFF!) -->
         <div class="kv2-sb-acc-group" id="sbAccGroup_lichOff" data-acc-group="lichOff">
-          <button type="button" class="kv2-sb-acc-head" onclick="window.toggleSidebarAccGroup('lichOff')" title="Ma trận OFF, Tổng quan ngày &amp; Backup, Duyệt đơn, Xếp Backup &amp; Log FULL">
+          <button type="button" class="kv2-sb-acc-head" onclick="window.toggleSidebarAccGroup('lichOff')" title="Tổng quan ngày OFF, Backup, Ma trận OFF, Duyệt đơn &amp; Xếp Backup">
             <i class="bi bi-calendar2-week-fill text-warning"></i>
             <span class="kv2-sb-text">Lịch OFF &amp; Backup</span>
             <span class="badge rounded-pill bg-danger kv2-sb-acc-badge d-none" id="badgeAccGroupLichOff" style="font-size:10px;">0</span>
             <i class="bi bi-chevron-down kv2-sb-acc-chev"></i>
           </button>
           <div class="kv2-sb-acc-body">
-            <button class="menu-btn" id="btn-lichOff" onclick="window.moMucLichOffTuSidebar('MATRIX')" title="Tab riêng: Ma trận Lịch OFF (Thứ 2 → Chủ Nhật)">
-              <i class="bi bi-calendar2-week-fill"></i> <span class="kv2-sb-text">Ma Trận Lịch OFF</span>
+            <button class="menu-btn" id="btn-lichOff" onclick="window.moMucLichOffTuSidebar('ALL')" title="Tổng quan ngày OFF, Backup &amp; Ma trận Lịch OFF tuần">
+              <i class="bi bi-calendar2-week-fill"></i> <span class="kv2-sb-text">Lịch OFF &amp; Tổng Quan BK</span>
               <span class="badge rounded-pill bg-danger ms-1" id="badgeMenuLichOff" style="display:none; font-size:10px;">0</span>
             </button>
-            <button type="button" class="kv2-sb-sublink" id="sbLichOffSub_OVERVIEW" data-perm-parent="btn-lichOff" onclick="window.moMucLichOffTuSidebar('OVERVIEW')" title="Tab riêng: Tổng quan ngày OFF theo Quận/Ca &amp; 3 thẻ Backup">
-              <i class="bi bi-pie-chart-fill text-danger"></i> <span class="kv2-sb-text">Tổng Quan Ngày &amp; BK</span>
-            </button>
-            <button type="button" class="kv2-sb-sublink" data-perm-parent="btn-lichOff" onclick="moBangDangKyAllRider()" title="Mở bảng Đăng Ký Lịch Tuần cho nhiều Rider">
-              <i class="bi bi-table text-primary"></i> <span class="kv2-sb-text">Đăng Ký Lịch Tuần</span>
-            </button>
-            <button type="button" class="kv2-sb-sublink" data-perm-parent="btn-lichOff" onclick="moBangDuyetOff()" title="Mở nhanh bảng Duyệt Đơn Xin OFF">
+            <button type="button" class="kv2-sb-sublink" data-perm-parent="btn-lichOff" onclick="moBangDuyetOff()" title="Duyệt Đơn Xin OFF (kèm lối tắt Preview Tuần Sau, Log FULL &amp; Tổng Quan OFF Nhóm)">
               <i class="bi bi-ui-checks text-warning"></i> <span class="kv2-sb-text">Duyệt Đơn Xin OFF</span>
               <span class="badge rounded-pill bg-danger ms-auto d-none" id="sbBadgeDuyetOffSub" style="font-size:10px;">0</span>
             </button>
             <button type="button" class="kv2-sb-sublink" data-perm-parent="btn-lichOff" onclick="window.moXepBackupDeliHomNayNgay()" title="Mở nhanh bảng Xếp Backup Deli hôm nay">
               <i class="bi bi-shield-fill-check text-success"></i> <span class="kv2-sb-text">Xếp Backup Deli</span>
             </button>
+            <button type="button" class="kv2-sb-sublink" data-perm-parent="btn-lichOff" onclick="moBangDangKyAllRider()" title="Mở bảng Đăng Ký Lịch Tuần cho nhiều Rider">
+              <i class="bi bi-table text-primary"></i> <span class="kv2-sb-text">Đăng Ký Lịch Tuần</span>
+            </button>
             <button type="button" class="kv2-sb-sublink" data-perm-parent="btn-lichOff" onclick="window.moModalAdminDuyetDoiOffHaiBen()" title="Duyệt đơn đổi ngày OFF 2 bên">
               <i class="bi bi-arrow-left-right text-info"></i> <span class="kv2-sb-text">Đổi OFF 2 Bên</span>
             </button>
-            <button type="button" class="kv2-sb-sublink" data-perm-parent="btn-lichOff" onclick="moModalPreviewOffTuanSau()" title="Xem trước lịch OFF tuần sau">
-              <i class="bi bi-calendar2-range text-primary"></i> <span class="kv2-sb-text">Preview Tuần Sau</span>
-            </button>
             <button type="button" class="kv2-sb-sublink" data-perm-parent="btn-lichOff" onclick="moModalTongHopDonXinPhep()" title="Xem Tổng hợp đơn xin phép">
               <i class="bi bi-folder2-open text-warning"></i> <span class="kv2-sb-text">Tổng Hợp Đơn Phép</span>
-            </button>
-            <button type="button" class="kv2-sb-sublink" data-perm-parent="btn-lichOff" onclick="window.moModalLogFullVaChuaDienTuan('FULL')" title="Xem Log đăng ký làm FULL &amp; Rider chưa điền">
-              <i class="bi bi-journal-check text-success"></i> <span class="kv2-sb-text">Log FULL &amp; Chưa điền</span>
-            </button>
-            <button type="button" class="kv2-sb-sublink" data-perm-parent="btn-lichOff" onclick="window.moModalTongQuanOffTuanCacNhomStaff()" title="Xem Tổng quan lịch OFF tuần theo từng Nhóm">
-              <i class="bi bi-people-fill text-info"></i> <span class="kv2-sb-text">Tổng Quan OFF Nhóm</span>
             </button>
           </div>
         </div>
@@ -2564,40 +2573,27 @@
           </div>
         </div>
 
-        <!-- NHÓM 4: HÀNG HÓA & KHO SPX (TÁCH THẲNG TỪNG TAB ĐỘC LẬP, BỎ DROPDOWN LỒNG RỐI MẮT) -->
+        <!-- NHÓM 4: HÀNG HÓA & KHO SPX (SIÊU GỌN ĐÚNG 5 MỤC CỐT LÕI: PENDING • INBOUND • ĐỔI DES • LỊCH XE • GHQĐ 22H) -->
         <div class="kv2-sb-acc-group" id="sbAccGroup_hangHoa" data-acc-group="hangHoa">
-          <button type="button" class="kv2-sb-acc-head" onclick="window.toggleSidebarAccGroup('hangHoa')" title="Pending Tổng quan, Bàn giao HV, Chi tiết Phường, Inbound Ngày/Tuần, Đổi Des, Lịch Xe &amp; GHQĐ 22h">
+          <button type="button" class="kv2-sb-acc-head" onclick="window.toggleSidebarAccGroup('hangHoa')" title="Pending Attempt, Inbound, Đổi Des, Lịch Xe &amp; GHQĐ 22h">
             <i class="bi bi-box-seam-fill text-success"></i>
             <span class="kv2-sb-text">Hàng Hóa &amp; Kho SPX</span>
             <span class="badge rounded-pill bg-danger kv2-sb-acc-badge d-none" id="badgeAccGroupHangHoa" style="font-size:10px;">0</span>
             <i class="bi bi-chevron-down kv2-sb-acc-chev"></i>
           </button>
           <div class="kv2-sb-acc-body">
-            <button class="menu-btn" id="btn-hangHoa" onclick="window.moMucHangHoaTuSidebar('PENDING_OVERVIEW')" title="Tab riêng: Pending Attempt — Tổng quan &amp; Điểm nóng">
-              <i class="bi bi-exclamation-triangle-fill text-danger"></i> <span class="kv2-sb-text">Pending: Tổng Quan</span>
+            <button class="menu-btn" id="btn-hangHoa" onclick="window.moMucHangHoaTuSidebar('PENDING_OVERVIEW')" title="Pending Attempt (Tổng quan, bấm Xem tất cả HV &amp; Chi tiết Phường ngay trong trang)">
+              <i class="bi bi-exclamation-triangle-fill text-danger"></i> <span class="kv2-sb-text">Pending Attempt</span>
+              <span class="badge rounded-pill bg-danger ms-auto d-none" id="sbBadgeHhHv" style="font-size:10px;" title="Số đơn HV đang bàn giao">0</span>
             </button>
-            <button type="button" class="kv2-sb-sublink" id="sbHhSub_PENDING_HV" data-perm-parent="btn-hangHoa" onclick="window.moMucHangHoaTuSidebar('PENDING_HV')" title="Tab riêng: Bảng đầy đủ Bàn Giao Đơn Hàng HV (full chiều cao)">
-              <i class="bi bi-shield-check text-warning"></i>
-              <span class="kv2-sb-text">Bàn Giao Đơn HV</span>
-              <span class="badge rounded-pill bg-danger ms-auto d-none" id="sbBadgeHhHv" style="font-size:10px;">0</span>
-            </button>
-            <button type="button" class="kv2-sb-sublink" id="sbHhSub_PENDING_WARDS" data-perm-parent="btn-hangHoa" onclick="window.moMucHangHoaTuSidebar('PENDING_WARDS')" title="Tab riêng: Chi tiết toàn bộ Quận / Phường đang rớt đơn">
-              <i class="bi bi-geo-alt-fill text-primary"></i> <span class="kv2-sb-text">Chi Tiết Quận/Phường</span>
-            </button>
-            <button type="button" class="kv2-sb-sublink" id="sbHhSub_INBOUND_DAILY" data-perm-parent="btn-hangHoa" onclick="window.moMucHangHoaTuSidebar('INBOUND_DAILY')" title="Tab riêng: Thống kê Inbound hôm nay &amp; từng ngày trong tuần">
-              <i class="bi bi-box-arrow-in-down text-info"></i> <span class="kv2-sb-text">Inbound: Ngày &amp; Ca</span>
-            </button>
-            <button type="button" class="kv2-sb-sublink" id="sbHhSub_INBOUND_WEEKLY" data-perm-parent="btn-hangHoa" onclick="window.moMucHangHoaTuSidebar('INBOUND_WEEKLY')" title="Tab riêng: Lũy kế Inbound theo từng Tuần (T2 → CN)">
-              <i class="bi bi-calendar2-week-fill text-primary"></i> <span class="kv2-sb-text">Inbound: Theo Tuần</span>
+            <button type="button" class="kv2-sb-sublink" id="sbHhSub_INBOUND_DAILY" data-perm-parent="btn-hangHoa" onclick="window.moMucHangHoaTuSidebar('INBOUND_DAILY')" title="Inbound (Chuyển nhanh giữa Tuần này &amp; Lũy kế Theo Tuần ngay đầu trang)">
+              <i class="bi bi-box-arrow-in-down text-info"></i> <span class="kv2-sb-text">Inbound</span>
             </button>
             <button class="menu-btn" id="btn-doiDes" onclick="chuyenTab('doiDes')" title="Đổi Des (SPX 2 Phương án)">
               <i class="bi bi-arrow-left-right"></i> <span class="kv2-sb-text">Đổi Des</span>
             </button>
-            <button class="menu-btn" id="btn-lichXe" onclick="window.moMucLichXeTuSidebar('LOAD')" title="Tab riêng: Lịch Xe — Tải trọng SOC &amp; Tính xe thiếu">
-              <i class="bi bi-truck"></i> <span class="kv2-sb-text">Lịch Xe: Tải Trọng</span>
-            </button>
-            <button type="button" class="kv2-sb-sublink" id="sbLxSub_TRIPS" data-perm-parent="btn-lichXe" onclick="window.moMucLichXeTuSidebar('TRIPS')" title="Tab riêng: Danh sách chuyến xe cột S &amp; Recheck với Bảng A">
-              <i class="bi bi-list-columns-reverse text-success"></i> <span class="kv2-sb-text">Lịch Xe: Chuyến &amp; Bảng A</span>
+            <button class="menu-btn" id="btn-lichXe" onclick="window.moMucLichXeTuSidebar('LOAD')" title="Lịch Xe (Chuyển nhanh Tải Trọng SOC &amp; Chuyến Xe Bảng A ngay đầu trang)">
+              <i class="bi bi-truck"></i> <span class="kv2-sb-text">Lịch Xe</span>
             </button>
             <button class="menu-btn" id="btn-ghqd22h" onclick="window.moModalGhqd22h()" title="Theo dõi Giữ Hàng Qua Đêm 22h (Chỉ lọc Rider KV2) + Recheck SPX + Note FTE">
               <i class="bi bi-moon-stars-fill text-warning"></i> <span class="kv2-sb-text">GHQĐ 22h</span>
@@ -2637,7 +2633,27 @@
           </div>
         </div>
 
-        <!-- NHÓM 6: QUẢN TRỊ SUPER ADMIN (DẠNG ACCORDION GỌN — CHỈ SUPER ADMIN THẤY) -->
+        <!-- NHÓM 6: THÔNG TIN (TÁCH RIÊNG: TRA HUB TO HUB • GROUP ZALO VẬN HÀNH • QUY ĐỊNH & GIỜ GIẤC EDIT ĐƯỢC) -->
+        <div class="kv2-sb-acc-group" id="sbAccGroup_thongTin" data-acc-group="thongTin">
+          <button type="button" class="kv2-sb-acc-head" onclick="window.toggleSidebarAccGroup('thongTin')" title="Tra Hub To Hub, Group Zalo Vận Hành &amp; Quy Định Giờ Giấc (Cho phép sửa &amp; lưu lên Sheet)">
+            <i class="bi bi-info-circle-fill text-info"></i>
+            <span class="kv2-sb-text">Thông Tin</span>
+            <i class="bi bi-chevron-down kv2-sb-acc-chev"></i>
+          </button>
+          <div class="kv2-sb-acc-body" style="border-left-color: rgba(56, 189, 248, 0.55);">
+            <button class="menu-btn" id="btn-thongTinRider" onclick="window.moMucThongTinTuSidebar('hubToHub')" title="Tra cứu tuyến Hub To Hub &amp; chỉ đường Google Maps">
+              <i class="bi bi-diagram-3-fill text-info"></i> <span class="kv2-sb-text">Tra Hub To Hub</span>
+            </button>
+            <button type="button" class="kv2-sb-sublink" id="sbTtSub_groupZalo" data-perm-parent="btn-thongTinRider" onclick="window.moMucThongTinTuSidebar('groupZalo')" title="Danh sách &amp; mã QR các Group Zalo Vận Hành KV2">
+              <i class="bi bi-chat-dots-fill text-primary"></i> <span class="kv2-sb-text">Group Zalo Vận Hành</span>
+            </button>
+            <button type="button" class="kv2-sb-sublink" id="sbTtSub_quyDinh" data-perm-parent="btn-thongTinRider" onclick="window.moMucThongTinTuSidebar('quyDinh')" title="Xem &amp; Chỉnh sửa Quy Định Giờ Giấc trực tiếp lưu lên Google Sheet">
+              <i class="bi bi-journal-text text-warning"></i> <span class="kv2-sb-text">Quy Định &amp; Giờ Giấc</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- NHÓM 7: QUẢN TRỊ SUPER ADMIN (DẠNG ACCORDION GỌN — CHỈ SUPER ADMIN THẤY) -->
         <div id="sidebarSuperAdminSection" style="display:none; width:100%;">
           <div class="kv2-sb-acc-group" id="sbAccGroup_admin" data-acc-group="admin">
             <button type="button" class="kv2-sb-acc-head" style="border-color:rgba(251,191,36,0.35); color:#fde68a;" onclick="window.toggleSidebarAccGroup('admin')" title="Công cụ quản trị Super Admin">
@@ -2805,6 +2821,28 @@
       <i class="bi bi-eye-fill me-1"></i>Xem ngay →
     </button>
   </div>
+  <!-- THANH SIÊU MẢNH 28PX KHI BẬT CHẾ ĐỘ "THU GỌN ĐẦU TRANG" (GOM CẢ VIỆC ĐỎ CA + ĐIỀU HÀNH TIẾT KIỆM ~70PX) -->
+  <div id="kv2CompactTopBarStrip">
+    <span class="fw-bold text-danger" style="cursor:pointer;" onclick="window.kv2OpenOpsProModal('moModalViecDoTrongCa','ALL')" title="Mở Hàng đợi Việc Đỏ Trong Ca">
+      <i class="bi bi-fire me-1"></i>Việc Đỏ: <b class="font-monospace" id="cmpTopAqCnt">0</b>
+    </span>
+    <span class="opacity-50">|</span>
+    <span style="cursor:pointer;" onclick="chuyenSubTabHangHoa('PENDING')">
+      <i class="bi bi-box-seam-fill text-danger me-1"></i>Tồn: <b class="font-monospace text-danger" id="cmpTopTon">—</b>
+    </span>
+    <span class="opacity-50">|</span>
+    <span style="cursor:pointer;" onclick="window.moXepBackupDeliHomNayNgay()">
+      <i class="bi bi-motorcycle text-success me-1"></i>BK Deli: <b class="font-monospace text-success" id="cmpTopBk">—</b>
+    </span>
+    <span class="opacity-50">|</span>
+    <span style="cursor:pointer;" onclick="moBangDuyetOff()">
+      <i class="bi bi-calendar2-check-fill text-warning me-1"></i>OFF chờ: <b class="font-monospace" id="cmpTopOff">0 đơn</b>
+    </span>
+    <button type="button" class="btn btn-xs btn-outline-primary bg-white fw-bold py-0 px-2 ms-auto" style="font-size:0.7rem;" onclick="window.kv2ToggleCompactTopStrips(false)" title="Mở lại đầy đủ thanh Việc Đỏ Trong Ca &amp; Điều Hành">
+      <i class="bi bi-chevron-down me-1"></i>Mở rộng đầu trang
+    </button>
+  </div>
+
   <!-- THANH PHẠM VI QUẬN PHỤ TRÁCH CỦA FTE (CHỈ HIỆN KHI SUPER ADMIN PHÂN QUYỀN QUẬN CHO FTE) -->
   <div id="kv2FteDistrictScopeBar" class="d-none"></div>
   <!-- HÀNG ĐỢI "VIỆC ĐỎ TRONG CA" (LIVE OPS ACTION QUEUE THEO QUẬN FTE — TỰ ẨN VỚI RIDER) -->
@@ -2863,6 +2901,9 @@
         <button type="button" class="btn btn-xs btn-outline-secondary py-0 px-2 fw-bold" style="font-size:0.7rem;" onclick="toggleAdminControlCenter(false)">
           <i class="bi bi-chevron-down me-1"></i>Mở 4 thẻ KPI
         </button>
+        <button type="button" class="btn btn-xs btn-outline-dark bg-white py-0 px-2 fw-bold" style="font-size:0.7rem;" onclick="window.kv2ToggleCompactTopStrips(true)" title="Thu gọn cả 2 thanh Việc Đỏ Ca &amp; Điều Hành thành 1 dòng mảnh 28px để bảng bên dưới rộng tối đa">
+          <i class="bi bi-arrows-collapse me-1"></i>Gọn đầu trang
+        </button>
       </div>
     </div>
 
@@ -2884,6 +2925,9 @@
           </button>
           <button type="button" class="btn btn-xs btn-outline-secondary py-0 px-2 fw-semibold" style="font-size:0.7rem;" id="btnToggleAdminCc" onclick="toggleAdminControlCenter(true)">
             <i class="bi bi-chevron-up me-1"></i>Thu gọn 1 dòng
+          </button>
+          <button type="button" class="btn btn-xs btn-outline-dark bg-white py-0 px-2 fw-bold" style="font-size:0.7rem;" onclick="window.kv2ToggleCompactTopStrips(true)" title="Thu gọn cả 2 thanh Việc Đỏ Ca &amp; Điều Hành thành 1 dòng mảnh 28px">
+            <i class="bi bi-arrows-collapse me-1"></i>Gọn đầu trang
           </button>
         </div>
       </div>
@@ -3004,37 +3048,33 @@
       </div>
     </div>
 
-    <!-- ==================== 2. LỊCH OFF (TÁCH 2 TAB ĐỘC LẬP: MA TRẬN OFF vs TỔNG QUAN NGÀY & BACKUP) ==================== -->
+    <!-- ==================== 2. LỊCH OFF (GỘP TỔNG QUAN NGÀY & BK + MA TRẬN LỊCH OFF CHUNG 1 TRANG — ẨN DẢI 7 NÚT LẶP TRÊN PC) ==================== -->
     <div id="section-lichOff" class="content-section">
 
-      <!-- HEADER SIÊU GỌN TRÊN PC (BỎ DẢI 7 NÚT LẶP LẠI VỚI SIDEBAR TRÁI — GIỮ LẠI CHỌN NHANH) -->
+      <!-- HEADER SIÊU GỌN TRÊN PC (BỎ DẢI 7 NÚT LẶP VỚI SIDEBAR TRÁI — CÓ NÚT THU GỌN TỔNG QUAN KHI CẦN) -->
       <div class="kv2-show-on-desktop-staff bg-white border rounded-3 shadow-sm px-3 py-2 mb-2 align-items-center justify-content-between gap-2" style="display:none;">
         <div class="d-flex align-items-center gap-2">
-          <span class="badge bg-primary py-1 px-2" id="badgeLichOffDesktopTab"><i class="bi bi-calendar2-week-fill me-1"></i>MA TRẬN LỊCH OFF</span>
-          <span class="small text-muted" id="subLichOffDesktopTab">Xem full chiều cao toàn bộ bảng OFF tuần — các chức năng Duyệt / Xếp BK nằm gọn bên menu trái</span>
+          <span class="badge bg-primary py-1 px-2" id="badgeLichOffDesktopTab"><i class="bi bi-calendar2-week-fill me-1"></i>LỊCH OFF, TỔNG QUAN NGÀY &amp; BACKUP</span>
+          <span class="small text-muted" id="subLichOffDesktopTab">Gộp Tổng quan ngày + 3 thẻ Backup &amp; Ma trận OFF tuần chung 1 màn hình — các nút Duyệt / Xếp BK nằm gọn bên menu trái</span>
         </div>
         <div class="d-flex align-items-center gap-2">
-          <button type="button" class="btn btn-sm btn-outline-primary bg-white fw-bold py-1 px-2" id="btnLichOffDesktopQuickSwap" style="font-size:11.5px;" onclick="window.switchLichOffSubMode(window._activeLichOffSubMode === 'OVERVIEW' ? 'MATRIX' : 'OVERVIEW')">
-            <i class="bi bi-pie-chart-fill me-1"></i>Xem Tổng Quan Ngày &amp; BK →
+          <button type="button" class="btn btn-sm btn-outline-secondary bg-white fw-bold py-1 px-2" id="btnToggleTongQuanLichOff" style="font-size:11.5px;" onclick="window.toggleThuGonTongQuanLichOff()" title="Thu gọn / Mở lại khối Tổng quan ngày &amp; 3 thẻ Backup phía trên">
+            <i class="bi bi-chevron-up me-1"></i>Gọn Tổng quan
           </button>
           <button type="button" class="btn btn-sm btn-outline-secondary bg-white fw-bold py-1 px-2" style="font-size:11.5px;" onclick="window.toggleTableDensityKv2()" title="Đổi mật độ bảng Gọn / Thoáng">
             <i class="bi bi-list-ul me-1"></i><span class="lbl-density-btn">Gọn bảng</span>
           </button>
-          <button type="button" class="kv2-help-btn is-light" onclick="window.moHuongDanLichOffHienTai()" title="Xem hướng dẫn chi tiết mục này">?</button>
+          <button type="button" class="kv2-help-btn is-light" onclick="window.moHuongDanLichOffHienTai()" title="Xem hướng dẫn chi tiết mục Lịch OFF">?</button>
         </div>
       </div>
 
-      <!-- THANH HÀNH ĐỘNG & CHỌN TAB CHỈ HIỆN TRÊN MOBILE (PC/LAPTOP DÙNG SIDEBAR TRÁI RIÊNG TỪNG MỤC) -->
+      <!-- THANH HÀNH ĐỘNG CHỈ HIỆN TRÊN MOBILE (PC/LAPTOP DÙNG SIDEBAR TRÁI RIÊNG TỪNG MỤC) -->
       <div class="off-action-ribbon kv2-hide-on-desktop-staff d-flex flex-wrap align-items-center justify-content-between gap-2">
         <div class="d-flex flex-wrap align-items-center gap-2 flex-grow-1">
           <div class="d-flex align-items-center justify-content-between w-100 gap-2">
             <div class="d-flex align-items-center gap-1">
               <span class="fw-bold text-primary small text-uppercase"><i class="bi bi-calendar-plus me-1"></i>ĐIỀN OFF</span>
               <button type="button" class="kv2-help-btn is-light" onclick="window.moHuongDanLichOffHienTai()" title="Giải thích nhanh mục Ma trận &amp; Điền OFF">?</button>
-            </div>
-            <div class="btn-group btn-group-sm">
-              <button type="button" class="btn btn-primary fw-bold" id="btnMobLichOffMatrix" onclick="window.switchLichOffSubMode('MATRIX')">Ma Trận</button>
-              <button type="button" class="btn btn-outline-primary bg-white fw-bold" id="btnMobLichOffOverview" onclick="window.switchLichOffSubMode('OVERVIEW')">Tổng Quan &amp; BK</button>
             </div>
           </div>
           <div class="off-action-grid-mobile w-100">
@@ -3068,8 +3108,8 @@
         </div>
       </div>
 
-      <!-- TAB CON 2: TỔNG QUAN NGÀY OFF & 3 THẺ BACKUP (TÁCH ĐỘC LẬP — MẶC ĐỊNH ẨN KHI XEM MA TRẬN) -->
-      <div id="vungLichOffModeOverview" style="display:none;">
+      <!-- KHỐI 1: TỔNG QUAN NGÀY OFF & 3 THẺ BACKUP (HIỂN THỊ CÙNG LÚC VỚI MA TRẬN OFF PHÍA DƯỚI) -->
+      <div id="vungLichOffModeOverview">
       <div class="row g-2 mb-2">
         <!-- CỘT TRÁI (50%): TỔNG QUAN NGÀY OFF -->
         <div class="col-12 col-xl-6">
@@ -3275,25 +3315,19 @@
 
     <!-- ==================== 4. HÀNG HÓA (TÁCH 5 TAB ĐỘC LẬP: PENDING TỔNG QUAN / HV / PHƯỜNG & INBOUND NGÀY / TUẦN) ==================== -->
     <div id="section-hangHoa" class="content-section">
-      <!-- BỘ CHỌN 5 TAB HÀNG HÓA GỌN 1 DÒNG CHỈ HIỆN TRÊN MOBILE (PC ĐÃ CÓ 5 TAB ĐỘC LẬP BÊN SIDEBAR TRÁI) -->
+      <!-- BỘ CHỌN TAB HÀNG HÓA GỌN 1 DÒNG CHỈ HIỆN TRÊN MOBILE -->
       <div class="d-md-none bg-white border rounded-3 shadow-sm p-2 mb-2">
         <select id="selHangHoaMobileTabSwitch" class="form-select form-select-sm fw-bold border-primary" onchange="window.switchHangHoaDedicatedMode(this.value)">
-          <optgroup label="📦 Pending Attempt (Tồn Kho)">
-            <option value="PENDING_OVERVIEW">📦 Pending: Tổng Quan &amp; Điểm Nóng</option>
-            <option value="PENDING_HV">🛡️ Pending: Bàn Giao Đơn HV</option>
-            <option value="PENDING_WARDS">📍 Pending: Chi Tiết Quận / Phường</option>
-          </optgroup>
-          <optgroup label="📥 Inbound (Sản Lượng Nhập)">
-            <option value="INBOUND_DAILY">📥 Inbound: Theo Ngày &amp; Ca</option>
-            <option value="INBOUND_WEEKLY">📅 Inbound: Lũy Kế Theo Tuần</option>
-          </optgroup>
+          <option value="PENDING_OVERVIEW">📦 Pending Attempt (Tổng Quan &amp; HV)</option>
+          <option value="INBOUND_DAILY">📥 Inbound: Theo Ngày &amp; Ca</option>
+          <option value="INBOUND_WEEKLY">📅 Inbound: Lũy Kế Theo Tuần</option>
         </select>
       </div>
 
-      <!-- HERO HEADER THỐNG NHẤT (GỌN 1 DÒNG — BỎ LẶP PILL PENDING/INBOUND TRÊN PC) -->
+      <!-- HERO HEADER THỐNG NHẤT (GỌN 1 DÒNG — ĐÃ TẮT HẲN PILL PENDING/INBOUND LẶP LẠI!) -->
       <div class="hh-unified-hero" id="hangHoaUnifiedHeader">
         <div class="d-flex flex-wrap align-items-center gap-2 gap-md-3">
-          <div id="barSubTabHangHoaMobile" class="d-none">
+          <div id="barSubTabHangHoaMobile" class="d-none" style="display:none !important;">
             <button type="button" id="btnChipHangHoaPending" class="kv2-chip chip-red is-active" onclick="window.switchHangHoaDedicatedMode('PENDING_OVERVIEW')">
               <i class="bi bi-exclamation-triangle-fill"></i>PENDING ATTEMPT
             </button>
@@ -3442,11 +3476,14 @@
           </div>
         </div>
 
-        <!-- HÀNG 3: THANH TÌM KIẾM & LỌC QUẬN (ẨN 3 NÚT SUB-TAB LẶP LẠI TRÊN PC VÌ ĐÃ TÁCH RA SIDEBAR TRÁI!) -->
+        <!-- HÀNG 3: THANH TÌM KIẾM, LỌC QUẬN & NÚT XEM CHI TIẾT PHƯỜNG / QUAY VỀ TỔNG QUAN -->
         <div class="canvas-pill-bar shadow-sm" id="barFilterPendingCanvas">
-          <div class="d-flex flex-wrap align-items-center gap-1">
+          <div class="d-flex flex-wrap align-items-center gap-2">
             <button type="button" class="btn btn-sm btn-outline-secondary bg-white fw-bold py-1 px-2 d-none" id="btnPendingBackOverview" onclick="window.switchHangHoaDedicatedMode('PENDING_OVERVIEW')">
               <i class="bi bi-arrow-left me-1"></i>Về Tổng Quan
+            </button>
+            <button type="button" class="btn btn-sm btn-outline-primary bg-white fw-bold py-1 px-2 d-none d-md-inline-flex align-items-center gap-1" id="btnDesktopPendingWards" onclick="switchPendingCanvasTab('wards')" title="Xem danh sách đầy đủ toàn bộ Quận / Phường rớt đơn">
+              <i class="bi bi-geo-alt-fill"></i>Chi tiết Quận / Phường
             </button>
             <div class="kv2-hide-on-desktop-staff d-flex flex-wrap gap-1">
               <button type="button" class="canvas-pill-btn active" id="btnCanvasTabOverview" onclick="switchPendingCanvasTab('overview')">
@@ -3460,7 +3497,7 @@
               </button>
             </div>
             <span class="kv2-show-on-desktop-staff small fw-bold text-secondary" id="lblPendingFilterContext" style="display:none;">
-              <i class="bi bi-funnel-fill text-primary me-1"></i>Lọc nhanh theo mã đơn, phường, Quận giao:
+              <i class="bi bi-funnel-fill text-primary me-1"></i>Lọc nhanh:
             </span>
           </div>
           <div class="d-flex align-items-center gap-2 flex-wrap">
@@ -3538,11 +3575,14 @@
 
         <!-- SUB-TAB 2: BẢNG ĐẦY ĐỦ BÀN GIAO TRẠNG THÁI ĐƠN HÀNG HV -->
 
-        <!-- SUB-TAB 2: BẢNG ĐẦY ĐỦ BÀN GIAO TRẠNG THÁI ĐƠN HÀNG HV -->
+        <!-- SUB-TAB 2: BẢNG ĐẦY ĐỦ BÀN GIAO TRẠNG THÁI ĐƠN HÀNG HV (MỞ TỪ NÚT "XEM TẤT CẢ →" Ở TỔNG QUAN) -->
         <div id="canvasTabHv" style="display: none;">
           <div class="hv-handover-card shadow-sm mb-2" id="cardBanGiaoHv">
             <div class="hv-handover-header d-flex flex-wrap justify-content-between align-items-center gap-2">
               <div class="d-flex align-items-center flex-wrap gap-2">
+                <button type="button" class="btn btn-xs btn-light text-dark fw-bold py-0 px-2 shadow-sm" style="height:26px; font-size:0.74rem;" onclick="window.switchHangHoaDedicatedMode('PENDING_OVERVIEW')" title="Quay về Tổng quan Pending Attempt">
+                  <i class="bi bi-arrow-left me-1"></i>Về Tổng Quan
+                </button>
                 <span class="fw-bold" style="font-size: 0.85rem; letter-spacing: 0.3px; cursor:pointer;" onclick="locNhanhTrangThaiIpHv('ALL')">
                   <i class="bi bi-shield-check text-warning me-1"></i>BÀN GIAO TRẠNG THÁI ĐƠN HÀNG HV
                 </span>
@@ -3621,7 +3661,7 @@
       </div>
 
       <!-- ================================================================================= -->
-      <!-- VÙNG 2: GIAO DIỆN DÀNH RIÊNG CHO INBOUND (KPI HÔM NAY + BẢNG NGÀY + BẢNG TUẦN)   -->
+      <!-- VÙNG 2: GIAO DIỆN DÀNH RIÊNG CHO INBOUND (CHUYỂN NHANH TUẦN NÀY <-> LŨY KẾ TUẦN)  -->
       <!-- ================================================================================= -->
       <div id="vungGiaoDienInbound" style="display: none;">
         <style>
@@ -3634,6 +3674,21 @@
             transform: scale(1.02);
           }
         </style>
+
+        <!-- THANH CHUYỂN NHANH 2 CHẾ ĐỘ INBOUND NGAY ĐẦU TRANG (GỌN SIDEBAR CHỈ CÒN 1 MỤC INBOUND!) -->
+        <div id="barSwitchInboundSubMode" class="bg-white border rounded-3 shadow-sm px-3 py-2 mb-2 d-flex flex-wrap align-items-center justify-content-between gap-2">
+          <div class="d-flex flex-wrap align-items-center gap-2">
+            <div class="btn-group btn-group-sm">
+              <button type="button" class="btn btn-primary fw-bold" id="btnInboundTabDaily" onclick="window.switchHangHoaDedicatedMode('INBOUND_DAILY')">
+                <i class="bi bi-bar-chart-line-fill me-1"></i>Theo Ngày &amp; Ca (Tuần Này)
+              </button>
+              <button type="button" class="btn btn-outline-primary bg-white fw-bold" id="btnInboundTabWeekly" onclick="window.switchHangHoaDedicatedMode('INBOUND_WEEKLY')">
+                <i class="bi bi-calendar2-week-fill me-1"></i>Lũy Kế Theo Tuần (T2 → CN)
+              </button>
+            </div>
+          </div>
+          <span class="small text-muted d-none d-md-inline">💡 Nhấn trực tiếp vào từng ô Quận hoặc Ca COT để xem chi tiết từng Phường</span>
+        </div>
 
         <!-- VÙNG INBOUND TAB 1: KPI HÔM NAY + BẢNG NGÀY TRONG TUẦN HIỆN TẠI -->
         <div id="vungInboundModeDaily">
@@ -5555,12 +5610,21 @@
             <button type="button" class="kv2-help-btn is-light" onclick="moModalHuongDanFTE('APPROVE')" title="Hướng dẫn nhanh mục Duyệt đơn OFF &amp; Bổ sung thông tin">?</button>
             <span id="badgeDongBoOffSheetLive" class="badge rounded-pill d-none" style="font-size:11px; font-weight:700;"></span>
           </div>
-          <div class="d-flex align-items-center gap-1 gap-sm-2 flex-shrink-0">
+          <div class="d-flex align-items-center gap-1 gap-sm-2 flex-shrink-0 flex-wrap justify-content-end">
+            <button type="button" class="btn btn-sm btn-outline-primary bg-white fw-bold py-1 px-2 shadow-sm text-nowrap" style="font-size:11.5px;" onclick="moModalPreviewOffTuanSau()" title="Xem trước lịch OFF tuần sau theo nhóm">
+              <i class="bi bi-calendar2-range-fill me-1"></i><span class="d-none d-lg-inline">Preview Tuần Sau</span><span class="d-lg-none">Preview</span>
+            </button>
+            <button type="button" class="btn btn-sm btn-outline-success bg-white fw-bold py-1 px-2 shadow-sm text-nowrap" style="font-size:11.5px;" onclick="window.moModalLogFullVaChuaDienTuan('FULL')" title="Xem Log đăng ký làm FULL &amp; Rider chưa điền lịch tuần">
+              <i class="bi bi-journal-check me-1"></i><span class="d-none d-lg-inline">Log FULL &amp; Chưa điền</span><span class="d-lg-none">FULL</span>
+            </button>
+            <button type="button" class="btn btn-sm btn-outline-info text-dark bg-white fw-bold py-1 px-2 shadow-sm text-nowrap" style="font-size:11.5px;" onclick="window.moModalTongQuanOffTuanCacNhomStaff()" title="Xem tổng quan lịch OFF tuần theo từng Nhóm">
+              <i class="bi bi-people-fill text-success me-1"></i><span class="d-none d-xl-inline">OFF Nhóm</span>
+            </button>
             <button type="button" class="btn btn-sm btn-outline-dark bg-white fw-bold py-1 px-2 shadow-sm text-nowrap" style="font-size:11.5px;" onclick="moModalLogDuyetPhep()">
-              <i class="bi bi-journal-check text-primary me-1"></i><span class="d-none d-md-inline">Log duyệt phép</span><span class="d-md-none">Log</span>
+              <i class="bi bi-clock-history text-primary me-1"></i><span class="d-none d-xl-inline">Log duyệt phép</span><span class="d-xl-none">Log</span>
             </button>
             <button type="button" class="btn btn-sm btn-dark fw-bold py-1 px-2 shadow-sm text-nowrap" style="font-size:11.5px;" onclick="moModalTongHopDonXinPhep()">
-              <i class="bi bi-folder2-open text-warning me-1"></i><span class="d-none d-sm-inline">Xem tổng hợp tất cả đơn</span><span class="d-sm-none">Tổng hợp</span>
+              <i class="bi bi-folder2-open text-warning me-1"></i><span class="d-none d-md-inline">Tổng hợp đơn</span><span class="d-md-none">Tổng</span>
             </button>
             <button type="button" class="btn-close m-0" data-bs-dismiss="modal"></button>
           </div>
@@ -6399,11 +6463,11 @@
   </script>
   <!-- CORE SCRIPTS (RIDER + STAFF). ĐÃ TÁCH LICH-OFF.JS (648KB) -> LICH-OFF-CORE (203KB) + 3 MODULE STAFF LAZY-LOAD (duyet-off, xep-backup, lich-thang) + 5 MODULE STAFF KHÁC = TIẾT KIỆM ~810KB JS CHO RIDER TRÊN 4G! -->
   <script src="/js/lich-off-core.js?v=20261229b"></script>
-  <script src="/js/thong-tin-rider.js?v=20261229f"></script>
+  <script src="/js/thong-tin-rider.js?v=20261229g"></script>
   <script src="/js/profile_rider.js?v=20261226f"></script>
   <script src="/js/kv2-smart-ops.js?v=20261229b"></script>
   <script src="/js/rider-off-hub.js?v=20261228a"></script>
-  <script src="/js/kv2-onboarding.js?v=20261229f"></script>
+  <script src="/js/kv2-onboarding.js?v=20261229h"></script>
 
 
   <script>
@@ -6643,7 +6707,7 @@
       { url: '/js/performance_rider.js?v=20261229e', check: () => typeof window.loadPerformanceData === 'function' },
       { url: '/js/tv-dashboard.js?v=20261221o', check: () => typeof window.moCheDoManHinhTvKv2 === 'function' },
       { url: '/js/doi-des.js?v=20261229f', check: () => typeof window.loadDoiDesData === 'function' },
-      { url: '/js/lich-xe.js?v=20261229f', check: () => typeof window.loadLichXeData === 'function' },
+      { url: '/js/lich-xe.js?v=20261229h', check: () => typeof window.loadLichXeData === 'function' },
       { url: '/js/kv2-ops-pro.js?v=20261229e', check: () => typeof window.moModalViecDoTrongCa === 'function' }
     ];
     let _kv2StaffBundlesPromise = null;
@@ -9572,58 +9636,40 @@ let currentUser = null;
       }
     };
 
-    window._activeLichOffSubMode = 'MATRIX';
+    window._activeLichOffSubMode = 'ALL';
     window.moHuongDanLichOffHienTai = function() {
-      const key = window._activeLichOffSubMode === 'OVERVIEW' ? 'lichOffOverview' : 'lichOff';
-      if (typeof window.kiemTraHuongDanMucFte === 'function') window.kiemTraHuongDanMucFte(key, true);
+      if (typeof window.kiemTraHuongDanMucFte === 'function') window.kiemTraHuongDanMucFte('lichOff', true);
       else if (typeof moModalHuongDanFTE === 'function') moModalHuongDanFTE('LICH_OFF');
     };
-    window.switchLichOffSubMode = function(mode = 'MATRIX', silentGuide = false) {
-      const target = mode === 'OVERVIEW' ? 'OVERVIEW' : 'MATRIX';
-      window._activeLichOffSubMode = target;
-      const vMatrix = document.getElementById('vungLichOffModeMatrix');
+    window.toggleThuGonTongQuanLichOff = function() {
       const vOver = document.getElementById('vungLichOffModeOverview');
-      if (vMatrix) vMatrix.style.display = target === 'MATRIX' ? 'block' : 'none';
-      if (vOver) vOver.style.display = target === 'OVERVIEW' ? 'block' : 'none';
-
-      const bDesk = document.getElementById('badgeLichOffDesktopTab');
-      const sDesk = document.getElementById('subLichOffDesktopTab');
-      const btnSwap = document.getElementById('btnLichOffDesktopQuickSwap');
-      if (bDesk) {
-        bDesk.className = target === 'OVERVIEW' ? 'badge bg-danger py-1 px-2' : 'badge bg-primary py-1 px-2';
-        bDesk.innerHTML = target === 'OVERVIEW'
-          ? '<i class="bi bi-pie-chart-fill me-1"></i>TỔNG QUAN NGÀY OFF &amp; BACKUP'
-          : '<i class="bi bi-calendar2-week-fill me-1"></i>MA TRẬN LỊCH OFF (T2 → CN)';
-      }
-      if (sDesk) {
-        sDesk.innerText = target === 'OVERVIEW'
-          ? 'Theo dõi số Rider OFF theo 5 Quận / Ca COT & mở nhanh Backup Pick, Backup Deli, OFF Đột Xuất'
-          : 'Hiển thị full chiều cao toàn bộ Ma trận OFF tuần — Duyệt đơn & Xếp Backup nằm gọn bên menu trái';
-      }
-      if (btnSwap) {
-        btnSwap.innerHTML = target === 'OVERVIEW'
-          ? '<i class="bi bi-calendar2-week-fill me-1"></i>← Về Ma Trận Lịch OFF'
-          : '<i class="bi bi-pie-chart-fill me-1"></i>Tổng Quan Ngày &amp; BK →';
-      }
-      const bmM = document.getElementById('btnMobLichOffMatrix');
-      const bmO = document.getElementById('btnMobLichOffOverview');
-      if (bmM) bmM.className = target === 'MATRIX' ? 'btn btn-primary fw-bold' : 'btn btn-outline-primary bg-white fw-bold';
-      if (bmO) bmO.className = target === 'OVERVIEW' ? 'btn btn-primary fw-bold' : 'btn btn-outline-primary bg-white fw-bold';
-
-      if (currentTab === 'lichOff') {
-        document.getElementById('btn-lichOff')?.classList.toggle('active', target === 'MATRIX');
-        document.getElementById('sbLichOffSub_OVERVIEW')?.classList.toggle('is-sub-active', target === 'OVERVIEW');
-      }
-      if (!silentGuide && target === 'OVERVIEW' && typeof window.kiemTraHuongDanMucFte === 'function') {
-        setTimeout(() => window.kiemTraHuongDanMucFte('lichOffOverview', false), 220);
+      const btn = document.getElementById('btnToggleTongQuanLichOff');
+      if (!vOver) return;
+      const hidden = vOver.style.display === 'none';
+      vOver.style.display = hidden ? 'block' : 'none';
+      if (btn) {
+        btn.innerHTML = hidden
+          ? '<i class="bi bi-chevron-up me-1"></i>Gọn Tổng quan'
+          : '<i class="bi bi-chevron-down me-1"></i>Mở Tổng quan &amp; BK';
       }
     };
-    window.moMucLichOffTuSidebar = async function(mode = 'MATRIX') {
-      const target = mode === 'OVERVIEW' ? 'OVERVIEW' : 'MATRIX';
-      window._pendingLichOffMode = target;
+    window.switchLichOffSubMode = function(mode = 'ALL', silentGuide = false) {
+      window._activeLichOffSubMode = 'ALL';
+      const vMatrix = document.getElementById('vungLichOffModeMatrix');
+      const vOver = document.getElementById('vungLichOffModeOverview');
+      if (vMatrix) vMatrix.style.display = 'block';
+      if (vOver) vOver.style.display = 'block';
+      const btn = document.getElementById('btnToggleTongQuanLichOff');
+      if (btn) btn.innerHTML = '<i class="bi bi-chevron-up me-1"></i>Gọn Tổng quan';
+      if (currentTab === 'lichOff') {
+        document.getElementById('btn-lichOff')?.classList.add('active');
+      }
+    };
+    window.moMucLichOffTuSidebar = async function(mode = 'ALL') {
+      window._pendingLichOffMode = 'ALL';
       if (typeof window.toggleSidebarAccGroup === 'function') window.toggleSidebarAccGroup('lichOff', true);
       await chuyenTab('lichOff');
-      window.switchLichOffSubMode(target, false);
+      window.switchLichOffSubMode('ALL', false);
       window._pendingLichOffMode = null;
     };
 
@@ -9668,7 +9714,7 @@ let currentUser = null;
     window.moMucThongTinTuSidebar = async function(subTab = 'hubToHub') {
       const target = ['hubToHub', 'groupZalo', 'quyDinh'].includes(subTab) ? subTab : 'hubToHub';
       window._pendingThongTinMode = target;
-      if (typeof window.toggleSidebarAccGroup === 'function') window.toggleSidebarAccGroup('tuyen', true);
+      if (typeof window.toggleSidebarAccGroup === 'function') window.toggleSidebarAccGroup('thongTin', true);
       await chuyenTab('thongTinRider');
       if (typeof chuyenSubTabThongTin === 'function') chuyenSubTabThongTin(target);
       window._pendingThongTinMode = null;
@@ -9721,16 +9767,19 @@ let currentUser = null;
         titleEl.innerHTML = titleMeta[target].html;
       }
 
-      // Trong Pending: Ẩn 7 thẻ KPI lớn khi mở tab Bàn giao HV hoặc Chi tiết Phường để bảng full chiều cao!
+      // Trong Pending: Ẩn 7 thẻ KPI lớn khi bấm Xem tất cả Bàn giao HV hoặc Chi tiết Phường để bảng full chiều cao!
       const kpiTop = document.getElementById('hangHoaKpiTopRow');
       const kpiDist = document.getElementById('hangHoaKpiRow');
       const btnBackOv = document.getElementById('btnPendingBackOverview');
+      const btnDeskWards = document.getElementById('btnDesktopPendingWards');
       const barFilter = document.getElementById('barFilterPendingCanvas');
       if (!isInbound) {
         const showKpis = target === 'PENDING_OVERVIEW';
         if (kpiTop) kpiTop.style.display = showKpis ? '' : 'none';
         if (kpiDist) kpiDist.style.display = showKpis ? '' : 'none';
         if (btnBackOv) btnBackOv.classList.toggle('d-none', showKpis);
+        if (btnDeskWards) btnDeskWards.classList.toggle('d-md-inline-flex', showKpis);
+        if (btnDeskWards) btnDeskWards.classList.toggle('d-none', !showKpis);
         if (barFilter) barFilter.style.display = target === 'PENDING_HV' ? 'none' : '';
 
         const canvasSub = target === 'PENDING_HV' ? 'hv' : (target === 'PENDING_WARDS' ? 'wards' : 'overview');
@@ -9753,16 +9802,19 @@ let currentUser = null;
         const vWeekly = document.getElementById('vungInboundModeWeekly');
         if (vDaily) vDaily.style.display = target === 'INBOUND_DAILY' ? 'block' : 'none';
         if (vWeekly) vWeekly.style.display = target === 'INBOUND_WEEKLY' ? 'block' : 'none';
+        const bInbD = document.getElementById('btnInboundTabDaily');
+        const bInbW = document.getElementById('btnInboundTabWeekly');
+        if (bInbD) bInbD.className = target === 'INBOUND_DAILY' ? 'btn btn-primary fw-bold' : 'btn btn-outline-primary bg-white fw-bold';
+        if (bInbW) bInbW.className = target === 'INBOUND_WEEKLY' ? 'btn btn-primary fw-bold' : 'btn btn-outline-primary bg-white fw-bold';
       }
 
       // Đồng bộ Dropdown Mobile + Sidebar highlight
       const selMob = document.getElementById('selHangHoaMobileTabSwitch');
-      if (selMob && selMob.value !== target) selMob.value = target;
+      const mobVal = isInbound ? target : 'PENDING_OVERVIEW';
+      if (selMob && selMob.value !== mobVal) selMob.value = mobVal;
       if (currentTab === 'hangHoa') {
-        document.getElementById('btn-hangHoa')?.classList.toggle('active', target === 'PENDING_OVERVIEW');
-        ['PENDING_HV', 'PENDING_WARDS', 'INBOUND_DAILY', 'INBOUND_WEEKLY'].forEach(k => {
-          document.getElementById(`sbHhSub_${k}`)?.classList.toggle('is-sub-active', target === k);
-        });
+        document.getElementById('btn-hangHoa')?.classList.toggle('active', !isInbound);
+        document.getElementById('sbHhSub_INBOUND_DAILY')?.classList.toggle('is-sub-active', isInbound);
       }
 
       // Nạp dữ liệu nếu vừa chuyển giữa PENDING <-> INBOUND ngay bên trong tab Hàng Hóa
@@ -9797,7 +9849,18 @@ let currentUser = null;
       window._pendingLichXeMode = null;
     };
 
-    // Tự đồng bộ badge đỏ trên tiêu đề nhóm Accordion khi đóng gọn + đồng bộ quyền xem của mọi tab con
+    window.kv2ToggleCompactTopStrips = function(forceVal) {
+      const next = typeof forceVal === 'boolean' ? forceVal : !document.body.classList.contains('kv2-top-strips-compact');
+      document.body.classList.toggle('kv2-top-strips-compact', next);
+      try { localStorage.setItem('KV2_TOP_STRIPS_COMPACT', next ? '1' : '0'); } catch (e) {}
+    };
+    try {
+      if (localStorage.getItem('KV2_TOP_STRIPS_COMPACT') === '1') {
+        document.body.classList.add('kv2-top-strips-compact');
+      }
+    } catch (e) {}
+
+    // Tự đồng bộ badge đỏ trên tiêu đề nhóm Accordion khi đóng gọn + đồng bộ quyền xem của mọi tab con + thanh đầu trang thu gọn
     (function setupSidebarAccBadgeSync() {
       const syncBadges = () => {
         const readNum = (id) => {
@@ -9812,12 +9875,23 @@ let currentUser = null;
           else b.classList.add('d-none');
         };
         const nLichOff = readNum('badgeMenuLichOff');
+        const nAq = readNum('badgeOpsActionQueueSb');
         setGrp('badgeAccGroupLichOff', nLichOff);
         setGrp('sbBadgeDuyetOffSub', nLichOff);
         setGrp('badgeAccGroupCanhBaoPerf', readNum('sbBadgePerfNk') + readNum('sbBadgePerfTc') + readNum('sbBadgePerfKv') + readNum('sbBadgePerfAnom'));
         setGrp('badgeAccGroupHangHoa', readNum('sbBadgeHhHv'));
-        setGrp('badgeAccGroupDieuHanh', readNum('badgeOpsActionQueueSb') + readNum('badgeIssueRiderOpenSb'));
+        setGrp('badgeAccGroupDieuHanh', nAq + readNum('badgeIssueRiderOpenSb'));
         setGrp('badgeAccGroupAdmin', readNum('badgeSbForgotPassPending') + readNum('badgeDemoSandboxUnreadSb'));
+
+        // Đồng bộ 4 chỉ số nóng cho thanh siêu mảnh "Gọn đầu trang"
+        const cmpAq = document.getElementById('cmpTopAqCnt');
+        const cmpTon = document.getElementById('cmpTopTon');
+        const cmpBk = document.getElementById('cmpTopBk');
+        const cmpOff = document.getElementById('cmpTopOff');
+        if (cmpAq) cmpAq.innerText = String(nAq);
+        if (cmpTon) cmpTon.innerText = document.getElementById('tkKpiDonTon')?.innerText || '—';
+        if (cmpBk) cmpBk.innerText = document.getElementById('tkKpiBkDeli')?.innerText || '—';
+        if (cmpOff) cmpOff.innerText = document.getElementById('tkKpiDonOff')?.innerText || `${nLichOff} đơn`;
 
         // Tự động đồng bộ ẩn/hiện mọi sublink theo quyền xem của nút menu cha (bảo toàn 100% RBAC!)
         document.querySelectorAll('#mainMenuGroup .kv2-sb-sublink[data-perm-parent]').forEach(sub => {
@@ -10266,8 +10340,6 @@ let currentUser = null;
         const btnDemoSb = document.getElementById('btnAdminDemoSandbox');
         if (btnDemoSb) btnDemoSb.style.display = 'flex';
         if (typeof window.khoiDongTheoDoiAccDemoSuperAdmin === 'function') window.khoiDongTheoDoiAccDemoSuperAdmin();
-        const subBarHH = document.getElementById('barSubTabHangHoaMobile');
-        if (subBarHH) subBarHH.classList.remove('d-none');
         capNhatThanhDayStaffMobileTheoQuyen(user);
         datTrangThaiMenuToanBo(true, true);
         setTimeout(capNhatMuiTenMenu, 100);
@@ -10309,8 +10381,6 @@ let currentUser = null;
           badge.innerText = `🛵 RIDER: ${user.name} (${user.id})`;
         }
       }
-      const subBarHH = document.getElementById('barSubTabHangHoaMobile');
-      if (subBarHH) subBarHH.classList.toggle('d-none', isRider);
       if (!isRider) capNhatThanhDayStaffMobileTheoQuyen(user);
 
 
@@ -13133,25 +13203,21 @@ loadTodayBackupDeliAssignments().then(() => veKhungAnhBaoCaoPending());
 
         const tabs = [
           { key: 'tuyenRider', label: 'Tuyến Rider', icon: 'bi-geo-alt-fill text-primary', fn: "window.moMucTuyenRiderTuSidebar('ALL')" },
-          { key: 'lichOff', label: 'Ma Trận OFF', icon: 'bi-calendar2-week-fill text-danger', fn: "window.moMucLichOffTuSidebar('MATRIX')" },
-          { key: 'lichOff', label: 'Tổng Quan OFF/BK', icon: 'bi-pie-chart-fill text-warning', fn: "window.moMucLichOffTuSidebar('OVERVIEW')" },
+          { key: 'lichOff', label: 'Lịch OFF & BK', icon: 'bi-calendar2-week-fill text-danger', fn: "window.moMucLichOffTuSidebar('ALL')" },
           { key: 'performance', label: 'Performance Live', icon: 'bi-speedometer2 text-success', fn: "window.moMucPerformanceTuSidebar('TODAY')" },
           { key: 'performance', label: '🚨 Quét Ngoài Kho', icon: 'bi-exclamation-octagon-fill text-danger', fn: "window.moMucPerformanceTuSidebar('NGOAI_KHO')" },
           { key: 'performance', label: '⏰ Quét Trễ COT', icon: 'bi-clock-history text-warning', fn: "window.moMucPerformanceTuSidebar('TRE_COT')" },
           { key: 'performance', label: '⏸️ Đơn OH Nhiều', icon: 'bi-pause-circle-fill text-danger', fn: "window.moMucPerformanceTuSidebar('ON_HOLD')" },
           { key: 'performance', label: '🔍 Đối Soát OFF/BK', icon: 'bi-search text-info', fn: "window.moMucPerformanceTuSidebar('ANOMALIES')" },
-          { key: 'hangHoa', label: 'Pending: Tổng Quan', icon: 'bi-exclamation-triangle-fill text-danger', fn: "window.moMucHangHoaTuSidebar('PENDING_OVERVIEW')" },
-          { key: 'hangHoa', label: '🛡️ Bàn Giao HV', icon: 'bi-shield-check text-warning', fn: "window.moMucHangHoaTuSidebar('PENDING_HV')" },
-          { key: 'hangHoa', label: '📍 Chi Tiết Phường', icon: 'bi-geo-alt-fill text-primary', fn: "window.moMucHangHoaTuSidebar('PENDING_WARDS')" },
-          { key: 'hangHoa', label: '📥 Inbound Ngày', icon: 'bi-box-arrow-in-down text-primary', fn: "window.moMucHangHoaTuSidebar('INBOUND_DAILY')" },
-          { key: 'hangHoa', label: '📅 Inbound Tuần', icon: 'bi-calendar2-week-fill text-info', fn: "window.moMucHangHoaTuSidebar('INBOUND_WEEKLY')" },
+          { key: 'hangHoa', label: 'Pending Attempt', icon: 'bi-exclamation-triangle-fill text-danger', fn: "window.moMucHangHoaTuSidebar('PENDING_OVERVIEW')" },
+          { key: 'hangHoa', label: '📥 Inbound', icon: 'bi-box-arrow-in-down text-primary', fn: "window.moMucHangHoaTuSidebar('INBOUND_DAILY')" },
           { key: 'diemDanh', label: 'Điểm Danh QR', icon: 'bi-qr-code-scan text-dark', fn: "window.moMucDiemDanhTuSidebar('QR')" },
           { key: 'diemDanh', label: 'LS Điểm Danh', icon: 'bi-clock-history text-success', fn: "window.moMucDiemDanhTuSidebar('HISTORY')" },
           { key: 'thongTinRider', label: 'Hub To Hub', icon: 'bi-diagram-3-fill text-info', fn: "window.moMucThongTinTuSidebar('hubToHub')" },
-          { key: 'thongTinRider', label: 'Group Zalo & QĐ', icon: 'bi-journal-text text-warning', fn: "window.moMucThongTinTuSidebar('quyDinh')" },
+          { key: 'thongTinRider', label: 'Group Zalo', icon: 'bi-chat-dots-fill text-primary', fn: "window.moMucThongTinTuSidebar('groupZalo')" },
+          { key: 'thongTinRider', label: 'Quy Định & Giờ', icon: 'bi-journal-text text-warning', fn: "window.moMucThongTinTuSidebar('quyDinh')" },
           { key: 'doiDes', label: 'Đổi Des', icon: 'bi-arrow-left-right text-warning' },
-          { key: 'lichXe', label: 'Lịch Xe: Tải Trọng', icon: 'bi-truck text-secondary', fn: "window.moMucLichXeTuSidebar('LOAD')" },
-          { key: 'lichXe', label: 'Lịch Xe: Chuyến Xe', icon: 'bi-list-columns-reverse text-success', fn: "window.moMucLichXeTuSidebar('TRIPS')" }
+          { key: 'lichXe', label: 'Lịch Xe', icon: 'bi-truck text-secondary', fn: "window.moMucLichXeTuSidebar('LOAD')" }
         ].filter(t => allow(t.key));
 
         const tabsWrap = document.getElementById('staffMobileDrawerTabs');
