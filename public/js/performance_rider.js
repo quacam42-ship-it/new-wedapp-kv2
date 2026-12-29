@@ -300,13 +300,18 @@ function khoiTaoGiaoDienPerformanceDOM() {
           <span class="text-muted small">Nạp lúc: <strong class="text-primary font-monospace" id="perfLastUpdateTime">—</strong></span>
           <span class="text-secondary small d-none d-sm-inline">(Nhấn vào Rider hoặc số đơn để xem mã đơn)</span>
         </div>
-        <button type="button" class="btn btn-sm btn-primary fw-semibold py-1 px-3 shadow-sm" id="btnRefreshPerf" onclick="window.loadPerformanceData(true)">
-          <i class="bi bi-arrow-repeat me-1"></i> Cập nhật ngay
-        </button>
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+          <button type="button" class="btn btn-sm btn-outline-secondary bg-white fw-semibold py-1 px-2" id="btnTogglePerfKpiBlock" onclick="window.toggleThuGonVungKpiPerf()" title="Thu gọn / Mở rộng 6 thẻ KPI phía trên để bảng Rider rộng rãi hơn">
+            <i class="bi bi-chevron-up me-1"></i>Gọn thẻ KPI
+          </button>
+          <button type="button" class="btn btn-sm btn-primary fw-semibold py-1 px-3 shadow-sm" id="btnRefreshPerf" onclick="window.loadPerformanceData(true)">
+            <i class="bi bi-arrow-repeat me-1"></i> Cập nhật ngay
+          </button>
+        </div>
       </div>
 
       <!-- 6 THẺ KPI TỔNG QUAN PERFORMANCE TOÀN TRẠM & CẢNH BÁO LIVE -->
-      <div class="row row-cols-2 row-cols-md-3 row-cols-xl-6 g-2 mb-2">
+      <div id="perfKpiCardsRowWrap" class="row row-cols-2 row-cols-md-3 row-cols-xl-6 g-2 mb-2">
         <div class="col">
           <div class="sheet-kpi-card sheet-kpi-q2" onclick="window.xemChiTietDonPerformance('ALL', 'TẤT CẢ RIDER KV2', 'ALL')">
             <div class="sheet-kpi-title"><span>TỔNG QUÉT (ASSIGNED)</span> <i class="bi bi-search"></i></div>
@@ -918,6 +923,9 @@ window.switchPerfMainMode = function(mode) {
   if (bHist) bHist.classList.toggle('active', mode === 'HISTORY');
   if (bKpi) bKpi.classList.toggle('active', mode === 'KPI_MONTH');
   if (bVp) bVp.classList.toggle('active', mode === 'VI_PHAM_HIST');
+  ['HISTORY', 'KPI_MONTH', 'VI_PHAM_HIST'].forEach(k => {
+    document.getElementById(`sbPerfSub_${k}`)?.classList.toggle('is-sub-active', mode === k);
+  });
 
   if (mode === 'HISTORY' && !globalPerfHistoryData) {
     window.loadPerformanceHistoryData(false);
@@ -1722,6 +1730,14 @@ window.toggleThuGonCanhBaoPerf = function() {
     : '<i class="bi bi-chevron-up me-1"></i>Thu gọn';
 };
 
+window.toggleThuGonVungKpiPerf = function() {
+  const wrap = document.getElementById('perfKpiCardsRowWrap');
+  const btn = document.getElementById('btnTogglePerfKpiBlock');
+  if (!wrap) return;
+  const hidden = wrap.classList.toggle('d-none');
+  if (btn) btn.innerHTML = hidden ? '<i class="bi bi-chevron-down me-1"></i>Mở 6 thẻ KPI' : '<i class="bi bi-chevron-up me-1"></i>Gọn thẻ KPI';
+};
+
 window.chonBoLocNgoaiKhoPerf = function(mode) {
   currentPerfWarnNkFilter = mode || 'TOP20';
   window.renderBangCanhBaoPerfLive();
@@ -2378,11 +2394,23 @@ window.chonRankKpiThang = function(r) { monthlyKpiFilter.rank = r; window.locVaV
 window.chonCaKpiThang = function(c) { monthlyKpiFilter.ca = c; window.locVaVeBaoCaoKpiThang(); };
 window.chonViPhamKpiThang = function(v) { monthlyKpiFilter.violation = v; window.locVaVeBaoCaoKpiThang(); };
 
+function chuanHoaQuanSoSanhPerf(raw) {
+  const s = String(raw || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').trim();
+  if (!s) return '';
+  if (s.includes('binh thanh') || s === 'bt' || s.includes('b.thanh')) return 'Bình Thạnh';
+  if (s.includes('backup') || s === 'bk') return 'Backup (BK)';
+  const m = s.match(/(?:quan|q\.?)\s*([2479])\b/);
+  if (m) return `Quận ${m[1]}`;
+  if (s === '2' || s === '4' || s === '7' || s === '9') return `Quận ${s}`;
+  return String(raw || '').trim();
+}
+
 function layDanhSachKpiThangDaLoc() {
   if (!globalMonthlyKpiData) return [];
   const kw = (document.getElementById('txtSearchKpiMonth')?.value || '').trim().toLowerCase();
+  const qTarget = monthlyKpiFilter.quan === 'ALL' ? '' : chuanHoaQuanSoSanhPerf(monthlyKpiFilter.quan);
   return (globalMonthlyKpiData.riders || []).filter(r => {
-    const okQ = monthlyKpiFilter.quan === 'ALL' || r.quan === monthlyKpiFilter.quan;
+    const okQ = !qTarget || chuanHoaQuanSoSanhPerf(r.quan) === qTarget;
     const okR = monthlyKpiFilter.rank === 'ALL' || r.rankKey === monthlyKpiFilter.rank;
     const isCot2 = String(r.cot || '').includes('2');
     const okCa = monthlyKpiFilter.ca === 'ALL' || (monthlyKpiFilter.ca === 'COT1' && !isCot2) || (monthlyKpiFilter.ca === 'COT2' && isCot2);
@@ -2653,13 +2681,24 @@ function layDanhSachViPhamHistDaLoc() {
   const toD = document.getElementById('inpVpToDate')?.value || '';
   const caVal = document.getElementById('selVpCa')?.value || 'ALL';
   const kw = (document.getElementById('txtSearchVpHist')?.value || '').trim().toLowerCase();
+  const qTarget = viPhamHistFilter.quan === 'ALL' ? '' : chuanHoaQuanSoSanhPerf(viPhamHistFilter.quan);
+  const isOffSaiLich = (s) => {
+    const low = String(s || '').toLowerCase();
+    return low.includes('off sai lịch') || low.includes('off vẫn quét');
+  };
 
   return all.filter(it => {
     if (fromD && it.iso && it.iso < fromD) return false;
     if (toD && it.iso && it.iso > toD) return false;
     if (viPhamHistFilter.month !== 'ALL' && it.monthKey !== viPhamHistFilter.month) return false;
-    if (viPhamHistFilter.loai !== 'ALL' && it.loai !== viPhamHistFilter.loai) return false;
-    if (viPhamHistFilter.quan !== 'ALL' && it.quan !== viPhamHistFilter.quan) return false;
+    if (viPhamHistFilter.loai !== 'ALL') {
+      if (isOffSaiLich(viPhamHistFilter.loai)) {
+        if (!isOffSaiLich(it.loai)) return false;
+      } else if (it.loai !== viPhamHistFilter.loai) {
+        return false;
+      }
+    }
+    if (qTarget && chuanHoaQuanSoSanhPerf(it.quan) !== qTarget) return false;
     if (caVal !== 'ALL' && !(it.ca || '').includes(caVal)) return false;
     if (viPhamHistFilter.level !== 'ALL' && it.levelKey !== viPhamHistFilter.level) return false;
     if (kw && !`${it.id} ${it.name} ${it.ngay} ${it.loai} ${it.quan} ${it.chiTiet} ${it.nguonLuu} ${it.maDonStr || ''} ${it.lyDoDonStr || ''}`.toLowerCase().includes(kw)) return false;
@@ -2677,7 +2716,7 @@ window.locVaVeLichSuViPham = function() {
       { k: 'Quét ngoài kho', l: '⚠️ Quét ngoài kho', t: 'chip-amber' },
       { k: 'On-Hold nhiều', l: '⏸️ On-Hold nhiều', t: 'chip-red' },
       { k: 'Rider khác khu vực', l: '🚨 Khác khu vực', t: 'chip-red' },
-      { k: 'OFF vẫn quét', l: '🚫 OFF vẫn quét', t: 'chip-red' },
+      { k: 'OFF sai lịch', l: '🚫 OFF sai lịch', t: 'chip-red' },
       { k: 'BK chưa quét', l: '🛡️ BK chưa quét', t: 'chip-blue' }
     ];
     loaiWrap.innerHTML = '<span class="small fw-bold text-secondary me-1">Loại:</span>' + loais.map(x => `<button type="button" class="kv2-chip ${x.t} ${viPhamHistFilter.loai === x.k ? 'is-active' : ''}" style="font-size:11px; padding:3px 10px;" onclick="window.chonLoaiViPhamHist('${x.k}')">${x.l}</button>`).join('');

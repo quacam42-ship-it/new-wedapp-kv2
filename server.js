@@ -17737,7 +17737,9 @@ app.get('/api/ghqd/list', requireStaff, async (req, res) => {
       layTapHopRiderKv2()
     ]);
     // Lọc cứng chỉ giữ đơn của Rider thuộc KV2 (loại bỏ đơn của Rider khu vực khác chung Hub 52-HCM SDD-01)
-    const items = (rawItems || []).filter(it => isGhqdOrderBelongsToKv2(it, kv2Riders));
+    const items = (rawItems || [])
+      .filter(it => isGhqdOrderBelongsToKv2(it, kv2Riders))
+      .map(it => ({ ...it, isKv2: true }));
     const filteredOutNonKv2 = Math.max(0, (rawItems || []).length - items.length);
     const payload = {
       success: true,

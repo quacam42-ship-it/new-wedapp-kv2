@@ -2175,6 +2175,200 @@
       border-color: #334155 #334155 #1e293b !important;
     }
 
+    /* ==================== FIX TRIỆT ĐỂ LỖI ẨN CHỮ KHI HOVER (SÁNG & TỐI) ==================== */
+    /* Bootstrap 5 .bg-white/.bg-light dùng !important nên khi hover .btn-outline-* chữ chuyển trắng trên nền trắng -> tàng hình! */
+    .btn-outline-primary.bg-white:hover,
+    .btn-outline-primary.bg-light:hover,
+    .btn-outline-primary.bg-white:focus-visible {
+      background-color: #0d6efd !important;
+      border-color: #0d6efd !important;
+      color: #ffffff !important;
+    }
+    .btn-outline-secondary.bg-white:hover,
+    .btn-outline-secondary.bg-light:hover,
+    .btn-outline-secondary.bg-white:focus-visible {
+      background-color: #475569 !important;
+      border-color: #475569 !important;
+      color: #ffffff !important;
+    }
+    .btn-outline-success.bg-white:hover,
+    .btn-outline-success.bg-light:hover,
+    .btn-outline-success.bg-white:focus-visible {
+      background-color: #15803d !important;
+      border-color: #15803d !important;
+      color: #ffffff !important;
+    }
+    .btn-outline-danger.bg-white:hover,
+    .btn-outline-danger.bg-light:hover,
+    .btn-outline-danger.bg-white:focus-visible {
+      background-color: #dc2626 !important;
+      border-color: #dc2626 !important;
+      color: #ffffff !important;
+    }
+    .btn-outline-warning.bg-white:hover,
+    .btn-outline-warning.bg-light:hover,
+    .btn-outline-warning.text-dark:hover,
+    .btn-outline-warning.bg-white:focus-visible {
+      background-color: #f59e0b !important;
+      border-color: #f59e0b !important;
+      color: #0f172a !important;
+    }
+    .btn-outline-info.bg-white:hover,
+    .btn-outline-info.bg-light:hover,
+    .btn-outline-info.text-dark:hover,
+    .btn-outline-info.bg-white:focus-visible {
+      background-color: #0284c7 !important;
+      border-color: #0284c7 !important;
+      color: #ffffff !important;
+    }
+    .btn-outline-dark.bg-white:hover,
+    .btn-outline-dark.bg-light:hover,
+    .btn-outline-dark.bg-white:focus-visible {
+      background-color: #0f172a !important;
+      border-color: #0f172a !important;
+      color: #ffffff !important;
+    }
+    .btn-outline-light:hover,
+    .btn-outline-light:focus-visible {
+      background-color: #f8fafc !important;
+      border-color: #f8fafc !important;
+      color: #0f172a !important;
+    }
+    /* Đảm bảo icon/chữ con có class .text-primary/.text-dark/.text-success bên trong nút outline vẫn nổi bật khi hover */
+    .btn-outline-primary:hover i:not(.badge),
+    .btn-outline-secondary:hover i:not(.badge),
+    .btn-outline-success:hover i:not(.badge),
+    .btn-outline-danger:hover i:not(.badge),
+    .btn-outline-dark:hover i:not(.badge),
+    .btn-outline-info:hover i:not(.badge),
+    .btn-outline-primary:hover span:not(.badge),
+    .btn-outline-secondary:hover span:not(.badge),
+    .btn-outline-success:hover span:not(.badge),
+    .btn-outline-danger:hover span:not(.badge),
+    .btn-outline-dark:hover span:not(.badge),
+    .btn-outline-info:hover span:not(.badge) {
+      color: inherit !important;
+    }
+    .btn-outline-warning:hover i:not(.badge),
+    .btn-outline-warning:hover span:not(.badge),
+    .btn-outline-light:hover i:not(.badge),
+    .btn-outline-light:hover span:not(.badge) {
+      color: #0f172a !important;
+    }
+    /* Dark Mode hover đảm bảo tương phản cao 100% */
+    html.kv2-dark-mode .btn-outline-dark:hover,
+    html.kv2-dark-mode .btn-outline-dark.bg-white:hover,
+    html.kv2-dark-mode .btn-outline-secondary:hover,
+    html.kv2-dark-mode .btn-outline-secondary.bg-white:hover {
+      background-color: #334155 !important;
+      border-color: #64748b !important;
+      color: #ffffff !important;
+    }
+    html.kv2-dark-mode .btn-outline-primary.bg-white:hover { background-color: #2563eb !important; color: #ffffff !important; }
+    html.kv2-dark-mode .btn-outline-danger.bg-white:hover { background-color: #dc2626 !important; color: #ffffff !important; }
+    html.kv2-dark-mode .btn-outline-success.bg-white:hover { background-color: #16a34a !important; color: #ffffff !important; }
+    html.kv2-dark-mode .btn-outline-warning.bg-white:hover { background-color: #f59e0b !important; color: #0f172a !important; }
+    html.kv2-dark-mode .btn-outline-info.bg-white:hover { background-color: #0284c7 !important; color: #ffffff !important; }
+    html.kv2-dark-mode .kv2-chip:hover { background-color: #334155 !important; color: #ffffff !important; border-color: #60a5fa !important; }
+    .kv2-chip:hover:not(.is-active) { background-color: #e2e8f0 !important; color: #0f172a !important; border-color: #94a3b8 !important; }
+    .canvas-pill-btn:hover:not(.active) { background-color: #e2e8f0 !important; color: #0f172a !important; }
+    html.kv2-dark-mode .canvas-pill-btn:hover:not(.active) { background-color: #334155 !important; color: #ffffff !important; }
+    .cc-ticker-item:hover { background-color: rgba(37, 99, 235, 0.1) !important; color: #0f172a !important; }
+    html.kv2-dark-mode .cc-ticker-item:hover { background-color: rgba(59, 130, 246, 0.22) !important; color: #ffffff !important; }
+
+    /* ==================== SIDEBAR ACCORDION THEO NHÓM LỚN GỌN GÀNG ==================== */
+    .kv2-sb-acc-group {
+      width: 100%;
+      margin-bottom: 3px;
+    }
+    .kv2-sb-acc-head {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      border: 1px solid rgba(148, 163, 184, 0.14);
+      background: rgba(255, 255, 255, 0.04);
+      color: #e2e8f0;
+      font-size: 0.78rem;
+      font-weight: 800;
+      letter-spacing: 0.2px;
+      text-align: left;
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+    }
+    .kv2-sb-acc-head:hover {
+      background: rgba(59, 130, 246, 0.18);
+      border-color: rgba(96, 165, 250, 0.45);
+      color: #ffffff;
+    }
+    .kv2-sb-acc-group.is-open > .kv2-sb-acc-head {
+      background: rgba(37, 99, 235, 0.22);
+      border-color: rgba(96, 165, 250, 0.5);
+      color: #ffffff;
+    }
+    .kv2-sb-acc-head .kv2-sb-acc-chev {
+      margin-left: auto;
+      font-size: 0.7rem;
+      opacity: 0.75;
+      transition: transform 0.18s ease;
+      flex-shrink: 0;
+    }
+    .kv2-sb-acc-group.is-open > .kv2-sb-acc-head .kv2-sb-acc-chev {
+      transform: rotate(180deg);
+    }
+    .kv2-sb-acc-body {
+      display: none;
+      flex-direction: column;
+      gap: 2px;
+      margin: 4px 0 6px 8px;
+      padding: 4px 0 4px 8px;
+      border-left: 2px solid rgba(59, 130, 246, 0.45);
+    }
+    .kv2-sb-acc-group.is-open > .kv2-sb-acc-body {
+      display: flex;
+    }
+    .kv2-sb-sublink {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 9px;
+      border: none;
+      border-radius: 8px;
+      background: transparent;
+      color: #cbd5e1;
+      font-size: 0.75rem;
+      font-weight: 600;
+      text-align: left;
+      cursor: pointer;
+      transition: background 0.14s ease, color 0.14s ease;
+    }
+    .kv2-sb-sublink:hover {
+      background: rgba(255, 255, 255, 0.11);
+      color: #ffffff;
+    }
+    .kv2-sb-sublink.is-sub-active {
+      background: rgba(37, 99, 235, 0.36);
+      color: #ffffff;
+      font-weight: 700;
+    }
+    body.kv2-sidebar-collapsed:not(.role-rider) .kv2-sb-acc-head {
+      justify-content: center;
+      padding: 9px 6px;
+    }
+    body.kv2-sidebar-collapsed:not(.role-rider) .kv2-sb-acc-chev,
+    body.kv2-sidebar-collapsed:not(.role-rider) .kv2-sb-acc-body,
+    body.kv2-sidebar-collapsed:not(.role-rider) .kv2-sb-acc-badge {
+      display: none !important;
+    }
+    @media (max-width: 768px) {
+      .kv2-sb-acc-head { display: none !important; }
+      .kv2-sb-acc-body { display: flex !important; border-left: none; margin: 0; padding: 0; flex-direction: row; }
+      .kv2-sb-sublink { display: none !important; }
+    }
+
   </style>
 </head>
 <body>
@@ -2212,147 +2406,233 @@
         <i class="bi bi-chevron-left"></i>
       </button>
       <div class="menu-group" id="mainMenuGroup" onscroll="capNhatMuiTenMenu()">
-        <div class="kv2-sb-group-lbl">Vận hành chính</div>
-        <button class="menu-btn active" id="btn-tuyenRider" onclick="chuyenTab('tuyenRider')" title="Tuyến Rider">
-          <i class="bi bi-geo-alt-fill"></i> <span class="kv2-sb-text">Tuyến Rider</span>
-        </button>
-           <button class="menu-btn" id="btn-lichOff" onclick="chuyenTab('lichOff')" title="Lịch OFF">
-     <i class="bi bi-calendar2-week-fill"></i> <span class="kv2-sb-text">Lịch OFF</span>
-     <span class="badge rounded-pill bg-danger ms-1" id="badgeMenuLichOff" style="display:none; font-size:10px;">0</span>
-   </button>
-        <button class="menu-btn" id="btn-performance" onclick="chuyenTab('performance')" title="Performance">
-          <i class="bi bi-speedometer2"></i> <span class="kv2-sb-text">Performance</span>
-        </button>
-        <div class="dropdown canvas-nav-dropdown" id="wrapHangHoaDropdown">
-          <button class="menu-btn" id="btn-hangHoa" onclick="window.toggleSubmenuHangHoaSidebar(event)" style="border:none;" title="Hàng Hóa (Nhấn để mở Inbound / Pending Attempt)">
-            <i class="bi bi-box-seam-fill"></i> <span class="kv2-sb-text">Hàng Hóa</span> <i class="bi bi-chevron-down ms-auto kv2-sb-chevron" style="font-size: 0.68rem;"></i>
+
+        <!-- NHÓM 1: TUYẾN & NHÂN SỰ -->
+        <div class="kv2-sb-acc-group is-open" id="sbAccGroup_tuyen" data-acc-group="tuyen">
+          <button type="button" class="kv2-sb-acc-head" onclick="window.toggleSidebarAccGroup('tuyen')" title="Tuyến Rider, Điểm Danh QR &amp; Thông Tin Chung">
+            <i class="bi bi-people-fill text-info"></i>
+            <span class="kv2-sb-text">Tuyến &amp; Nhân Sự</span>
+            <i class="bi bi-chevron-down kv2-sb-acc-chev"></i>
           </button>
-          <div class="dropdown-menu canvas-dropdown-menu" id="menuDropdownHangHoa">
-            <div id="btnInboundDropdown">
-              <a class="canvas-dd-item" id="ddItemInbound" href="#" onclick="event.preventDefault(); chuyenSubTabHangHoa('INBOUND')">
-                <span class="canvas-dd-icon" style="background:#eff6ff; color:#1d4ed8; border:1px solid #bfdbfe;">
-                  <i class="bi bi-box-arrow-in-down"></i>
-                </span>
-                <span class="d-flex flex-column">
-                  <span class="fw-bold text-dark" style="font-size:0.82rem; line-height:1.25;">INBOUND</span>
-                  <span class="text-muted" style="font-size:0.68rem;">Sản lượng ngày &amp; tuần</span>
-                </span>
-              </a>
+          <div class="kv2-sb-acc-body">
+            <button class="menu-btn active" id="btn-tuyenRider" onclick="chuyenTab('tuyenRider')" title="Tuyến Rider">
+              <i class="bi bi-geo-alt-fill"></i> <span class="kv2-sb-text">Tuyến Rider</span>
+            </button>
+            <button class="menu-btn" id="btn-diemDanh" onclick="chuyenTab('diemDanh')" title="Điểm Danh QR">
+              <i class="bi bi-qr-code-scan"></i> <span class="kv2-sb-text">Điểm Danh QR</span>
+            </button>
+            <button class="menu-btn" id="btn-thongTinRider" onclick="chuyenTab('thongTinRider')" title="Thông Tin Chung (Hub / Zalo / Quy định)">
+              <i class="bi bi-info-circle-fill"></i> <span class="kv2-sb-text">Thông Tin Chung</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- NHÓM 2: LỊCH OFF & BACKUP -->
+        <div class="kv2-sb-acc-group" id="sbAccGroup_lichOff" data-acc-group="lichOff">
+          <button type="button" class="kv2-sb-acc-head" onclick="window.toggleSidebarAccGroup('lichOff')" title="Ma trận OFF, Duyệt đơn, Xếp Backup &amp; Log FULL">
+            <i class="bi bi-calendar2-week-fill text-warning"></i>
+            <span class="kv2-sb-text">Lịch OFF &amp; Backup</span>
+            <span class="badge rounded-pill bg-danger kv2-sb-acc-badge d-none" id="badgeAccGroupLichOff" style="font-size:10px;">0</span>
+            <i class="bi bi-chevron-down kv2-sb-acc-chev"></i>
+          </button>
+          <div class="kv2-sb-acc-body">
+            <button class="menu-btn" id="btn-lichOff" onclick="chuyenTab('lichOff')" title="Ma trận &amp; Tổng quan Lịch OFF">
+              <i class="bi bi-calendar2-week-fill"></i> <span class="kv2-sb-text">Ma trận Lịch OFF</span>
+              <span class="badge rounded-pill bg-danger ms-1" id="badgeMenuLichOff" style="display:none; font-size:10px;">0</span>
+            </button>
+            <button type="button" class="kv2-sb-sublink" onclick="moBangDuyetOff()" title="Mở nhanh bảng Duyệt Đơn Xin OFF">
+              <i class="bi bi-ui-checks text-warning"></i> <span class="kv2-sb-text">Duyệt Đơn Xin OFF</span>
+            </button>
+            <button type="button" class="kv2-sb-sublink" onclick="window.moXepBackupDeliHomNayNgay()" title="Mở nhanh bảng Xếp Backup Deli hôm nay">
+              <i class="bi bi-shield-fill-check text-success"></i> <span class="kv2-sb-text">Xếp Backup Deli</span>
+            </button>
+            <button type="button" class="kv2-sb-sublink" onclick="window.moModalAdminDuyetDoiOffHaiBen()" title="Duyệt đơn đổi ngày OFF 2 bên">
+              <i class="bi bi-arrow-left-right text-info"></i> <span class="kv2-sb-text">Đổi OFF 2 Bên</span>
+            </button>
+            <button type="button" class="kv2-sb-sublink" onclick="moModalPreviewOffTuanSau()" title="Xem trước lịch OFF tuần sau">
+              <i class="bi bi-calendar2-range text-primary"></i> <span class="kv2-sb-text">Preview Tuần Sau</span>
+            </button>
+            <button type="button" class="kv2-sb-sublink" onclick="window.moModalLogFullVaChuaDienTuan('FULL')" title="Xem Log đăng ký làm FULL &amp; Rider chưa điền">
+              <i class="bi bi-journal-check text-success"></i> <span class="kv2-sb-text">Log FULL &amp; Chưa điền</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- NHÓM 3: PERFORMANCE & VI PHẠM -->
+        <div class="kv2-sb-acc-group" id="sbAccGroup_perf" data-acc-group="perf">
+          <button type="button" class="kv2-sb-acc-head" onclick="window.toggleSidebarAccGroup('perf')" title="Performance Live, Lịch sử Hiệu suất, KPI Tháng &amp; Kho Vi phạm">
+            <i class="bi bi-speedometer2 text-primary"></i>
+            <span class="kv2-sb-text">Performance &amp; KPI</span>
+            <i class="bi bi-chevron-down kv2-sb-acc-chev"></i>
+          </button>
+          <div class="kv2-sb-acc-body">
+            <button class="menu-btn" id="btn-performance" onclick="window.moMucPerformanceTuSidebar('TODAY')" title="Performance Today (Live)">
+              <i class="bi bi-speedometer2"></i> <span class="kv2-sb-text">Performance Live</span>
+            </button>
+            <button type="button" class="kv2-sb-sublink" id="sbPerfSub_HISTORY" onclick="window.moMucPerformanceTuSidebar('HISTORY')" title="Hiệu suất theo Tháng / Tuần / Ngày">
+              <i class="bi bi-graph-up-arrow text-info"></i> <span class="kv2-sb-text">Hiệu suất Tháng/Tuần</span>
+            </button>
+            <button type="button" class="kv2-sb-sublink" id="sbPerfSub_KPI_MONTH" onclick="window.moMucPerformanceTuSidebar('KPI_MONTH')" title="Báo cáo KPI &amp; Lọc Vi phạm Tháng">
+              <i class="bi bi-award-fill text-warning"></i> <span class="kv2-sb-text">KPI &amp; Vi phạm Tháng</span>
+            </button>
+            <button type="button" class="kv2-sb-sublink" id="sbPerfSub_VI_PHAM_HIST" onclick="window.moMucPerformanceTuSidebar('VI_PHAM_HIST')" title="Kho lưu Vi phạm cố định trên Sheet">
+              <i class="bi bi-archive-fill text-danger"></i> <span class="kv2-sb-text">Lịch sử Vi phạm (Sheet)</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- NHÓM 4: HÀNG HÓA & KHO SPX -->
+        <div class="kv2-sb-acc-group" id="sbAccGroup_hangHoa" data-acc-group="hangHoa">
+          <button type="button" class="kv2-sb-acc-head" onclick="window.toggleSidebarAccGroup('hangHoa')" title="Pending Attempt, Inbound, Đổi Des, Lịch Xe &amp; GHQĐ 22h">
+            <i class="bi bi-box-seam-fill text-success"></i>
+            <span class="kv2-sb-text">Hàng Hóa &amp; Kho SPX</span>
+            <i class="bi bi-chevron-down kv2-sb-acc-chev"></i>
+          </button>
+          <div class="kv2-sb-acc-body">
+            <div class="dropdown canvas-nav-dropdown is-open" id="wrapHangHoaDropdown">
+              <button class="menu-btn" id="btn-hangHoa" onclick="window.toggleSubmenuHangHoaSidebar(event)" style="border:none;" title="Hàng Hóa (Pending Attempt &amp; Inbound)">
+                <i class="bi bi-box-seam-fill"></i> <span class="kv2-sb-text">Hàng Hóa</span> <i class="bi bi-chevron-down ms-auto kv2-sb-chevron" style="font-size: 0.68rem;"></i>
+              </button>
+              <div class="dropdown-menu canvas-dropdown-menu" id="menuDropdownHangHoa">
+                <div id="btnInboundDropdown">
+                  <a class="canvas-dd-item" id="ddItemInbound" href="#" onclick="event.preventDefault(); chuyenSubTabHangHoa('INBOUND')">
+                    <span class="canvas-dd-icon" style="background:#eff6ff; color:#1d4ed8; border:1px solid #bfdbfe;">
+                      <i class="bi bi-box-arrow-in-down"></i>
+                    </span>
+                    <span class="d-flex flex-column">
+                      <span class="fw-bold text-dark" style="font-size:0.82rem; line-height:1.25;">INBOUND</span>
+                      <span class="text-muted" style="font-size:0.68rem;">Sản lượng ngày &amp; tuần</span>
+                    </span>
+                  </a>
+                </div>
+                <div>
+                  <a class="canvas-dd-item" id="ddItemPending" href="#" onclick="event.preventDefault(); chuyenSubTabHangHoa('PENDING')">
+                    <span class="canvas-dd-icon" style="background:#fff1f2; color:#e11d48; border:1px solid #fecdd3;">
+                      <i class="bi bi-exclamation-triangle"></i>
+                    </span>
+                    <span class="d-flex flex-column">
+                      <span class="fw-bold text-dark" style="font-size:0.82rem; line-height:1.25;">PENDING ATTEMPT</span>
+                      <span class="text-muted" style="font-size:0.68rem;">Tồn kho &amp; bàn giao HV</span>
+                    </span>
+                  </a>
+                </div>
+              </div>
+              <style>
+                .canvas-nav-dropdown { position: relative; flex-shrink: 0; }
+                .canvas-nav-dropdown .canvas-dropdown-menu {
+                  margin-top: 0;
+                  padding: 6px;
+                  min-width: 220px;
+                  background: #ffffff;
+                  border: 1px solid #e2e8f0;
+                  border-radius: 14px;
+                  z-index: 2050;
+                  box-shadow: 0 14px 32px rgba(15, 23, 42, 0.18);
+                }
+                @media (max-width: 768px) {
+                  .canvas-nav-dropdown .canvas-dropdown-menu { position: fixed; }
+                }
+                .canvas-dd-item {
+                  display: flex;
+                  align-items: center;
+                  gap: 10px;
+                  padding: 8px 10px;
+                  border-radius: 10px;
+                  text-decoration: none;
+                  transition: background-color 0.14s ease;
+                }
+                .canvas-dd-item:hover { background-color: #f1f5f9; }
+                .canvas-dd-icon {
+                  width: 34px;
+                  height: 34px;
+                  border-radius: 9px;
+                  display: inline-flex;
+                  align-items: center;
+                  justify-content: center;
+                  font-size: 0.95rem;
+                  flex-shrink: 0;
+                }
+              </style>
             </div>
-            <div>
-              <a class="canvas-dd-item" id="ddItemPending" href="#" onclick="event.preventDefault(); chuyenSubTabHangHoa('PENDING')">
-                <span class="canvas-dd-icon" style="background:#fff1f2; color:#e11d48; border:1px solid #fecdd3;">
-                  <i class="bi bi-exclamation-triangle"></i>
-                </span>
-                <span class="d-flex flex-column">
-                  <span class="fw-bold text-dark" style="font-size:0.82rem; line-height:1.25;">PENDING ATTEMPT</span>
-                  <span class="text-muted" style="font-size:0.68rem;">Tồn kho &amp; bàn giao HV</span>
-                </span>
+            <button class="menu-btn" id="btn-doiDes" onclick="chuyenTab('doiDes')" title="Đổi Des (SPX 2 Phương án)">
+              <i class="bi bi-arrow-left-right"></i> <span class="kv2-sb-text">Đổi Des</span>
+            </button>
+            <button class="menu-btn" id="btn-lichXe" onclick="chuyenTab('lichXe')" title="Điều phối Lịch Xe SOC">
+              <i class="bi bi-truck"></i> <span class="kv2-sb-text">Lịch Xe</span>
+            </button>
+            <button class="menu-btn" id="btn-ghqd22h" onclick="window.moModalGhqd22h()" title="Theo dõi Giữ Hàng Qua Đêm 22h (Chỉ lọc Rider KV2) + Recheck SPX + Note FTE">
+              <i class="bi bi-moon-stars-fill text-warning"></i> <span class="kv2-sb-text">GHQĐ 22h</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- NHÓM 5: ĐIỀU HÀNH & KIỂM SOÁT CA -->
+        <div class="kv2-sb-acc-group" id="sbAccGroup_dieuHanh" data-acc-group="dieuHanh">
+          <button type="button" class="kv2-sb-acc-head" onclick="window.toggleSidebarAccGroup('dieuHanh')" title="Việc Đỏ Ca, Issue Rider, Bàn Giao Ca, KPI FTE, Radar &amp; Giám Sát Auto">
+            <i class="bi bi-fire text-danger"></i>
+            <span class="kv2-sb-text">Điều Hành Ca</span>
+            <span class="badge rounded-pill bg-danger kv2-sb-acc-badge d-none" id="badgeAccGroupDieuHanh" style="font-size:10px;">0</span>
+            <i class="bi bi-chevron-down kv2-sb-acc-chev"></i>
+          </button>
+          <div class="kv2-sb-acc-body">
+            <button class="menu-btn" id="btn-viecDoCa" onclick="window.kv2OpenOpsProModal('moModalViecDoTrongCa','ALL')" title="Hàng đợi Việc Đỏ Trong Ca theo COT 1 / COT 2">
+              <i class="bi bi-fire text-danger"></i> <span class="kv2-sb-text">Việc Đỏ Ca</span>
+              <span class="badge rounded-pill bg-danger ms-auto d-none" id="badgeOpsActionQueueSb" style="font-size:10px;">0</span>
+            </button>
+            <button class="menu-btn" id="btn-xuLyIssueRider" onclick="window.moModalXuLyIssueRider()" title="Note &amp; Xử lý Issue Rider, Up ảnh &amp; Chốt gửi OPS 1-2">
+              <i class="bi bi-clipboard2-pulse-fill text-danger"></i> <span class="kv2-sb-text">Xử Lý Issue RD</span>
+              <span class="badge rounded-pill bg-danger ms-auto d-none" id="badgeIssueRiderOpenSb" style="font-size:10px;">0</span>
+            </button>
+            <button class="menu-btn" id="btn-banGiaoCa" onclick="window.kv2OpenOpsProModal('moModalBanGiaoCa')" title="Biên bản Bàn Giao Ca tự động COT1 → COT2">
+              <i class="bi bi-arrow-left-right text-info"></i> <span class="kv2-sb-text">Bàn Giao Ca</span>
+            </button>
+            <button class="menu-btn" id="btn-kpiFteQuan" onclick="window.kv2OpenOpsProModal('moModalKpiFteVaQuan')" title="KPI Sức khỏe 5 Quận &amp; Nhật ký xử lý từng FTE">
+              <i class="bi bi-bar-chart-line-fill text-primary"></i> <span class="kv2-sb-text">KPI FTE &amp; Quận</span>
+            </button>
+            <button class="menu-btn" id="btn-radarRuiRoRd" onclick="window.kv2OpenOpsProModal('moModalRadarRuiRoRider')" title="Radar cảnh báo sớm Rider rủi ro nghỉ ngang / tụt hiệu suất">
+              <i class="bi bi-shield-exclamation text-warning"></i> <span class="kv2-sb-text">Radar Rủi Ro RD</span>
+            </button>
+            <button class="menu-btn" id="btn-giamSatAuto" onclick="window.kv2OpenOpsProModal('moModalGiamSatAuto')" title="Kiểm tra trạng thái 7 tác vụ Auto &amp; Cookie SPX">
+              <i class="bi bi-robot text-info"></i> <span class="kv2-sb-text">Giám Sát Auto</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- NHÓM 6: QUẢN TRỊ SUPER ADMIN (DẠNG ACCORDION GỌN — CHỈ SUPER ADMIN THẤY) -->
+        <div id="sidebarSuperAdminSection" style="display:none; width:100%;">
+          <div class="kv2-sb-acc-group" id="sbAccGroup_admin" data-acc-group="admin">
+            <button type="button" class="kv2-sb-acc-head" style="border-color:rgba(251,191,36,0.35); color:#fde68a;" onclick="window.toggleSidebarAccGroup('admin')" title="Công cụ quản trị Super Admin">
+              <i class="bi bi-crown-fill text-warning"></i>
+              <span class="kv2-sb-text">Quản Trị Admin</span>
+              <span class="badge rounded-pill bg-danger kv2-sb-acc-badge d-none" id="badgeAccGroupAdmin" style="font-size:10px;">0</span>
+              <i class="bi bi-chevron-down kv2-sb-acc-chev"></i>
+            </button>
+            <div class="kv2-sb-acc-body" style="border-left-color: rgba(251,191,36,0.55);">
+              <a class="menu-btn text-decoration-none kv2-sb-admin-btn" id="sbBtnAdminAccounts" href="/quan-ly-tai-khoan" title="Cấp MK Tài khoản, Duyệt Quên MK &amp; Hộp Góp Ý">
+                <i class="bi bi-key-fill text-warning"></i>
+                <span class="kv2-sb-text">Cấp MK &amp; Góp ý</span>
+                <span class="badge rounded-pill bg-danger ms-auto d-none" id="badgeSbForgotPassPending" style="font-size:10px;" title="Rider đang chờ cấp lại mật khẩu">0</span>
               </a>
+              <button type="button" class="menu-btn kv2-sb-admin-btn" id="sbBtnAdminUsers" onclick="moModalQuanLyFTE()" title="Phân Quyền FTE &amp; Quản Quận FTE">
+                <i class="bi bi-person-gear text-info"></i>
+                <span class="kv2-sb-text">Phân Quyền FTE</span>
+              </button>
+              <button type="button" class="menu-btn kv2-sb-admin-btn" id="sbBtnAdminDemoSandbox" onclick="window.moModalKiemThuAccDemo()" title="Hộp Kiểm Thử Acc Demo (999999)">
+                <i class="bi bi-terminal-fill" style="color:#c084fc;"></i>
+                <span class="kv2-sb-text">Kiểm Thử Acc Demo</span>
+                <span class="badge rounded-pill bg-danger ms-auto d-none" id="badgeDemoSandboxUnreadSb" style="font-size:10px;">0</span>
+              </button>
+              <button type="button" class="menu-btn kv2-sb-admin-btn kv2-sb-hotstore-btn" id="sbBtnAdminHotStore" onclick="window.moModalHotStoreSuperAdmin()" title="Giám sát Hot-Store RAM + WAL &amp; Đồng bộ Google Sheets ngay">
+                <i class="bi bi-lightning-charge-fill text-warning"></i>
+                <span class="kv2-sb-text">Hot-Store RAM &lt; 5ms</span>
+                <span class="badge rounded-pill bg-warning text-dark ms-auto d-none" id="badgeSbHotStorePending" style="font-size:10px;" title="Tác vụ đang chờ đồng bộ Google Sheets">0</span>
+              </button>
+              <button type="button" class="menu-btn kv2-sb-admin-btn" id="sbBtnAdminApkManager" onclick="window.kv2OpenOpsProModal('moModalQuanLyApkApp')" title="Quản lý link cài App Android (.APK / TWA Asset Links)">
+                <i class="bi bi-android2 text-success"></i>
+                <span class="kv2-sb-text">Quản Lý APK App</span>
+              </button>
             </div>
           </div>
-          <style>
-            .canvas-nav-dropdown { position: relative; flex-shrink: 0; }
-            .canvas-nav-dropdown .canvas-dropdown-menu {
-              margin-top: 0;
-              padding: 6px;
-              min-width: 220px;
-              background: #ffffff;
-              border: 1px solid #e2e8f0;
-              border-radius: 14px;
-              z-index: 2050;
-              box-shadow: 0 14px 32px rgba(15, 23, 42, 0.18);
-            }
-            @media (max-width: 768px) {
-              .canvas-nav-dropdown .canvas-dropdown-menu { position: fixed; }
-            }
-            .canvas-dd-item {
-              display: flex;
-              align-items: center;
-              gap: 10px;
-              padding: 8px 10px;
-              border-radius: 10px;
-              text-decoration: none;
-              transition: background-color 0.14s ease;
-            }
-            .canvas-dd-item:hover { background-color: #f1f5f9; }
-            .canvas-dd-icon {
-              width: 34px;
-              height: 34px;
-              border-radius: 9px;
-              display: inline-flex;
-              align-items: center;
-              justify-content: center;
-              font-size: 0.95rem;
-              flex-shrink: 0;
-            }
-          </style>
-        </div>
-        <button class="menu-btn" id="btn-diemDanh" onclick="chuyenTab('diemDanh')" title="Điểm Danh">
-          <i class="bi bi-qr-code-scan"></i> <span class="kv2-sb-text">Điểm Danh</span>
-        </button>
-        <span class="nav-group-sep" aria-hidden="true"></span>
-        <div class="kv2-sb-group-lbl">Hỗ trợ &amp; Tra cứu</div>
-        <button class="menu-btn" id="btn-thongTinRider" onclick="chuyenTab('thongTinRider')" title="Thông Tin Chung">
-          <i class="bi bi-info-circle-fill"></i> <span class="kv2-sb-text">Thông Tin Chung</span>
-        </button>
-        <button class="menu-btn" id="btn-doiDes" onclick="chuyenTab('doiDes')" title="Đổi Des">
-          <i class="bi bi-arrow-left-right"></i> <span class="kv2-sb-text">Đổi Des</span>
-        </button>
-   <button class="menu-btn" id="btn-lichXe" onclick="chuyenTab('lichXe')" title="Lịch Xe">
-     <i class="bi bi-truck"></i> <span class="kv2-sb-text">Lịch Xe</span>
-   </button>
-   <button class="menu-btn" id="btn-ghqd22h" onclick="window.moModalGhqd22h()" title="Theo dõi Giữ Hàng Qua Đêm 22h (DATA GHQĐ) + Recheck SPX + Note FTE">
-     <i class="bi bi-moon-stars-fill text-warning"></i> <span class="kv2-sb-text">GHQĐ 22h</span>
-   </button>
-   <button class="menu-btn" id="btn-xuLyIssueRider" onclick="window.moModalXuLyIssueRider()" title="Note &amp; Xử lý Issue Rider (Quét ngoài kho chốt SPX, GHQĐ, Vi phạm &amp; Báo Rider vô bàn gặp FTE)">
-     <i class="bi bi-clipboard2-pulse-fill text-danger"></i> <span class="kv2-sb-text">Xử Lý Issue RD</span>
-     <span class="badge rounded-pill bg-danger ms-auto d-none" id="badgeIssueRiderOpenSb" style="font-size:10px;">0</span>
-   </button>
-   <button class="menu-btn" id="btn-viecDoCa" onclick="window.kv2OpenOpsProModal('moModalViecDoTrongCa','ALL')" title="Hàng đợi Việc Đỏ Trong Ca (BK sai tuyến &gt;85%, Ngoài kho, GHQĐ, OFF trùng slot, Thiếu BK)">
-     <i class="bi bi-fire text-danger"></i> <span class="kv2-sb-text">Việc Đỏ Ca</span>
-     <span class="badge rounded-pill bg-danger ms-auto d-none" id="badgeOpsActionQueueSb" style="font-size:10px;">0</span>
-   </button>
-   <button class="menu-btn" id="btn-banGiaoCa" onclick="window.kv2OpenOpsProModal('moModalBanGiaoCa')" title="Biên bản Bàn Giao Ca tự động COT1 → COT2 &amp; Xác nhận nhận ca">
-     <i class="bi bi-arrow-left-right text-info"></i> <span class="kv2-sb-text">Bàn Giao Ca</span>
-   </button>
-   <button class="menu-btn" id="btn-kpiFteQuan" onclick="window.kv2OpenOpsProModal('moModalKpiFteVaQuan')" title="KPI Sức khỏe 5 Quận &amp; Nhật ký xử lý từng FTE">
-     <i class="bi bi-bar-chart-line-fill text-primary"></i> <span class="kv2-sb-text">KPI FTE &amp; Quận</span>
-   </button>
-   <button class="menu-btn" id="btn-radarRuiRoRd" onclick="window.kv2OpenOpsProModal('moModalRadarRuiRoRider')" title="Radar cảnh báo sớm Rider rủi ro nghỉ ngang / tụt hiệu suất">
-     <i class="bi bi-shield-exclamation text-warning"></i> <span class="kv2-sb-text">Radar Rủi Ro RD</span>
-   </button>
-   <button class="menu-btn" id="btn-giamSatAuto" onclick="window.kv2OpenOpsProModal('moModalGiamSatAuto')" title="Kiểm tra trực tiếp trạng thái hoạt động của 7 tác vụ Auto &amp; Cookie SPX trên máy chủ">
-     <i class="bi bi-robot text-info"></i> <span class="kv2-sb-text">Giám Sát Auto</span>
-   </button>
-
-        <!-- HỘP QUẢN TRỊ SUPER ADMIN HIỆN THẲNG NGOÀI SIDEBAR TRÁI (CHỈ SUPER ADMIN THẤY, ẨN HOÀN TOÀN VỚI FTE & RIDER) -->
-        <div id="sidebarSuperAdminSection" style="display:none; width:100%;">
-          <span class="nav-group-sep" aria-hidden="true"></span>
-          <div class="kv2-sb-group-lbl" style="color:#fbbf24;">👑 Quản trị Super Admin</div>
-          <a class="menu-btn text-decoration-none kv2-sb-admin-btn" id="sbBtnAdminAccounts" href="/quan-ly-tai-khoan" title="Cấp MK Tài khoản, Duyệt Quên MK &amp; Hộp Góp Ý">
-            <i class="bi bi-key-fill text-warning"></i>
-            <span class="kv2-sb-text">Cấp MK &amp; Góp ý</span>
-            <span class="badge rounded-pill bg-danger ms-auto d-none" id="badgeSbForgotPassPending" style="font-size:10px;" title="Rider đang chờ cấp lại mật khẩu">0</span>
-          </a>
-          <button type="button" class="menu-btn kv2-sb-admin-btn" id="sbBtnAdminUsers" onclick="moModalQuanLyFTE()" title="Phân Quyền FTE &amp; Duyệt tài khoản Ops">
-            <i class="bi bi-person-gear text-info"></i>
-            <span class="kv2-sb-text">Phân Quyền FTE</span>
-          </button>
-          <button type="button" class="menu-btn kv2-sb-admin-btn" id="sbBtnAdminDemoSandbox" onclick="window.moModalKiemThuAccDemo()" title="Hộp Kiểm Thử Acc Demo (999999)">
-            <i class="bi bi-terminal-fill" style="color:#c084fc;"></i>
-            <span class="kv2-sb-text">Kiểm Thử Acc Demo</span>
-            <span class="badge rounded-pill bg-danger ms-auto d-none" id="badgeDemoSandboxUnreadSb" style="font-size:10px;">0</span>
-          </button>
-          <button type="button" class="menu-btn kv2-sb-admin-btn kv2-sb-hotstore-btn" id="sbBtnAdminHotStore" onclick="window.moModalHotStoreSuperAdmin()" title="Giám sát Hot-Store RAM + WAL &amp; Đồng bộ Google Sheets ngay">
-            <i class="bi bi-lightning-charge-fill text-warning"></i>
-            <span class="kv2-sb-text">Hot-Store RAM &lt; 5ms</span>
-            <span class="badge rounded-pill bg-warning text-dark ms-auto d-none" id="badgeSbHotStorePending" style="font-size:10px;" title="Tác vụ đang chờ đồng bộ Google Sheets">0</span>
-          </button>
-          <button type="button" class="menu-btn kv2-sb-admin-btn" id="sbBtnAdminApkManager" onclick="window.kv2OpenOpsProModal('moModalQuanLyApkApp')" title="Quản lý link cài App Android (.APK / TWA Asset Links) &amp; cấu hình Sheet Log">
-            <i class="bi bi-android2 text-success"></i>
-            <span class="kv2-sb-text">Quản Lý APK App</span>
-          </button>
         </div>
 
       </div>
@@ -6244,9 +6524,9 @@
 
     const KV2_STAFF_BUNDLES = [
       { url: '/js/duyet-off.js?v=20261229b', check: () => typeof window.moBangDuyetOff === 'function' && !window.moBangDuyetOff._isKv2LazyStub },
-      { url: '/js/xep-backup.js?v=20261229b', check: () => typeof window.moXepBackupDeliHomNayNgay === 'function' && !window.moXepBackupDeliHomNayNgay._isKv2LazyStub },
+      { url: '/js/xep-backup.js?v=20261229c', check: () => typeof window.moXepBackupDeliHomNayNgay === 'function' && !window.moXepBackupDeliHomNayNgay._isKv2LazyStub },
       { url: '/js/lich-thang.js?v=20261228a', check: () => typeof window.renderMaTranOff === 'function' && !window.renderMaTranOff._isKv2LazyStub },
-      { url: '/js/performance_rider.js?v=20261229b', check: () => typeof window.loadPerformanceData === 'function' },
+      { url: '/js/performance_rider.js?v=20261229c', check: () => typeof window.loadPerformanceData === 'function' },
       { url: '/js/tv-dashboard.js?v=20261221o', check: () => typeof window.moCheDoManHinhTvKv2 === 'function' },
       { url: '/js/doi-des.js?v=20261228a', check: () => typeof window.loadDoiDesData === 'function' },
       { url: '/js/lich-xe.js?v=20261225a', check: () => typeof window.loadLichXeData === 'function' },
@@ -6388,6 +6668,13 @@
 
       currentTab = tabId;
       document.querySelectorAll('.menu-btn').forEach(btn => btn.classList.remove('active'));
+      const activeMenuBtn = document.getElementById('btn-' + tabId);
+      if (activeMenuBtn) {
+        const parentGrp = activeMenuBtn.closest('.kv2-sb-acc-group');
+        if (parentGrp && parentGrp.getAttribute('data-acc-group') && typeof window.toggleSidebarAccGroup === 'function') {
+          window.toggleSidebarAccGroup(parentGrp.getAttribute('data-acc-group'), true);
+        }
+      }
       const btn = document.getElementById('btn-' + tabId);
       if (btn) {
         btn.classList.add('active');
@@ -9101,6 +9388,69 @@ let currentUser = null;
       } catch (e) {}
       napTaiKhoanDaLuuTrenMay();
     }
+
+    // ================= ACCORDION MENU NHÓM LỚN & NHẢY THẲNG MỤC CON PERFORMANCE =================
+    window.toggleSidebarAccGroup = function(groupKey, forceOpen = false) {
+      if (document.body.classList.contains('kv2-sidebar-collapsed')) {
+        document.body.classList.remove('kv2-sidebar-collapsed');
+        try { localStorage.setItem('KV2_SIDEBAR_COLLAPSED', '0'); } catch (e) {}
+        const btnCol = document.getElementById('btnToggleSidebarCollapse');
+        if (btnCol) btnCol.innerHTML = '<i class="bi bi-layout-sidebar-inset"></i>';
+        forceOpen = true;
+      }
+      const target = document.getElementById(`sbAccGroup_${groupKey}`);
+      if (!target) return;
+      const willOpen = forceOpen ? true : !target.classList.contains('is-open');
+      // Đóng các nhóm khác để thanh menu luôn gọn trong 1 khung hình không bị kéo dài!
+      document.querySelectorAll('#mainMenuGroup .kv2-sb-acc-group').forEach(g => {
+        if (g.id !== `sbAccGroup_${groupKey}`) g.classList.remove('is-open');
+      });
+      target.classList.toggle('is-open', willOpen);
+      try { if (willOpen) localStorage.setItem('KV2_SB_OPEN_GROUP', groupKey); } catch (e) {}
+    };
+
+    window.moMucPerformanceTuSidebar = async function(mode) {
+      if (typeof window.toggleSidebarAccGroup === 'function') window.toggleSidebarAccGroup('perf', true);
+      await chuyenTab('performance');
+      const applyMode = () => {
+        if (typeof window.switchPerfMainMode === 'function') window.switchPerfMainMode(mode || 'TODAY');
+        ['HISTORY', 'KPI_MONTH', 'VI_PHAM_HIST'].forEach(k => {
+          document.getElementById(`sbPerfSub_${k}`)?.classList.toggle('is-sub-active', mode === k);
+        });
+      };
+      if (typeof window.switchPerfMainMode === 'function') applyMode();
+      else setTimeout(applyMode, 450);
+    };
+
+    // Tự đồng bộ badge đỏ trên tiêu đề nhóm Accordion khi đóng gọn + tự mở nhóm chứa tab hiện tại
+    (function setupSidebarAccBadgeSync() {
+      const syncBadges = () => {
+        const readNum = (id) => {
+          const el = document.getElementById(id);
+          if (!el || el.classList.contains('d-none') || el.style.display === 'none') return 0;
+          return parseInt(String(el.innerText || '0').replace(/[^\d]/g, ''), 10) || 0;
+        };
+        const setGrp = (id, val) => {
+          const b = document.getElementById(id);
+          if (!b) return;
+          if (val > 0) { b.innerText = String(val); b.classList.remove('d-none'); }
+          else b.classList.add('d-none');
+        };
+        setGrp('badgeAccGroupLichOff', readNum('badgeMenuLichOff'));
+        setGrp('badgeAccGroupDieuHanh', readNum('badgeOpsActionQueueSb') + readNum('badgeIssueRiderOpenSb'));
+        setGrp('badgeAccGroupAdmin', readNum('badgeSbForgotPassPending') + readNum('badgeDemoSandboxUnreadSb'));
+        // Ẩn các nhóm Accordion không có mục con nào được cấp quyền xem
+        document.querySelectorAll('#mainMenuGroup .kv2-sb-acc-group').forEach(grp => {
+          if (grp.id === 'sbAccGroup_admin') return;
+          const btns = Array.from(grp.querySelectorAll('.menu-btn[id^="btn-"]'));
+          if (btns.length === 0) return;
+          const anyVis = btns.some(b => b.style.display !== 'none' && !b.classList.contains('d-none'));
+          grp.style.display = anyVis ? '' : 'none';
+        });
+      };
+      setInterval(syncBadges, 2500);
+      setTimeout(syncBadges, 900);
+    })();
 
         // ================= TỰ ĐỘNG QUÉT DANH SÁCH MENU & MŨI TÊN CUỘN MENU =================
     let _hangHoaDdTimer = null;
