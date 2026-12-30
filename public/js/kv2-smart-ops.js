@@ -3368,7 +3368,7 @@
               <div class="card border rounded-3 mb-3">
                 <div class="card-body p-3">
                   <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
-                    <div class="fw-bold small"><span class="badge bg-primary me-1">BƯỚC 1</span> Lấy mã đơn Pending chưa có địa chỉ → dán vào màn hình AWB Print của máy kho</div>
+                    <div class="fw-bold small"><span class="badge bg-primary me-1">BƯỚC 1</span> Danh sách sẵn từ <b>DATA AUTO</b> (chỉ những đơn chưa được gán Rider)</div>
                     <div class="d-flex flex-wrap align-items-center gap-2">
                       <select id="selAwbFilterQuan" class="form-select form-select-sm" style="width:auto;" onchange="window.taiThongKeAwbDiaChi()">
                         <option value="ALL">Tất cả Quận KV2</option>
@@ -3481,8 +3481,8 @@
               </div>
             </div>
             <div class="modal-footer py-2 px-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
-              <a id="lnkSheetAwbCache" href="https://docs.google.com/spreadsheets/d/1BCDLa-tnO2iFsaJXv5K5J63djVWPr89yPcLBQQjEP4Y/edit" target="_blank" rel="noopener" class="btn btn-sm btn-outline-success fw-bold">
-                <i class="bi bi-file-earmark-spreadsheet-fill me-1"></i>Mở Sheet AWB_ADDRESS_CACHE
+              <a id="lnkSheetAwbCache" href="https://docs.google.com/spreadsheets/d/1fmRy9xPQhDFSVQyXCCuP9UsvbroaRMhuVLt4NGIR6Ts/edit" target="_blank" rel="noopener" class="btn btn-sm btn-outline-success fw-bold">
+                <i class="bi bi-file-earmark-spreadsheet-fill me-1"></i>Mở Sheet DATA AUTO / AWB_ADDRESS_CACHE
               </a>
               <button type="button" class="btn btn-sm btn-secondary fw-bold px-4" data-bs-dismiss="modal">Đóng</button>
             </div>

@@ -7109,7 +7109,7 @@
   <script src="/js/lich-off-core.js?v=20261230f"></script>
   <script src="/js/thong-tin-rider.js?v=20261230f"></script>
   <script src="/js/profile_rider.js?v=20261226f"></script>
-  <script src="/js/kv2-smart-ops.js?v=20261230g"></script>
+  <script src="/js/kv2-smart-ops.js?v=20261230h"></script>
   <script src="/js/rider-off-hub.js?v=20261228a"></script>
   <script src="/js/kv2-onboarding.js?v=20261230b"></script>
 
@@ -9763,7 +9763,7 @@ let currentModalAllOrders = [];
 // Đăng ký Service Worker để biến Web thành App
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('/sw.js?v=14').then((reg) => {
+        navigator.serviceWorker.register('/sw.js?v=15').then((reg) => {
           console.log('App KV2 đã sẵn sàng tải về!');
           try { reg.update(); } catch (e) {}
         }).catch(() => {});
