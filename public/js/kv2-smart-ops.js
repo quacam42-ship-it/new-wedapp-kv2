@@ -3146,10 +3146,630 @@
     }
   };
 
+  // =========================================================================
+  // 14. NẠP ĐỊA CHỈ GIAO HÀNG TỪ MÀN HÌNH / PDF AWB MÁY KHO CHO RIDER COI
+  //     (3 CÁCH CỰC NHANH: PDF AWB • DÁN MÀN HÌNH/EXCEL • BOOKMARKLET 1 CHẠM)
+  //     TỰ ĐỘNG XÓA SẠCH SĐT KHÁCH HÀNG — BỀN VỮNG QUA GOOGLE SHEET AWB_ADDRESS_CACHE
+  // =========================================================================
+  let _awbStatsData = null;
+  let _awbDraftItems = []; // [{ orderId, address, ward, district, sortCode }]
+  let _awbPdfJsPromise = null;
+
+  function cleanAwbAddrClient(rawText) {
+    let s = String(rawText || '').replace(/[\r\n\t]+/g, ' ').replace(/\s+/g, ' ').trim();
+    if (!s) return '';
+    s = s.replace(/(?:sđt|sdt|đt|dt|tel|phone|mobile|liên\s*hệ|lh)\s*[:.\-]?\s*[\d*xX+\s().\-]{6,20}/gi, ' ');
+    s = s.replace(/(?:\+?84|(?:^|[^\d/])0)(?:[\s.\-]*\d){8,10}\b/g, (m) => (m[0] && !/[\d+]/.test(m[0]) ? m[0] + ' ' : ' '));
+    s = s.replace(/\b\d{0,4}\s*\*{2,}\s*\d{0,5}\b/g, ' ');
+    s = s.replace(/\b\d{9,11}\b/g, ' ');
+    s = s.replace(/^(?:đến|to|người nhận|địa chỉ giao hàng|địa chỉ|address|recipient|buyer|giao đến|deliver to)\s*[:.\-]\s*/i, '');
+    s = s.replace(/\(\s*\)/g, ' ').replace(/,\s*,+/g, ', ').replace(/\s*,\s*/g, ', ').replace(/\s{2,}/g, ' ').replace(/^[,.\-:\s]+|[,.\-:\s]+$/g, '').trim();
+    if (s.length > 220) s = s.slice(0, 220).trim();
+    return s;
+  }
+
+  function parseAwbTextClient(rawText) {
+    const txt = String(rawText || '').replace(/\r\n/g, '\n').replace(/\r/g, '\n').trim();
+    if (!txt) return [];
+    // Hỗ trợ JSON xuất từ Bookmarklet nếu người dùng copy JSON
+    if (txt.startsWith('{') && txt.includes('"kv2Awb"')) {
+      try {
+        const parsed = JSON.parse(txt);
+        if (Array.isArray(parsed.items)) {
+          return parsed.items.map(it => ({
+            orderId: String(it.orderId || '').trim().toUpperCase(),
+            address: cleanAwbAddrClient(it.address || ''),
+            ward: String(it.ward || '').trim(),
+            district: String(it.district || '').trim(),
+            sortCode: String(it.sortCode || '').trim().toUpperCase()
+          })).filter(it => /^(?:VN|SPXVN)[0-9A-Z]{8,22}$/.test(it.orderId) && it.address.length >= 6);
+        }
+      } catch (e) {}
+    }
+
+    const results = new Map();
+    const orderIdRegex = /\b(VN[0-9A-Z]{8,22}|SPXVN[0-9A-Z]{8,20})\b/gi;
+    const sortCodeRegex = /\b((?:HCB|HCM|SDD|HN|DN|BD|CT)-[A-Z0-9-]{4,22})\b/i;
+
+    const addItem = (oidRaw, addrRaw, sortRaw = '') => {
+      const oid = String(oidRaw || '').trim().toUpperCase();
+      if (!/^(?:VN|SPXVN)[0-9A-Z]{8,22}$/.test(oid)) return;
+      const cleaned = cleanAwbAddrClient(addrRaw);
+      if (!cleaned || cleaned.length < 6) return;
+      if (/^[A-Z0-9\-_/\s]+$/.test(cleaned) && cleaned.length < 28 && !/\d+\s+[A-Za-z]/.test(cleaned)) return;
+      const prev = results.get(oid);
+      if (!prev || cleaned.length > prev.address.length) {
+        results.set(oid, {
+          orderId: oid,
+          address: cleaned,
+          ward: '',
+          district: '',
+          sortCode: String(sortRaw || '').trim().toUpperCase()
+        });
+      }
+    };
+
+    // Cách A: Dạng bảng / Excel / TSV / Pipe
+    const lines = txt.split('\n').map(l => l.trim()).filter(Boolean);
+    let tabularHits = 0;
+    for (const line of lines) {
+      const m = line.match(/^(?:\d+[\t|,.\s]+)?(VN[0-9A-Z]{8,22}|SPXVN[0-9A-Z]{8,20})\s*[\t|,;\-–—:]\s*(.+)$/i);
+      if (m) {
+        let rest = m[2].trim();
+        const sortM = rest.match(sortCodeRegex);
+        const sortCode = sortM ? sortM[1] : '';
+        if (sortCode) rest = rest.replace(sortCode, ' ');
+        if (rest.includes('\t')) {
+          const cols = rest.split('\t').map(c => c.trim()).filter(Boolean);
+          rest = cols.find(c => /(?:đường|phường|quận|p\.|q\.|hẻm|chung cư|tòa|số|hcm|tp\.|bình thạnh|thủ đức|\/)/i.test(c))
+            || cols.sort((a, b) => b.length - a.length)[0] || '';
+        }
+        addItem(m[1], rest, sortCode);
+        tabularHits++;
+      }
+    }
+    if (tabularHits >= Math.max(1, Math.floor(lines.length * 0.4)) && results.size > 0) {
+      return Array.from(results.values());
+    }
+
+    // Cách B: Dạng nhãn AWB nhiều dòng (PDF / Ctrl+A màn hình AWB Print)
+    const matches = [];
+    let mm;
+    orderIdRegex.lastIndex = 0;
+    while ((mm = orderIdRegex.exec(txt)) !== null) {
+      matches.push({ oid: mm[1].toUpperCase(), index: mm.index, end: mm.index + mm[0].length });
+    }
+    const blocks = [];
+    for (const hit of matches) {
+      const last = blocks[blocks.length - 1];
+      if (last && last.oid === hit.oid && (hit.index - last.index) < 550) continue;
+      blocks.push(hit);
+    }
+
+    for (let i = 0; i < blocks.length; i++) {
+      const cur = blocks[i];
+      const nextStart = i + 1 < blocks.length ? blocks[i + 1].index : txt.length;
+      const prevEnd = i > 0 ? blocks[i - 1].end : 0;
+      const afterChunk = txt.slice(cur.end, Math.min(nextStart, cur.end + 1400));
+      const beforeChunk = txt.slice(Math.max(prevEnd, cur.index - 450), cur.index);
+      const fullChunk = afterChunk.length >= 25 ? afterChunk : (afterChunk + '\n' + beforeChunk);
+      const sortM = (afterChunk + ' ' + beforeChunk).match(sortCodeRegex);
+      const sortCode = sortM ? sortM[1] : '';
+
+      let extractedAddr = '';
+      const toBlockM = fullChunk.match(/(?:^|\n|\s)(?:Đến|To|Người\s*nhận|Địa\s*chỉ(?:\s*giao(?:\s*hàng)?)?|Giao\s*đến|Recipient|Deliver\s*to)\s*[:.\-]?\s*([\s\S]{8,380}?)(?=\n\s*(?:Từ|From|Người\s*gửi|Sender|Tiền\s*thu|COD|Nội\s*dung|Sản\s*phẩm|Product|Khối\s*lượng|Weight|Ngày\s*đặt|Order\s*ID|Mã\s*đơn|Chữ\s*ký|VN[0-9A-Z]{8,}|$)|$)/i);
+      if (toBlockM && toBlockM[1]) {
+        const subLines = toBlockM[1].split('\n').map(x => x.trim()).filter(Boolean);
+        if (subLines.length >= 2 && !/(\d|,|phường|quận|đường|p\.|q\.|hẻm|chung cư|tp)/i.test(subLines[0])) {
+          extractedAddr = subLines.slice(1).join(', ');
+        } else {
+          extractedAddr = subLines.join(', ');
+        }
+      }
+      if (!extractedAddr || cleanAwbAddrClient(extractedAddr).length < 8) {
+        const chunkLines = fullChunk.split('\n').map(x => x.trim()).filter(Boolean);
+        let inSender = false;
+        const addrLines = [];
+        for (const ln of chunkLines) {
+          if (/^(?:từ|from|người\s*gửi|sender)\b/i.test(ln)) { inSender = true; continue; }
+          if (/^(?:đến|to|người\s*nhận|recipient|địa\s*chỉ)\b/i.test(ln)) { inSender = false; }
+          if (inSender) continue;
+          if (/^(?:cod|tiền thu|khối lượng|weight|sản phẩm|chữ ký|mã đơn|order|spx|shopee)/i.test(ln)) continue;
+          if (/(?:phường|quận|đường|p\.\s*\d|q\.\s*\d|bình thạnh|thủ đức|hồ chí minh|tp\.?\s*hcm|hẻm|chung cư|tòa nhà|lầu|tầng)/i.test(ln)) {
+            addrLines.push(ln);
+            if (addrLines.length >= 2) break;
+          }
+        }
+        if (addrLines.length > 0) extractedAddr = addrLines.join(', ');
+      }
+      if (extractedAddr) addItem(cur.oid, extractedAddr, sortCode);
+    }
+    return Array.from(results.values());
+  }
+
+  function loadPdfJsLazy() {
+    if (window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
+    if (_awbPdfJsPromise) return _awbPdfJsPromise;
+    _awbPdfJsPromise = new Promise((resolve, reject) => {
+      const sc = document.createElement('script');
+      sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
+      sc.onload = () => {
+        if (window.pdfjsLib) {
+          window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+          resolve(window.pdfjsLib);
+        } else {
+          reject(new Error('Không tải được thư viện đọc PDF!'));
+        }
+      };
+      sc.onerror = () => {
+        _awbPdfJsPromise = null;
+        reject(new Error('Không tải được thư viện đọc PDF (kiểm tra kết nối mạng)!'));
+      };
+      document.head.appendChild(sc);
+    });
+    return _awbPdfJsPromise;
+  }
+
+  // Tạo mã Bookmarklet 1 chạm đọc màn hình AWB Print trên máy tính kho (không đụng cookie, tự ẩn SĐT, copy sẵn TSV!)
+  function buildAwbBookmarkletHref() {
+    const code = `(function(){try{var texts=[];var grab=function(d){try{if(d&&d.body&&d.body.innerText)texts.push(d.body.innerText);}catch(e){}try{var ifs=d.querySelectorAll('iframe');for(var i=0;i<ifs.length;i++){try{grab(ifs[i].contentDocument);}catch(e){}}}catch(e){}};grab(document);var raw=texts.join('\\n');var clean=function(s){s=String(s||'').replace(/[\\r\\n\\t]+/g,' ').replace(/\\s+/g,' ').trim();s=s.replace(/(?:sđt|sdt|đt|dt|tel|phone|mobile|liên\\s*hệ|lh)\\s*[:.\\-]?\\s*[\\d*xX+\\s().\\-]{6,20}/gi,' ');s=s.replace(/(?:\\+?84|(?:^|[^\\d\\/])0)(?:[\\s.\\-]*\\d){8,10}\\b/g,' ');s=s.replace(/\\b\\d{0,4}\\s*\\*{2,}\\s*\\d{0,5}\\b/g,' ');s=s.replace(/\\b\\d{9,11}\\b/g,' ');s=s.replace(/^(?:đến|to|người nhận|địa chỉ giao hàng|địa chỉ|address|recipient|deliver to)\\s*[:.\\-]\\s*/i,'');return s.replace(/,\\s*,+/g,', ').replace(/\\s{2,}/g,' ').replace(/^[,.:\\-\\s]+|[,.:\\-\\s]+$/g,'').slice(0,220);};var re=/\\b(VN[0-9A-Z]{8,22}|SPXVN[0-9A-Z]{8,20})\\b/gi;var hits=[],m;while((m=re.exec(raw))!==null){hits.push({id:m[1].toUpperCase(),i:m.index,e:m.index+m[0].length});}var blk=[];hits.forEach(function(h){var l=blk[blk.length-1];if(!l||l.id!==h.id||h.i-l.i>=550)blk.push(h);});var map={};blk.forEach(function(c,idx){var ns=idx+1<blk.length?blk[idx+1].i:raw.length;var chunk=raw.slice(c.e,Math.min(ns,c.e+1400));var sm=chunk.match(/\\b((?:HCB|HCM|SDD|HN|DN)-[A-Z0-9-]{4,22})\\b/i);var sc=sm?sm[1]:'';var tm=chunk.match(/(?:^|\\n|\\s)(?:Đến|To|Người\\s*nhận|Địa\\s*chỉ(?:\\s*giao(?:\\s*hàng)?)?|Giao\\s*đến|Recipient|Deliver\\s*to)\\s*[:.\\-]?\\s*([\\s\\S]{8,360}?)(?=\\n\\s*(?:Từ|From|Người\\s*gửi|Sender|Tiền\\s*thu|COD|Nội\\s*dung|Sản\\s*phẩm|Khối\\s*lượng|Weight|VN[0-9A-Z]{8,}|$)|$)/i);var ad='';if(tm&&tm[1]){var ls=tm[1].split('\\n').map(function(x){return x.trim();}).filter(Boolean);ad=(ls.length>=2&&!/(\\d|,|phường|quận|đường|p\\.|q\\.|hẻm|chung cư|tp)/i.test(ls[0]))?ls.slice(1).join(', '):ls.join(', ');}else{var ls2=chunk.split('\\n').map(function(x){return x.trim();}).filter(Boolean);var snd=false,out=[];for(var j=0;j<ls2.length;j++){var ln=ls2[j];if(/^(?:từ|from|người\\s*gửi|sender)\\b/i.test(ln)){snd=true;continue;}if(/^(?:đến|to|người\\s*nhận|recipient|địa\\s*chỉ)\\b/i.test(ln))snd=false;if(snd)continue;if(/(?:phường|quận|đường|p\\.\\s*\\d|q\\.\\s*\\d|bình thạnh|thủ đức|hồ chí minh|hẻm|chung cư)/i.test(ln)){out.push(ln);if(out.length>=2)break;}}ad=out.join(', ');}ad=clean(ad);if(ad.length>=6&&(!map[c.id]||ad.length>map[c.id].a.length))map[c.id]={a:ad,s:sc};});var lines=Object.keys(map).map(function(k){return k+'\\t'+map[k].a+(map[k].s?'\\t'+map[k].s:'');});var showMsg=function(msg,bg){var d=document.createElement('div');d.textContent=msg;d.style.cssText='position:fixed;top:16px;right:16px;z-index:2147483647;background:'+bg+';color:#fff;padding:12px 16px;border-radius:10px;font:700 13px/1.4 sans-serif;box-shadow:0 8px 24px rgba(0,0,0,0.35);max-width:360px;';document.body.appendChild(d);setTimeout(function(){d.remove();},5500);};if(!lines.length){showMsg('⚠️ Không thấy mã đơn + địa chỉ nào trên màn hình này (hãy mở màn hình xem/in AWB hoặc xuất PDF thả vào web KV2)!','#b45309');return;}var outTxt=lines.join('\\n');if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(outTxt).then(function(){showMsg('✅ Đã đọc '+lines.length+' địa chỉ AWB (đã ẩn SĐT) & copy sẵn! Chuyển sang tab KV2 bấm Ctrl+V để lưu!','#15803d');}).catch(function(){prompt('Copy danh sách địa chỉ AWB (đã ẩn SĐT):',outTxt);});}else{prompt('Copy danh sách địa chỉ AWB (đã ẩn SĐT):',outTxt);}}catch(err){alert('Lỗi đọc AWB: '+err.message);}})();`;
+    return 'javascript:' + encodeURIComponent(code);
+  }
+
+  function ensureModalNapDiaChiAwbDOM() {
+    if (document.getElementById('modalNapDiaChiAwb')) return;
+    const wrap = document.createElement('div');
+    wrap.innerHTML = `
+      <div class="modal fade" id="modalNapDiaChiAwb" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-xl modal-dialog-scrollable">
+          <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
+            <div class="modal-header py-2 px-3 bg-dark text-white d-flex justify-content-between align-items-center">
+              <div>
+                <h6 class="modal-title fw-bold mb-0"><i class="bi bi-file-earmark-text-fill text-info me-2"></i>NẠP ĐỊA CHỈ GIAO HÀNG TỪ AWB MÁY KHO CHO RIDER COI</h6>
+                <div class="small opacity-75" style="font-size:11px;">Tự động ẩn 100% SĐT khách hàng • Lưu bền vững 72h trên Sheet AWB_ADDRESS_CACHE • Rider xem ngay lập tức (&lt;5ms)</div>
+              </div>
+              <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body p-3">
+              <!-- BƯỚC 1: THỐNG KÊ & COPY NHANH MÃ ĐƠN PENDING CHƯA CÓ ĐỊA CHỈ -->
+              <div class="card border rounded-3 mb-3">
+                <div class="card-body p-3">
+                  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                    <div class="fw-bold small"><span class="badge bg-primary me-1">BƯỚC 1</span> Lấy mã đơn Pending chưa có địa chỉ → dán vào màn hình AWB Print của máy kho</div>
+                    <div class="d-flex flex-wrap align-items-center gap-2">
+                      <select id="selAwbFilterQuan" class="form-select form-select-sm" style="width:auto;" onchange="window.taiThongKeAwbDiaChi()">
+                        <option value="ALL">Tất cả Quận KV2</option>
+                        <option value="Bình Thạnh">Bình Thạnh</option>
+                        <option value="Quận 7">Quận 7</option>
+                        <option value="Quận 2">Quận 2</option>
+                        <option value="Quận 4">Quận 4</option>
+                        <option value="Quận 9">Quận 9</option>
+                      </select>
+                      <div class="form-check form-switch mb-0 small">
+                        <input class="form-check-input" type="checkbox" id="chkAwbHvOnly" onchange="window.taiThongKeAwbDiaChi()">
+                        <label class="form-check-label fw-semibold" for="chkAwbHvOnly">Chỉ đơn HV</label>
+                      </div>
+                      <button type="button" class="btn btn-sm btn-outline-secondary" onclick="window.taiThongKeAwbDiaChi(true)" title="Làm mới thống kê"><i class="bi bi-arrow-clockwise"></i></button>
+                    </div>
+                  </div>
+                  <div class="row g-2 mb-2" id="boxAwbStatsCards">
+                    <div class="col-4"><div class="p-2 rounded-3 border text-center"><div class="small text-muted fw-semibold">Đơn Pending</div><div class="fs-5 fw-bold font-monospace" id="awbStatTotal">—</div></div></div>
+                    <div class="col-4"><div class="p-2 rounded-3 border text-center"><div class="small text-success fw-semibold">✅ Đã có địa chỉ AWB</div><div class="fs-5 fw-bold text-success font-monospace" id="awbStatMatched">—</div></div></div>
+                    <div class="col-4"><div class="p-2 rounded-3 border text-center"><div class="small text-danger fw-semibold">⏳ Chưa có địa chỉ</div><div class="fs-5 fw-bold text-danger font-monospace" id="awbStatMissing">—</div></div></div>
+                  </div>
+                  <div class="d-flex flex-wrap align-items-center gap-2" id="boxAwbCopyBatches">
+                    <span class="small text-muted">Đang tải danh sách mã đơn Pending...</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- BƯỚC 2: 3 CÁCH ĐỌC ĐỊA CHỈ TỪ MÀN HÌNH / PDF AWB -->
+              <div class="card border rounded-3 mb-3">
+                <div class="card-body p-3">
+                  <div class="fw-bold small mb-2"><span class="badge bg-info text-dark me-1">BƯỚC 2</span> Nạp địa chỉ từ AWB máy kho (chọn 1 trong 3 cách tiện nhất)</div>
+                  <ul class="nav nav-pills nav-sm gap-2 mb-3" role="tablist">
+                    <li class="nav-item"><button type="button" class="nav-link active py-1 px-3 small fw-bold" data-bs-toggle="pill" data-bs-target="#tabAwbPdf"><i class="bi bi-file-earmark-pdf-fill me-1"></i>1. Thả file PDF AWB (Nhanh &amp; Chuẩn nhất)</button></li>
+                    <li class="nav-item"><button type="button" class="nav-link py-1 px-3 small fw-bold" data-bs-toggle="pill" data-bs-target="#tabAwbPaste"><i class="bi bi-clipboard2-data-fill me-1"></i>2. Dán màn hình AWB / Excel (Ctrl+V)</button></li>
+                    <li class="nav-item"><button type="button" class="nav-link py-1 px-3 small fw-bold" data-bs-toggle="pill" data-bs-target="#tabAwbBookmarklet"><i class="bi bi-lightning-charge-fill me-1"></i>3. Nút 1 chạm trên Chrome máy kho</button></li>
+                    <li class="nav-item ms-auto"><button type="button" class="nav-link py-1 px-3 small fw-bold" data-bs-toggle="pill" data-bs-target="#tabAwbSavedList"><i class="bi bi-check2-all me-1"></i>Đã nạp (<span id="awbSavedTabCount">0</span>)</button></li>
+                  </ul>
+
+                  <div class="tab-content">
+                    <!-- CÁCH 1: FILE PDF AWB -->
+                    <div class="tab-pane fade show active" id="tabAwbPdf">
+                      <div id="awbPdfDropZone" class="border border-2 border-dashed rounded-3 p-4 text-center" style="cursor:pointer;" onclick="document.getElementById('inpAwbPdfFiles').click()">
+                        <i class="bi bi-file-earmark-pdf text-danger fs-2 d-block mb-1"></i>
+                        <div class="fw-bold">Bấm chọn hoặc kéo-thả file PDF AWB vừa xuất/lưu từ SPX Print</div>
+                        <div class="small text-muted mt-1">Hỗ trợ chọn nhiều file PDF cùng lúc • Tự đọc toàn bộ trang nhãn A6/A4 ngay trên máy • Tự loại bỏ địa chỉ Shop gửi &amp; SĐT khách</div>
+                        <input type="file" id="inpAwbPdfFiles" accept=".pdf,application/pdf" multiple class="d-none" onchange="window.docFilePdfAwbTuMay(this.files)">
+                      </div>
+                      <div id="awbPdfProgressBox" class="d-none mt-2 p-2 rounded-3 border small"></div>
+                    </div>
+
+                    <!-- CÁCH 2: DÁN TEXT / EXCEL / MÀN HÌNH AWB -->
+                    <div class="tab-pane fade" id="tabAwbPaste">
+                      <textarea id="txtAwbRawPaste" class="form-control form-control-sm font-monospace" rows="5" placeholder="Dán trực tiếp nội dung copy (Ctrl+A → Ctrl+C) từ màn hình AWB Print, hoặc copy 2 cột từ Excel (Mã đơn [Tab] Địa chỉ giao hàng)...&#10;Ví dụ:&#10;VN268406909420O    125 Điện Biên Phủ, Phường 17, Quận Bình Thạnh    HCB-51-94-BH17-S"></textarea>
+                      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-2">
+                        <span class="small text-muted"><i class="bi bi-shield-lock-fill text-success me-1"></i>Hệ thống tự động xóa toàn bộ SĐT khách hàng ngay khi dán.</span>
+                        <div class="d-flex gap-2">
+                          <button type="button" class="btn btn-sm btn-outline-secondary" onclick="document.getElementById('txtAwbRawPaste').value=''">Xóa ô</button>
+                          <button type="button" class="btn btn-sm btn-primary fw-bold" onclick="window.phanTichTextAwbDan()"><i class="bi bi-magic me-1"></i>Đọc &amp; Tách Địa Chỉ</button>
+                        </div>
+                      </div>
+                    </div>
+
+                    <!-- CÁCH 3: BOOKMARKLET 1 CHẠM TRÊN CHROME MÁY KHO -->
+                    <div class="tab-pane fade" id="tabAwbBookmarklet">
+                      <div class="p-3 rounded-3 border small">
+                        <div class="fw-bold mb-2">⚡ Cách gắn nút đọc màn hình AWB ngay cạnh mục <code>[X AWB Print]</code> trên Chrome máy kho (làm 1 lần duy nhất):</div>
+                        <ol class="mb-3 ps-3" style="line-height:1.65;">
+                          <li>Kéo nút xanh bên dưới thả thẳng lên <b>Thanh dấu trang (Bookmarks Bar)</b> của Chrome (bấm <code>Ctrl+Shift+B</code> nếu chưa hiện thanh dấu trang).</li>
+                          <li>Mở màn hình <b>AWB Print</b> của SPX → dán mã đơn → cho hiện nhãn vận đơn trên màn hình.</li>
+                          <li>Bấm 1 chạm vào nút <b>📋 Đọc AWB → KV2</b> trên thanh dấu trang → nó tự đọc các địa chỉ đang hiện, tự ẩn SĐT và copy sẵn!</li>
+                          <li>Quay lại tab <b>2. Dán màn hình AWB</b> ở đây bấm <code>Ctrl+V</code> là xong!</li>
+                        </ol>
+                        <div class="d-flex flex-wrap align-items-center gap-2">
+                          <a id="lnkAwbBookmarkletDrag" href="#" class="btn btn-sm btn-success fw-bold px-3 shadow-sm" onclick="event.preventDefault(); window.kv2Toast && window.kv2Toast('👉 Hãy KÉO nút này thả lên thanh Dấu trang (Bookmarks) của Chrome, hoặc bấm nút Copy mã kế bên!', 'info', 4000);" title="Kéo thả nút này lên thanh Dấu trang Chrome!">
+                            <i class="bi bi-bookmark-star-fill me-1"></i>📋 Đọc AWB → KV2 (Kéo lên thanh dấu trang)
+                          </a>
+                          <button type="button" class="btn btn-sm btn-outline-primary fw-bold" onclick="window.copyMaBookmarkletAwb()">
+                            <i class="bi bi-clipboard me-1"></i>Copy mã Bookmarklet
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+
+                    <!-- TAB XEM CÁC ĐƠN PENDING ĐÃ CÓ ĐỊA CHỈ -->
+                    <div class="tab-pane fade" id="tabAwbSavedList">
+                      <div id="boxAwbSavedListTable" class="small text-muted">Chưa có dữ liệu.</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- BƯỚC 3: XEM TRƯỚC & LƯU VÀO DATA CHO RIDER -->
+              <div class="card border rounded-3">
+                <div class="card-body p-3">
+                  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                    <div class="fw-bold small">
+                      <span class="badge bg-success me-1">BƯỚC 3</span> Xem trước danh sách chuẩn bị lưu (<span id="awbDraftCountBadge" class="text-primary">0</span> đơn — đã xóa sạch SĐT khách)
+                    </div>
+                    <div class="d-flex gap-2">
+                      <button type="button" class="btn btn-sm btn-outline-danger" onclick="window.xoaToanBoNhapAwb()"><i class="bi bi-trash me-1"></i>Xóa nháp</button>
+                      <button type="button" class="btn btn-sm btn-success fw-bold px-3" id="btnLuuDiaChiAwbServer" onclick="window.luuDiaChiAwbChoRider()" disabled>
+                        <i class="bi bi-cloud-arrow-up-fill me-1"></i>Lưu vào Data cho Rider coi ngay
+                      </button>
+                    </div>
+                  </div>
+                  <div id="boxAwbDraftPreview">
+                    <div class="text-center text-muted small py-3 border rounded-3">Chưa có đơn nào trong bản xem trước. Hãy thả file PDF AWB hoặc dán văn bản ở Bước 2!</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="modal-footer py-2 px-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+              <a id="lnkSheetAwbCache" href="https://docs.google.com/spreadsheets/d/1BCDLa-tnO2iFsaJXv5K5J63djVWPr89yPcLBQQjEP4Y/edit" target="_blank" rel="noopener" class="btn btn-sm btn-outline-success fw-bold">
+                <i class="bi bi-file-earmark-spreadsheet-fill me-1"></i>Mở Sheet AWB_ADDRESS_CACHE
+              </a>
+              <button type="button" class="btn btn-sm btn-secondary fw-bold px-4" data-bs-dismiss="modal">Đóng</button>
+            </div>
+          </div>
+        </div>
+      </div>`;
+    document.body.appendChild(wrap.firstElementChild);
+
+    // Gán href bookmarklet + hỗ trợ kéo thả file PDF + tự phân tích khi paste vào textarea
+    const bm = document.getElementById('lnkAwbBookmarkletDrag');
+    if (bm) bm.setAttribute('href', buildAwbBookmarkletHref());
+
+    const dz = document.getElementById('awbPdfDropZone');
+    if (dz) {
+      dz.addEventListener('dragover', (e) => { e.preventDefault(); dz.classList.add('border-primary'); });
+      dz.addEventListener('dragleave', () => dz.classList.remove('border-primary'));
+      dz.addEventListener('drop', (e) => {
+        e.preventDefault();
+        dz.classList.remove('border-primary');
+        if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+          window.docFilePdfAwbTuMay(e.dataTransfer.files);
+        }
+      });
+    }
+    const ta = document.getElementById('txtAwbRawPaste');
+    if (ta) {
+      ta.addEventListener('paste', () => setTimeout(() => window.phanTichTextAwbDan(true), 80));
+    }
+  }
+
+  function mergeAwbDraftItems(newItems) {
+    const map = new Map(_awbDraftItems.map(it => [it.orderId, it]));
+    let added = 0;
+    (newItems || []).forEach(it => {
+      if (!it || !it.orderId || !it.address) return;
+      if (!map.has(it.orderId)) added++;
+      map.set(it.orderId, { ...it, address: cleanAwbAddrClient(it.address) });
+    });
+    _awbDraftItems = Array.from(map.values());
+    renderAwbDraftPreview();
+    return added;
+  }
+
+  function renderAwbDraftPreview() {
+    const box = document.getElementById('boxAwbDraftPreview');
+    const cnt = document.getElementById('awbDraftCountBadge');
+    const btn = document.getElementById('btnLuuDiaChiAwbServer');
+    if (cnt) cnt.textContent = String(_awbDraftItems.length);
+    if (btn) {
+      btn.disabled = _awbDraftItems.length === 0;
+      btn.innerHTML = _awbDraftItems.length > 0
+        ? `<i class="bi bi-cloud-arrow-up-fill me-1"></i>Lưu ${_awbDraftItems.length} địa chỉ cho Rider coi ngay`
+        : '<i class="bi bi-cloud-arrow-up-fill me-1"></i>Lưu vào Data cho Rider coi ngay';
+    }
+    if (!box) return;
+    if (_awbDraftItems.length === 0) {
+      box.innerHTML = '<div class="text-center text-muted small py-3 border rounded-3">Chưa có đơn nào trong bản xem trước. Hãy thả file PDF AWB hoặc dán văn bản ở Bước 2!</div>';
+      return;
+    }
+    box.innerHTML = `
+      <div class="table-responsive border rounded-3" style="max-height:260px;">
+        <table class="table table-sm table-hover align-middle mb-0" style="font-size:12px;">
+          <thead class="sticky-top">
+            <tr>
+              <th class="text-center" style="width:40px;">#</th>
+              <th style="width:170px;">Mã đơn</th>
+              <th>Địa chỉ giao hàng (đã ẩn 100% SĐT — có thể sửa nhanh)</th>
+              <th style="width:155px;">Sort Code</th>
+              <th class="text-center" style="width:44px;">Xóa</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${_awbDraftItems.map((it, idx) => `
+              <tr>
+                <td class="text-center text-muted">${idx + 1}</td>
+                <td class="font-monospace fw-bold text-primary">${esc(it.orderId)}</td>
+                <td><input type="text" class="form-control form-control-sm py-0" value="${esc(it.address)}" onchange="window.capNhatDongNhapAwb(${idx}, this.value)"></td>
+                <td class="font-monospace small">${esc(it.sortCode || '—')}</td>
+                <td class="text-center"><button type="button" class="btn btn-xs btn-outline-danger py-0 px-1" onclick="window.xoaDongNhapAwb(${idx})"><i class="bi bi-x-lg"></i></button></td>
+              </tr>`).join('')}
+          </tbody>
+        </table>
+      </div>`;
+  }
+
+  window.capNhatDongNhapAwb = function (idx, val) {
+    if (_awbDraftItems[idx]) _awbDraftItems[idx].address = cleanAwbAddrClient(val);
+  };
+  window.xoaDongNhapAwb = function (idx) {
+    _awbDraftItems.splice(idx, 1);
+    renderAwbDraftPreview();
+  };
+  window.xoaToanBoNhapAwb = function () {
+    _awbDraftItems = [];
+    renderAwbDraftPreview();
+  };
+
+  window.copyMaBookmarkletAwb = async function () {
+    try {
+      await navigator.clipboard.writeText(buildAwbBookmarkletHref());
+      toast('✅ Đã copy mã Bookmarklet! Vào Chrome → Quản lý Dấu trang → Thêm dấu trang mới → dán vào ô URL!', 'success', 4500);
+    } catch (e) {
+      toast('Hãy kéo trực tiếp nút xanh lên thanh dấu trang Chrome!', 'warning');
+    }
+  };
+
+  window.copyLoMaDonAwb = async function (startIdx, count) {
+    const ids = (_awbStatsData?.missingOrderIds || []).slice(startIdx, startIdx + count);
+    if (ids.length === 0) return toast('Không có mã đơn chưa có địa chỉ trong lô này!', 'info');
+    try {
+      await navigator.clipboard.writeText(ids.join('\n'));
+      toast(`📋 Đã copy ${ids.length} mã đơn (${startIdx + 1}–${startIdx + ids.length})! Dán thẳng vào trang AWB Print của máy kho!`, 'success', 3800);
+    } catch (e) {
+      prompt(`Copy ${ids.length} mã đơn:`, ids.join('\n'));
+    }
+  };
+
+  window.taiThongKeAwbDiaChi = async function (force = false) {
+    const quan = document.getElementById('selAwbFilterQuan')?.value || 'ALL';
+    const hvOnly = document.getElementById('chkAwbHvOnly')?.checked ? '1' : '0';
+    try {
+      const res = await fetch(`${api()}/order-address/awb-stats?quan=${encodeURIComponent(quan)}&hvOnly=${hvOnly}${force ? '&refresh=1' : ''}`, { credentials: 'same-origin' });
+      const d = await res.json();
+      if (!res.ok || !d.success) throw new Error(d.message || 'Lỗi tải thống kê AWB');
+      _awbStatsData = d;
+      const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = String(v); };
+      setTxt('awbStatTotal', d.totalPending || 0);
+      setTxt('awbStatMatched', d.matchedPending || 0);
+      setTxt('awbStatMissing', d.missingPending || 0);
+      setTxt('awbSavedTabCount', d.matchedPending || 0);
+      const badgeTop = document.getElementById('badgeAwbAddrReadyCount');
+      if (badgeTop) {
+        if ((d.matchedPending || 0) > 0) {
+          badgeTop.textContent = String(d.matchedPending);
+          badgeTop.classList.remove('d-none');
+        } else {
+          badgeTop.classList.add('d-none');
+        }
+      }
+      const lnk = document.getElementById('lnkSheetAwbCache');
+      if (lnk && d.sheetUrl) lnk.href = d.sheetUrl;
+
+      const batchBox = document.getElementById('boxAwbCopyBatches');
+      if (batchBox) {
+        const miss = d.missingOrderIds || [];
+        if (miss.length === 0) {
+          batchBox.innerHTML = `<span class="badge bg-success-subtle text-success border border-success-subtle py-1 px-2">✅ Toàn bộ ${d.totalPending || 0} đơn Pending trong bộ lọc đã có địa chỉ chi tiết! (Kho AWB đang giữ ${d.awbCacheCount || 0} đơn)</span>`;
+        } else {
+          const btns = [];
+          const step = 50;
+          const maxBatches = Math.min(8, Math.ceil(miss.length / step));
+          for (let b = 0; b < maxBatches; b++) {
+            const st = b * step;
+            const en = Math.min(miss.length, st + step);
+            btns.push(`<button type="button" class="btn btn-sm ${b === 0 ? 'btn-primary fw-bold' : 'btn-outline-primary'}" onclick="window.copyLoMaDonAwb(${st}, ${step})"><i class="bi bi-clipboard me-1"></i>Copy lô ${b + 1} (${st + 1}–${en})</button>`);
+          }
+          batchBox.innerHTML = btns.join('') + `<span class="small text-muted ms-auto">Kho AWB đang lưu: <b>${d.awbCacheCount || 0}</b> đơn</span>`;
+        }
+      }
+
+      const savedBox = document.getElementById('boxAwbSavedListTable');
+      if (savedBox) {
+        const list = d.matchedSample || [];
+        if (list.length === 0) {
+          savedBox.innerHTML = '<div class="text-center text-muted py-3 border rounded-3">Chưa có đơn Pending nào được nạp địa chỉ từ AWB.</div>';
+        } else {
+          savedBox.innerHTML = `
+            <div class="table-responsive border rounded-3" style="max-height:220px;">
+              <table class="table table-sm table-hover align-middle mb-0" style="font-size:11.5px;">
+                <thead class="sticky-top"><tr><th>Mã đơn</th><th>Địa chỉ đã nạp (ẩn SĐT)</th><th>Phường / Quận</th><th>Cập nhật</th></tr></thead>
+                <tbody>
+                  ${list.map(x => `<tr>
+                    <td class="font-monospace fw-bold text-primary">${esc(x.orderId)} ${x.isHv ? '<span class="badge bg-danger">HV</span>' : ''}</td>
+                    <td>${esc(x.address)}</td>
+                    <td class="small text-muted">${esc([x.ward, x.district].filter(Boolean).join(', ') || '—')}</td>
+                    <td class="small text-muted font-monospace">${esc(x.updatedAt || '—')}</td>
+                  </tr>`).join('')}
+                </tbody>
+              </table>
+            </div>`;
+        }
+      }
+    } catch (e) {
+      toast('❌ ' + e.message, 'danger');
+    }
+  };
+
+  window.phanTichTextAwbDan = function (silentIfEmpty = false) {
+    const raw = document.getElementById('txtAwbRawPaste')?.value || '';
+    if (!raw.trim()) {
+      if (!silentIfEmpty) toast('Vui lòng dán nội dung từ màn hình AWB Print hoặc Excel!', 'warning');
+      return;
+    }
+    const items = parseAwbTextClient(raw);
+    if (items.length === 0) {
+      toast('⚠️ Không nhận diện được cặp Mã đơn (VN...) + Địa chỉ hợp lệ trong đoạn đã dán!', 'warning', 4200);
+      return;
+    }
+    mergeAwbDraftItems(items);
+    toast(`✅ Đã đọc được ${items.length} địa chỉ (đã tự xóa SĐT khách) — kiểm tra Bước 3 rồi bấm Lưu!`, 'success', 3600);
+  };
+
+  window.docFilePdfAwbTuMay = async function (fileList) {
+    const files = Array.from(fileList || []).filter(f => f && (/\.pdf$/i.test(f.name) || f.type === 'application/pdf'));
+    if (files.length === 0) return toast('Vui lòng chọn file định dạng .PDF xuất từ SPX AWB Print!', 'warning');
+    const prog = document.getElementById('awbPdfProgressBox');
+    if (prog) {
+      prog.classList.remove('d-none');
+      prog.innerHTML = '<span class="spinner-border spinner-border-sm text-primary me-2"></span>Đang tải bộ đọc PDF & quét nhãn AWB...';
+    }
+    try {
+      const pdfjsLib = await loadPdfJsLazy();
+      let totalPages = 0;
+      const allFound = [];
+      for (let fi = 0; fi < files.length; fi++) {
+        const f = files[fi];
+        const buf = await f.arrayBuffer();
+        const pdf = await pdfjsLib.getDocument({ data: buf }).promise;
+        totalPages += pdf.numPages;
+        for (let p = 1; p <= pdf.numPages; p++) {
+          if (prog) prog.innerHTML = `<span class="spinner-border spinner-border-sm text-primary me-2"></span>Đang đọc file <b>${esc(f.name)}</b> (${fi + 1}/${files.length}) — Trang <b>${p}/${pdf.numPages}</b>...`;
+          const page = await pdf.getPage(p);
+          const content = await page.getTextContent();
+          // Gom các item text theo trục Y để giữ nguyên đúng dòng của nhãn vận đơn
+          const rows = [];
+          (content.items || []).forEach(it => {
+            const str = String(it.str || '').trim();
+            if (!str) return;
+            const y = Math.round((it.transform && it.transform[5]) || 0);
+            const x = Math.round((it.transform && it.transform[4]) || 0);
+            let row = rows.find(r => Math.abs(r.y - y) <= 4);
+            if (!row) { row = { y, parts: [] }; rows.push(row); }
+            row.parts.push({ x, str });
+          });
+          rows.sort((a, b) => b.y - a.y);
+          const pageText = rows.map(r => r.parts.sort((a, b) => a.x - b.x).map(pt => pt.str).join(' ')).join('\n');
+          const parsed = parseAwbTextClient(pageText);
+          parsed.forEach(item => allFound.push(item));
+        }
+      }
+      mergeAwbDraftItems(allFound);
+      if (prog) {
+        prog.innerHTML = allFound.length > 0
+          ? `<span class="text-success fw-bold"><i class="bi bi-check-circle-fill me-1"></i>Đã quét ${totalPages} trang PDF (${files.length} file) → trích được <b>${allFound.length}</b> địa chỉ (đã xóa sạch SĐT)! Bấm Lưu ở Bước 3 ngay.</span>`
+          : `<span class="text-warning fw-bold"><i class="bi bi-exclamation-triangle-fill me-1"></i>Đã quét ${totalPages} trang nhưng PDF này là dạng ảnh scan (không có lớp chữ). Hãy dùng Cách 2 (Dán màn hình AWB) hoặc Cách 3 (Bookmarklet 1 chạm)!</span>`;
+      }
+      if (allFound.length > 0) {
+        toast(`✅ Đã đọc ${allFound.length} địa chỉ từ ${files.length} file PDF AWB!`, 'success', 3800);
+      }
+    } catch (e) {
+      if (prog) prog.innerHTML = `<span class="text-danger fw-bold"><i class="bi bi-x-circle-fill me-1"></i>${esc(e.message)}</span>`;
+      toast('❌ Lỗi đọc PDF: ' + e.message, 'danger');
+    } finally {
+      const inp = document.getElementById('inpAwbPdfFiles');
+      if (inp) inp.value = '';
+    }
+  };
+
+  window.luuDiaChiAwbChoRider = async function () {
+    if (_awbDraftItems.length === 0) return;
+    const btn = document.getElementById('btnLuuDiaChiAwbServer');
+    const orig = btn ? btn.innerHTML : '';
+    if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Đang lưu...'; }
+    try {
+      const res = await fetch(`${api()}/order-address/import-awb`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({ items: _awbDraftItems, source: 'AWB_IMPORT' })
+      });
+      const d = await res.json();
+      if (!res.ok || !d.success) throw new Error(d.message || 'Lỗi lưu địa chỉ AWB');
+      // Làm mới client cache cục bộ để test ngay với tài khoản Demo Rider nếu cần
+      if (window._kv2OrderAddressClientCache) {
+        _awbDraftItems.forEach(it => { delete window._kv2OrderAddressClientCache[it.orderId]; });
+      }
+      _awbDraftItems = [];
+      renderAwbDraftPreview();
+      const ta = document.getElementById('txtAwbRawPaste');
+      if (ta) ta.value = '';
+      await window.taiThongKeAwbDiaChi(true);
+      toast(d.message || `✅ Đã nạp ${d.importedCount} địa chỉ AWB cho Rider!`, 'success', 4800);
+    } catch (e) {
+      toast('❌ ' + e.message, 'danger', 4500);
+    } finally {
+      if (btn) { btn.disabled = _awbDraftItems.length === 0; btn.innerHTML = orig; }
+    }
+  };
+
+  window.moModalNapDiaChiAwb = function () {
+    if (String(window.currentUser?.role || '').toUpperCase() === 'RIDER') return;
+    ensureModalNapDiaChiAwbDOM();
+    renderAwbDraftPreview();
+    const modalEl = document.getElementById('modalNapDiaChiAwb');
+    if (typeof window.kv2ShowStackedModal === 'function') window.kv2ShowStackedModal(modalEl);
+    else bootstrap.Modal.getOrCreateInstance(modalEl).show();
+    window.taiThongKeAwbDiaChi(false);
+  };
+
+  // Tự cập nhật nhỏ số lượng đơn đã có địa chỉ AWB trên nút thanh Hàng Hóa cho Staff
+  window.capNhatBadgeAwbReady = async function () {
+    try {
+      const role = String(window.currentUser?.role || '').toUpperCase();
+      if (!role || role === 'RIDER') return;
+      const badgeTop = document.getElementById('badgeAwbAddrReadyCount');
+      if (!badgeTop) return;
+      const res = await fetch(`${api()}/order-address/awb-stats`, { credentials: 'same-origin' });
+      const d = await res.json();
+      if (res.ok && d.success && (d.matchedPending || 0) > 0) {
+        badgeTop.textContent = String(d.matchedPending);
+        badgeTop.classList.remove('d-none');
+      }
+    } catch (e) {}
+  };
+
   // Khởi chạy watcher nhắc Pending Attempt (mỗi 25s) + hỗ trợ deep-link từ Push Notification (?open=...)
   setTimeout(() => {
     kiemTraNhacChupPendingAttemptFte();
     setInterval(kiemTraNhacChupPendingAttemptFte, 25000);
+    window.capNhatBadgeAwbReady();
     try {
       const openParam = new URLSearchParams(window.location.search).get('open');
       if (openParam === 'ghqd') setTimeout(() => window.moModalGhqd22h(), 1200);

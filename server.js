@@ -21267,30 +21267,340 @@ app.get('/download/dieu-phoi-kv2.mobileconfig', (req, res) => {
 
 // =========================================================================
 // 13. CẬP NHẬT HÀNG HÓA TRỰC TIẾP QUA SPX API (THEO LOGIC AUTO INBOUND DASHBOARD KV2)
-//     + TRA CỨU ĐỊA CHỈ ĐƠN HÀNG (RIDER & STAFF) + CẤU HÌNH LINK GROUP ZALO
+//     + TRA CỨU ĐỊA CHỈ ĐƠN HÀNG (RIDER & STAFF) + NẠP ĐỊA CHỈ TỪ AWB MÁY KHO
 // =========================================================================
 const orderAddressCache = new Map(); // orderId -> { data, ts }
 const ORDER_ADDRESS_CACHE_TTL_MS = 30 * 60 * 1000;
 
+const AWB_ADDRESS_CACHE_TAB = 'AWB_ADDRESS_CACHE';
+const AWB_ADDRESS_CACHE_HEADERS = ['OrderID', 'Address', 'Ward', 'District', 'SortCode', 'UpdatedAt', 'Source', 'UpdatedBy'];
+const AWB_ADDRESS_TTL_MS = 72 * 60 * 60 * 1000; // Giữ địa chỉ AWB bền vững 72 giờ
+const awbAddressRamMap = new Map(); // orderId -> { orderId, address, detailAddress, ward, district, sortCode, hasExactStreet: true, source, updatedAt, updatedBy, ts }
+let awbAddressHydratedTs = 0;
+let awbAddressHydratePromise = null;
+
+// Làm sạch địa chỉ từ AWB: XÓA TUYỆT ĐỐI SĐT KHÁCH HÀNG (kể cả số ẩn dấu * / +84 / khoảng trắng) trước khi lưu & hiển thị cho Rider
+function lamSachDiaChiAwbAnToan(rawText) {
+  let s = String(rawText || '').replace(/[\r\n\t]+/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!s) return '';
+  // Gỡ nhãn SĐT / Tel / Phone kèm số
+  s = s.replace(/(?:sđt|sdt|đt|dt|tel|phone|mobile|liên\s*hệ|lh)\s*[:.\-]?\s*[\d*xX+\s().\-]{6,20}/gi, ' ');
+  // Gỡ số điện thoại Việt Nam (0xxxxxxxxx, +84xxxxxxxxx, có hoặc không dấu cách/chấm/gạch) — giữ nguyên số nhà ngắn như 02, 125/45
+  s = s.replace(/(?:\+?84|(?<![0-9/])0)(?:[\s.\-]*\d){8,10}\b/g, ' ');
+  // Gỡ số điện thoại che dấu sao (090****123, ******789, 849****21)
+  s = s.replace(/\b\d{0,4}\s*\*{2,}\s*\d{0,5}\b/g, ' ');
+  // Gỡ chuỗi 9–11 chữ số đứng độc lập
+  s = s.replace(/\b\d{9,11}\b/g, ' ');
+  // Gỡ cụm nhãn dư thừa đầu câu
+  s = s.replace(/^(?:đến|to|người nhận|địa chỉ giao hàng|địa chỉ|address|recipient|buyer|giao đến|deliver to)\s*[:.\-]\s*/i, '');
+  // Dọn dấu câu lặp
+  s = s.replace(/\(\s*\)/g, ' ').replace(/,\s*,+/g, ', ').replace(/\s*,\s*/g, ', ').replace(/\s{2,}/g, ' ').replace(/^[,.\-:\s]+|[,.\-:\s]+$/g, '').trim();
+  if (s.length > 220) s = s.slice(0, 220).trim();
+  return s;
+}
+
+// Trích cặp (Mã đơn -> Địa chỉ giao hàng) từ text dán màn hình AWB Print / Excel / PDF text
+function parseAwbRawTextServer(rawText) {
+  const txt = String(rawText || '').replace(/\r\n/g, '\n').replace(/\r/g, '\n').trim();
+  if (!txt) return [];
+  const results = new Map();
+  const orderIdRegex = /\b(VN[0-9A-Z]{8,22}|SPXVN[0-9A-Z]{8,20})\b/gi;
+  const sortCodeRegex = /\b((?:HCB|HCM|SDD|HN|DN|BD|CT)-[A-Z0-9-]{4,22})\b/i;
+
+  const extractWardDistrict = (addr) => {
+    const wardM = addr.match(/(?:Phường|P\.?)\s*([0-9A-Za-zÀ-ỹ\s]{1,22}?)(?=,|\s*-\s*|\s+(?:Quận|Q\.?|TP|Thành phố|Bình Thạnh|Thủ Đức)|$)/i);
+    const distM = addr.match(/(?:(Quận|Q\.?)\s*([0-9A-Za-zÀ-ỹ\s]{1,20}?)|(?:TP\.?\s*)?(Thủ Đức)|(Bình Thạnh))(?=,|\s*-\s*|\s+(?:TP|Hồ Chí Minh|HCM)|$)/i);
+    let ward = '';
+    if (wardM && wardM[1]) {
+      const wVal = wardM[1].trim();
+      ward = /^\d+$/.test(wVal) ? `Phường ${wVal}` : `Phường ${wVal}`;
+    }
+    let district = '';
+    if (distM) {
+      if (distM[4]) district = 'Bình Thạnh';
+      else if (distM[3]) district = 'Thủ Đức';
+      else if (distM[2]) district = `Quận ${distM[2].trim()}`;
+    }
+    return { ward, district };
+  };
+
+  const addCandidate = (oidRaw, addrRaw, sortRaw = '', wardRaw = '', distRaw = '') => {
+    const oid = String(oidRaw || '').trim().toUpperCase();
+    if (!/^(?:VN|SPXVN)[0-9A-Z]{8,22}$/.test(oid)) return;
+    const cleaned = lamSachDiaChiAwbAnToan(addrRaw);
+    if (!cleaned || cleaned.length < 6) return;
+    // Tránh nhầm dòng chỉ toàn mã vận đơn / Sort Code
+    if (/^[A-Z0-9\-_/\s]+$/.test(cleaned) && cleaned.length < 28 && !/\d+\s+[A-Za-z]/.test(cleaned)) return;
+    const wd = extractWardDistrict(cleaned);
+    const prev = results.get(oid);
+    // Ưu tiên chuỗi địa chỉ chi tiết hơn nếu cùng 1 mã đơn xuất hiện 2 lần
+    if (!prev || cleaned.length > prev.address.length) {
+      results.set(oid, {
+        orderId: oid,
+        address: cleaned,
+        ward: String(wardRaw || wd.ward || '').trim(),
+        district: String(distRaw || wd.district || '').trim(),
+        sortCode: String(sortRaw || '').trim().toUpperCase()
+      });
+    }
+  };
+
+  // Cách A: Dạng bảng từng dòng (Excel / TSV / Pipe / "VN... - Địa chỉ" hoặc "VN..., Địa chỉ")
+  const lines = txt.split('\n').map(l => l.trim()).filter(Boolean);
+  let tabularHits = 0;
+  for (const line of lines) {
+    const m = line.match(/^(?:\d+[\t|,.\s]+)?(VN[0-9A-Z]{8,22}|SPXVN[0-9A-Z]{8,20})\s*[\t|,;\-–—:]\s*(.+)$/i);
+    if (m) {
+      const oid = m[1];
+      let rest = m[2].trim();
+      const sortM = rest.match(sortCodeRegex);
+      const sortCode = sortM ? sortM[1] : '';
+      if (sortCode) rest = rest.replace(sortCode, ' ');
+      // Nếu có nhiều cột tab -> chọn cột dài nhất giống địa chỉ (bỏ cột SĐT/tên ngắn)
+      if (rest.includes('\t')) {
+        const cols = rest.split('\t').map(c => c.trim()).filter(Boolean);
+        const addrCol = cols.find(c => /(?:đường|phường|quận|p\.|q\.|hẻm|chung cư|tòa|số|hcm|tp\.|bình thạnh|thủ đức|\/)/i.test(c))
+          || cols.sort((a, b) => b.length - a.length)[0] || '';
+        rest = addrCol;
+      }
+      addCandidate(oid, rest, sortCode);
+      tabularHits++;
+    }
+  }
+  if (tabularHits >= Math.max(1, Math.floor(lines.length * 0.4)) && results.size > 0) {
+    return Array.from(results.values());
+  }
+
+  // Cách B: Dạng văn bản nhãn AWB (nhiều nhãn dán nối tiếp từ PDF / Ctrl+A màn hình AWB Print)
+  const matches = [];
+  let mm;
+  orderIdRegex.lastIndex = 0;
+  while ((mm = orderIdRegex.exec(txt)) !== null) {
+    matches.push({ oid: mm[1].toUpperCase(), index: mm.index, end: mm.index + mm[0].length });
+  }
+  // Gom theo từng block mã đơn (bỏ mã đơn trùng sát nhau trong cùng 1 nhãn AWB < 180 ký tự)
+  const blocks = [];
+  for (const hit of matches) {
+    const last = blocks[blocks.length - 1];
+    if (last && last.oid === hit.oid && (hit.index - last.index) < 550) continue;
+    blocks.push(hit);
+  }
+
+  for (let i = 0; i < blocks.length; i++) {
+    const cur = blocks[i];
+    const nextStart = i + 1 < blocks.length ? blocks[i + 1].index : txt.length;
+    const prevEnd = i > 0 ? blocks[i - 1].end : 0;
+    // Lấy đoạn sau mã đơn (thường địa chỉ nằm ngay sau mã vận đơn trên nhãn AWB) + fallback đoạn trước nếu nhãn đảo ngược
+    const afterChunk = txt.slice(cur.end, Math.min(nextStart, cur.end + 1400));
+    const beforeChunk = txt.slice(Math.max(prevEnd, cur.index - 450), cur.index);
+    const fullChunk = afterChunk.length >= 25 ? afterChunk : (afterChunk + '\n' + beforeChunk);
+
+    const sortM = (afterChunk + ' ' + beforeChunk).match(sortCodeRegex);
+    const sortCode = sortM ? sortM[1] : '';
+
+    // Tìm mục "Đến / To / Người nhận / Địa chỉ / Deliver to" và cắt trước phần "Từ / From / COD / Sản phẩm / Khối lượng"
+    let extractedAddr = '';
+    const toBlockM = fullChunk.match(/(?:^|\n|\s)(?:Đến|To|Người\s*nhận|Địa\s*chỉ(?:\s*giao(?:\s*hàng)?)?|Giao\s*đến|Recipient|Deliver\s*to)\s*[:.\-]?\s*([\s\S]{8,380}?)(?=\n\s*(?:Từ|From|Người\s*gửi|Sender|Tiền\s*thu|COD|Nội\s*dung|Sản\s*phẩm|Product|Khối\s*lượng|Weight|Ngày\s*đặt|Order\s*ID|Mã\s*đơn|Chữ\s*ký|VN[0-9A-Z]{8,}|$)|$)/i);
+    if (toBlockM && toBlockM[1]) {
+      const subLines = toBlockM[1].split('\n').map(x => x.trim()).filter(Boolean);
+      // Nếu dòng đầu chỉ là tên người nhận ngắn (không có số/dấu phẩy/từ khóa địa chỉ) và có dòng sau -> ưu tiên nối/lấy phần địa chỉ
+      if (subLines.length >= 2 && !/(\d|,|phường|quận|đường|p\.|q\.|hẻm|chung cư|tp)/i.test(subLines[0])) {
+        extractedAddr = subLines.slice(1).join(', ');
+      } else {
+        extractedAddr = subLines.join(', ');
+      }
+    }
+
+    // Fallback: tìm dòng chứa dấu hiệu địa chỉ TP.HCM / Phường / Quận (tránh dòng sau "Từ/From")
+    if (!extractedAddr || lamSachDiaChiAwbAnToan(extractedAddr).length < 8) {
+      const chunkLines = fullChunk.split('\n').map(x => x.trim()).filter(Boolean);
+      let inSenderSection = false;
+      const addrLines = [];
+      for (const ln of chunkLines) {
+        if (/^(?:từ|from|người\s*gửi|sender)\b/i.test(ln)) { inSenderSection = true; continue; }
+        if (/^(?:đến|to|người\s*nhận|recipient|địa\s*chỉ)\b/i.test(ln)) { inSenderSection = false; }
+        if (inSenderSection) continue;
+        if (/^(?:cod|tiền thu|khối lượng|weight|sản phẩm|chữ ký|mã đơn|order|spx|shopee)/i.test(ln)) continue;
+        if (/(?:phường|quận|đường|p\.\s*\d|q\.\s*\d|bình thạnh|thủ đức|hồ chí minh|tp\.?\s*hcm|hẻm|chung cư|tòa nhà|lầu|tầng)/i.test(ln)) {
+          addrLines.push(ln);
+          if (addrLines.length >= 2) break;
+        }
+      }
+      if (addrLines.length > 0) extractedAddr = addrLines.join(', ');
+    }
+
+    if (extractedAddr) addCandidate(cur.oid, extractedAddr, sortCode);
+  }
+
+  return Array.from(results.values());
+}
+
+async function hydrateAwbAddressCacheFromSheet(force = false) {
+  if (!force && awbAddressHydratedTs > 0 && (Date.now() - awbAddressHydratedTs < 5 * 60 * 1000)) {
+    return awbAddressRamMap;
+  }
+  if (awbAddressHydratePromise) return awbAddressHydratePromise;
+  awbAddressHydratePromise = (async () => {
+    try {
+      await damBaoTabOpsLog(AWB_ADDRESS_CACHE_TAB, AWB_ADDRESS_CACHE_HEADERS);
+      const res = await sheets.spreadsheets.values.get({
+        spreadsheetId: SPREADSHEET_OPS_LOG_ID,
+        range: `'${AWB_ADDRESS_CACHE_TAB}'!A2:H3000`
+      });
+      const rows = res.data.values || [];
+      const now = Date.now();
+      rows.forEach(r => {
+        const oid = String(r[0] || '').trim().toUpperCase();
+        const addr = lamSachDiaChiAwbAnToan(r[1] || '');
+        if (!oid || !addr) return;
+        const ward = String(r[2] || '').trim();
+        const district = String(r[3] || '').trim();
+        const sortCode = String(r[4] || '').trim().toUpperCase();
+        const updatedAt = String(r[5] || '').trim();
+        const source = String(r[6] || 'AWB_IMPORT').trim() || 'AWB_IMPORT';
+        const updatedBy = String(r[7] || '').trim();
+        const entry = {
+          orderId: oid,
+          address: addr,
+          detailAddress: addr,
+          ward,
+          district,
+          sortCode,
+          hasExactStreet: true,
+          source,
+          updatedAt,
+          updatedBy,
+          ts: now
+        };
+        awbAddressRamMap.set(oid, entry);
+        cacheOrderAddressSafe(oid, entry);
+      });
+      awbAddressHydratedTs = Date.now();
+    } catch (e) {
+      console.warn('[AWB_ADDRESS_CACHE] Hydrate warning:', e.message);
+    } finally {
+      awbAddressHydratePromise = null;
+    }
+    return awbAddressRamMap;
+  })();
+  return awbAddressHydratePromise;
+}
+
+async function persistAwbAddressesToSheet(newEntries) {
+  await damBaoTabOpsLog(AWB_ADDRESS_CACHE_TAB, AWB_ADDRESS_CACHE_HEADERS);
+  const existingRes = await sheets.spreadsheets.values.get({
+    spreadsheetId: SPREADSHEET_OPS_LOG_ID,
+    range: `'${AWB_ADDRESS_CACHE_TAB}'!A2:H3000`
+  });
+  const existingRows = existingRes.data.values || [];
+  const merged = new Map();
+  const cutoffMs = Date.now() - AWB_ADDRESS_TTL_MS;
+
+  const parseVnTimeToMs = (str) => {
+    const m = String(str || '').match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+    if (!m) return Date.now();
+    return new Date(Number(m[3]), Number(m[2]) - 1, Number(m[1]), 12, 0, 0).getTime();
+  };
+
+  existingRows.forEach(r => {
+    const oid = String(r[0] || '').trim().toUpperCase();
+    const addr = lamSachDiaChiAwbAnToan(r[1] || '');
+    if (!oid || !addr) return;
+    if (parseVnTimeToMs(r[5]) < cutoffMs) return; // Tự dọn dòng cũ > 3 ngày cho Sheet luôn nhẹ
+    merged.set(oid, [
+      oid,
+      addr,
+      String(r[2] || '').trim(),
+      String(r[3] || '').trim(),
+      String(r[4] || '').trim().toUpperCase(),
+      String(r[5] || '').trim(),
+      String(r[6] || 'AWB_IMPORT').trim(),
+      String(r[7] || '').trim()
+    ]);
+  });
+
+  (newEntries || []).forEach(it => {
+    merged.set(it.orderId, [
+      it.orderId,
+      it.address,
+      it.ward || '',
+      it.district || '',
+      it.sortCode || '',
+      it.updatedAt || '',
+      it.source || 'AWB_IMPORT',
+      it.updatedBy || ''
+    ]);
+  });
+
+  // Giữ tối đa 2000 dòng gần nhất
+  const outRows = Array.from(merged.values()).slice(-2000);
+  await sheets.spreadsheets.values.clear({
+    spreadsheetId: SPREADSHEET_OPS_LOG_ID,
+    range: `'${AWB_ADDRESS_CACHE_TAB}'!A2:H3000`
+  });
+  if (outRows.length > 0) {
+    await sheets.spreadsheets.values.update({
+      spreadsheetId: SPREADSHEET_OPS_LOG_ID,
+      range: `'${AWB_ADDRESS_CACHE_TAB}'!A2:H${outRows.length + 1}`,
+      valueInputOption: 'RAW',
+      requestBody: { values: outRows }
+    });
+  }
+  return outRows.length;
+}
+
 function cacheOrderAddressSafe(orderId, data) {
   const key = String(orderId || '').trim().toUpperCase();
   if (!key || !data) return;
+  const prev = orderAddressCache.get(key)?.data || awbAddressRamMap.get(key) || null;
+  let finalData = { ...data, orderId: key };
+  // Không để dữ liệu SPX Live (bị ẩn số nhà) ghi đè mất địa chỉ chi tiết đã nạp từ AWB kho!
+  if (prev && prev.hasExactStreet && !finalData.hasExactStreet) {
+    finalData = {
+      ...finalData,
+      address: prev.address,
+      detailAddress: prev.detailAddress || prev.address,
+      hasExactStreet: true,
+      source: prev.source || 'AWB_IMPORT',
+      updatedAt: prev.updatedAt || finalData.updatedAt || '',
+      updatedBy: prev.updatedBy || finalData.updatedBy || '',
+      ward: finalData.ward || prev.ward || '',
+      district: finalData.district || prev.district || '',
+      sortCode: finalData.sortCode || prev.sortCode || ''
+    };
+  }
   if (orderAddressCache.size > 5000) {
     const firstKey = orderAddressCache.keys().next().value;
     if (firstKey) orderAddressCache.delete(firstKey);
   }
-  orderAddressCache.set(key, { data, ts: Date.now() });
+  orderAddressCache.set(key, { data: finalData, ts: Date.now() });
 }
 
 function getCachedOrderAddressSafe(orderId) {
   const key = String(orderId || '').trim().toUpperCase();
+  const awbHit = awbAddressRamMap.get(key);
   const hit = orderAddressCache.get(key);
-  if (!hit) return null;
-  if (Date.now() - hit.ts > ORDER_ADDRESS_CACHE_TTL_MS) {
-    orderAddressCache.delete(key);
-    return null;
+  if (hit && Date.now() - hit.ts <= ORDER_ADDRESS_CACHE_TTL_MS) {
+    if (awbHit && !hit.data?.hasExactStreet) {
+      return {
+        ...hit.data,
+        address: awbHit.address,
+        detailAddress: awbHit.detailAddress || awbHit.address,
+        ward: hit.data?.ward || awbHit.ward || '',
+        district: hit.data?.district || awbHit.district || '',
+        sortCode: hit.data?.sortCode || awbHit.sortCode || '',
+        hasExactStreet: true,
+        source: awbHit.source || 'AWB_IMPORT',
+        updatedAt: awbHit.updatedAt || ''
+      };
+    }
+    return hit.data;
   }
-  return hit.data;
+  if (hit) orderAddressCache.delete(key);
+  if (awbHit && (Date.now() - (awbHit.ts || 0) <= AWB_ADDRESS_TTL_MS)) {
+    return awbHit;
+  }
+  return null;
 }
 
 // Lập từ điển ánh xạ Zone (Z2.*) & Ward -> { quan, phuong } chuẩn KV2 từ TỔNG QUAN RD + quy tắc mã Zone KV2
@@ -21630,15 +21940,166 @@ async function enrichOrderAddressWithZoneArea(info, orderId) {
   };
 }
 
+// THỐNG KÊ & LẤY DANH SÁCH MÃ ĐƠN PENDING CHƯA CÓ ĐỊA CHỈ AWB (CHỈ FTE / ADMIN)
+app.get('/api/order-address/awb-stats', requireStaff, async (req, res) => {
+  try {
+    await hydrateAwbAddressCacheFromSheet(req.query.refresh === '1');
+    const quanFilter = String(req.query.quan || '').trim();
+    const hvOnly = req.query.hvOnly === '1' || req.query.hvOnly === 'true';
+
+    const pendingAll = Array.isArray(lastValidHangHoaResponse?.cachedInboundOrders)
+      ? lastValidHangHoaResponse.cachedInboundOrders
+      : [];
+    const filtered = pendingAll.filter(o => {
+      if (quanFilter && quanFilter !== 'ALL' && String(o.quan || '').trim() !== quanFilter) return false;
+      if (hvOnly && String(o.isHv || '').toLowerCase() !== 'yes') return false;
+      return Boolean(o.shipmentId);
+    });
+
+    const missingOrderIds = [];
+    const matchedSample = [];
+    let matchedPending = 0;
+
+    filtered.forEach(o => {
+      const sid = String(o.shipmentId || '').trim().toUpperCase();
+      const awb = awbAddressRamMap.get(sid);
+      if (awb && awb.hasExactStreet && awb.address) {
+        matchedPending++;
+        if (matchedSample.length < 30) {
+          matchedSample.push({
+            orderId: sid,
+            address: awb.address,
+            ward: awb.ward || o.phuong || '',
+            district: awb.district || o.quan || '',
+            sortCode: awb.sortCode || '',
+            updatedAt: awb.updatedAt || '',
+            isHv: String(o.isHv || '').toLowerCase() === 'yes'
+          });
+        }
+      } else {
+        missingOrderIds.push(sid);
+      }
+    });
+
+    return res.json({
+      success: true,
+      totalPending: filtered.length,
+      matchedPending,
+      missingPending: missingOrderIds.length,
+      awbCacheCount: awbAddressRamMap.size,
+      missingOrderIds: missingOrderIds.slice(0, 600),
+      matchedSample,
+      sheetUrl: `https://docs.google.com/spreadsheets/d/${SPREADSHEET_OPS_LOG_ID}/edit`
+    });
+  } catch (e) {
+    return res.status(500).json({ success: false, message: 'Lỗi đọc thống kê địa chỉ AWB: ' + e.message });
+  }
+});
+
+// NẠP ĐỊA CHỈ TỪ MÀN HÌNH / PDF AWB MÁY KHO (CHỈ FTE / ADMIN — TỰ XÓA SẠCH SĐT KHÁCH HÀNG)
+app.post('/api/order-address/import-awb', requireStaff, async (req, res) => {
+  try {
+    await hydrateAwbAddressCacheFromSheet(false);
+    const fteName = layTenFteTuSession(req, req.body?.fteName);
+    const vn = getNowVNParts();
+    const updatedAt = `${vn.gioChot} ${vn.ngayVN}`;
+    const sourceTag = String(req.body?.source || 'AWB_IMPORT').trim().slice(0, 40) || 'AWB_IMPORT';
+
+    const collected = new Map();
+    const rawItems = Array.isArray(req.body?.items) ? req.body.items : [];
+    const rawText = typeof req.body?.rawText === 'string' ? req.body.rawText : '';
+
+    if (rawText.trim()) {
+      parseAwbRawTextServer(rawText).forEach(it => collected.set(it.orderId, it));
+    }
+    rawItems.forEach(raw => {
+      if (!raw || typeof raw !== 'object') return;
+      const oid = String(raw.orderId || raw.shipmentId || '').trim().toUpperCase();
+      if (!/^[A-Z0-9_-]{8,32}$/.test(oid)) return;
+      const cleanedAddr = lamSachDiaChiAwbAnToan(raw.address || raw.detailAddress || '');
+      if (!cleanedAddr || cleanedAddr.length < 6) return;
+      collected.set(oid, {
+        orderId: oid,
+        address: cleanedAddr,
+        ward: String(raw.ward || '').trim().slice(0, 60),
+        district: String(raw.district || '').trim().slice(0, 60),
+        sortCode: String(raw.sortCode || '').trim().toUpperCase().slice(0, 40)
+      });
+    });
+
+    const validEntries = [];
+    const now = Date.now();
+    for (const item of collected.values()) {
+      if (validEntries.length >= 600) break;
+      const entry = {
+        orderId: item.orderId,
+        address: item.address,
+        detailAddress: item.address,
+        ward: item.ward || '',
+        district: item.district || '',
+        sortCode: item.sortCode || '',
+        hasExactStreet: true,
+        source: sourceTag,
+        updatedAt,
+        updatedBy: fteName,
+        ts: now
+      };
+      awbAddressRamMap.set(item.orderId, entry);
+      cacheOrderAddressSafe(item.orderId, entry);
+      validEntries.push(entry);
+    }
+
+    if (validEntries.length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'Không tìm thấy cặp Mã đơn + Địa chỉ hợp lệ nào! Vui lòng kiểm tra lại file PDF hoặc nội dung đã dán.'
+      });
+    }
+
+    let persistedToSheet = false;
+    let sheetTotalRows = 0;
+    try {
+      sheetTotalRows = await persistAwbAddressesToSheet(validEntries);
+      persistedToSheet = true;
+    } catch (sheetErr) {
+      console.warn('[AWB_ADDRESS_CACHE] Persist Sheet warning:', sheetErr.message);
+    }
+
+    return res.json({
+      success: true,
+      importedCount: validEntries.length,
+      totalAwbCache: awbAddressRamMap.size,
+      persistedToSheet,
+      sheetTotalRows,
+      updatedAt,
+      updatedBy: fteName,
+      sample: validEntries.slice(0, 15).map(x => ({
+        orderId: x.orderId,
+        address: x.address,
+        sortCode: x.sortCode
+      })),
+      sheetUrl: `https://docs.google.com/spreadsheets/d/${SPREADSHEET_OPS_LOG_ID}/edit`,
+      message: `✅ Đã nạp ${validEntries.length} địa chỉ từ AWB (đã tự ẩn toàn bộ SĐT khách) — Rider có thể xem ngay!`
+    });
+  } catch (e) {
+    return res.status(500).json({ success: false, message: 'Lỗi nạp địa chỉ AWB: ' + e.message });
+  }
+});
+
 // TRA CỨU ĐỊA CHỈ ĐƠN HÀNG (CHO RIDER & FTE DỄ KIẾM HÀNG — KHÔNG LỘ SĐT KHÁCH)
 app.get('/api/order-address/:orderId', requireAuth, async (req, res) => {
   try {
+    await hydrateAwbAddressCacheFromSheet(false);
     const orderId = String(req.params.orderId || '').trim().toUpperCase();
     if (!orderId || orderId.length < 6 || orderId.length > 40 || !/^[A-Z0-9_-]+$/.test(orderId)) {
       return res.status(400).json({ success: false, message: 'Mã đơn hàng không hợp lệ!' });
     }
     const cached = getCachedOrderAddressSafe(orderId);
-    if (cached && (cached.hasExactStreet || (cached.sortCode && cached.address))) {
+    if (cached && cached.hasExactStreet) {
+      const enrichedAwb = await enrichOrderAddressWithZoneArea(cached, orderId);
+      return res.json({ success: true, fromCache: true, data: enrichedAwb });
+    }
+    if (cached && cached.sortCode && cached.address) {
       return res.json({ success: true, fromCache: true, data: cached });
     }
     const fetchedMap = await spxCrawler.fetchOrderAddressesBatchSpx(sheets, SPREADSHEET_DOI_DES_ID, [orderId], { concurrency: 1, timeoutMs: 10000 });
@@ -21665,17 +22126,23 @@ app.get('/api/order-address/:orderId', requireAuth, async (req, res) => {
 
 app.post('/api/order-address/batch', requireAuth, async (req, res) => {
   try {
+    await hydrateAwbAddressCacheFromSheet(false);
     const rawIds = Array.isArray(req.body?.orderIds) ? req.body.orderIds : [];
     const cleanIds = Array.from(new Set(rawIds.map(x => String(x || '').trim().toUpperCase()).filter(id => /^[A-Z0-9_-]{6,40}$/.test(id)))).slice(0, 15);
     if (cleanIds.length === 0) return res.status(400).json({ success: false, message: 'Danh sách mã đơn trống!' });
 
     const out = {};
     const needFetch = [];
-    cleanIds.forEach(id => {
+    for (const id of cleanIds) {
       const c = getCachedOrderAddressSafe(id);
-      if (c && (c.hasExactStreet || (c.sortCode && c.address))) out[id] = c;
-      else needFetch.push(id);
-    });
+      if (c && c.hasExactStreet) {
+        out[id] = await enrichOrderAddressWithZoneArea(c, id);
+      } else if (c && c.sortCode && c.address) {
+        out[id] = c;
+      } else {
+        needFetch.push(id);
+      }
+    }
 
     if (needFetch.length > 0) {
       const fetched = await spxCrawler.fetchOrderAddressesBatchSpx(sheets, SPREADSHEET_DOI_DES_ID, needFetch, { concurrency: 4, timeoutMs: 10000 });

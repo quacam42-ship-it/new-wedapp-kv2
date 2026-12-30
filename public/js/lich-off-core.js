@@ -3234,14 +3234,16 @@ window.renderDanhSachDonTonRiderModal = function() {
     if (!addrObj) return '';
     const areaFallback = ordFallback ? [ordFallback.phuong, ordFallback.quan].filter(Boolean).join(', ') : '';
     const street = addrObj.address || [addrObj.ward, addrObj.district].filter(Boolean).join(', ') || areaFallback;
-    const isExact = Boolean(addrObj.hasExactStreet && addrObj.detailAddress);
+    const isExact = Boolean(addrObj.hasExactStreet && (addrObj.detailAddress || addrObj.address));
+    const isFromAwb = isExact && String(addrObj.source || '').toUpperCase().includes('AWB');
     const weightTxt = Number(addrObj.weightKg || 0) > 0 ? `${addrObj.weightKg} kg` : '';
     return `
-      <div class="mt-2 p-2 rounded-3 border border-primary-subtle bg-primary-subtle bg-opacity-25 small" style="font-size:11.5px; line-height:1.45;">
-        <div class="fw-bold text-primary d-flex align-items-center justify-content-between gap-1 flex-wrap">
+      <div class="mt-2 p-2 rounded-3 border ${isExact ? 'border-success-subtle bg-success-subtle' : 'border-primary-subtle bg-primary-subtle'} bg-opacity-25 small" style="font-size:11.5px; line-height:1.45;">
+        <div class="fw-bold ${isExact ? 'text-success' : 'text-primary'} d-flex align-items-center justify-content-between gap-1 flex-wrap">
           <span><i class="bi ${isExact ? 'bi-pin-map-fill text-danger' : 'bi-box-seam-fill text-primary'} me-1"></i>${isExact ? 'Địa chỉ giao hàng:' : 'Thông tin tìm kiện (SPX ẩn số nhà bảo mật):'}</span>
+          ${isFromAwb ? '<span class="badge bg-success text-white" style="font-size:9.5px;"><i class="bi bi-check2-circle me-1"></i>Từ AWB kho</span>' : ''}
         </div>
-        <div class="text-dark fw-semibold mt-1">${escapeHtmlOffTip(street || (addrObj.zoneId ? `Khu vực Zone ${addrObj.zoneId}` : 'Theo nhãn Sort Code trên kiện'))}</div>
+        <div class="text-dark fw-semibold mt-1" style="font-size:12.5px;">${escapeHtmlOffTip(street || (addrObj.zoneId ? `Khu vực Zone ${addrObj.zoneId}` : 'Theo nhãn Sort Code trên kiện'))}</div>
         ${addrObj.deliveryRemarks ? `<div class="text-secondary small mt-1"><i class="bi bi-chat-left-text me-1"></i>${escapeHtmlOffTip(addrObj.deliveryRemarks)}</div>` : ''}
         <div class="d-flex flex-wrap gap-1 mt-1">
           ${addrObj.sortCode ? `<span class="badge bg-dark text-warning font-monospace" style="font-size:10.5px;">Sort: ${escapeHtmlOffTip(addrObj.sortCode)}</span>` : ''}
