@@ -28,7 +28,10 @@
           document.documentElement.classList.add('kv2-dark-mode');
           document.documentElement.setAttribute('data-bs-theme', 'dark');
           var mc = document.querySelector('meta[name="theme-color"]');
-          if (mc) mc.setAttribute('content', '#0b1120');
+          if (mc) mc.setAttribute('content', '#09090b');
+        }
+        if (localStorage.getItem('KV2_UI_STYLE') === 'minimal') {
+          document.documentElement.classList.add('kv2-minimal-ui');
         }
       } catch (e) {}
     })();
@@ -1638,18 +1641,23 @@
       }
       body:not(.role-rider) .top-navbar .kv2-sb-tools-row {
         display: grid !important;
-        grid-template-columns: repeat(4, minmax(0, 1fr));
-        gap: 5px;
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        gap: 4px;
         width: 100%;
       }
       body:not(.role-rider) .top-navbar .kv2-sb-tools-row .kv2-nav-icon-btn {
         width: 100% !important;
         height: 30px !important;
         padding: 0 !important;
-        font-size: 0.88rem !important;
+        font-size: 0.86rem !important;
         display: inline-flex !important;
         align-items: center !important;
         justify-content: center !important;
+      }
+      .kv2-minimal-btn-active {
+        background: rgba(250, 250, 250, 0.18) !important;
+        border-color: rgba(250, 250, 250, 0.65) !important;
+        color: #ffffff !important;
       }
       body:not(.role-rider) .top-navbar .kv2-cmd-trigger {
         width: 100% !important;
@@ -2338,6 +2346,264 @@
       color: #f1f5f9 !important;
     }
 
+    /* FIX TRIỆT ĐỂ SỌC TRẮNG BẢNG (ZEBRA STRIPING), BADGE COT1/COT2 & CẢNH BÁO OFF CHỜ TRONG DARK MODE */
+    html.kv2-dark-mode .table > :not(caption) > * > * {
+      background-color: #111827 !important;
+      color: #e2e8f0 !important;
+      border-color: #263244 !important;
+      box-shadow: none !important;
+    }
+    html.kv2-dark-mode .table-hover tbody tr:nth-child(odd) > td,
+    html.kv2-dark-mode .table-striped > tbody > tr:nth-of-type(odd) > * {
+      background-color: #111827 !important;
+      color: #e2e8f0 !important;
+    }
+    html.kv2-dark-mode .table-hover tbody tr:nth-child(even) > td,
+    html.kv2-dark-mode .table-striped > tbody > tr:nth-of-type(even) > * {
+      background-color: #162033 !important;
+      color: #e2e8f0 !important;
+    }
+    html.kv2-dark-mode .table-hover tbody tr:hover > td,
+    html.kv2-dark-mode .table-hover tbody tr:hover > th {
+      background-color: #1e293b !important;
+      color: #ffffff !important;
+    }
+    html.kv2-dark-mode .table thead th,
+    html.kv2-dark-mode .table-dark th {
+      background-color: #0f172a !important;
+      color: #cbd5e1 !important;
+      border-color: #334155 !important;
+    }
+    html.kv2-dark-mode .off-matrix-table tbody td:first-child {
+      background-color: #111827 !important;
+      color: #f1f5f9 !important;
+    }
+    html.kv2-dark-mode tr.bk-highlight > td {
+      background-color: rgba(22, 163, 74, 0.14) !important;
+    }
+    html.kv2-dark-mode .badge-cot1 {
+      background-color: rgba(59, 130, 246, 0.22) !important;
+      color: #93c5fd !important;
+      border-color: rgba(59, 130, 246, 0.45) !important;
+    }
+    html.kv2-dark-mode .badge-cot2 {
+      background-color: rgba(249, 115, 22, 0.22) !important;
+      color: #fdba74 !important;
+      border-color: rgba(249, 115, 22, 0.45) !important;
+    }
+    html.kv2-dark-mode .cc-ticker-item.is-alert {
+      background: rgba(245, 158, 11, 0.16) !important;
+      border-color: rgba(245, 158, 11, 0.55) !important;
+      color: #fde68a !important;
+    }
+    html.kv2-dark-mode .cc-kpi-card.is-alert-card {
+      background: linear-gradient(135deg, rgba(245, 158, 11, 0.16) 0%, #111827 100%) !important;
+      border-color: rgba(245, 158, 11, 0.6) !important;
+    }
+    html.kv2-dark-mode #kv2OpsActionQueueHost .btn-outline-secondary,
+    html.kv2-dark-mode #kv2OpsActionQueueHost .btn-light {
+      color: #cbd5e1 !important;
+      border-color: #475569 !important;
+      background-color: #1e293b !important;
+    }
+
+    /* ================================================================================= */
+    /* CHẾ ĐỘ GIAO DIỆN TỐI GIẢN HIỆN ĐẠI — ÍT MÀU NHẤT (QUY TẮC 90 / 8 / 2 LINEAR/VERCEL) */
+    /* Bật / Tắt 1 chạm (hỗ trợ cả Sáng Tối Giản & Tối Tối Giản — lưu theo máy!)         */
+    /* ================================================================================= */
+    html.kv2-minimal-ui {
+      --kv2-min-bg: #fafafa;
+      --kv2-min-surf: #ffffff;
+      --kv2-min-surf2: #f4f4f5;
+      --kv2-min-border: #e4e4e7;
+      --kv2-min-text: #09090b;
+      --kv2-min-muted: #71717a;
+      --kv2-min-accent: #18181b;
+      --kv2-min-accent-fg: #ffffff;
+    }
+    html.kv2-minimal-ui.kv2-dark-mode {
+      --kv2-min-bg: #09090b;
+      --kv2-min-surf: #111113;
+      --kv2-min-surf2: #18181b;
+      --kv2-min-border: #27272a;
+      --kv2-min-text: #fafafa;
+      --kv2-min-muted: #a1a1aa;
+      --kv2-min-accent: #fafafa;
+      --kv2-min-accent-fg: #09090b;
+    }
+    html.kv2-minimal-ui,
+    html.kv2-minimal-ui body {
+      background-color: var(--kv2-min-bg) !important;
+      color: var(--kv2-min-text) !important;
+    }
+    html.kv2-minimal-ui .card,
+    html.kv2-minimal-ui .modal-content,
+    html.kv2-minimal-ui .cc-ticker-bar,
+    html.kv2-minimal-ui .cc-kpi-card,
+    html.kv2-minimal-ui .canvas-pill-bar,
+    html.kv2-minimal-ui .sync-bar,
+    html.kv2-minimal-ui .hv-handover-card,
+    html.kv2-minimal-ui .off-action-ribbon,
+    html.kv2-minimal-ui .rider-sticky-search-card,
+    html.kv2-minimal-ui .rider-main-mobile-card,
+    html.kv2-minimal-ui .rider-kpi-card,
+    html.kv2-minimal-ui #kv2CompactTopBarStrip {
+      background: var(--kv2-min-surf) !important;
+      background-color: var(--kv2-min-surf) !important;
+      border: 1px solid var(--kv2-min-border) !important;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04) !important;
+      color: var(--kv2-min-text) !important;
+    }
+    /* Bỏ 8 nền pastel cầu vồng trên thẻ KPI — chuyển về đơn sắc tinh tế với số đậm tabular-nums */
+    html.kv2-minimal-ui .sheet-kpi-card,
+    html.kv2-minimal-ui .sheet-kpi-total,
+    html.kv2-minimal-ui .sheet-kpi-mp,
+    html.kv2-minimal-ui .sheet-kpi-wh,
+    html.kv2-minimal-ui .sheet-kpi-q2,
+    html.kv2-minimal-ui .sheet-kpi-q4,
+    html.kv2-minimal-ui .sheet-kpi-q7,
+    html.kv2-minimal-ui .sheet-kpi-q9,
+    html.kv2-minimal-ui .sheet-kpi-bt,
+    html.kv2-minimal-ui .perf-kpi-warn-amber {
+      background: var(--kv2-min-surf) !important;
+      border: 1px solid var(--kv2-min-border) !important;
+      box-shadow: none !important;
+      color: var(--kv2-min-text) !important;
+    }
+    html.kv2-minimal-ui .sheet-kpi-hv {
+      background: var(--kv2-min-accent) !important;
+      border: 1px solid var(--kv2-min-accent) !important;
+      box-shadow: none !important;
+      color: var(--kv2-min-accent-fg) !important;
+    }
+    html.kv2-minimal-ui .sheet-kpi-hv .sheet-kpi-title,
+    html.kv2-minimal-ui .sheet-kpi-hv .sheet-kpi-val,
+    html.kv2-minimal-ui .sheet-kpi-hv .sheet-kpi-sub {
+      color: var(--kv2-min-accent-fg) !important;
+    }
+    html.kv2-minimal-ui .sheet-kpi-card:not(.sheet-kpi-hv) .sheet-kpi-title {
+      color: var(--kv2-min-muted) !important;
+    }
+    html.kv2-minimal-ui .sheet-kpi-card:not(.sheet-kpi-hv) .sheet-kpi-val {
+      color: var(--kv2-min-text) !important;
+      font-variant-numeric: tabular-nums;
+    }
+    html.kv2-minimal-ui .sheet-kpi-card:not(.sheet-kpi-hv) .sheet-kpi-sub {
+      color: var(--kv2-min-muted) !important;
+    }
+    /* Thanh Việc Đỏ & Hero Banner gọn sắc không nền hồng/cam gắt */
+    html.kv2-minimal-ui #kv2OpsActionQueueHost > div {
+      background: var(--kv2-min-surf) !important;
+      border: 1px solid var(--kv2-min-border) !important;
+      box-shadow: none !important;
+    }
+    html.kv2-minimal-ui .canvas-hero-banner {
+      background: var(--kv2-min-surf) !important;
+      color: var(--kv2-min-text) !important;
+      border: 1px solid var(--kv2-min-border) !important;
+    }
+    html.kv2-minimal-ui .canvas-update-pill {
+      background: var(--kv2-min-surf2) !important;
+      border-color: var(--kv2-min-border) !important;
+      color: var(--kv2-min-muted) !important;
+    }
+    /* Sidebar đơn sắc tinh gọn phong cách Linear/Vercel */
+    html.kv2-minimal-ui .top-navbar {
+      background: var(--kv2-min-surf) !important;
+      border-right: 1px solid var(--kv2-min-border) !important;
+    }
+    html.kv2-minimal-ui .top-navbar .brand-title .text-white,
+    html.kv2-minimal-ui .top-navbar .kv2-sb-acc-head,
+    html.kv2-minimal-ui .top-navbar .kv2-cmd-trigger,
+    html.kv2-minimal-ui .top-navbar .kv2-nav-icon-btn {
+      color: var(--kv2-min-text) !important;
+    }
+    html.kv2-minimal-ui .top-navbar .kv2-sb-acc-head {
+      background: transparent !important;
+      border-color: transparent !important;
+    }
+    html.kv2-minimal-ui .top-navbar .kv2-sb-acc-group.is-open > .kv2-sb-acc-head,
+    html.kv2-minimal-ui .top-navbar .kv2-sb-acc-head:hover {
+      background: var(--kv2-min-surf2) !important;
+      border-color: var(--kv2-min-border) !important;
+    }
+    html.kv2-minimal-ui .top-navbar .kv2-sb-acc-body {
+      border-left-color: var(--kv2-min-border) !important;
+    }
+    html.kv2-minimal-ui .top-navbar .menu-btn,
+    html.kv2-minimal-ui .top-navbar .kv2-sb-sublink {
+      color: var(--kv2-min-muted) !important;
+      background: transparent !important;
+      border-color: transparent !important;
+    }
+    html.kv2-minimal-ui .top-navbar .menu-btn:hover,
+    html.kv2-minimal-ui .top-navbar .kv2-sb-sublink:hover {
+      background: var(--kv2-min-surf2) !important;
+      color: var(--kv2-min-text) !important;
+    }
+    html.kv2-minimal-ui .top-navbar .menu-btn.active,
+    html.kv2-minimal-ui .top-navbar .kv2-sb-sublink.is-sub-active {
+      background: var(--kv2-min-accent) !important;
+      color: var(--kv2-min-accent-fg) !important;
+      box-shadow: none !important;
+    }
+    html.kv2-minimal-ui .top-navbar .menu-btn.active i,
+    html.kv2-minimal-ui .top-navbar .kv2-sb-sublink.is-sub-active i {
+      color: var(--kv2-min-accent-fg) !important;
+    }
+    html.kv2-minimal-ui .top-navbar .kv2-cmd-trigger,
+    html.kv2-minimal-ui .top-navbar .kv2-nav-icon-btn,
+    html.kv2-minimal-ui .top-navbar .kv2-user-pill {
+      background: var(--kv2-min-surf2) !important;
+      border-color: var(--kv2-min-border) !important;
+      color: var(--kv2-min-text) !important;
+    }
+    /* Bảng tối giản sạch đường kẻ, ít tương phản gắt */
+    html.kv2-minimal-ui .table > :not(caption) > * > * {
+      background-color: var(--kv2-min-surf) !important;
+      color: var(--kv2-min-text) !important;
+      border-color: var(--kv2-min-border) !important;
+      box-shadow: none !important;
+    }
+    html.kv2-minimal-ui .table-bordered td,
+    html.kv2-minimal-ui .table-bordered th {
+      border-left-color: transparent !important;
+      border-right-color: transparent !important;
+    }
+    html.kv2-minimal-ui .table thead th,
+    html.kv2-minimal-ui .table-dark th {
+      background-color: var(--kv2-min-surf2) !important;
+      color: var(--kv2-min-muted) !important;
+      border-bottom: 1px solid var(--kv2-min-border) !important;
+      font-weight: 700 !important;
+    }
+    html.kv2-minimal-ui .table-hover tbody tr:nth-child(even) > td {
+      background-color: var(--kv2-min-surf) !important;
+    }
+    html.kv2-minimal-ui .table-hover tbody tr:hover > td {
+      background-color: var(--kv2-min-surf2) !important;
+      color: var(--kv2-min-text) !important;
+    }
+    /* Chip lọc đơn sắc hiện đại */
+    html.kv2-minimal-ui .kv2-chip {
+      background: var(--kv2-min-surf) !important;
+      border: 1px solid var(--kv2-min-border) !important;
+      color: var(--kv2-min-muted) !important;
+    }
+    html.kv2-minimal-ui .kv2-chip.is-active,
+    html.kv2-minimal-ui .canvas-pill-btn.active {
+      background: var(--kv2-min-accent) !important;
+      border-color: var(--kv2-min-accent) !important;
+      color: var(--kv2-min-accent-fg) !important;
+      box-shadow: none !important;
+    }
+    html.kv2-minimal-ui .badge-cot1,
+    html.kv2-minimal-ui .badge-cot2 {
+      background: var(--kv2-min-surf2) !important;
+      color: var(--kv2-min-text) !important;
+      border: 1px solid var(--kv2-min-border) !important;
+    }
+
     /* ==================== FIX TRIỆT ĐỂ LỖI ẨN CHỮ KHI HOVER (SÁNG & TỐI) ==================== */
     /* Bootstrap 5 .bg-white/.bg-light dùng !important nên khi hover .btn-outline-* chữ chuyển trắng trên nền trắng -> tàng hình! */
     .btn-outline-primary.bg-white:hover,
@@ -2671,6 +2937,9 @@
       <button type="button" class="btn btn-xs btn-outline-light py-0 px-2" id="btnKv2ThemeToggleMobStaff" style="height:26px; font-size:0.78rem;" onclick="window.kv2ToggleThemeMode()" title="Đổi giao diện Sáng / Tối">
         <i class="bi bi-moon-stars-fill kv2-theme-ico"></i>
       </button>
+      <button type="button" class="btn btn-xs btn-outline-light py-0 px-2 kv2-min-toggle-btn" id="btnKv2MinimalToggleMobStaff" style="height:26px; font-size:0.78rem;" onclick="window.kv2ToggleMinimalUi()" title="Đổi nhanh Giao diện Chuẩn ↔ Tối Giản (Ít màu hiện đại)">
+        <i class="bi bi-stars kv2-min-ico"></i>
+      </button>
       <button type="button" class="btn btn-xs btn-outline-light py-0 px-2" style="height:26px; font-size:0.78rem;" onclick="lamMoiDuLieu()" title="Tải lại dữ liệu">
         <i class="bi bi-arrow-clockwise"></i>
       </button>
@@ -2942,10 +3211,13 @@
         <span class="kv2-kbd">Ctrl K</span>
       </button>
 
-      <!-- Hàng 4 công cụ nhanh: Sáng/Tối • TV 60s • Toàn màn hình • Làm mới -->
+      <!-- Hàng 5 công cụ nhanh: Sáng/Tối • Chuẩn/Tối giản • TV 60s • Toàn màn hình • Làm mới -->
       <div class="kv2-sb-tools-row">
         <button type="button" class="kv2-nav-icon-btn" id="btnKv2ThemeToggleSb" onclick="window.kv2ToggleThemeMode()" title="Chuyển giao diện Sáng / Tối">
           <i class="bi bi-moon-stars-fill text-info kv2-theme-ico"></i>
+        </button>
+        <button type="button" class="kv2-nav-icon-btn kv2-min-toggle-btn" id="btnKv2MinimalToggleSb" onclick="window.kv2ToggleMinimalUi()" title="Chuyển nhanh Giao diện Chuẩn ↔ Tối Giản (Ít màu hiện đại)">
+          <i class="bi bi-stars text-light kv2-min-ico"></i>
         </button>
         <button type="button" class="kv2-nav-icon-btn" id="btnOpenTvModeTop" onclick="window.kv2OpenTvDashboardLazy()" title="Bật Bảng Điều Hành TV / Màn hình lớn (Tự cập nhật 60s)">
           <i class="bi bi-tv-fill text-warning"></i>
@@ -2972,6 +3244,11 @@
           <li>
             <button type="button" class="dropdown-item" onclick="window.kv2ToggleThemeMode()">
               <i class="bi bi-moon-stars-fill text-info kv2-theme-ico"></i><span id="lblMenuThemeState">Giao diện: Sáng (bấm đổi Tối)</span>
+            </button>
+          </li>
+          <li>
+            <button type="button" class="dropdown-item" onclick="window.kv2ToggleMinimalUi()">
+              <i class="bi bi-stars text-primary kv2-min-ico"></i><span id="lblMenuMinimalState">Phong cách: Chuẩn (bấm đổi Tối giản)</span>
             </button>
           </li>
           <li>
@@ -4495,6 +4772,9 @@
                 </button>
                 <button type="button" class="rider-util-pill" id="btnKv2ThemeToggleRider" onclick="window.kv2ToggleThemeMode()" title="Đổi giao diện Sáng / Tối">
                   <i class="bi bi-moon-stars-fill text-info kv2-theme-ico"></i><span class="kv2-theme-short-lbl">Tối</span>
+                </button>
+                <button type="button" class="rider-util-pill kv2-min-toggle-btn" id="btnKv2MinimalToggleRider" onclick="window.kv2ToggleMinimalUi()" title="Đổi nhanh Giao diện Chuẩn ↔ Tối Giản">
+                  <i class="bi bi-stars text-primary kv2-min-ico"></i><span class="kv2-min-short-lbl">Tối giản</span>
                 </button>
                 <button type="button" class="rider-util-pill" onclick="dangKyThongBaoDienThoai()" title="Bật nhận thông báo duyệt đơn OFF về điện thoại">
                   <i class="bi bi-bell-fill text-warning"></i>Bật TB
@@ -6950,7 +7230,30 @@
         window.kv2Toast(nextDark ? '🌙 Đã bật giao diện Tối (dịu mắt ban đêm)' : '☀️ Đã chuyển về giao diện Sáng', 'info', 2000);
       }
     };
-    try { window.kv2SyncThemeUi(); } catch (e) {}
+    window.kv2SyncMinimalUi = function() {
+      const isMin = document.documentElement.classList.contains('kv2-minimal-ui');
+      document.querySelectorAll('.kv2-min-toggle-btn').forEach(btn => {
+        btn.classList.toggle('kv2-minimal-btn-active', isMin);
+        btn.title = isMin
+          ? 'Đang bật Giao diện Tối Giản (bấm để quay về Giao diện Chuẩn)'
+          : 'Đang dùng Giao diện Chuẩn (bấm để chuyển sang Giao diện Tối Giản ít màu)';
+      });
+      document.querySelectorAll('.kv2-min-short-lbl').forEach(el => {
+        el.textContent = isMin ? 'Chuẩn' : 'Tối giản';
+      });
+      const lblMin = document.getElementById('lblMenuMinimalState');
+      if (lblMin) lblMin.textContent = isMin ? 'Phong cách: Tối giản (bấm đổi Chuẩn)' : 'Phong cách: Chuẩn (bấm đổi Tối giản)';
+    };
+    window.kv2ToggleMinimalUi = function() {
+      const nextMin = !document.documentElement.classList.contains('kv2-minimal-ui');
+      document.documentElement.classList.toggle('kv2-minimal-ui', nextMin);
+      try { localStorage.setItem('KV2_UI_STYLE', nextMin ? 'minimal' : 'standard'); } catch (e) {}
+      window.kv2SyncMinimalUi();
+      if (typeof window.kv2Toast === 'function') {
+        window.kv2Toast(nextMin ? '✨ Đã bật Giao diện Tối Giản (ít màu hiện đại)!' : '🎨 Đã quay về Giao diện Chuẩn KV2!', 'info', 2200);
+      }
+    };
+    try { window.kv2SyncThemeUi(); window.kv2SyncMinimalUi(); } catch (e) {}
 
     const KV2_STAFF_BUNDLES = [
       { url: '/js/duyet-off.js?v=20261230b', check: () => typeof window.moBangDuyetOff === 'function' && !window.moBangDuyetOff._isKv2LazyStub },
@@ -9336,7 +9639,7 @@ let currentModalAllOrders = [];
 // Đăng ký Service Worker để biến Web thành App
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('/sw.js?v=10').then((reg) => {
+        navigator.serviceWorker.register('/sw.js?v=11').then((reg) => {
           console.log('App KV2 đã sẵn sàng tải về!');
           try { reg.update(); } catch (e) {}
         }).catch(() => {});
