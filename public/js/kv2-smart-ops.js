@@ -3331,6 +3331,39 @@
               <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body p-3">
+              <!-- TỰ ĐỘNG NẠP SẴN & TỰ MỞ AWB (THEO LỆNH ADMIN HOẶC AUTO 09:00–18:00) -->
+              <div class="card border border-primary-subtle rounded-3 mb-3">
+                <div class="card-body p-3">
+                  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                    <div class="fw-bold small d-flex align-items-center flex-wrap gap-2">
+                      <span class="badge bg-success"><i class="bi bi-robot me-1"></i>TỰ ĐỘNG AWB</span>
+                      <span>Tự nạp sẵn &amp; Tự mở màn hình AWB Print (Theo lệnh Admin hoặc Auto 09h–18h)</span>
+                    </div>
+                    <span id="badgeAwbWorkerOnline" class="badge bg-secondary">Đang kiểm tra máy kho...</span>
+                  </div>
+                  <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                    <button type="button" class="btn btn-sm btn-success fw-bold px-3 shadow-sm" id="btnAwbRunAutoNow" onclick="window.raLenhChayAutoAwbNgay()">
+                      <i class="bi bi-rocket-takeoff-fill me-1"></i>Ra lệnh máy kho tự mở AWB &amp; nạp ngay
+                    </button>
+                    <button type="button" class="btn btn-sm btn-primary fw-bold px-3" onclick="window.tuCopyVaMoTrangAwbNgay()" title="Tự copy sẵn lô 50 mã chưa có địa chỉ và mở thẳng trang AWB Print ngay trên máy này">
+                      <i class="bi bi-box-arrow-up-right me-1"></i>Tự nạp sẵn 50 mã &amp; Mở AWB tại đây
+                    </button>
+                    <div class="form-check form-switch mb-0 ms-auto small d-flex align-items-center gap-2">
+                      <input class="form-check-input mt-0" type="checkbox" id="chkAwbAuto9To18" onchange="window.batTatAutoAwb9Den18()" checked>
+                      <label class="form-check-label fw-bold" for="chkAwbAuto9To18">🕘 Tự động 09:00 – 18:00 (mỗi 20p)</label>
+                    </div>
+                  </div>
+                  <div class="input-group input-group-sm mb-2">
+                    <span class="input-group-text fw-semibold">🔗 Link AWB Print kho</span>
+                    <input type="text" id="inpAwbPrintUrlCfg" class="form-control font-monospace" placeholder="https://spx.shopee.vn/#/orderManagement/awbPrint">
+                    <button type="button" class="btn btn-outline-primary fw-bold" onclick="window.luuLinkTrangAwbKho()">Lưu link</button>
+                  </div>
+                  <div id="boxAwbWorkerLiveLog" class="small text-muted">
+                    Bật nút <b>🤖 AUTO AWB (9h-18h)</b> trên <code>DASHBOARD KV2</code> ở máy tính kho để nhận lệnh từ xa &amp; tự động nạp địa chỉ trong khung 09h–18h.
+                  </div>
+                </div>
+              </div>
+
               <!-- BƯỚC 1: THỐNG KÊ & COPY NHANH MÃ ĐƠN PENDING CHƯA CÓ ĐỊA CHỈ -->
               <div class="card border rounded-3 mb-3">
                 <div class="card-body p-3">
@@ -3739,6 +3772,138 @@
     }
   };
 
+  let _awbAutoStatusPollTimer = null;
+  let _awbAutoStatusData = null;
+
+  window.taiTrangThaiAutoAwb = async function (forceRefreshCache = false) {
+    try {
+      const res = await fetch(`${api()}/order-address/awb-auto/status${forceRefreshCache ? '?refresh=1' : ''}`, { credentials: 'same-origin', cache: 'no-cache' });
+      const d = await res.json();
+      if (!res.ok || !d.success) return;
+      _awbAutoStatusData = d;
+      const badge = document.getElementById('badgeAwbWorkerOnline');
+      if (badge) {
+        if (d.workerOnline) {
+          const st = d.workerStatus?.state || 'IDLE';
+          badge.className = st === 'RUNNING' ? 'badge bg-primary' : 'badge bg-success';
+          badge.innerHTML = st === 'RUNNING'
+            ? '<span class="spinner-border spinner-border-sm me-1"></span>Máy kho đang mở AWB &amp; nạp địa chỉ...'
+            : '🟢 Máy kho DASHBOARD KV2 đang trực lệnh';
+        } else {
+          badge.className = 'badge bg-secondary';
+          badge.textContent = '⚪ Máy kho chưa bật nút AUTO AWB';
+        }
+      }
+      const chk = document.getElementById('chkAwbAuto9To18');
+      if (chk) chk.checked = Boolean(d.auto9to18);
+      const urlInp = document.getElementById('inpAwbPrintUrlCfg');
+      if (urlInp && !urlInp.matches(':focus') && d.awbPrintUrl) urlInp.value = d.awbPrintUrl;
+
+      const logBox = document.getElementById('boxAwbWorkerLiveLog');
+      if (logBox) {
+        const ws = d.workerStatus;
+        if (ws && ws.message) {
+          const pct = Number(ws.progressPct || 0);
+          const barHtml = ws.state === 'RUNNING'
+            ? `<div class="progress mt-1" style="height:6px;"><div class="progress-bar progress-bar-striped progress-bar-animated bg-success" style="width:${Math.max(10, pct)}%;"></div></div>`
+            : '';
+          logBox.innerHTML = `
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-1">
+              <span><b>Trạng thái máy kho:</b> ${esc(ws.message)}</span>
+              <span class="font-monospace text-muted">${esc(ws.heartbeatAt || ws.lastRunAt || '')}</span>
+            </div>
+            ${ws.lastImportedCount ? `<div class="text-success fw-semibold mt-1">✅ Đợt gần nhất đã tự nạp ${ws.lastImportedCount} địa chỉ (${esc(ws.lastRunAt || '')})</div>` : ''}
+            ${barHtml}`;
+        } else if (d.pendingCommand) {
+          logBox.innerHTML = `<span class="text-primary fw-semibold">📡 Đang chờ máy kho <code>DASHBOARD KV2</code> nhận lệnh (${esc(d.runCmd?.reqId || '')})... Hãy mở app <b>DASHBOARD KV2</b> và bấm <b>🤖 AUTO AWB (9h-18h)</b>!</span>`;
+        }
+      }
+
+      const modalOpen = document.getElementById('modalNapDiaChiAwb')?.classList.contains('show');
+      const shouldPoll = modalOpen && (d.pendingCommand || d.workerStatus?.state === 'RUNNING' || d.workerStatus?.state === 'WAITING_LOGIN');
+      if (_awbAutoStatusPollTimer) { clearTimeout(_awbAutoStatusPollTimer); _awbAutoStatusPollTimer = null; }
+      if (shouldPoll) {
+        _awbAutoStatusPollTimer = setTimeout(() => window.taiTrangThaiAutoAwb(true), 4000);
+      } else if (modalOpen && forceRefreshCache && d.workerStatus?.state === 'DONE') {
+        window.taiThongKeAwbDiaChi(true);
+      }
+    } catch (e) {}
+  };
+
+  window.raLenhChayAutoAwbNgay = async function () {
+    const btn = document.getElementById('btnAwbRunAutoNow');
+    const orig = btn ? btn.innerHTML : '';
+    if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Đang gửi lệnh...'; }
+    try {
+      const quan = document.getElementById('selAwbFilterQuan')?.value || 'ALL';
+      const hvOnly = Boolean(document.getElementById('chkAwbHvOnly')?.checked);
+      const awbPrintUrl = (document.getElementById('inpAwbPrintUrlCfg')?.value || '').trim();
+      const res = await fetch(`${api()}/order-address/awb-auto/command`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({ action: 'RUN_NOW', quan, hvOnly, awbPrintUrl })
+      });
+      const d = await res.json();
+      if (!res.ok || !d.success) throw new Error(d.message || 'Không gửi được lệnh Auto AWB');
+      toast(d.message, 'success', 4800);
+      window.taiTrangThaiAutoAwb(false);
+    } catch (e) {
+      toast('❌ ' + e.message, 'danger');
+    } finally {
+      if (btn) { btn.disabled = false; btn.innerHTML = orig; }
+    }
+  };
+
+  window.batTatAutoAwb9Den18 = async function () {
+    const enabled = Boolean(document.getElementById('chkAwbAuto9To18')?.checked);
+    const awbPrintUrl = (document.getElementById('inpAwbPrintUrlCfg')?.value || '').trim();
+    try {
+      const res = await fetch(`${api()}/order-address/awb-auto/command`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({ action: 'TOGGLE_AUTO', auto9to18: enabled, intervalMin: 20, awbPrintUrl })
+      });
+      const d = await res.json();
+      if (!res.ok || !d.success) throw new Error(d.message || 'Lỗi cập nhật cấu hình Auto AWB');
+      toast(d.message, 'info', 3800);
+      window.taiTrangThaiAutoAwb(false);
+    } catch (e) {
+      toast('❌ ' + e.message, 'danger');
+    }
+  };
+
+  window.luuLinkTrangAwbKho = async function () {
+    const url = (document.getElementById('inpAwbPrintUrlCfg')?.value || '').trim();
+    if (!url.startsWith('http')) return toast('Link trang AWB Print phải bắt đầu bằng https://...', 'warning');
+    try {
+      const res = await fetch(`${api()}/order-address/awb-auto/command`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({ action: 'SAVE_URL', awbPrintUrl: url })
+      });
+      const d = await res.json();
+      if (!res.ok || !d.success) throw new Error(d.message || 'Lỗi lưu link AWB');
+      toast(d.message, 'success', 3000);
+    } catch (e) {
+      toast('❌ ' + e.message, 'danger');
+    }
+  };
+
+  window.tuCopyVaMoTrangAwbNgay = async function () {
+    const ids = (_awbStatsData?.missingOrderIds || []).slice(0, 50);
+    const url = (document.getElementById('inpAwbPrintUrlCfg')?.value || _awbAutoStatusData?.awbPrintUrl || 'https://spx.shopee.vn/#/orderManagement/awbPrint').trim();
+    if (ids.length > 0) {
+      try { await navigator.clipboard.writeText(ids.join('\n')); } catch (e) {}
+      toast(`📋 Đã nạp sẵn ${ids.length} mã đơn vào bộ nhớ tạm & mở trang AWB Print! Dán (Ctrl+V) rồi bấm Bookmarklet hoặc lưu PDF thả vào đây!`, 'success', 5200);
+    } else {
+      toast('🌐 Đang mở trang AWB Print của SPX...', 'info', 2800);
+    }
+    window.open(url, '_blank', 'noopener');
+  };
+
   window.moModalNapDiaChiAwb = function () {
     if (String(window.currentUser?.role || '').toUpperCase() === 'RIDER') return;
     ensureModalNapDiaChiAwbDOM();
@@ -3747,6 +3912,7 @@
     if (typeof window.kv2ShowStackedModal === 'function') window.kv2ShowStackedModal(modalEl);
     else bootstrap.Modal.getOrCreateInstance(modalEl).show();
     window.taiThongKeAwbDiaChi(false);
+    window.taiTrangThaiAutoAwb(false);
   };
 
   // Tự cập nhật nhỏ số lượng đơn đã có địa chỉ AWB trên nút thanh Hàng Hóa cho Staff

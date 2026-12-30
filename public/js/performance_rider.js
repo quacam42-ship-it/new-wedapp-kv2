@@ -792,8 +792,11 @@ function khoiTaoGiaoDienPerformanceDOM() {
                 <button type="button" class="btn btn-outline-danger fw-bold" data-status="ON_HOLD" onclick="window.locTrangThaiDonTrongModalPerf('ON_HOLD')">
                   On-Hold (<span id="cntPerfModalHold">0</span>)
                 </button>
+                <button type="button" class="btn btn-outline-warning text-dark fw-bold" data-status="TRE_COT" onclick="window.locTrangThaiDonTrongModalPerf('TRE_COT')">
+                  ⏰ Trễ COT (<span id="cntPerfModalTc">0</span>)
+                </button>
                 <button type="button" class="btn btn-outline-dark fw-bold" data-status="NGOAI_KHO" onclick="window.locTrangThaiDonTrongModalPerf('NGOAI_KHO')">
-                  ⚠️ Ngoài kho (<span id="cntPerfModalNk">0</span>)
+                  🚨 Ngoài kho (<span id="cntPerfModalNk">0</span>)
                 </button>
               </div>
               <div class="d-flex align-items-center gap-2">
@@ -921,15 +924,15 @@ const PERF_WARN_DEDICATED_META = {
   NGOAI_KHO: {
     badge: '🚨 QUÉT NGOÀI KHO',
     badgeCls: 'badge bg-danger py-1 px-2',
-    title: 'Quét hàng ngoài kho (>13h45 COT 1 • >17h45 COT 2)',
-    sub: 'Đã tách riêng Rider ở kho trễ • Bấm Chốt Ngoài Kho để đối soát log LMHub_Delivery_transfer trên SPX',
+    title: 'Quét hàng ngoài kho (>13h45 COT 1 • >17h45 COT 2 — Chỉ xét COT chính)',
+    sub: 'Tính đồng thời trong Quét trễ COT • Bấm Chốt Ngoài Kho để đối soát log LMHub_Delivery_transfer trên SPX',
     guideKey: 'perfNgoaiKho'
   },
   TRE_COT: {
     badge: '⏰ QUÉT TRỄ COT',
     badgeCls: 'badge bg-warning text-dark py-1 px-2',
-    title: 'Quét trễ COT — Rider ở lại kho trễ (13h30–13h45 / 17h30–17h45)',
-    sub: 'Phân biệt rõ với Quét ngoài kho • Xuất Excel hoặc xem chi tiết từng mã đơn trễ COT',
+    title: 'Quét trễ COT (>13h30 COT 1 • >17h30 COT 2 — Chỉ xét COT chính)',
+    sub: 'Bao gồm cả đơn >13h45 / >17h45 (tính đồng thời Trễ COT + Ngoài kho) • Nhấn vào Rider để xem rõ toàn bộ mã đơn trễ COT',
     guideKey: 'perfTreCot'
   },
   ON_HOLD: {
@@ -950,7 +953,7 @@ const PERF_WARN_DEDICATED_META = {
     badge: '🔍 ĐỐI SOÁT OFF / BK',
     badgeCls: 'badge bg-primary py-1 px-2',
     title: 'Đối soát bất thường: OFF sai lịch • BK chưa quét • BK sai tuyến >85%',
-    sub: 'Đối chiếu chéo Lịch OFF hôm nay, Bảng xếp Backup Deli và Performance Live',
+    sub: 'Chỉ xét đơn quét thuộc COT chính của Rider (không báo oan đơn hỗ trợ ca phụ)',
     guideKey: 'perfAnomalies'
   }
 };
@@ -1904,24 +1907,24 @@ window.renderBangCanhBaoPerfLive = function() {
       <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2 px-1">
         <div class="d-flex flex-wrap align-items-center gap-1">
           <span class="badge bg-info-subtle text-primary border border-info-subtle fw-bold py-1 px-2" style="font-size:11px;">
-            <i class="bi bi-building-fill-check me-1"></i>Rider ở lại kho trễ (tách riêng khỏi Ngoài kho): <b>☀️ COT 1: 13h30–13h45</b> • <b>🌙 COT 2: 17h30–17h45</b>
+            <i class="bi bi-clock-history me-1"></i>Chỉ xét COT chính: <b>☀️ COT 1 sau 13h30</b> • <b>🌙 COT 2 sau 17h30</b> (sau 13h45 / 17h45 tính đồng thời Trễ COT + Ngoài kho)
           </span>
           ${mkTcChip('ALL', `Tất cả (${baseTc.length} RD)`)}
-          ${mkTcChip('COT1', `☀️ Trễ COT 1: 13h30–13h45 (${tc.tongDonCot1 || 0} đơn)`)}
-          ${mkTcChip('COT2', `🌙 Trễ COT 2: 17h30–17h45 (${tc.tongDonCot2 || 0} đơn)`)}
+          ${mkTcChip('COT1', `☀️ Trễ COT 1 (>13h30: ${tc.tongDonCot1 || 0} đơn)`)}
+          ${mkTcChip('COT2', `🌙 Trễ COT 2 (>17h30: ${tc.tongDonCot2 || 0} đơn)`)}
         </div>
         <div class="d-flex flex-wrap align-items-center gap-1">
           <button type="button" class="btn btn-xs btn-outline-success bg-white fw-bold py-1 px-2" style="font-size:11px;" onclick="window.xuatExcelQuetTreCotPerf('TRE_COT')">
             <i class="bi bi-file-earmark-excel-fill text-success me-1"></i>Xuất Excel Quét Trễ COT
           </button>
-          <button type="button" class="btn btn-xs btn-outline-primary bg-white fw-bold py-1 px-2" style="font-size:11px;" onclick="window.xemChiTietDonPerformance('ALL', 'TẤT CẢ ĐƠN QUÉT TRỄ COT (13h30–13h45 / 17h30–17h45)', 'TRE_COT')">
+          <button type="button" class="btn btn-xs btn-outline-primary bg-white fw-bold py-1 px-2" style="font-size:11px;" onclick="window.xemChiTietDonPerformance('ALL', 'TẤT CẢ ĐƠN QUÉT TRỄ COT (>13h30 COT 1 / >17h30 COT 2)', 'TRE_COT')">
             <i class="bi bi-list-ul me-1"></i>Xem tất cả ${tc.tongDon || 0} mã đơn trễ COT
           </button>
         </div>
       </div>`;
 
     if (rows.length === 0) {
-      html += `<div class="bg-white rounded-3 border p-4 text-center text-success fw-semibold small">✅ Không có Rider nào quét trễ COT (13h30–13h45 / 17h30–17h45) trong mục lọc này.</div>`;
+      html += `<div class="bg-white rounded-3 border p-4 text-center text-success fw-semibold small">✅ Không có Rider nào quét trễ COT chính (&gt;13h30 COT 1 / &gt;17h30 COT 2) trong mục lọc này.</div>`;
     } else {
       html += `
         <div class="table-responsive bg-white rounded-3 border" style="max-height: calc(100vh - 280px); min-height: 420px;">
@@ -1931,7 +1934,7 @@ window.renderBangCanhBaoPerfLive = function() {
                 <th style="width:42px;">STT</th>
                 <th class="text-start">Rider (ID - Họ và tên)</th>
                 <th>Ca / Quận</th>
-                <th>Mốc Quét Trễ COT</th>
+                <th>Mốc Quét Trễ COT (Ca chính)</th>
                 <th>Số đơn</th>
                 <th>% Tổng đơn</th>
                 <th>Giờ quét muộn</th>
@@ -1943,7 +1946,11 @@ window.renderBangCanhBaoPerfLive = function() {
       rows.forEach((r, idx) => {
         const isCot2 = (r.ca || '').includes('2');
         const caBadge = isCot2 ? 'badge-cot2' : 'badge-cot1';
-        const safeT = `${r.id || ''} - ${r.name} (Quét trễ ${isCot2 ? 'COT 2 • 17h30–17h45' : 'COT 1 • 13h30–13h45'})`.replace(/'/g, "\\'");
+        const nkKem = Number(r.soDonNgoaiKhoKem || 0);
+        const safeT = `${r.id || ''} - ${r.name} (Quét trễ ${isCot2 ? 'COT 2 • >17h30' : 'COT 1 • >13h30'})`.replace(/'/g, "\\'");
+        const mocBadge = nkKem > 0
+          ? `<span class="badge bg-danger-subtle text-danger border border-danger-subtle fw-bold">${isCot2 ? '🌙 Trễ COT 2 (>17h30)' : '☀️ Trễ COT 1 (>13h30)'} + 🚨 ${nkKem} Ngoài kho</span>`
+          : `<span class="badge ${isCot2 ? 'bg-primary-subtle text-primary border border-primary-subtle' : 'bg-warning-subtle text-dark border border-warning'} fw-bold">${isCot2 ? '🌙 Trễ COT 2 (17h30–17h45)' : '☀️ Trễ COT 1 (13h30–13h45)'}</span>`;
         html += `
           <tr style="cursor:pointer;" onclick="window.xemChiTietDonPerformance('${escPerfHtml(r.id)}', '${safeT}', 'TRE_COT')">
             <td class="text-muted fw-semibold">${idx + 1}</td>
@@ -1952,10 +1959,10 @@ window.renderBangCanhBaoPerfLive = function() {
               <div class="text-primary fw-semibold" style="font-size:0.68rem;">${escPerfHtml(r.id)}</div>
             </td>
             <td><span class="badge ${caBadge}" style="font-size:0.66rem;">${escPerfHtml(r.ca)}</span> <span class="small fw-semibold text-secondary ms-1">${escPerfHtml(rutGonTenQuanPerf(r.quanGiao))}</span></td>
-            <td><span class="badge ${isCot2 ? 'bg-primary-subtle text-primary border border-primary-subtle' : 'bg-warning-subtle text-dark border border-warning'} fw-bold">${isCot2 ? '🌙 Trễ COT 2 (17h30–17h45)' : '☀️ Trễ COT 1 (13h30–13h45)'}</span></td>
-            <td><span class="badge bg-warning text-dark px-2 py-1">${r.soDonTreCot}</span></td>
+            <td>${mocBadge}</td>
+            <td><span class="badge ${nkKem > 0 ? 'bg-danger text-white' : 'bg-warning text-dark'} px-2 py-1">${r.soDonTreCot}</span></td>
             <td class="fw-bold text-warning-emphasis">${escPerfHtml(r.tyLeStr || '—')}</td>
-            <td class="fw-semibold text-dark font-monospace">${escPerfHtml(r.gioQuetMuonNhat || '—')}</td>
+            <td class="fw-semibold ${nkKem > 0 ? 'text-danger' : 'text-dark'} font-monospace">${escPerfHtml(r.gioQuetMuonNhat || '—')}</td>
             <td>${renderBadgeMucDoPerf(r.mucDo, r.levelKey)}</td>
             <td><button type="button" class="btn btn-xs btn-outline-primary bg-white py-0 px-2 fw-bold" style="font-size:11px;" onclick="event.stopPropagation(); window.xemChiTietDonPerformance('${escPerfHtml(r.id)}', '${safeT}', 'TRE_COT')">Xem đơn</button></td>
           </tr>`;
@@ -3563,7 +3570,10 @@ window.xemChiTietDonPerformance = async function(riderId, titleLabel, defaultSta
   bootstrap.Modal.getOrCreateInstance(modalEl).show();
 
   try {
-    const modeQuery = (defaultStatus === 'NGOAI_KHO' || defaultStatus === 'CROSS_AREA') ? `&mode=${encodeURIComponent(defaultStatus)}` : '';
+    const isAllMode = String(riderId || '').toUpperCase() === 'ALL';
+    const modeQuery = (defaultStatus === 'NGOAI_KHO' || defaultStatus === 'CROSS_AREA' || (isAllMode && defaultStatus === 'TRE_COT'))
+      ? `&mode=${encodeURIComponent(defaultStatus)}`
+      : '';
     const res = await fetch(`${window.API_BASE}/performance-rider-orders?riderId=${encodeURIComponent(riderId)}&ca=${encodeURIComponent(caFilter)}${modeQuery}&_t=${Date.now()}`, { cache: 'no-store' });
     const data = await res.json();
     let orders = (data && Array.isArray(data.orders)) ? data.orders : [];
@@ -3580,6 +3590,8 @@ window.xemChiTietDonPerformance = async function(riderId, titleLabel, defaultSta
     document.getElementById('cntPerfModalDeliv').innerText = orders.filter(o => o.statusBucket === 'DELIVERED').length;
     document.getElementById('cntPerfModalIng').innerText = orders.filter(o => o.statusBucket === 'DELIVERING').length;
     document.getElementById('cntPerfModalHold').innerText = orders.filter(o => o.statusBucket === 'ON_HOLD').length;
+    const tcCntEl = document.getElementById('cntPerfModalTc');
+    if (tcCntEl) tcCntEl.innerText = orders.filter(o => o.isTreCot || o.isNgoaiKho).length;
     const nkCntEl = document.getElementById('cntPerfModalNk');
     if (nkCntEl) nkCntEl.innerText = orders.filter(o => o.isNgoaiKho).length;
 
@@ -3597,12 +3609,14 @@ window.locTrangThaiDonTrongModalPerf = function(statusKey) {
       if (st === 'DELIVERED') btn.className = 'btn btn-success fw-bold';
       else if (st === 'DELIVERING') btn.className = 'btn btn-warning text-dark fw-bold';
       else if (st === 'ON_HOLD') btn.className = 'btn btn-danger fw-bold';
+      else if (st === 'TRE_COT') btn.className = 'btn btn-warning text-dark border-danger fw-bold';
       else if (st === 'NGOAI_KHO') btn.className = 'btn btn-dark fw-bold';
       else btn.className = 'btn btn-primary fw-bold';
     } else {
       if (st === 'DELIVERED') btn.className = 'btn btn-outline-success fw-bold';
       else if (st === 'DELIVERING') btn.className = 'btn btn-outline-warning text-dark fw-bold';
       else if (st === 'ON_HOLD') btn.className = 'btn btn-outline-danger fw-bold';
+      else if (st === 'TRE_COT') btn.className = 'btn btn-outline-warning text-dark fw-bold';
       else if (st === 'NGOAI_KHO') btn.className = 'btn btn-outline-dark fw-bold';
       else btn.className = 'btn btn-outline-primary fw-bold';
     }
@@ -3617,7 +3631,11 @@ window.veBangDonTrongModalPerf = function() {
   const kw = (document.getElementById('txtSearchOrderPerfModal')?.value || '').trim().toLowerCase();
   const filtered = (currentPerfModalOrders || []).filter(o => {
     const matchSt = currentPerfModalStatusFilter === 'ALL'
-      || (currentPerfModalStatusFilter === 'NGOAI_KHO' ? Boolean(o.isNgoaiKho) : o.statusBucket === currentPerfModalStatusFilter);
+      || (currentPerfModalStatusFilter === 'NGOAI_KHO'
+          ? Boolean(o.isNgoaiKho)
+          : (currentPerfModalStatusFilter === 'TRE_COT'
+              ? Boolean(o.isTreCot || o.isNgoaiKho)
+              : o.statusBucket === currentPerfModalStatusFilter));
     const matchKw = !kw || `${o.shipmentId} ${o.zoneId} ${o.quan} ${o.phuong} ${o.driverName} ${o.onHoldReason} ${o.rawStatus} ${o.ngoaiKhoRule || ''}`.toLowerCase().includes(kw);
     return matchSt && matchKw;
   });
@@ -3646,8 +3664,10 @@ window.veBangDonTrongModalPerf = function() {
               : ''))
       : '';
     const nkFlagHtml = o.isNgoaiKho
-      ? `<div class="mt-1"><span class="badge bg-warning text-dark border border-danger" style="font-size:0.64rem;">⚠️ ${escPerfHtml(o.ngoaiKhoRule || 'Ngoài kho')}</span></div>${transferBadgeHtml}`
-      : transferBadgeHtml;
+      ? `<div class="mt-1"><span class="badge bg-danger text-white" style="font-size:0.64rem;">🚨 ${escPerfHtml(o.ngoaiKhoRule || 'Trễ COT + Ngoài kho')}</span></div>${transferBadgeHtml}`
+      : (o.isTreCot
+          ? `<div class="mt-1"><span class="badge bg-warning text-dark border border-warning" style="font-size:0.64rem;">⏰ ${escPerfHtml(o.ngoaiKhoRule || 'Trễ COT')}</span></div>${transferBadgeHtml}`
+          : transferBadgeHtml);
     const spxOrderUrl = typeof window.kv2SpxOrderDetailUrl === 'function'
       ? window.kv2SpxOrderDetailUrl(o.shipmentId)
       : `https://spx.shopee.vn/#/orderDetail/${encodeURIComponent(o.shipmentId || '')}/order_info?originUrl=%2ForderTracking&module=am_hubDeliveryManagement&stationType=AM_HUB`;

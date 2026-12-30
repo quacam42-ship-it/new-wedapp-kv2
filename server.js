@@ -2965,6 +2965,9 @@ function runPerformanceDataComputeJob() {
       const isHv = cleanZeroVal(r[12]);
       const quan = chuanHoaQuanPerf(r[13]);
       const phuong = cleanZeroVal(r[14]);
+      const cotRdCol = cleanZeroVal(r[15]).toUpperCase();
+      const cotRcCol = cleanZeroVal(r[16]).toUpperCase();
+      const deliCotCol = cleanZeroVal(r[20]).toUpperCase();
       const cotRd = cleanZeroVal(r[15] || r[20] || r[16]).toUpperCase();
       const scanTimeCot = cleanZeroVal(r[21]);
       const { mins: delivMins, secs: delivSecs, hhmmss: delivHhmmss } = parseTimeMinutesVN(deliveringTime);
@@ -2985,37 +2988,46 @@ function runPerformanceDataComputeJob() {
         return '';
       };
       const scanDateDDMM = extractDDMMOrder(deliveringTime) || extractDDMMOrder(onHoldTime) || extractDDMMOrder(receivedTime) || '';
-      const caForRule = (driverId && (sheetPerfFallback[driverId]?.ca || riderDirectory[driverId]?.ca)) || (cotRd.includes('2') ? 'COT 2' : 'COT 1');
+      const caForRule = ((driverId && (sheetPerfFallback[driverId]?.ca || riderDirectory[driverId]?.ca)) || (cotRdCol.includes('2') ? 'COT 2' : (cotRd.includes('2') ? 'COT 2' : 'COT 1'))).includes('2') ? 'COT 2' : 'COT 1';
       const isCa2Rule = caForRule.includes('2');
-      // Quy chuẩn tách 2 mốc thời gian rõ ràng:
-      // - Quét TRỄ COT (ở lại kho trễ): COT 1 từ 13h30 → 13h45 | COT 2 từ 17h30 → 17h45
-      // - Quét NGOÀI KHO (nghi vấn quét ngoài kho cần chốt SPX Transfer): COT 1 sau 13h45 | COT 2 sau 17h45
+
+      // Xác định ca thực tế của đơn hàng (COT RC cột Q / DELI COT cột U) -> CHỈ CẢNH BÁO TRÊN COT CHÍNH CỦA RIDER (bỏ qua đơn hỗ trợ ca phụ!)
+      const orderCotNorm = cotRcCol.includes('2')
+        ? 'COT 2'
+        : (cotRcCol.includes('1')
+            ? 'COT 1'
+            : (deliCotCol.includes('4') ? 'COT 2' : (/TUA\s*[123]/i.test(deliCotCol) ? 'COT 1' : '')));
+      const isMainCotOrder = !orderCotNorm || orderCotNorm === caForRule;
+
+      // Quy chuẩn cảnh báo (CHỈ XÉT ĐƠN THUỘC COT CHÍNH CỦA RIDER):
+      // - Quét TRỄ COT: COT 1 sau 13h30 | COT 2 sau 17h30 (BAO GỒM CẢ sau 13h45 / 17h45!)
+      // - Quét NGOÀI KHO: COT 1 sau 13h45 | COT 2 sau 17h45 (tính đồng thời là CẢ Trễ COT + Ngoài kho!)
       const COT1_TRE_S = 13 * 3600 + 30 * 60;
       const COT1_NK_S = 13 * 3600 + 45 * 60;
       const COT2_TRE_S = 17 * 3600 + 30 * 60;
       const COT2_NK_S = 17 * 3600 + 45 * 60;
 
-      const isNgoaiKhoCot1 = !isCa2Rule && delivSecs > COT1_NK_S;
-      const isNgoaiKhoCot2 = isCa2Rule && delivSecs > COT2_NK_S;
-      const isTreCot1 = !isCa2Rule && delivSecs > COT1_TRE_S && delivSecs <= COT1_NK_S;
-      const isTreCot2 = isCa2Rule && delivSecs > COT2_TRE_S && delivSecs <= COT2_NK_S;
-      const isFlagNgoaiKho = scanTimeCot.toUpperCase().includes('NGOÀI') && !isTreCot1 && !isTreCot2 && delivSecs <= 0;
+      const isNgoaiKhoCot1 = isMainCotOrder && !isCa2Rule && delivSecs > COT1_NK_S;
+      const isNgoaiKhoCot2 = isMainCotOrder && isCa2Rule && delivSecs > COT2_NK_S;
+      const isTreCot1 = isMainCotOrder && !isCa2Rule && delivSecs > COT1_TRE_S;
+      const isTreCot2 = isMainCotOrder && isCa2Rule && delivSecs > COT2_TRE_S;
+      const isFlagNgoaiKho = isMainCotOrder && scanTimeCot.toUpperCase().includes('NGOÀI') && !isTreCot1 && !isTreCot2 && delivSecs <= 0;
 
       const isNgoaiKho = Boolean(driverId && (isNgoaiKhoCot1 || isNgoaiKhoCot2 || isFlagNgoaiKho));
-      const isTreCot = Boolean(driverId && (isTreCot1 || isTreCot2));
+      const isTreCot = Boolean(driverId && (isTreCot1 || isTreCot2 || isNgoaiKho));
       const scanCategory = isNgoaiKho ? 'NGOAI_KHO' : (isTreCot ? 'TRE_COT' : 'ON_TIME');
       const ngoaiKhoRule = isNgoaiKhoCot1
-        ? 'COT 1 (>13h45 • Ngoài kho)'
+        ? 'COT 1 (>13h45 • Trễ COT + Ngoài kho)'
         : (isNgoaiKhoCot2
-            ? 'COT 2 (>17h45 • Ngoài kho)'
+            ? 'COT 2 (>17h45 • Trễ COT + Ngoài kho)'
             : (isTreCot1
                 ? 'COT 1 (13h30–13h45 • Trễ COT)'
-                : (isTreCot2 ? 'COT 2 (17h30–17h45 • Trễ COT)' : (isFlagNgoaiKho ? `${caForRule} (Ngoài kho)` : ''))));
+                : (isTreCot2 ? 'COT 2 (17h30–17h45 • Trễ COT)' : (isFlagNgoaiKho ? `${caForRule} (Trễ COT + Ngoài kho)` : ''))));
 
       const ordBase = {
         shipmentId, zoneId, driverId, driverName, receivedTime,
         onHoldTime, onHoldReason, loaiHang, rawStatus, deliveringTime,
-        isHv, quan, phuong, cotRd: caForRule,
+        isHv, quan, phuong, cotRd: caForRule, orderCot: orderCotNorm, isMainCotOrder,
         scanTimeCot, isNgoaiKho, isTreCot, scanCategory, ngoaiKhoRule, scanTimeOnly: delivHhmmss,
         scanDateDDMM
       };
@@ -3301,7 +3313,9 @@ function runPerformanceDataComputeJob() {
         if (ord.scanTimeOnly && (!ngoaiKhoByRiderMap[rKey].gioQuetMuonNhat || ord.scanTimeOnly > ngoaiKhoByRiderMap[rKey].gioQuetMuonNhat)) {
           ngoaiKhoByRiderMap[rKey].gioQuetMuonNhat = ord.scanTimeOnly;
         }
-      } else if (ord.isTreCot) {
+      }
+      // Sau 13h45 (COT 1) / sau 17h45 (COT 2) tính ĐỒNG THỜI là cả Trễ COT + Ngoài kho!
+      if (ord.isTreCot || ord.isNgoaiKho) {
         treCotOrdersMap.set(ord.shipmentId, ord);
         const rKey = stObj.id;
         if (!treCotByRiderMap[rKey]) {
@@ -3311,11 +3325,13 @@ function runPerformanceDataComputeJob() {
             ca: stObj.ca,
             quanGiao: stObj.quanGiao,
             soDonTreCot: 0,
+            soDonNgoaiKhoKem: 0,
             gioQuetMuonNhat: '',
             cotRule: ord.ngoaiKhoRule || ''
           };
         }
         treCotByRiderMap[rKey].soDonTreCot++;
+        if (ord.isNgoaiKho) treCotByRiderMap[rKey].soDonNgoaiKhoKem++;
         if (ord.scanTimeOnly && (!treCotByRiderMap[rKey].gioQuetMuonNhat || ord.scanTimeOnly > treCotByRiderMap[rKey].gioQuetMuonNhat)) {
           treCotByRiderMap[rKey].gioQuetMuonNhat = ord.scanTimeOnly;
         }
@@ -3434,24 +3450,27 @@ function runPerformanceDataComputeJob() {
       .sort((a, b) => b.soDonNgoaiKho - a.soDonNgoaiKho || b.tyLe - a.tyLe)
       .map((item, idx) => ({ stt: idx + 1, ...item }));
 
-    // Danh sách tách riêng: QUÉT TRỄ COT (ở lại kho trễ: COT 1 13h30–13h45 • COT 2 17h30–17h45)
+    // Danh sách QUÉT TRỄ COT (CHỈ XÉT COT CHÍNH: COT 1 >13h30 • COT 2 >17h30, bao gồm cả đơn >13h45/>17h45 tính đồng thời Trễ COT + Ngoài kho)
     const treCotAllList = Object.values(treCotByRiderMap)
       .map(tc => {
         const rdRef = allRiderMap[tc.id] || sheetPerfFallback[tc.id] || {};
         const tongDon = rdRef.assigned || riderStatsMap[tc.id]?.assigned || tc.soDonTreCot;
         const tyLe = tongDon > 0 ? Number(((tc.soDonTreCot / tongDon) * 100).toFixed(1)) : 0;
-        const mucDo = tc.soDonTreCot >= 10 || tyLe >= 20 ? '⚠️ Cao' : (tc.soDonTreCot >= 3 ? '🟡 Trung bình' : 'ℹ️ Thấp');
+        const mucDo = tc.soDonTreCot >= 10 || tyLe >= 20 || (tc.soDonNgoaiKhoKem || 0) >= 5
+          ? '⚠️ Cao'
+          : (tc.soDonTreCot >= 3 ? '🟡 Trung bình' : 'ℹ️ Thấp');
         return {
           id: tc.id,
           name: (rdRef.name || tc.name || tc.id).normalize('NFC').trim(),
           ca: rdRef.ca || tc.ca || 'COT 1',
           quanGiao: rdRef.quanGiao || tc.quanGiao || '—',
           soDonTreCot: tc.soDonTreCot,
+          soDonNgoaiKhoKem: tc.soDonNgoaiKhoKem || 0,
           tongDon,
           tyLe,
           tyLeStr: `${tyLe.toFixed(1)}%`,
           gioQuetMuonNhat: tc.gioQuetMuonNhat || '',
-          cotRule: tc.cotRule || ((rdRef.ca || tc.ca || '').includes('2') ? 'COT 2 (17h30–17h45 • Trễ COT)' : 'COT 1 (13h30–13h45 • Trễ COT)'),
+          cotRule: tc.cotRule || ((rdRef.ca || tc.ca || '').includes('2') ? 'COT 2 (>17h30 • Trễ COT)' : 'COT 1 (>13h30 • Trễ COT)'),
           mucDo,
           levelKey: phanLoaiMucDoCanhBaoKey(mucDo)
         };
@@ -3600,7 +3619,7 @@ function runPerformanceDataComputeJob() {
           tongDonCot1: treCotCot1Don,
           tongDonCot2: treCotCot2Don,
           soRider: treCotAllList.length,
-          ruleText: 'Quét trễ COT (ở lại kho trễ): COT 1 13h30–13h45 • COT 2 17h30–17h45',
+          ruleText: 'Quét trễ COT (chỉ xét COT chính): COT 1 sau 13h30 • COT 2 sau 17h30 (gồm cả >13h45 / >17h45 tính đồng thời Trễ COT + Ngoài kho)',
           list: treCotAllList
         },
         khacKhuVuc: {
@@ -3642,11 +3661,15 @@ app.get('/api/performance-rider-orders', requireMenuView('performance'), async (
     let orders = [];
 
     if (modeUpper === 'NGOAI_KHO' || modeUpper === 'TRE_COT' || modeUpper === 'TRE_COT_ALL') {
-      orders = modeUpper === 'TRE_COT'
-        ? cachedTreCotOrders.slice()
-        : (modeUpper === 'TRE_COT_ALL'
-            ? [...cachedNgoaiKhoOrders, ...cachedTreCotOrders].sort((a, b) => (b.deliveringTime || '').localeCompare(a.deliveringTime || ''))
-            : cachedNgoaiKhoOrders.slice());
+      if (modeUpper === 'TRE_COT') {
+        orders = cachedTreCotOrders.slice();
+      } else if (modeUpper === 'TRE_COT_ALL') {
+        const dedup = new Map();
+        [...cachedNgoaiKhoOrders, ...cachedTreCotOrders].forEach(o => { if (o && o.shipmentId) dedup.set(o.shipmentId, o); });
+        orders = Array.from(dedup.values()).sort((a, b) => (b.deliveringTime || '').localeCompare(a.deliveringTime || ''));
+      } else {
+        orders = cachedNgoaiKhoOrders.slice();
+      }
       if (riderId && riderId !== 'ALL') {
         orders = orders.filter(o => String(o.driverId) === String(riderId));
       }
@@ -11193,10 +11216,15 @@ async function computeOpsAnomaliesData(force = false, rawTargetDate = '') {
 
   Object.values(assignedBkMap).forEach(bk => {
     const datedOrders = layDonQuetDungNgay(bk.id);
+    // CHỈ CẢNH BÁO QUÉT THEO COT CHÍNH CỦA RIDER (loại bỏ đơn hỗ trợ ca phụ — VD: BK COT 2 chạy phụ COT 1 buổi sáng!)
+    const mainCotDatedOrders = datedOrders.filter(o => o.isMainCotOrder !== false);
     const pInfo = perfRiderMap[bk.id];
+    const hasMainCotCheck = datedOrders.length > 0;
     const assignedCount = isPerfDateMismatch
       ? 0
-      : (datedOrders.length > 0 ? datedOrders.length : ((!hasAnyDatedOrders || perfDataDateDDMM === targetDDMM) && pInfo ? (pInfo.assigned || 0) : 0));
+      : (hasMainCotCheck
+          ? mainCotDatedOrders.length
+          : ((!hasAnyDatedOrders || perfDataDateDDMM === targetDDMM) && pInfo ? (pInfo.assigned || 0) : 0));
     const rdMeta = riderById[bk.id] || {};
     const caStr = String(rdMeta.ca || 'COT 1').toUpperCase().includes('2') ? 'COT 2' : 'COT 1';
 
@@ -11216,8 +11244,8 @@ async function computeOpsAnomaliesData(force = false, rawTargetDate = '') {
       return;
     }
 
-    // Đối soát 3: Rider BACKUP đã được xếp tuyến ngày targetDDMM nhưng QUÉT SAI TUYẾN TRÊN 85% (CHỈ XÉT ĐƠN QUÉT ĐÚNG NGÀY targetDDMM!)
-    const scannedOrders = datedOrders.filter(o => !/return|cancel/i.test(String(o.rawStatus || '')));
+    // Đối soát 3: Rider BACKUP đã được xếp tuyến ngày targetDDMM nhưng QUÉT SAI TUYẾN TRÊN 85% (CHỈ XÉT ĐƠN THUỘC COT CHÍNH & ĐÚNG NGÀY!)
+    const scannedOrders = mainCotDatedOrders.filter(o => !/return|cancel/i.test(String(o.rawStatus || '')));
     if (scannedOrders.length < 2) return;
 
     const expectedZones = new Set();
@@ -21368,7 +21396,7 @@ function parseAwbRawTextServer(rawText) {
   const sortCodeRegex = /\b((?:HCB|HCM|SDD|HN|DN|BD|CT)-[A-Z0-9-]{4,22})\b/i;
 
   const extractWardDistrict = (addr) => {
-    const wardM = addr.match(/(?:Phường|P\.?)\s*([0-9A-Za-zÀ-ỹ\s]{1,22}?)(?=,|\s*-\s*|\s+(?:Quận|Q\.?|TP|Thành phố|Bình Thạnh|Thủ Đức)|$)/i);
+    const wardM = addr.match(/(?:\bPhường\s+|\bP\.\s*|\bP(?=\d))([0-9A-Za-zÀ-ỹ\s]{1,22}?)(?=,|\s*-\s*|\s+(?:Quận|Q\.?|TP|Thành phố|Bình Thạnh|Thủ Đức)|$)/i);
     const distM = addr.match(/(?:(Quận|Q\.?)\s*([0-9A-Za-zÀ-ỹ\s]{1,20}?)|(?:TP\.?\s*)?(Thủ Đức)|(Bình Thạnh))(?=,|\s*-\s*|\s+(?:TP|Hồ Chí Minh|HCM)|$)/i);
     let ward = '';
     if (wardM && wardM[1]) {
@@ -22145,6 +22173,160 @@ app.post('/api/order-address/import-awb', requireStaff, async (req, res) => {
     return res.status(500).json({ success: false, message: 'Lỗi nạp địa chỉ AWB: ' + e.message });
   }
 });
+
+// ĐIỀU KHIỂN TỰ ĐỘNG NẠP AWB TỪ XA (THEO LỆNH ADMIN HOẶC AUTO 09:00–18:00 QUA DASHBOARD KV2 MÁY KHO)
+const DEFAULT_AWB_PRINT_URL = 'https://spx.shopee.vn/#/orderManagement/awbPrint';
+
+async function docTrangThaiAutoAwbTuSheet() {
+  await damBaoTabOpsLog(APP_CONFIG_TAB, APP_CONFIG_HEADERS);
+  const res = await sheets.spreadsheets.values.get({
+    spreadsheetId: SPREADSHEET_OPS_LOG_ID,
+    range: `'${APP_CONFIG_TAB}'!A2:D100`
+  });
+  const map = {};
+  (res.data.values || []).forEach(r => {
+    const k = String(r[0] || '').trim();
+    if (k) map[k] = { val: String(r[1] || '').trim(), by: String(r[2] || '').trim(), at: String(r[3] || '').trim() };
+  });
+  const parseJsonSafe = (str, fallback = null) => {
+    if (!str) return fallback;
+    try { return JSON.parse(str); } catch (e) { return fallback; }
+  };
+  const auto9to18 = map.AWB_AUTO_9_18 ? map.AWB_AUTO_9_18.val === '1' : true;
+  const intervalMin = Math.max(5, Math.min(60, parseInt(map.AWB_AUTO_INTERVAL_MIN?.val || '20', 10) || 20));
+  const awbPrintUrl = (map.AWB_PRINT_URL?.val || '').trim() || DEFAULT_AWB_PRINT_URL;
+  const runCmd = parseJsonSafe(map.AWB_RUN_NOW_CMD?.val, null);
+  const workerStatus = parseJsonSafe(map.AWB_WORKER_STATUS?.val, null);
+  const hbMs = Number(workerStatus?.heartbeatMs || 0);
+  const workerOnline = hbMs > 0 && (Date.now() - hbMs < 150000);
+  const pendingCommand = Boolean(runCmd && runCmd.reqId && runCmd.reqId !== workerStatus?.processedReqId && (Date.now() - Number(runCmd.requestedMs || 0) < 30 * 60 * 1000));
+  return {
+    auto9to18,
+    intervalMin,
+    awbPrintUrl,
+    runCmd,
+    workerStatus,
+    workerOnline,
+    pendingCommand
+  };
+}
+
+async function ghiCauHinhAutoAwbLenSheet(updatesMap, actorName) {
+  await damBaoTabOpsLog(APP_CONFIG_TAB, APP_CONFIG_HEADERS);
+  const existing = await sheets.spreadsheets.values.get({
+    spreadsheetId: SPREADSHEET_OPS_LOG_ID,
+    range: `'${APP_CONFIG_TAB}'!A2:D100`
+  });
+  const rows = existing.data.values || [];
+  const vn = getNowVNParts();
+  const atStr = `${vn.gioChot} ${vn.ngayVN}`;
+  const toAppend = [];
+
+  for (const [k, v] of Object.entries(updatesMap || {})) {
+    const idx = rows.findIndex(r => String(r[0] || '').trim() === k);
+    const rowVal = [k, String(v ?? ''), actorName || 'Admin', atStr];
+    if (idx >= 0) {
+      await sheets.spreadsheets.values.update({
+        spreadsheetId: SPREADSHEET_OPS_LOG_ID,
+        range: `'${APP_CONFIG_TAB}'!A${idx + 2}:D${idx + 2}`,
+        valueInputOption: 'RAW',
+        requestBody: { values: [rowVal] }
+      });
+    } else {
+      toAppend.push(rowVal);
+    }
+  }
+  if (toAppend.length > 0) {
+    await sheets.spreadsheets.values.append({
+      spreadsheetId: SPREADSHEET_OPS_LOG_ID,
+      range: `'${APP_CONFIG_TAB}'!A:D`,
+      valueInputOption: 'RAW',
+      insertDataOption: 'INSERT_ROWS',
+      requestBody: { values: toAppend }
+    });
+  }
+}
+
+app.get('/api/order-address/awb-auto/status', requireStaff, async (req, res) => {
+  try {
+    const st = await docTrangThaiAutoAwbTuSheet();
+    // Nếu worker vừa hoàn tất nạp đợt mới -> hydrate ngay RAM để Rider thấy tức thì!
+    if (req.query.refresh === '1' || (st.workerStatus && st.workerStatus.lastImportedCount > 0)) {
+      await hydrateAwbAddressCacheFromSheet(req.query.refresh === '1');
+    }
+    const vn = getNowVNParts();
+    const inAutoWindow = vn.hour >= 9 && vn.hour < 18;
+    return res.json({
+      success: true,
+      ...st,
+      inAutoWindow,
+      nowVN: `${vn.gioChot} ${vn.ngayVN}`,
+      awbCacheCount: awbAddressRamMap.size
+    });
+  } catch (e) {
+    return res.status(500).json({ success: false, message: 'Lỗi đọc trạng thái Auto AWB: ' + e.message });
+  }
+});
+
+app.post('/api/order-address/awb-auto/command', requireStaff, async (req, res) => {
+  try {
+    const action = String(req.body?.action || 'RUN_NOW').trim().toUpperCase();
+    const fteName = layTenFteTuSession(req, req.body?.fteName);
+    const vn = getNowVNParts();
+    const updates = {};
+
+    if (typeof req.body?.awbPrintUrl === 'string' && req.body.awbPrintUrl.trim().startsWith('http')) {
+      updates.AWB_PRINT_URL = req.body.awbPrintUrl.trim().slice(0, 400);
+    }
+    if (action === 'TOGGLE_AUTO' || typeof req.body?.auto9to18 === 'boolean') {
+      updates.AWB_AUTO_9_18 = req.body.auto9to18 ? '1' : '0';
+      if (req.body?.intervalMin) {
+        updates.AWB_AUTO_INTERVAL_MIN = String(Math.max(5, Math.min(60, parseInt(req.body.intervalMin, 10) || 20)));
+      }
+    }
+
+    let reqId = '';
+    if (action === 'RUN_NOW') {
+      reqId = `AWB_${Date.now()}`;
+      const quan = String(req.body?.quan || 'ALL').trim();
+      const hvOnly = Boolean(req.body?.hvOnly);
+      updates.AWB_RUN_NOW_CMD = JSON.stringify({
+        reqId,
+        requestedMs: Date.now(),
+        requestedAt: `${vn.gioChot} ${vn.ngayVN}`,
+        requestedBy: fteName,
+        quan,
+        hvOnly
+      });
+    }
+
+    await ghiCauHinhAutoAwbLenSheet(updates, fteName);
+    const st = await docTrangThaiAutoAwbTuSheet();
+    const msg = action === 'RUN_NOW'
+      ? (st.workerOnline
+          ? `🚀 Đã phát lệnh thành công (${reqId}) — Máy kho DASHBOARD KV2 đang nhận lệnh mở AWB & nạp địa chỉ!`
+          : `📡 Đã ghi lệnh chờ (${reqId})! Hãy bật nút "🤖 AUTO AWB (9h-18h)" trên phần mềm DASHBOARD KV2 máy kho để máy tự mở AWB & add địa chỉ ngay!`)
+      : (action === 'SAVE_URL'
+          ? '✅ Đã lưu link trang AWB Print của máy kho!'
+          : `✅ Đã ${st.auto9to18 ? 'BẬT' : 'TẮT'} chế độ Tự động nạp AWB khung 09:00–18:00 (mỗi ${st.intervalMin} phút)!`);
+
+    return res.json({ success: true, reqId, status: st, message: msg });
+  } catch (e) {
+    return res.status(500).json({ success: false, message: 'Lỗi gửi lệnh Auto AWB: ' + e.message });
+  }
+});
+
+// Tự đồng bộ ngầm AWB_ADDRESS_CACHE từ Sheet lên RAM mỗi 3 phút trong khung 09:00–18:30 (để dữ liệu từ DASHBOARD KV2 lên Rider ngay!)
+const awbCacheAutoHydrateInterval = setInterval(() => {
+  if (process.env.SKIP_WARMUP === '1') return;
+  try {
+    const vn = getNowVNParts();
+    if (vn.hour >= 9 && vn.hour <= 19) {
+      hydrateAwbAddressCacheFromSheet(true).catch(() => {});
+    }
+  } catch (e) {}
+}, 180000);
+awbCacheAutoHydrateInterval.unref();
 
 // TRA CỨU ĐỊA CHỈ ĐƠN HÀNG (CHO RIDER & FTE DỄ KIẾM HÀNG — KHÔNG LỘ SĐT KHÁCH)
 app.get('/api/order-address/:orderId', requireAuth, async (req, res) => {
