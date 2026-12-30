@@ -3189,7 +3189,7 @@
 
     const results = new Map();
     const orderIdRegex = /\b(VN[0-9A-Z]{8,22}|SPXVN[0-9A-Z]{8,20})\b/gi;
-    const sortCodeRegex = /\b((?:HCB|HCM|SDD|HN|DN|BD|CT)-[A-Z0-9-]{4,22})\b/i;
+    const sortCodeRegex = /\b((?:HCA|HCB|HCM|SDD|HN|DN|BD|CT)-[A-Z0-9-]{4,24})\b/i;
 
     const addItem = (oidRaw, addrRaw, sortRaw = '') => {
       const oid = String(oidRaw || '').trim().toUpperCase();
@@ -3355,7 +3355,7 @@
                   </div>
                   <div class="input-group input-group-sm mb-2">
                     <span class="input-group-text fw-semibold">🔗 Link AWB Print kho</span>
-                    <input type="text" id="inpAwbPrintUrlCfg" class="form-control font-monospace" placeholder="https://spx.shopee.vn/#/orderManagement/awbPrint">
+                    <input type="text" id="inpAwbPrintUrlCfg" class="form-control font-monospace" placeholder="https://spx.shopee.vn/#/order/awb-print">
                     <button type="button" class="btn btn-outline-primary fw-bold" onclick="window.luuLinkTrangAwbKho()">Lưu link</button>
                   </div>
                   <div id="boxAwbWorkerLiveLog" class="small text-muted">
@@ -3894,7 +3894,7 @@
 
   window.tuCopyVaMoTrangAwbNgay = async function () {
     const ids = (_awbStatsData?.missingOrderIds || []).slice(0, 50);
-    const url = (document.getElementById('inpAwbPrintUrlCfg')?.value || _awbAutoStatusData?.awbPrintUrl || 'https://spx.shopee.vn/#/orderManagement/awbPrint').trim();
+    const url = (document.getElementById('inpAwbPrintUrlCfg')?.value || _awbAutoStatusData?.awbPrintUrl || 'https://spx.shopee.vn/#/order/awb-print').trim();
     if (ids.length > 0) {
       try { await navigator.clipboard.writeText(ids.join('\n')); } catch (e) {}
       toast(`📋 Đã nạp sẵn ${ids.length} mã đơn vào bộ nhớ tạm & mở trang AWB Print! Dán (Ctrl+V) rồi bấm Bookmarklet hoặc lưu PDF thả vào đây!`, 'success', 5200);

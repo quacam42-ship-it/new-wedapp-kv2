@@ -21393,7 +21393,7 @@ function parseAwbRawTextServer(rawText) {
   if (!txt) return [];
   const results = new Map();
   const orderIdRegex = /\b(VN[0-9A-Z]{8,22}|SPXVN[0-9A-Z]{8,20})\b/gi;
-  const sortCodeRegex = /\b((?:HCB|HCM|SDD|HN|DN|BD|CT)-[A-Z0-9-]{4,22})\b/i;
+  const sortCodeRegex = /\b((?:HCA|HCB|HCM|SDD|HN|DN|BD|CT)-[A-Z0-9-]{4,24})\b/i;
 
   const extractWardDistrict = (addr) => {
     const wardM = addr.match(/(?:\bPhường\s+|\bP\.\s*|\bP(?=\d))([0-9A-Za-zÀ-ỹ\s]{1,22}?)(?=,|\s*-\s*|\s+(?:Quận|Q\.?|TP|Thành phố|Bình Thạnh|Thủ Đức)|$)/i);
@@ -22267,7 +22267,7 @@ app.post('/api/order-address/import-awb', requireStaff, async (req, res) => {
 });
 
 // ĐIỀU KHIỂN TỰ ĐỘNG NẠP AWB TỪ XA (DÙNG CHUNG 1 FILE SHEET CẦU NỐI SPREADSHEET_DOI_DES_ID CÙNG DATA AUTO & DASHBOARD KV2!)
-const DEFAULT_AWB_PRINT_URL = 'https://spx.shopee.vn/#/orderManagement/awbPrint';
+const DEFAULT_AWB_PRINT_URL = 'https://spx.shopee.vn/#/order/awb-print';
 const awbWorkerHbTrack = { lastSig: '', lastChangedAtRenderMs: 0 };
 
 async function docTrangThaiAutoAwbTuSheet() {
@@ -22287,7 +22287,8 @@ async function docTrangThaiAutoAwbTuSheet() {
   };
   const auto9to18 = map.AWB_AUTO_9_18 ? map.AWB_AUTO_9_18.val === '1' : true;
   const intervalMin = Math.max(5, Math.min(60, parseInt(map.AWB_AUTO_INTERVAL_MIN?.val || '20', 10) || 20));
-  const awbPrintUrl = (map.AWB_PRINT_URL?.val || '').trim() || DEFAULT_AWB_PRINT_URL;
+  const rawUrl = (map.AWB_PRINT_URL?.val || '').trim();
+  const awbPrintUrl = (!rawUrl || rawUrl.includes('#/orderManagement/awbPrint')) ? DEFAULT_AWB_PRINT_URL : rawUrl;
   const runCmd = parseJsonSafe(map.AWB_RUN_NOW_CMD?.val, null);
   const workerStatus = parseJsonSafe(map.AWB_WORKER_STATUS?.val, null);
 
