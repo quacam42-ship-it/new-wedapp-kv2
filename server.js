@@ -22403,7 +22403,7 @@ app.post('/api/order-address/awb-auto/command', requireStaff, async (req, res) =
           return o.shipmentId && !awbAddressRamMap.has(o.shipmentId);
         })
         .map(o => o.shipmentId)
-        .slice(0, 250);
+        .slice(0, 500);
       targetCount = targetOrderIds.length;
       updates.AWB_RUN_NOW_CMD = JSON.stringify({
         reqId,
