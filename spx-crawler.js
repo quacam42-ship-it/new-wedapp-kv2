@@ -1101,9 +1101,10 @@ function getTodayVNTimeRangeEpochStr() {
 
 function extractOrderAddressInfo(raw, fallbackOrderId = '') {
   if (!raw || typeof raw !== 'object') return null;
-  // Hỗ trợ cả cấu trúc nested từ order_info (raw.buyer_info / raw.receiver_info / raw.order_info / raw.deliver_info) lẫn flat item từ tracking_list/search
-  const oi = raw.order_info || raw.base_info || raw;
-  const recv = raw.receiver_info || raw.buyer_info || raw.recipient_info || raw.deliver_info || oi.receiver_info || oi.buyer_info || {};
+  // Hỗ trợ đầy đủ mọi cấu trúc JSON của SPX: order_info (basic_info + forward_info), recipient_info (recipient + delivery_instruction) & tracking_list/search
+  const oi = raw.order_info || raw.basic_info || raw.base_info || raw;
+  const fwd = raw.forward_info || oi.forward_info || {};
+  const recv = raw.recipient || raw.receiver_info || raw.buyer_info || raw.recipient_info || raw.deliver_info || oi.recipient || oi.receiver_info || oi.buyer_info || {};
   const sid = String(
     oi.shipment_id || oi.tracking_number || oi.sls_tracking_number ||
     raw.shipment_id || raw.tracking_number || fallbackOrderId || ''
@@ -1124,23 +1125,30 @@ function extractOrderAddressInfo(raw, fallbackOrderId = '') {
   }
 
   const ward = String(
-    recv.ward_name || recv.ward || recv.lowest_buyer_address_name ||
+    recv.ward_name || recv.ward || recv.town || recv.lowest_buyer_address_name ||
     oi.lowest_buyer_address_name || oi.ward_name || oi.receiver_ward ||
     raw.lowest_buyer_address_name || raw.ward_name || ''
   ).trim();
   const district = String(
-    recv.district_name || recv.district ||
-    oi.district_name || oi.receiver_district ||
-    raw.district_name || ''
+    recv.district_name || recv.district || recv.buyer_addr_district ||
+    oi.district_name || oi.receiver_district || oi.buyer_addr_district ||
+    raw.district_name || raw.buyer_addr_district || ''
   ).trim();
   const city = String(
-    recv.city_name || recv.state_name || recv.city ||
-    oi.city_name || raw.city_name || ''
+    recv.city_name || recv.state_name || recv.city || recv.buyer_addr_city ||
+    oi.city_name || oi.buyer_addr_city || raw.city_name || raw.buyer_addr_city || ''
   ).trim();
   const locationType = String(oi.location_type || raw.location_type || recv.location_type || '').trim();
-  const sortCode = extractSortCode(oi) || extractSortCode(raw) || String(oi.deli_sort_code || raw.deli_sort_code || '').trim();
-  const zoneId = String(oi.zone_id || oi.zone_code || raw.zone_id || raw.zone_name || '').trim();
+  const sortCode = extractSortCode(oi) || extractSortCode(raw) || String(fwd.forward_sort_code || fwd.l1_sort_code || oi.deli_sort_code || raw.deli_sort_code || '').trim();
+  const zoneId = String(fwd.forward_driver_zone_name || fwd.l2_sort_code || oi.zone_id || oi.zone_code || raw.zone_id || raw.zone_name || '').trim();
   const isHv = extractHighValueFlag(oi) || extractHighValueFlag(raw);
+  const rawWeight = Number(oi.chargeable_weight || raw.chargeable_weight || oi.input_weight || raw.input_weight || 0);
+  const weightKg = Number.isFinite(rawWeight) && rawWeight > 0 ? Math.round(rawWeight * 100) / 100 : 0;
+  const rawBulky = String(oi.bulky_type__desc || raw.bulky_type__desc || oi.new_bulky_type || raw.new_bulky_type || '').trim();
+  const bulkyDesc = (rawBulky && rawBulky.toUpperCase() !== 'N/A' && rawBulky !== '0' && rawBulky !== '-')
+    ? rawBulky
+    : ((Number(oi.bulky_type || raw.bulky_type || 0) > 0 || oi.bulky_flag || raw.bulky_flag) ? 'Hàng cồng kềnh' : '');
+  const deliveryRemarks = String(raw.delivery_instruction?.remarks || oi.delivery_instruction?.remarks || '').trim();
 
   // Ghép địa chỉ hiển thị sạch, KHÔNG trả số điện thoại người nhận
   const parts = [];
@@ -1159,8 +1167,12 @@ function extractOrderAddressInfo(raw, fallbackOrderId = '') {
     locationType,
     sortCode,
     zoneId,
+    weightKg,
+    bulkyDesc,
+    deliveryRemarks,
     isHv: isHv ? 'YES' : 'NO',
-    hasExactStreet: Boolean(detailAddress)
+    hasExactStreet: Boolean(detailAddress),
+    piiMasked: !detailAddress
   };
 }
 
@@ -1169,19 +1181,46 @@ async function fetchOrderAddressSingleSpx(orderId, headers, opts = {}) {
   const timeoutMs = Number(opts.timeoutMs || 10000);
   if (!sid) return null;
 
-  // Bước 1: Gọi thẳng API order_info (chính xác API phía sau trang orderDetail của SPX)
+  let merged = null;
+  const mergeParsed = (next, srcName) => {
+    if (!next) return;
+    if (!merged) {
+      merged = { ...next, source: srcName };
+      return;
+    }
+    merged = {
+      ...merged,
+      address: next.hasExactStreet ? next.address : (merged.address || next.address),
+      detailAddress: merged.detailAddress || next.detailAddress,
+      ward: merged.ward || next.ward,
+      district: merged.district || next.district,
+      city: merged.city || next.city,
+      locationType: merged.locationType || next.locationType,
+      sortCode: merged.sortCode || next.sortCode,
+      zoneId: merged.zoneId || next.zoneId,
+      weightKg: merged.weightKg || next.weightKg,
+      bulkyDesc: merged.bulkyDesc || next.bulkyDesc,
+      deliveryRemarks: merged.deliveryRemarks || next.deliveryRemarks,
+      isHv: (merged.isHv === 'YES' || next.isHv === 'YES') ? 'YES' : 'NO',
+      hasExactStreet: Boolean(merged.hasExactStreet || next.hasExactStreet),
+      piiMasked: !(merged.hasExactStreet || next.hasExactStreet),
+      source: next.hasExactStreet ? srcName : merged.source
+    };
+  };
+
+  // Bước 1: Gọi recipient_info & order_info (nếu tài khoản mở quyền PII sẽ có số nhà/đường ngay; luôn có sortCode/zone)
   const tryEndpoints = [
-    `${SPX_ORDER_DETAIL_INFO_URL}?shipment_id=${encodeURIComponent(sid)}`,
-    `https://spx.shopee.vn/api/fleet_order/order/detail?shipment_id=${encodeURIComponent(sid)}`
+    { url: `https://spx.shopee.vn/api/fleet_order/order/detail/recipient_info?shipment_id=${encodeURIComponent(sid)}`, src: 'SPX_RECIPIENT_INFO' },
+    { url: `${SPX_ORDER_DETAIL_INFO_URL}?shipment_id=${encodeURIComponent(sid)}`, src: 'SPX_ORDER_INFO' }
   ];
-  for (const url of tryEndpoints) {
-    await reserveSpxSlot(95);
+  for (const ep of tryEndpoints) {
+    await reserveSpxSlot(85);
     try {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), timeoutMs);
       let resp;
       try {
-        resp = await fetch(url, { method: 'GET', headers, signal: controller.signal });
+        resp = await fetch(ep.url, { method: 'GET', headers, signal: controller.signal });
       } finally {
         clearTimeout(timer);
       }
@@ -1194,29 +1233,28 @@ async function fetchOrderAddressSingleSpx(orderId, headers, opts = {}) {
         throw err;
       }
       if (resp.status === 200 && json && (json.retcode === 0 || (json.retcode === undefined && json.code === 0)) && json.data) {
-        const parsed = extractOrderAddressInfo(json.data, sid);
-        if (parsed && (parsed.hasExactStreet || parsed.ward || parsed.sortCode)) {
-          return { ...parsed, source: 'SPX_ORDER_INFO' };
-        }
+        mergeParsed(extractOrderAddressInfo(json.data, sid), ep.src);
+        if (merged && merged.hasExactStreet && merged.sortCode) break;
       }
     } catch (e) {
       if (e && e.code === 'COOKIE_EXPIRED') throw e;
     }
   }
 
-  // Bước 2: Fallback sang tracking_list/search theo shipment_id
-  try {
-    const res = await spxPostWithRetry({ shipment_id: sid, count: 10, page_no: 1 }, headers);
-    const list = res?.data?.list || res?.data?.orders || [];
-    const hit = list.find(x => String(x.shipment_id || x.sls_tracking_number || '').trim().toUpperCase() === sid) || list[0];
-    if (hit) {
-      const parsed = extractOrderAddressInfo(hit, sid);
-      if (parsed) return { ...parsed, source: 'SPX_TRACKING_SEARCH' };
+  // Bước 2: Bổ sung từ tracking_list/search để lấy đầy đủ locationType, weightKg, bulkyDesc, sortCode (nhận diện kiện nhanh!)
+  if (!merged || !merged.hasExactStreet || !merged.weightKg || !merged.locationType) {
+    try {
+      const res = await spxPostWithRetry({ shipment_id: sid, count: 10, page_no: 1 }, headers);
+      const list = res?.data?.list || res?.data?.orders || [];
+      const hit = list.find(x => String(x.shipment_id || x.sls_tracking_number || '').trim().toUpperCase() === sid) || list[0];
+      if (hit) {
+        mergeParsed(extractOrderAddressInfo(hit, sid), 'SPX_TRACKING_SEARCH');
+      }
+    } catch (e) {
+      if (e && e.code === 'COOKIE_EXPIRED') throw e;
     }
-  } catch (e) {
-    if (e && e.code === 'COOKIE_EXPIRED') throw e;
   }
-  return null;
+  return merged;
 }
 
 async function fetchOrderAddressesBatchSpx(sheets, spreadsheetId, orderIds, opts = {}) {

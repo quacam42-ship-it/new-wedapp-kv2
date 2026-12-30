@@ -21294,19 +21294,55 @@ function getCachedOrderAddressSafe(orderId) {
 }
 
 // Lập từ điển ánh xạ Zone (Z2.*) & Ward -> { quan, phuong } chuẩn KV2 từ TỔNG QUAN RD + quy tắc mã Zone KV2
-function buildKv2ZoneAreaResolver(riders) {
+// Đọc bảng tra chuẩn 'ZONE ID'!E2:G (Cột E=Quận cũ, F=Phường cũ, G=Zone ID) giống hệt công thức XLOOKUP của DATA INBOUND!
+let cachedZoneIdLookupMap = null;
+let lastZoneIdLookupTs = 0;
+
+async function fetchZoneIdLookupMapCached(force = false) {
+  if (!force && cachedZoneIdLookupMap && (Date.now() - lastZoneIdLookupTs < 600000)) {
+    return cachedZoneIdLookupMap;
+  }
+  try {
+    const res = await sheets.spreadsheets.values.get({
+      spreadsheetId: SPREADSHEET_TONG_QUAN_ID,
+      range: "'ZONE ID'!E2:G"
+    });
+    const map = new Map();
+    (res.data.values || []).forEach(r => {
+      const quan = String(r[0] || '').trim();
+      const phuong = String(r[1] || '').trim();
+      const zone = String(r[2] || '').trim().toUpperCase();
+      if (zone && (quan || phuong)) {
+        map.set(zone, { quan: chuanHoaQuanKV2(quan) || quan, phuong });
+      }
+    });
+    if (map.size > 0) {
+      cachedZoneIdLookupMap = map;
+      lastZoneIdLookupTs = Date.now();
+    }
+    return cachedZoneIdLookupMap || map;
+  } catch (e) {
+    console.warn('[ZONE ID] Không đọc được bảng tra ZONE ID:', e.message);
+    return cachedZoneIdLookupMap || new Map();
+  }
+}
+
+function buildKv2ZoneAreaResolver(riders, zoneIdLookupMap = null) {
   const byZone = new Map();
   const byWardNorm = new Map();
   (riders || []).forEach(r => {
     const quan = chuanHoaQuanKV2(r.quanDeli || '');
-    const phuong = String(r.phuongDeli || '').trim();
+    const phuongRaw = String(r.phuongDeli || '').trim();
     if (!quan) return;
+    // Chỉ dùng phuongDeli của Rider làm fallback cuối khi là 1 phường đơn sạch (tránh chuỗi gộp "6,8,9,10,13,14"!)
+    const isSingleWard = phuongRaw && !/[,;/|]/.test(phuongRaw) && !phuongRaw.toLowerCase().includes('backup');
+    const cleanSingleWard = isSingleWard ? phuongRaw : '';
     const zones = String(r.zoneDeli || r.tuyenDeli || r.nhom || '').split(/[,;/\s]+/).map(x => x.trim().toUpperCase()).filter(Boolean);
     zones.forEach(z => {
-      if (!byZone.has(z)) byZone.set(z, { quan, phuong });
+      if (!byZone.has(z)) byZone.set(z, { quan, phuong: cleanSingleWard });
     });
-    if (phuong && !phuong.toLowerCase().includes('backup')) {
-      phuong.split(/[,/]+/).map(p => p.trim()).filter(Boolean).forEach(p => {
+    if (phuongRaw && !phuongRaw.toLowerCase().includes('backup')) {
+      phuongRaw.split(/[,/]+/).map(p => p.trim()).filter(Boolean).forEach(p => {
         const nk = boDauChuanServer(p.replace(/^p\.?\s*/i, ''));
         if (nk && !byWardNorm.has(nk)) byWardNorm.set(nk, { quan, phuong: p });
       });
@@ -21324,13 +21360,19 @@ function buildKv2ZoneAreaResolver(riders) {
 
   return (zoneId, wardName, districtName) => {
     const zU = String(zoneId || '').trim().toUpperCase();
+    // Ưu tiên #1: Khớp chuẩn 100% bảng 'ZONE ID'!E:G giống hệt XLOOKUP trên Sheet DATA INBOUND!
+    const sheetHit = (zoneIdLookupMap && zU) ? zoneIdLookupMap.get(zU) : null;
+    if (sheetHit && sheetHit.quan && sheetHit.phuong) {
+      return { quan: sheetHit.quan, phuong: sheetHit.phuong };
+    }
     const wRaw = String(wardName || '').trim();
     const dNorm = chuanHoaQuanKV2(districtName || '');
     const zHit = byZone.get(zU);
-    let quan = dNorm || (zHit ? zHit.quan : '') || prefixFallback(zU);
-    let phuong = wRaw.replace(/^Phường\s+/i, '').trim() || (zHit ? zHit.phuong : '') || 'Khác';
+    let quan = (sheetHit && sheetHit.quan) || dNorm || (zHit ? zHit.quan : '') || prefixFallback(zU);
+    let phuong = (sheetHit && sheetHit.phuong) || wRaw || (zHit && zHit.phuong ? zHit.phuong : '') || (zU || 'Khác');
+    if (phuong && /^\d+$/.test(phuong)) phuong = `Phường ${phuong}`;
     if (!quan && phuong) {
-      const wn = boDauChuanServer(phuong.replace(/^p\.?\s*/i, ''));
+      const wn = boDauChuanServer(phuong.replace(/^(?:phường|p\.?)\s*/i, ''));
       const wh = byWardNorm.get(wn);
       if (wh) quan = wh.quan;
     }
@@ -21375,8 +21417,9 @@ async function runHangHoaLiveSpxSyncBackground(fteName = 'FTE') {
   };
 
   try {
-    const [rPack, crawled] = await Promise.all([
+    const [rPack, zoneIdLookupMap, crawled] = await Promise.all([
       fetchRiderDataCached(false).catch(() => null),
+      fetchZoneIdLookupMapCached(false).catch(() => new Map()),
       spxCrawler.crawlKv2InboundLiveSpx({
         sheets,
         spreadsheetId: SPREADSHEET_DOI_DES_ID,
@@ -21392,10 +21435,10 @@ async function runHangHoaLiveSpxSyncBackground(fteName = 'FTE') {
     ]);
 
     hangHoaLiveSpxJob.pct = 94;
-    hangHoaLiveSpxJob.stage = 'Đang tính toán Pending Attempt & Inbound theo Quận/Phường...';
+    hangHoaLiveSpxJob.stage = 'Đang tính toán Pending Attempt & Inbound theo Quận/Phường chuẩn ZONE ID...';
 
     const riders = rPack?.data?.riders || [];
-    const resolveArea = buildKv2ZoneAreaResolver(riders);
+    const resolveArea = buildKv2ZoneAreaResolver(riders, zoneIdLookupMap);
 
     // Priming địa chỉ đơn hàng vào RAM cache (nếu SPX có trả kèm)
     const pendingRows = [];
@@ -21558,6 +21601,35 @@ app.get('/api/hang-hoa/sync-spx-live/status', requireStaff, (req, res) => {
   return res.json({ success: true, job: hangHoaLiveSpxJob });
 });
 
+// Bổ sung Phường/Quận chuẩn từ 'ZONE ID'!E:G & Pending Cache để KHÔNG BAO GIỜ trả địa chỉ rỗng!
+async function enrichOrderAddressWithZoneArea(info, orderId) {
+  if (!info || typeof info !== 'object') return info;
+  const sid = String(orderId || info.orderId || '').trim().toUpperCase();
+  const pendingOrd = Array.isArray(lastValidHangHoaResponse?.cachedInboundOrders)
+    ? lastValidHangHoaResponse.cachedInboundOrders.find(x => String(x.shipmentId || '').trim().toUpperCase() === sid)
+    : null;
+  const zoneId = String(info.zoneId || pendingOrd?.zoneId || '').trim().toUpperCase();
+  const zoneMap = await fetchZoneIdLookupMapCached(false).catch(() => new Map());
+  const zHit = zoneId ? zoneMap.get(zoneId) : null;
+
+  const ward = String(info.ward || zHit?.phuong || pendingOrd?.phuong || '').trim();
+  const district = String(info.district || zHit?.quan || pendingOrd?.quan || '').trim();
+  const cleanArea = [ward, district].filter(Boolean).join(', ');
+  const finalAddress = info.hasExactStreet
+    ? (info.address || [info.detailAddress, ward, district].filter(Boolean).join(', '))
+    : (info.address || cleanArea);
+
+  return {
+    ...info,
+    orderId: sid,
+    zoneId: zoneId || info.zoneId || '',
+    ward,
+    district,
+    address: finalAddress,
+    piiMasked: !info.hasExactStreet
+  };
+}
+
 // TRA CỨU ĐỊA CHỈ ĐƠN HÀNG (CHO RIDER & FTE DỄ KIẾM HÀNG — KHÔNG LỘ SĐT KHÁCH)
 app.get('/api/order-address/:orderId', requireAuth, async (req, res) => {
   try {
@@ -21566,23 +21638,27 @@ app.get('/api/order-address/:orderId', requireAuth, async (req, res) => {
       return res.status(400).json({ success: false, message: 'Mã đơn hàng không hợp lệ!' });
     }
     const cached = getCachedOrderAddressSafe(orderId);
-    if (cached && cached.hasExactStreet) {
+    if (cached && (cached.hasExactStreet || (cached.sortCode && cached.address))) {
       return res.json({ success: true, fromCache: true, data: cached });
     }
     const fetchedMap = await spxCrawler.fetchOrderAddressesBatchSpx(sheets, SPREADSHEET_DOI_DES_ID, [orderId], { concurrency: 1, timeoutMs: 10000 });
-    const info = fetchedMap[orderId] || cached;
-    if (!info) {
-      return res.status(404).json({ success: false, message: `Không tìm thấy thông tin địa chỉ cho đơn ${orderId} trên SPX!` });
+    const rawInfo = fetchedMap[orderId] || cached;
+    if (!rawInfo) {
+      return res.status(404).json({ success: false, message: `Không tìm thấy thông tin kiện cho đơn ${orderId} trên SPX!` });
     }
-    cacheOrderAddressSafe(orderId, info);
-    return res.json({ success: true, fromCache: false, data: info });
+    const enriched = await enrichOrderAddressWithZoneArea(rawInfo, orderId);
+    cacheOrderAddressSafe(orderId, enriched);
+    return res.json({ success: true, fromCache: false, data: enriched });
   } catch (e) {
     const fallback = getCachedOrderAddressSafe(req.params.orderId);
-    if (fallback) return res.json({ success: true, fromCache: true, partial: true, data: fallback });
+    if (fallback) {
+      const enrichedFb = await enrichOrderAddressWithZoneArea(fallback, req.params.orderId);
+      return res.json({ success: true, fromCache: true, partial: true, data: enrichedFb });
+    }
     return res.status(e.code === 'COOKIE_EXPIRED' ? 502 : 500).json({
       success: false,
       code: e.code || 'ADDRESS_LOOKUP_FAILED',
-      message: e.message || 'Không tra được địa chỉ đơn hàng lúc này!'
+      message: e.message || 'Không tra được thông tin đơn hàng lúc này!'
     });
   }
 });
@@ -21597,24 +21673,25 @@ app.post('/api/order-address/batch', requireAuth, async (req, res) => {
     const needFetch = [];
     cleanIds.forEach(id => {
       const c = getCachedOrderAddressSafe(id);
-      if (c && c.hasExactStreet) out[id] = c;
+      if (c && (c.hasExactStreet || (c.sortCode && c.address))) out[id] = c;
       else needFetch.push(id);
     });
 
     if (needFetch.length > 0) {
       const fetched = await spxCrawler.fetchOrderAddressesBatchSpx(sheets, SPREADSHEET_DOI_DES_ID, needFetch, { concurrency: 4, timeoutMs: 10000 });
-      Object.entries(fetched).forEach(([k, v]) => {
-        cacheOrderAddressSafe(k, v);
-        out[k] = v;
-      });
+      for (const [k, v] of Object.entries(fetched)) {
+        const enriched = await enrichOrderAddressWithZoneArea(v, k);
+        cacheOrderAddressSafe(k, enriched);
+        out[k] = enriched;
+      }
     }
     // Bổ sung fallback cache cũ nếu SPX không trả thêm
-    cleanIds.forEach(id => {
+    for (const id of cleanIds) {
       if (!out[id]) {
         const c = getCachedOrderAddressSafe(id);
-        if (c) out[id] = c;
+        if (c) out[id] = await enrichOrderAddressWithZoneArea(c, id);
       }
-    });
+    }
     return res.json({ success: true, count: Object.keys(out).length, results: out });
   } catch (e) {
     return res.status(e.code === 'COOKIE_EXPIRED' ? 502 : 500).json({

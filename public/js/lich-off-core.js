@@ -3230,20 +3230,29 @@ window.renderDanhSachDonTonRiderModal = function() {
     return;
   }
 
-  const renderAddrHtml = (addrObj) => {
+  const buildRiderAddrBoxHtml = (addrObj, ordFallback = null) => {
     if (!addrObj) return '';
-    const street = addrObj.address || [addrObj.ward, addrObj.district].filter(Boolean).join(', ');
+    const areaFallback = ordFallback ? [ordFallback.phuong, ordFallback.quan].filter(Boolean).join(', ') : '';
+    const street = addrObj.address || [addrObj.ward, addrObj.district].filter(Boolean).join(', ') || areaFallback;
+    const isExact = Boolean(addrObj.hasExactStreet && addrObj.detailAddress);
+    const weightTxt = Number(addrObj.weightKg || 0) > 0 ? `${addrObj.weightKg} kg` : '';
     return `
       <div class="mt-2 p-2 rounded-3 border border-primary-subtle bg-primary-subtle bg-opacity-25 small" style="font-size:11.5px; line-height:1.45;">
-        <div class="fw-bold text-primary"><i class="bi bi-pin-map-fill text-danger me-1"></i>Địa chỉ giao hàng:</div>
-        <div class="text-dark fw-semibold mt-1">${escapeHtmlOffTip(street || 'Đang cập nhật địa chỉ...')}</div>
+        <div class="fw-bold text-primary d-flex align-items-center justify-content-between gap-1 flex-wrap">
+          <span><i class="bi ${isExact ? 'bi-pin-map-fill text-danger' : 'bi-box-seam-fill text-primary'} me-1"></i>${isExact ? 'Địa chỉ giao hàng:' : 'Thông tin tìm kiện (SPX ẩn số nhà bảo mật):'}</span>
+        </div>
+        <div class="text-dark fw-semibold mt-1">${escapeHtmlOffTip(street || (addrObj.zoneId ? `Khu vực Zone ${addrObj.zoneId}` : 'Theo nhãn Sort Code trên kiện'))}</div>
+        ${addrObj.deliveryRemarks ? `<div class="text-secondary small mt-1"><i class="bi bi-chat-left-text me-1"></i>${escapeHtmlOffTip(addrObj.deliveryRemarks)}</div>` : ''}
         <div class="d-flex flex-wrap gap-1 mt-1">
+          ${addrObj.sortCode ? `<span class="badge bg-dark text-warning font-monospace" style="font-size:10.5px;">Sort: ${escapeHtmlOffTip(addrObj.sortCode)}</span>` : ''}
           ${addrObj.locationType ? `<span class="badge bg-white text-dark border" style="font-size:10px;">🏠 ${escapeHtmlOffTip(addrObj.locationType)}</span>` : ''}
-          ${addrObj.sortCode ? `<span class="badge bg-dark text-warning font-monospace" style="font-size:10px;">Sort: ${escapeHtmlOffTip(addrObj.sortCode)}</span>` : ''}
-          ${!addrObj.hasExactStreet ? `<span class="badge bg-warning-subtle text-dark border border-warning" style="font-size:10px;">Theo Phường/Zone SPX</span>` : ''}
+          ${weightTxt ? `<span class="badge bg-info-subtle text-dark border border-info-subtle" style="font-size:10px;">⚖️ ${escapeHtmlOffTip(weightTxt)}</span>` : ''}
+          ${addrObj.bulkyDesc ? `<span class="badge bg-danger text-white" style="font-size:10px;">📦 ${escapeHtmlOffTip(addrObj.bulkyDesc)}</span>` : ''}
+          ${!isExact ? `<span class="badge bg-warning-subtle text-dark border border-warning" style="font-size:10px;">Nhận diện nhanh theo Sort &amp; Khu vực</span>` : ''}
         </div>
       </div>`;
   };
+  window._kv2BuildRiderAddrBoxHtml = buildRiderAddrBoxHtml;
 
   bodyEl.innerHTML = visible.map((ord, idx) => {
     const isHv = String(ord.isHv || '').toLowerCase() === 'yes';
@@ -3261,7 +3270,7 @@ window.renderDanhSachDonTonRiderModal = function() {
           <div class="d-flex align-items-center gap-1">
             ${isHv ? '<span class="badge bg-danger" style="font-size:10px;">🚨 HV CẦN QUÉT</span>' : ''}
             <span class="badge ${loai === 'WH' ? 'bg-warning text-dark' : 'bg-info-subtle text-primary border border-info-subtle'}" style="font-size:9.5px;">${escapeHtmlOffTip(loai)}</span>
-            ${sid ? `<button type="button" class="btn btn-xs btn-outline-primary py-0 px-2 fw-bold" style="font-size:10.5px; border-radius:999px;" onclick="window.xemDiaChiDonRider('${safeSid}', this)"><i class="bi bi-geo-alt-fill text-danger me-1"></i>${cachedAddr ? 'Đã mở' : 'Địa chỉ'}</button>` : ''}
+            ${sid ? `<button type="button" class="btn btn-xs btn-outline-primary py-0 px-2 fw-bold" style="font-size:10.5px; border-radius:999px;" onclick="window.xemDiaChiDonRider('${safeSid}', this)"><i class="bi bi-geo-alt-fill text-danger me-1"></i>${cachedAddr ? 'Đã mở' : 'Tìm kiện'}</button>` : ''}
           </div>
         </div>
         <div class="small text-muted mt-1 d-flex flex-wrap gap-2" style="font-size:11px;">
@@ -3269,7 +3278,7 @@ window.renderDanhSachDonTonRiderModal = function() {
           ${(ord.phuong || ord.quan) ? `<span><i class="bi bi-geo-alt me-1"></i>${escapeHtmlOffTip([ord.phuong, ord.quan].filter(Boolean).join(' • '))}</span>` : ''}
           ${ord.receivedTime ? `<span><i class="bi bi-clock me-1"></i>${escapeHtmlOffTip(ord.receivedTime)}</span>` : ''}
         </div>
-        <div id="addrBoxDonTon_${escapeHtmlOffTip(sid)}">${cachedAddr ? renderAddrHtml(cachedAddr) : ''}</div>
+        <div id="addrBoxDonTon_${escapeHtmlOffTip(sid)}">${cachedAddr ? buildRiderAddrBoxHtml(cachedAddr, ord) : ''}</div>
       </div>`;
   }).join('');
 };
@@ -3279,16 +3288,22 @@ window.xemDiaChiDonRider = async function (orderId, btnEl) {
   if (!sid) return;
   window._kv2OrderAddressClientCache = window._kv2OrderAddressClientCache || {};
   const box = document.getElementById(`addrBoxDonTon_${sid}`);
+  const ordFallback = (window._kv2RiderDonTonModalVisible || []).find(o => String(o.shipmentId || '').trim().toUpperCase() === sid) || null;
   const paint = (addrObj) => {
     if (!box) return;
-    const street = addrObj.address || [addrObj.ward, addrObj.district].filter(Boolean).join(', ');
+    if (typeof window._kv2BuildRiderAddrBoxHtml === 'function') {
+      box.innerHTML = window._kv2BuildRiderAddrBoxHtml(addrObj, ordFallback);
+      return;
+    }
+    const street = addrObj.address || [addrObj.ward, addrObj.district].filter(Boolean).join(', ') || (ordFallback ? [ordFallback.phuong, ordFallback.quan].filter(Boolean).join(', ') : '');
     box.innerHTML = `
       <div class="mt-2 p-2 rounded-3 border border-primary-subtle bg-primary-subtle bg-opacity-25 small" style="font-size:11.5px; line-height:1.45;">
-        <div class="fw-bold text-primary"><i class="bi bi-pin-map-fill text-danger me-1"></i>Địa chỉ giao hàng:</div>
-        <div class="text-dark fw-semibold mt-1">${escapeHtmlOffTip(street || 'Đang cập nhật địa chỉ...')}</div>
+        <div class="fw-bold text-primary"><i class="bi bi-box-seam-fill text-primary me-1"></i>${addrObj.hasExactStreet ? 'Địa chỉ giao hàng:' : 'Thông tin tìm kiện:'}</div>
+        <div class="text-dark fw-semibold mt-1">${escapeHtmlOffTip(street || 'Xem theo Sort Code')}</div>
         <div class="d-flex flex-wrap gap-1 mt-1">
-          ${addrObj.locationType ? `<span class="badge bg-white text-dark border" style="font-size:10px;">🏠 ${escapeHtmlOffTip(addrObj.locationType)}</span>` : ''}
           ${addrObj.sortCode ? `<span class="badge bg-dark text-warning font-monospace" style="font-size:10px;">Sort: ${escapeHtmlOffTip(addrObj.sortCode)}</span>` : ''}
+          ${addrObj.locationType ? `<span class="badge bg-white text-dark border" style="font-size:10px;">🏠 ${escapeHtmlOffTip(addrObj.locationType)}</span>` : ''}
+          ${Number(addrObj.weightKg || 0) > 0 ? `<span class="badge bg-info-subtle text-dark border" style="font-size:10px;">⚖️ ${addrObj.weightKg} kg</span>` : ''}
         </div>
       </div>`;
   };
@@ -3298,16 +3313,21 @@ window.xemDiaChiDonRider = async function (orderId, btnEl) {
   }
   const orig = btnEl ? btnEl.innerHTML : '';
   if (btnEl) { btnEl.disabled = true; btnEl.innerHTML = '<span class="spinner-border spinner-border-sm"></span>'; }
+  const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = ctrl ? setTimeout(() => ctrl.abort(), 14000) : null;
   try {
-    const res = await fetch(`${API_BASE}/order-address/${encodeURIComponent(sid)}`, { credentials: 'same-origin' });
+    const res = await fetch(`${API_BASE}/order-address/${encodeURIComponent(sid)}`, { credentials: 'same-origin', signal: ctrl ? ctrl.signal : undefined });
     const json = await res.json();
-    if (!res.ok || !json.success || !json.data) throw new Error(json.message || 'Không tra được địa chỉ');
+    if (!res.ok || !json.success || !json.data) throw new Error(json.message || 'Không tra được thông tin kiện');
     window._kv2OrderAddressClientCache[sid] = json.data;
     paint(json.data);
     if (btnEl) { btnEl.disabled = false; btnEl.innerHTML = '<i class="bi bi-check-lg text-success me-1"></i>Đã mở'; }
   } catch (e) {
-    if (box) box.innerHTML = `<div class="mt-1 small text-danger"><i class="bi bi-exclamation-circle me-1"></i>${escapeHtmlOffTip(e.message || 'Không lấy được địa chỉ lúc này')}</div>`;
+    const msg = e && e.name === 'AbortError' ? 'SPX phản hồi chậm quá 14s — vui lòng bấm thử lại!' : (e.message || 'Không lấy được thông tin kiện lúc này');
+    if (box) box.innerHTML = `<div class="mt-1 small text-danger"><i class="bi bi-exclamation-circle me-1"></i>${escapeHtmlOffTip(msg)}</div>`;
     if (btnEl) { btnEl.disabled = false; btnEl.innerHTML = orig; }
+  } finally {
+    if (timer) clearTimeout(timer);
   }
 };
 
@@ -3318,22 +3338,27 @@ window.taiDiaChiHangLoatDonTonRider = async function () {
   const btn = document.getElementById('btnTaiDiaChiNhanhRider');
   const orig = btn ? btn.innerHTML : '';
   if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Đang lấy...'; }
+  const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = ctrl ? setTimeout(() => ctrl.abort(), 18000) : null;
   try {
     const res = await fetch(`${API_BASE}/order-address/batch`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       credentials: 'same-origin',
+      signal: ctrl ? ctrl.signal : undefined,
       body: JSON.stringify({ orderIds: ids })
     });
     const json = await res.json();
-    if (!res.ok || !json.success) throw new Error(json.message || 'Không tra được địa chỉ');
+    if (!res.ok || !json.success) throw new Error(json.message || 'Không tra được thông tin kiện');
     window._kv2OrderAddressClientCache = window._kv2OrderAddressClientCache || {};
     Object.entries(json.results || {}).forEach(([k, v]) => { window._kv2OrderAddressClientCache[k] = v; });
     window.renderDanhSachDonTonRiderModal();
-    if (typeof window.kv2Toast === 'function') window.kv2Toast(`📍 Đã tải địa chỉ cho ${json.count || 0} đơn hàng!`, 'success', 2800);
+    if (typeof window.kv2Toast === 'function') window.kv2Toast(`📦 Đã tải thông tin tìm kiện cho ${json.count || 0} đơn hàng!`, 'success', 2800);
   } catch (e) {
-    if (typeof window.kv2Toast === 'function') window.kv2Toast('❌ ' + e.message, 'danger');
+    const msg = e && e.name === 'AbortError' ? 'SPX phản hồi chậm — vui lòng thử lại!' : e.message;
+    if (typeof window.kv2Toast === 'function') window.kv2Toast('❌ ' + msg, 'danger');
   } finally {
+    if (timer) clearTimeout(timer);
     if (btn) { btn.disabled = false; btn.innerHTML = orig; }
   }
 };
