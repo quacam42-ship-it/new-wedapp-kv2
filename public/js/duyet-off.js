@@ -3648,8 +3648,8 @@ window.dongBoThongBaoDonChoDuyet = async function(preloadedList = null, forceFre
 
     let list = preloadedList;
     if (!Array.isArray(list)) {
-      const url = `${API_BASE}/xin-off/list?${forceFresh ? 'force=1&' : ''}_t=${Date.now()}`;
-      const res = await fetch(url, { cache: 'no-store' });
+      const url = forceFresh ? `${API_BASE}/xin-off/list?force=1` : `${API_BASE}/xin-off/list`;
+      const res = await fetch(url, { cache: 'no-cache' });
       const data = await res.json();
       list = (data && data.success && Array.isArray(data.data)) ? data.data : [];
     }
@@ -3724,11 +3724,14 @@ window.dongBoThongBaoDonChoDuyet = async function(preloadedList = null, forceFre
   } catch (e) {}
 };
 
-// Ưu tiên gọi đọc đơn duyệt OFF ngay lập tức khi vừa mở trang và tự kiểm tra định kỳ 45-57 giây (có jitter tránh gọi đồng loạt)
+// Ưu tiên gọi đọc đơn duyệt OFF ngay lập tức khi vừa mở trang và tự kiểm tra định kỳ 90-110 giây (tạm dừng khi ẩn tab hoặc rỗi > 8p + dùng ETag 304 = 0 byte!)
 document.addEventListener('DOMContentLoaded', () => {
   setTimeout(() => { window.dongBoThongBaoDonChoDuyet(); }, 150 + Math.floor(Math.random() * 500));
-  const pollDelayMs = 45000 + Math.floor(Math.random() * 12000);
-  setInterval(() => { window.dongBoThongBaoDonChoDuyet(); }, pollDelayMs);
+  const pollDelayMs = 90000 + Math.floor(Math.random() * 20000);
+  setInterval(() => {
+    if (document.hidden || (window._kv2IsUserIdle && window._kv2IsUserIdle())) return;
+    window.dongBoThongBaoDonChoDuyet();
+  }, pollDelayMs);
 });
 
 
@@ -3742,7 +3745,7 @@ window.capNhatBadgePreviewTuanSau = async function(preloadedList = null) {
     if (!Array.isArray(list)) {
       if (Date.now() - _lastFetchNextWeekBadgeMs < 15000) return;
       _lastFetchNextWeekBadgeMs = Date.now();
-      const res = await fetch(`${API_BASE}/xin-off/list?_t=${Date.now()}`, { cache: 'no-store' });
+      const res = await fetch(`${API_BASE}/xin-off/list`, { cache: 'no-cache' });
       const data = await res.json();
       list = (data && data.success && Array.isArray(data.data)) ? data.data : [];
     }

@@ -1,4 +1,4 @@
-const STATIC_CACHE = 'kv2-static-v12';
+const STATIC_CACHE = 'kv2-static-v13';
 
 self.addEventListener('install', () => {
   self.skipWaiting();
@@ -12,12 +12,36 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-// Chỉ cache file tĩnh GET cùng origin (KHÔNG chặn /api/ hay POST để tránh overhead cho 300+ user)
+// TIẾT KIỆM BĂNG THÔNG TỐI ĐA:
+// 1. File tĩnh có tham số phiên bản (?v=...) như /js/*.js?v=..., /icons/*.png?v=..., /manifest.json?v=... -> CACHE-FIRST (0 byte tải lại từ Render!)
+// 2. Trang HTML điều hướng (/, /index.html) -> NETWORK-FIRST (với ETag 304 ~0 byte nếu không đổi, fallback cache khi mất mạng)
+// 3. KHÔNG chặn /api/ hay POST để giữ nguyên tốc độ & HTTP ETag 304 trực tiếp của trình duyệt
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
-  if (url.origin !== self.location.origin || url.pathname.startsWith('/api/')) return;
+  if (url.origin !== self.location.origin || url.pathname.startsWith('/api/') || url.pathname.startsWith('/download/')) return;
+
+  const isImmutableVersioned =
+    Boolean(url.searchParams.get('v')) &&
+    (url.pathname.startsWith('/js/') || url.pathname.startsWith('/icons/') || url.pathname === '/manifest.json');
+
+  if (isImmutableVersioned) {
+    event.respondWith(
+      caches.open(STATIC_CACHE).then((cache) =>
+        cache.match(req).then((cached) => {
+          if (cached) return cached;
+          return fetch(req).then((res) => {
+            if (res && res.status === 200 && res.type === 'basic') {
+              cache.put(req, res.clone()).catch(() => {});
+            }
+            return res;
+          });
+        })
+      )
+    );
+    return;
+  }
 
   event.respondWith(
     fetch(req)

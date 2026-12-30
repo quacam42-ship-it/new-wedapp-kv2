@@ -95,7 +95,7 @@ async function loadThongTinChungData() {
   }
 
   try {
-    const res = await fetch(`${API_BASE}/thong-tin-chung-rider?_=${Date.now()}`, { cache: 'no-store' });
+    const res = await fetch(`${API_BASE}/thong-tin-chung-rider`, { cache: 'no-cache' });
     const data = await res.json();
     cachedThongTinChung = data;
     indexedHubToHubList = xayChiMucHubToHub(data.hubToHub || []);

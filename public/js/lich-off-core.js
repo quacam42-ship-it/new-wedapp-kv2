@@ -3378,7 +3378,7 @@ window.moModalDonTonCuaRider = async function(forceReload = false, filterZoneOpt
 
   if (forceReload || !window.cachedInboundOrders || window.cachedInboundOrders.length === 0) {
     try {
-      const hhRes = await fetch(`${API_BASE}/hang-hoa-data?_t=${Date.now()}`, { credentials: 'same-origin' });
+      const hhRes = await fetch(`${API_BASE}/hang-hoa-data${forceReload ? '?force=1' : ''}`, { credentials: 'same-origin', cache: 'no-cache' });
       const hhData = await hhRes.json();
       if (hhData && Array.isArray(hhData.cachedInboundOrders)) {
         window.cachedInboundOrders = hhData.cachedInboundOrders;

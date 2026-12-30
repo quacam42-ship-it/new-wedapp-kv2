@@ -32,7 +32,7 @@
     const wrap = document.getElementById('riderBroadcastContainer');
     if (!wrap) return;
     try {
-      const res = await fetch(`${api()}/broadcasts/active${force ? '?force=1' : ''}`, { credentials: 'same-origin', cache: 'no-store' });
+      const res = await fetch(`${api()}/broadcasts/active${force ? '?force=1' : ''}`, { credentials: 'same-origin', cache: 'no-cache' });
       const data = await res.json();
       if (!res.ok || !data.success) return;
       const list = data.data || [];
@@ -183,7 +183,7 @@
     const wrap = document.getElementById('wrapDanhSachBangTinStaff');
     if (!wrap) return;
     try {
-      const res = await fetch(`${api()}/broadcasts/active${force ? '?force=1' : ''}`, { credentials: 'same-origin', cache: 'no-store' });
+      const res = await fetch(`${api()}/broadcasts/active${force ? '?force=1' : ''}`, { credentials: 'same-origin', cache: 'no-cache' });
       const data = await res.json();
       if (!res.ok || !data.success) throw new Error(data.message || 'Lỗi tải bảng tin');
       const list = data.data || [];
@@ -824,7 +824,7 @@
     const u = window.currentUser || {};
     if (!u || String(u.role || '').toUpperCase() === 'RIDER') return;
     try {
-      const res = await fetch(`${api()}/staff/smart-badges?_t=${Date.now()}`, { credentials: 'same-origin', cache: 'no-store' });
+      const res = await fetch(`${api()}/staff/smart-badges`, { credentials: 'same-origin', cache: 'no-cache' });
       const data = await res.json();
       if (!res.ok || !data.success) return;
       const sw = Number(data.pendingSwapAdminCount || 0);

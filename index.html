@@ -7106,10 +7106,10 @@
     };
   </script>
   <!-- CORE SCRIPTS (RIDER + STAFF). ĐÃ TÁCH LICH-OFF.JS (648KB) -> LICH-OFF-CORE (203KB) + 3 MODULE STAFF LAZY-LOAD (duyet-off, xep-backup, lich-thang) + 5 MODULE STAFF KHÁC = TIẾT KIỆM ~810KB JS CHO RIDER TRÊN 4G! -->
-  <script src="/js/lich-off-core.js?v=20261230e"></script>
-  <script src="/js/thong-tin-rider.js?v=20261229g"></script>
+  <script src="/js/lich-off-core.js?v=20261230f"></script>
+  <script src="/js/thong-tin-rider.js?v=20261230f"></script>
   <script src="/js/profile_rider.js?v=20261226f"></script>
-  <script src="/js/kv2-smart-ops.js?v=20261230e"></script>
+  <script src="/js/kv2-smart-ops.js?v=20261230f"></script>
   <script src="/js/rider-off-hub.js?v=20261228a"></script>
   <script src="/js/kv2-onboarding.js?v=20261230b"></script>
 
@@ -7368,14 +7368,14 @@
     try { window.kv2SyncThemeUi(); window.kv2SyncMinimalUi(); } catch (e) {}
 
     const KV2_STAFF_BUNDLES = [
-      { url: '/js/duyet-off.js?v=20261230b', check: () => typeof window.moBangDuyetOff === 'function' && !window.moBangDuyetOff._isKv2LazyStub },
+      { url: '/js/duyet-off.js?v=20261230f', check: () => typeof window.moBangDuyetOff === 'function' && !window.moBangDuyetOff._isKv2LazyStub },
       { url: '/js/xep-backup.js?v=20261230b', check: () => typeof window.moXepBackupDeliHomNayNgay === 'function' && !window.moXepBackupDeliHomNayNgay._isKv2LazyStub },
       { url: '/js/lich-thang.js?v=20261228a', check: () => typeof window.renderMaTranOff === 'function' && !window.renderMaTranOff._isKv2LazyStub },
-      { url: '/js/performance_rider.js?v=20261230c', check: () => typeof window.loadPerformanceData === 'function' },
+      { url: '/js/performance_rider.js?v=20261230f', check: () => typeof window.loadPerformanceData === 'function' },
       { url: '/js/tv-dashboard.js?v=20261221o', check: () => typeof window.moCheDoManHinhTvKv2 === 'function' },
       { url: '/js/doi-des.js?v=20261229f', check: () => typeof window.loadDoiDesData === 'function' },
       { url: '/js/lich-xe.js?v=20261229h', check: () => typeof window.loadLichXeData === 'function' },
-      { url: '/js/kv2-ops-pro.js?v=20261230a', check: () => typeof window.moModalViecDoTrongCa === 'function' }
+      { url: '/js/kv2-ops-pro.js?v=20261230f', check: () => typeof window.moModalViecDoTrongCa === 'function' }
     ];
     let _kv2StaffBundlesPromise = null;
     window.kv2LoadStaffBundles = function() {
@@ -7828,10 +7828,22 @@
       document.querySelectorAll(`#${tableId} tbody tr`).forEach(tr => { tr.style.display = tr.innerText.toLowerCase().includes(kw) ? '' : 'none'; });
     }
 
-    // ================= TẢI DỮ LIỆU HÀNG HÓA (LƯU NGẦM + TÍCH HỢP PHƯỜNG VÀO KÍNH LÚP + BẢNG HV) =================
-    const REFRESH_INTERVAL_SEC = 45;
+    // ================= THEO DÕI HOẠT ĐỘNG NGƯỜI DÙNG (TỰ TẠM DỪNG POLL NỀN KHI RỖI > 8 PHÚT ĐỂ TIẾT KIỆM BĂNG THÔNG) =================
+    window._kv2LastActiveMs = Date.now();
+    window._kv2IsUserIdle = function(maxIdleMs = 480000) {
+      return (Date.now() - (window._kv2LastActiveMs || 0)) > maxIdleMs;
+    };
+    (function bindKv2IdleTracker() {
+      const bump = () => { window._kv2LastActiveMs = Date.now(); };
+      ['mousemove', 'mousedown', 'keydown', 'touchstart', 'scroll', 'focus'].forEach(ev => {
+        window.addEventListener(ev, bump, { passive: true });
+      });
+    })();
+
+    // ================= TẢI DỮ LIỆU HÀNG HÓA (LƯU NGẦM + ETAG 304 + TIẾT KIỆM BĂNG THÔNG) =================
+    const REFRESH_INTERVAL_SEC = 90;
     function getNextHangHoaCountdownSec() {
-      return REFRESH_INTERVAL_SEC + Math.floor(Math.random() * 12); // Jitter ngẫu nhiên chống 300 user gọi cùng 1 giây
+      return REFRESH_INTERVAL_SEC + Math.floor(Math.random() * 15); // Jitter ngẫu nhiên chống 300 user gọi cùng 1 giây
     }
     const HANG_HOA_STORAGE_KEY = 'KV2_LAST_VALID_HANG_HOA_CACHE_V2';
     let countdownSec = getNextHangHoaCountdownSec(), autoRefreshTimer = null, isFetchingHangHoa = false;
@@ -7868,7 +7880,7 @@
       countdownSec = getNextHangHoaCountdownSec();
       capNhatGiaoDienDongHo(countdownSec);
       autoRefreshTimer = setInterval(() => {
-        if (!currentUser || document.hidden || currentTab !== 'hangHoa') return;
+        if (!currentUser || document.hidden || currentTab !== 'hangHoa' || (window._kv2IsUserIdle && window._kv2IsUserIdle())) return;
         countdownSec--;
         if (countdownSec <= 0) {
           countdownSec = getNextHangHoaCountdownSec();
@@ -8061,7 +8073,7 @@ if (typeof window.capNhatDonTonHoSoRider === 'function') window.capNhatDonTonHoS
       }
 
       try {
-        const res = await fetch(`${API_BASE}/hang-hoa-data?_t=${Date.now()}`, { cache: 'no-store' });
+        const res = await fetch(`${API_BASE}/hang-hoa-data`, { cache: 'no-cache' });
         const data = await res.json();
         loadedTabs.hangHoa = true;
         if (!data) return;
@@ -9751,7 +9763,7 @@ let currentModalAllOrders = [];
 // Đăng ký Service Worker để biến Web thành App
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('/sw.js?v=12').then((reg) => {
+        navigator.serviceWorker.register('/sw.js?v=13').then((reg) => {
           console.log('App KV2 đã sẵn sàng tải về!');
           try { reg.update(); } catch (e) {}
         }).catch(() => {});
@@ -14066,7 +14078,7 @@ loadTodayBackupDeliAssignments().then(() => veKhungAnhBaoCaoPending());
         const u = window.currentUser || currentUser;
         if (!u || String(u.role || '').toUpperCase() !== 'SUPER_ADMIN') return null;
         try {
-          const res = await fetch(`${API_BASE}/admin/demo-sandbox/events?_t=${Date.now()}`, { cache: 'no-store' });
+          const res = await fetch(`${API_BASE}/admin/demo-sandbox/events`, { cache: 'no-cache' });
           if (!res.ok) return null;
           const data = await res.json();
           if (!data || !data.success) return null;
@@ -14088,6 +14100,7 @@ loadTodayBackupDeliAssignments().then(() => veKhungAnhBaoCaoPending());
         if (!u || String(u.role || '').toUpperCase() !== 'SUPER_ADMIN') return;
         window.taiDuLieuKiemThuAccDemo(false);
         if (window._demoSandboxPollTimer) clearInterval(window._demoSandboxPollTimer);
+        let _lastClosedPollMs = Date.now();
         window._demoSandboxPollTimer = setInterval(() => {
           const cur = window.currentUser || currentUser;
           if (!cur || String(cur.role || '').toUpperCase() !== 'SUPER_ADMIN') {
@@ -14095,10 +14108,14 @@ loadTodayBackupDeliAssignments().then(() => veKhungAnhBaoCaoPending());
             window._demoSandboxPollTimer = null;
             return;
           }
-          if (document.visibilityState === 'visible') {
+          if (document.visibilityState !== 'visible' || (window._kv2IsUserIdle && window._kv2IsUserIdle())) return;
+          const isModalOpen = document.getElementById('modalAdminDemoSandbox')?.classList.contains('show');
+          // Chỉ poll mỗi 20s khi đang mở hộp Kiểm Thử; khi đóng chỉ kiểm tra nhẹ mỗi 3 phút (tiết kiệm tối đa băng thông!)
+          if (isModalOpen || (Date.now() - _lastClosedPollMs >= 180000)) {
+            _lastClosedPollMs = Date.now();
             window.taiDuLieuKiemThuAccDemo(false);
           }
-        }, 15000);
+        }, 20000);
       };
 
       window.moModalKiemThuAccDemo = async function() {

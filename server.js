@@ -90,11 +90,11 @@ function getStaticAssetPack(absPath, contentType) {
   }
   const rawBuf = fs.readFileSync(absPath);
   const etag = `W/"${crypto.createHash('md5').update(rawBuf).digest('hex')}"`;
-  const gzipBuf = rawBuf.length >= 1024 ? zlib.gzipSync(rawBuf, { level: 6 }) : null;
+  const gzipBuf = rawBuf.length >= 512 ? zlib.gzipSync(rawBuf, { level: 9 }) : null;
   let brBuf = null;
-  if (rawBuf.length >= 1024 && typeof zlib.brotliCompressSync === 'function') {
+  if (rawBuf.length >= 512 && typeof zlib.brotliCompressSync === 'function') {
     try {
-      brBuf = zlib.brotliCompressSync(rawBuf, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 4 } });
+      brBuf = zlib.brotliCompressSync(rawBuf, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 9 } });
     } catch (e) { brBuf = null; }
   }
   const entry = { mtimeMs: stat.mtimeMs, size: stat.size, contentType, rawBuf, gzipBuf, brBuf, etag };
@@ -112,6 +112,9 @@ function sendStaticAssetPack(req, res, absPath, contentType, cacheControlHeader)
     const inm = req.headers['if-none-match'];
     if (inm && String(inm).replace(/W\//gi, '').includes(pack.etag.replace(/W\//gi, ''))) {
       return res.status(304).end();
+    }
+    if (req.method === 'HEAD') {
+      return res.status(200).end();
     }
     const ae = String(req.headers['accept-encoding'] || '');
     if (pack.brBuf && ae.includes('br')) {
@@ -143,12 +146,14 @@ app.get('/js/:filename', (req, res, next) => {
 
 // 5. CHỈ công khai thư mục public/ (ĐÃ XÓA express.static(__dirname) để khóa lộ server.js & service_account.json)
 app.use(express.static(path.join(__dirname, 'public'), {
-  maxAge: '1d',
+  maxAge: '30d',
   etag: true,
   lastModified: true,
   setHeaders: (res, filePath) => {
-    if (filePath.endsWith('sw.js') || filePath.endsWith('manifest.json')) {
+    if (filePath.endsWith('sw.js')) {
       res.setHeader('Cache-Control', 'no-cache');
+    } else if (filePath.endsWith('manifest.json') || /\.(png|jpg|jpeg|webp|svg|ico)$/i.test(filePath)) {
+      res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
     }
   }
 }));
@@ -820,7 +825,20 @@ sheets.spreadsheets.batchUpdate = async (params) => {
 };
 
 
+// LÁ CHẮN TIẾT KIỆM BĂNG THÔNG: Chặn bot UptimeRobot / Pingdom / Monitor ping nhầm vào "/" tải 813KB HTML mỗi 5 phút (~6.8GB/tháng!)
+const UPTIME_MONITOR_UA_RE = /uptimerobot|pingdom|statuscake|betteruptime|betterstack|freshping|cron-job\.org|hetrixtools|site24x7|monitor\.us|checkly/i;
+
 app.get(['/', '/index.html'], (req, res) => {
+  if (req.method === 'HEAD') {
+    res.setHeader('Cache-Control', 'no-store');
+    return res.status(200).end();
+  }
+  const ua = String(req.headers['user-agent'] || '');
+  if (UPTIME_MONITOR_UA_RE.test(ua)) {
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    return res.status(200).end('{"ok":true}');
+  }
   return sendStaticAssetPack(req, res, path.join(__dirname, 'index.html'), 'text/html; charset=utf-8', 'no-cache');
 });
 
@@ -953,12 +971,18 @@ app.get('/healthz', (req, res) => {
   });
 });
 
-// ================= BỘ ĐÓNG GÓI JSON + PRE-GZIP + ETAG 304 (PHỤC VỤ 300+ USER KHÔNG TỐN CPU) =================
+// ================= BỘ ĐÓNG GÓI JSON + PRE-BROTLI + PRE-GZIP + ETAG 304 (TIẾT KIỆM TỐI ĐA BĂNG THÔNG RENDER) =================
 function buildJsonPack(dataObj) {
   const buf = Buffer.from(JSON.stringify(dataObj), 'utf8');
   const etag = `W/"${crypto.createHash('md5').update(buf).digest('hex')}"`;
-  const gzipBuf = buf.length >= 1024 ? zlib.gzipSync(buf, { level: 6 }) : null;
-  return { data: dataObj, buf, gzipBuf, etag, ts: Date.now() };
+  const gzipBuf = buf.length >= 512 ? zlib.gzipSync(buf, { level: 6 }) : null;
+  let brBuf = null;
+  if (buf.length >= 512 && typeof zlib.brotliCompressSync === 'function') {
+    try {
+      brBuf = zlib.brotliCompressSync(buf, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 5 } });
+    } catch (e) { brBuf = null; }
+  }
+  return { data: dataObj, buf, gzipBuf, brBuf, etag, ts: Date.now() };
 }
 
 function matchesIfNoneMatch(headerVal, etag) {
@@ -970,20 +994,57 @@ function matchesIfNoneMatch(headerVal, etag) {
 
 function sendJsonPack(req, res, pack) {
   if (!pack) return res.status(500).json({ success: false, message: 'Không có dữ liệu' });
-  res.setHeader('Vary', 'Accept-Encoding');
+  res.setHeader('Vary', 'Accept-Encoding, Cookie');
   res.setHeader('ETag', pack.etag);
-  res.setHeader('Cache-Control', 'no-cache');
+  res.setHeader('Cache-Control', 'private, no-cache');
   if (matchesIfNoneMatch(req.headers['if-none-match'], pack.etag)) {
     return res.status(304).end();
   }
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
-  if (pack.gzipBuf && /\bgzip\b/i.test(req.headers['accept-encoding'] || '')) {
+  const ae = String(req.headers['accept-encoding'] || '');
+  if (pack.brBuf && /\bbr\b/i.test(ae)) {
+    res.setHeader('Content-Encoding', 'br');
+    res.setHeader('Content-Length', pack.brBuf.length);
+    return res.status(200).end(pack.brBuf);
+  }
+  if (pack.gzipBuf && /\bgzip\b/i.test(ae)) {
     res.setHeader('Content-Encoding', 'gzip');
     res.setHeader('Content-Length', pack.gzipBuf.length);
     return res.status(200).end(pack.gzipBuf);
   }
   res.setHeader('Content-Length', pack.buf.length);
   return res.status(200).end(pack.buf);
+}
+
+// Gửi JSON động kèm ETag 304 + Brotli/Gzip (hỗ trợ truyền hashSource ổn định bỏ qua timestamp để tối đa tỷ lệ 304 = 0 byte!)
+function sendJsonWithEtag(req, res, payload, hashSource = null) {
+  const hashInput = hashSource !== null ? JSON.stringify(hashSource) : JSON.stringify(payload);
+  const etag = `W/"${crypto.createHash('md5').update(hashInput).digest('hex')}"`;
+  res.setHeader('Vary', 'Accept-Encoding, Cookie');
+  res.setHeader('ETag', etag);
+  res.setHeader('Cache-Control', 'private, no-cache');
+  if (matchesIfNoneMatch(req.headers['if-none-match'], etag)) {
+    return res.status(304).end();
+  }
+  const buf = Buffer.from(JSON.stringify(payload), 'utf8');
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  const ae = String(req.headers['accept-encoding'] || '');
+  if (buf.length >= 512 && typeof zlib.brotliCompressSync === 'function' && /\bbr\b/i.test(ae)) {
+    try {
+      const br = zlib.brotliCompressSync(buf, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 4 } });
+      res.setHeader('Content-Encoding', 'br');
+      res.setHeader('Content-Length', br.length);
+      return res.status(200).end(br);
+    } catch (e) {}
+  }
+  if (buf.length >= 512 && /\bgzip\b/i.test(ae)) {
+    const gz = zlib.gzipSync(buf, { level: 6 });
+    res.setHeader('Content-Encoding', 'gzip');
+    res.setHeader('Content-Length', gz.length);
+    return res.status(200).end(gz);
+  }
+  res.setHeader('Content-Length', buf.length);
+  return res.status(200).end(buf);
 }
 
 // ================= HÀNG ĐỢI GHI THEO LÔ (BATCH APPEND QUEUE) CHỐNG QUOTA 429 KHI 300+ RIDER GHI CÙNG LÚC =================
@@ -2271,7 +2332,6 @@ app.post('/api/demo-rider/mode', requireAuth, (req, res) => {
 
 // ================= HỘP KIỂM THỬ ACC DEMO (CHỈ SUPER ADMIN ĐƯỢC XEM & TƯƠNG TÁC 2 CHIỀU) =================
 app.get('/api/admin/demo-sandbox/events', requireSuperAdmin, async (req, res) => {
-  res.setHeader('Cache-Control', 'no-store');
   const logs = demoRiderSandbox.activityLog || [];
   const unreadCount = logs.filter(e => !e.readByAdmin).length;
   const byCat = {};
@@ -2285,7 +2345,7 @@ app.get('/api/admin/demo-sandbox/events', requireSuperAdmin, async (req, res) =>
   }).length;
   const pendingForgotPassCount = await getPendingForgotPassCountCached(false).catch(() => 0);
 
-  return res.json({
+  return sendJsonWithEtag(req, res, {
     success: true,
     demoRiderId: DEMO_RIDER_ID,
     demoRiderName: DEMO_RIDER_NAME,
@@ -3696,7 +3756,7 @@ app.get('/api/hang-hoa-data', requireAuth, async (req, res) => {
     const force = req.query.force === '1';
     const ageMs = nowMs - lastHangHoaComputeTime;
     if (!force && lastValidHangHoaPack && ageMs < 300000) {
-      if (ageMs >= 25000 && !hangHoaComputeInFlight) {
+      if (ageMs >= 60000 && !hangHoaComputeInFlight) {
         triggerHangHoaComputeBackground();
       }
       return await sendHangHoaForRequest(req, res, lastValidHangHoaPack);
@@ -16042,7 +16102,6 @@ function riderKhớpTargetBangTin(rd, targetQuan, targetCa) {
 
 app.get('/api/broadcasts/active', requireAuth, async (req, res) => {
   try {
-    res.setHeader('Cache-Control', 'no-store');
     const force = req.query.force === '1';
     const [{ broadcasts, reads }, riderPack] = await Promise.all([
       hydrateBroadcastsFromSheet(force),
@@ -16070,7 +16129,7 @@ app.get('/api/broadcasts/active', requireAuth, async (req, res) => {
           return { ...b, hasRead: Boolean(hit), readAt: hit ? hit.readAt : '' };
         });
 
-      return res.json({
+      return sendJsonWithEtag(req, res, {
         success: true,
         unreadCount: activeList.filter(b => !b.hasRead).length,
         data: activeList
@@ -16108,7 +16167,7 @@ app.get('/api/broadcasts/active', requireAuth, async (req, res) => {
       };
     });
 
-    return res.json({
+    return sendJsonWithEtag(req, res, {
       success: true,
       activeCount: enriched.filter(x => x.status === 'ACTIVE').length,
       data: enriched
@@ -17161,7 +17220,7 @@ app.get('/api/staff/smart-badges', requireStaff, async (req, res) => {
     const demoSwapPending = isSuper ? (demoRiderSandbox.swapRequests || []).filter(s => s.status === 'Chờ Admin duyệt').length : 0;
     const realSwapPending = swaps.filter(s => s.status === 'Chờ Admin duyệt').length;
     const activeBroadcasts = (bcRes.broadcasts || []).filter(b => b.status === 'ACTIVE').length;
-    return res.json({
+    return sendJsonWithEtag(req, res, {
       success: true,
       pendingSwapAdminCount: realSwapPending + demoSwapPending,
       activeBroadcasts
@@ -20423,7 +20482,8 @@ app.get('/api/ops-pro/action-queue', requireStaff, async (req, res) => {
     const districtFilter = parseDistrictFilterQuery(req);
     const force = req.query.force === '1';
     const data = await buildLiveOpsActionQueue(districtFilter, force);
-    return res.json(data);
+    const stableHash = { ...data, generatedAt: undefined, checkedAt: undefined };
+    return sendJsonWithEtag(req, res, data, stableHash);
   } catch (err) {
     return res.status(500).json({ success: false, message: 'Lỗi tổng hợp Việc Đỏ Trong Ca: ' + err.message });
   }

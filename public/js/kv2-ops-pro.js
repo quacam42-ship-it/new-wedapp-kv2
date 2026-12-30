@@ -113,7 +113,8 @@
       const qs = new URLSearchParams();
       if (q) qs.set('districts', q);
       if (force) qs.set('force', '1');
-      const res = await fetch(`${API}/ops-pro/action-queue?${qs.toString()}`, { cache: 'no-store' });
+      const qsStr = qs.toString();
+      const res = await fetch(`${API}/ops-pro/action-queue${qsStr ? `?${qsStr}` : ''}`, { cache: 'no-cache' });
       const data = await res.json();
       if (res.ok && data && data.success) {
         _lastActionQueueError = '';
@@ -1071,10 +1072,10 @@
     setTimeout(() => { window.taiHangDoiViecDoTrongCa(false); }, 1100);
     if (!window._kv2OpsProInterval) {
       window._kv2OpsProInterval = setInterval(() => {
-        if (!document.hidden && window.currentUser && String(window.currentUser.role || '').toUpperCase() !== 'RIDER') {
+        if (!document.hidden && !(window._kv2IsUserIdle && window._kv2IsUserIdle()) && window.currentUser && String(window.currentUser.role || '').toUpperCase() !== 'RIDER') {
           window.taiHangDoiViecDoTrongCa(false);
         }
-      }, 90000);
+      }, 120000);
     }
     try {
       const openParam = new URLSearchParams(window.location.search).get('open');

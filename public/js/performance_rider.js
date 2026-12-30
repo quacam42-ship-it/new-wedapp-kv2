@@ -1698,8 +1698,8 @@ window.loadPerformanceData = async function(isManual = false) {
   }
 
   try {
-    const forceParam = isManual ? 'force=1&' : '';
-    const res = await fetch(`${window.API_BASE}/performance-data?${forceParam}_t=${Date.now()}`, { cache: 'no-store' });
+    const urlPerf = isManual ? `${window.API_BASE}/performance-data?force=1` : `${window.API_BASE}/performance-data`;
+    const res = await fetch(urlPerf, { cache: 'no-cache' });
     const data = await res.json();
     if (data && data.success) {
       globalPerformanceData = data;
