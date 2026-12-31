@@ -3,7 +3,7 @@
 <head>
   <base target="_top">
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Điều Phối KV2</title>
   <!-- PWA Cấu hình App Điện thoại (Local icons chuẩn 192/512 giúp Chrome & Safari cài App mượt) -->
   <link rel="manifest" href="/manifest.json?v=5">
@@ -713,8 +713,8 @@
       /* === TỐI ƯU TOÀN DIỆN GIAO DIỆN MOBILE CHO FTE & ADMIN === */
       /* Mobile đã có thanh điều hướng 5 nút ở dưới (#staffMobileBottomNav) -> ẩn hoàn toàn menu trên (.top-navbar) để màn hình rộng tối đa */
       body:not(.role-rider) {
-        padding-top: 8px !important;
-        padding-bottom: calc(68px + env(safe-area-inset-bottom, 0px)) !important;
+        padding-top: calc(10px + env(safe-area-inset-top, 0px)) !important;
+        padding-bottom: calc(70px + env(safe-area-inset-bottom, 0px)) !important;
       }
       body:not(.role-rider) .top-navbar {
         display: none !important;
@@ -949,8 +949,40 @@
       display: none !important;
     }
     body.role-rider {
-      padding-top: 8px !important;
-      padding-bottom: 72px !important;
+      padding-top: calc(10px + env(safe-area-inset-top, 0px)) !important;
+      padding-bottom: calc(74px + env(safe-area-inset-bottom, 0px)) !important;
+    }
+    /* Đệm an toàn đỉnh màn hình iOS/Android PWA (chống đồng hồ 23:19 / 5G / Pin đè lên thanh Tab & Header khi cuộn) */
+    @supports (padding-top: env(safe-area-inset-top)) {
+      body::before {
+        content: "";
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: env(safe-area-inset-top, 0px);
+        background: #f1f5f9;
+        z-index: 1099;
+        pointer-events: none;
+      }
+      html.kv2-dark-mode body::before { background: #0f172a; }
+      html.kv2-minimal-ui body::before { background: var(--kv2-min-bg, #fafafa); }
+      html.kv2-minimal-ui.kv2-dark-mode body::before { background: #09090b; }
+      @media (max-width: 767.98px) {
+        .modal-fullscreen-md-down .modal-header,
+        #modalPreviewOffTuanSau .modal-header,
+        #modalDuyetOff .modal-header,
+        #modalChiTietBackup .modal-header,
+        #modalTongHopDonXinPhep .modal-header,
+        #modalLogDuyetPhep .modal-header {
+          padding-top: calc(10px + env(safe-area-inset-top, 0px)) !important;
+        }
+        .modal-fullscreen-md-down .modal-footer,
+        #modalPreviewOffTuanSau .modal-footer,
+        #modalDuyetOff .modal-footer {
+          padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px)) !important;
+        }
+      }
     }
     body.role-rider #globalTabLoadingWrap {
       top: 0 !important;
@@ -2237,8 +2269,8 @@
     html.kv2-dark-mode .pv-kpi-chip,
     html.kv2-dark-mode .pv-m-sum-cell,
     html.kv2-dark-mode .kv2-hub-card,
-    html.kv2-dark-mode .kv2-hub-day-tile,
-    html.kv2-dark-mode .kv2-curweek-pill,
+    html.kv2-dark-mode .kv2-hub-day-tile:not(.is-selected),
+    html.kv2-dark-mode .kv2-curweek-pill:not(.is-picked):not(.is-picked-phep):not(.is-open),
     html.kv2-dark-mode .kv2-grp-sticky,
     html.kv2-dark-mode #kv2DeliWardPopover,
     html.kv2-dark-mode #kv2MobileBkSheetCard {
@@ -2366,29 +2398,99 @@
     }
     html.kv2-dark-mode [style*="background:#fff5f5"],
     html.kv2-dark-mode [style*="background: #fff5f5"],
-    html.kv2-dark-mode [style*="background:#fff1f2"] {
-      background: rgba(220, 38, 38, 0.16) !important;
+    html.kv2-dark-mode [style*="background:#fff1f2"],
+    html.kv2-dark-mode [style*="background: #fff1f2"],
+    html.kv2-dark-mode [style*="background:#fef2f2"],
+    html.kv2-dark-mode [style*="background: #fef2f2"],
+    html.kv2-dark-mode [style*="background:#fee2e2"],
+    html.kv2-dark-mode [style*="background: #fee2e2"] {
+      background: rgba(220, 38, 38, 0.18) !important;
       color: #fecaca !important;
-      border-color: rgba(239, 68, 68, 0.4) !important;
+      border-color: rgba(239, 68, 68, 0.45) !important;
     }
     html.kv2-dark-mode [style*="background:#fffbeb"],
     html.kv2-dark-mode [style*="background: #fffbeb"],
-    html.kv2-dark-mode [style*="background:#fff7ed"] {
-      background: rgba(245, 158, 11, 0.16) !important;
+    html.kv2-dark-mode [style*="background:#fff7ed"],
+    html.kv2-dark-mode [style*="background: #fff7ed"],
+    html.kv2-dark-mode [style*="background:#fef3c7"],
+    html.kv2-dark-mode [style*="background: #fef3c7"] {
+      background: rgba(245, 158, 11, 0.18) !important;
       color: #fde68a !important;
-      border-color: rgba(245, 158, 11, 0.4) !important;
+      border-color: rgba(245, 158, 11, 0.45) !important;
     }
     html.kv2-dark-mode [style*="background:#eff6ff"],
-    html.kv2-dark-mode [style*="background: #eff6ff"] {
-      background: rgba(37, 99, 235, 0.18) !important;
+    html.kv2-dark-mode [style*="background: #eff6ff"],
+    html.kv2-dark-mode [style*="background:#dbeafe"],
+    html.kv2-dark-mode [style*="background: #dbeafe"] {
+      background: rgba(37, 99, 235, 0.2) !important;
       color: #bfdbfe !important;
-      border-color: rgba(59, 130, 246, 0.4) !important;
+      border-color: rgba(59, 130, 246, 0.45) !important;
     }
     html.kv2-dark-mode [style*="background:#f0fdf4"],
-    html.kv2-dark-mode [style*="background: #f0fdf4"] {
-      background: rgba(22, 163, 74, 0.16) !important;
+    html.kv2-dark-mode [style*="background: #f0fdf4"],
+    html.kv2-dark-mode [style*="background:#dcfce7"],
+    html.kv2-dark-mode [style*="background: #dcfce7"] {
+      background: rgba(22, 163, 74, 0.18) !important;
       color: #bbf7d0 !important;
-      border-color: rgba(34, 197, 94, 0.4) !important;
+      border-color: rgba(34, 197, 94, 0.45) !important;
+    }
+    html.kv2-dark-mode [style*="background:#e2e8f0"],
+    html.kv2-dark-mode [style*="background: #e2e8f0"] {
+      background: #1e293b !important;
+      color: #e2e8f0 !important;
+      border-color: #334155 !important;
+    }
+    /* Bảo vệ chữ các dòng đặc biệt HV / Ngày lễ / Ma trận OFF Mobile / Thanh điều hướng đáy Mobile trong Dark Mode */
+    html.kv2-dark-mode .hv-row-ip td { background-color: rgba(225, 29, 72, 0.2) !important; color: #fda4af !important; }
+    html.kv2-dark-mode .hv-status-success { background-color: rgba(22, 163, 74, 0.22) !important; color: #86efac !important; }
+    html.kv2-dark-mode .hv-status-onhold { background-color: rgba(220, 38, 38, 0.24) !important; color: #fca5a5 !important; }
+    html.kv2-dark-mode .special-day-thu2 { background-color: rgba(234, 179, 8, 0.24) !important; color: #fde047 !important; }
+    html.kv2-dark-mode .special-day-sal { background-color: rgba(249, 115, 22, 0.24) !important; color: #fdba74 !important; }
+    html.kv2-dark-mode .special-day-double { background-color: rgba(220, 38, 38, 0.26) !important; color: #fca5a5 !important; }
+    html.kv2-dark-mode .off-matrix-table tbody td:first-child { background: #111827 !important; color: #f1f5f9 !important; }
+    html.kv2-minimal-ui.kv2-dark-mode .off-matrix-table tbody td:first-child { background: #111113 !important; color: #fafafa !important; }
+    html.kv2-dark-mode #staffMobileBottomNav,
+    html.kv2-dark-mode #riderMobileBottomNav {
+      background: #0f172a !important;
+      border-top-color: #1e293b !important;
+      border-color: #1e293b !important;
+    }
+    html.kv2-minimal-ui.kv2-dark-mode #staffMobileBottomNav,
+    html.kv2-minimal-ui.kv2-dark-mode #riderMobileBottomNav {
+      background: #09090b !important;
+      border-color: #27272a !important;
+    }
+    html.kv2-dark-mode #staffMobileBottomNav .staff-bnav-btn,
+    html.kv2-dark-mode #riderMobileBottomNav .rider-bnav-btn {
+      color: #94a3b8 !important;
+    }
+    html.kv2-dark-mode #staffMobileBottomNav .staff-bnav-btn.active,
+    html.kv2-dark-mode #riderMobileBottomNav .rider-bnav-btn.active {
+      background: rgba(37, 99, 235, 0.26) !important;
+      color: #60a5fa !important;
+      box-shadow: inset 0 2.5px 0 #3b82f6 !important;
+    }
+    html.kv2-dark-mode .accordion-item,
+    html.kv2-dark-mode .accordion-button,
+    html.kv2-dark-mode .list-group-item {
+      background-color: #111827 !important;
+      color: #e2e8f0 !important;
+      border-color: #334155 !important;
+    }
+    html.kv2-dark-mode .accordion-button:not(.collapsed) {
+      background-color: #1e293b !important;
+      color: #f8fafc !important;
+    }
+    html.kv2-dark-mode .accordion-button::after { filter: invert(1) grayscale(100%) brightness(180%); }
+    html.kv2-dark-mode .modal-body [style*="color:#1e293b"],
+    html.kv2-dark-mode .modal-body [style*="color: #1e293b"],
+    html.kv2-dark-mode .modal-body [style*="color:#334155"],
+    html.kv2-dark-mode .modal-body [style*="color: #334155"],
+    html.kv2-dark-mode .content-section [style*="color:#1e293b"],
+    html.kv2-dark-mode .content-section [style*="color: #1e293b"],
+    html.kv2-dark-mode .content-section [style*="color:#334155"],
+    html.kv2-dark-mode .content-section [style*="color: #334155"] {
+      color: #e2e8f0 !important;
     }
     html.kv2-dark-mode #modalChiTietDon .modal-header,
     html.kv2-dark-mode #modalChiTietDon .modal-body,
@@ -7227,8 +7329,8 @@
   <script src="/js/thong-tin-rider.js?v=20261230f"></script>
   <script src="/js/profile_rider.js?v=20261226f"></script>
   <script src="/js/kv2-smart-ops.js?v=20261231a"></script>
-  <script src="/js/rider-off-hub.js?v=20261228a"></script>
-  <script src="/js/kv2-onboarding.js?v=20261231a"></script>
+  <script src="/js/rider-off-hub.js?v=20261231a"></script>
+  <script src="/js/kv2-onboarding.js?v=20261231b"></script>
 
 
   <script>
@@ -7485,10 +7587,10 @@
     try { window.kv2SyncThemeUi(); window.kv2SyncMinimalUi(); } catch (e) {}
 
     const KV2_STAFF_BUNDLES = [
-      { url: '/js/duyet-off.js?v=20261231b', check: () => typeof window.moBangDuyetOff === 'function' && !window.moBangDuyetOff._isKv2LazyStub },
+      { url: '/js/duyet-off.js?v=20261231c', check: () => typeof window.moBangDuyetOff === 'function' && !window.moBangDuyetOff._isKv2LazyStub },
       { url: '/js/xep-backup.js?v=20261230b', check: () => typeof window.moXepBackupDeliHomNayNgay === 'function' && !window.moXepBackupDeliHomNayNgay._isKv2LazyStub },
       { url: '/js/lich-thang.js?v=20261231a', check: () => typeof window.renderMaTranOff === 'function' && !window.renderMaTranOff._isKv2LazyStub },
-      { url: '/js/performance_rider.js?v=20261230g', check: () => typeof window.loadPerformanceData === 'function' },
+      { url: '/js/performance_rider.js?v=20261231a', check: () => typeof window.loadPerformanceData === 'function' },
       { url: '/js/tv-dashboard.js?v=20261221o', check: () => typeof window.moCheDoManHinhTvKv2 === 'function' },
       { url: '/js/doi-des.js?v=20261229f', check: () => typeof window.loadDoiDesData === 'function' },
       { url: '/js/lich-xe.js?v=20261229h', check: () => typeof window.loadLichXeData === 'function' },
@@ -9889,7 +9991,7 @@ let currentModalAllOrders = [];
 // Đăng ký Service Worker để biến Web thành App
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('/sw.js?v=19').then((reg) => {
+        navigator.serviceWorker.register('/sw.js?v=20').then((reg) => {
           console.log('App KV2 đã sẵn sàng tải về!');
           try { reg.update(); } catch (e) {}
         }).catch(() => {});

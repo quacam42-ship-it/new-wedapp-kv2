@@ -390,6 +390,148 @@
         font-size: 9px;
         padding: 2px 5px;
       }
+
+      /* ===== DARK MODE & TỐI GIẢN ĐẦY ĐỦ CHO TRUNG TÂM LỊCH OFF RIDER (PC + MOBILE) ===== */
+      html.kv2-dark-mode .kv2-month-stat-card {
+        background: #111827 !important;
+        border-color: #334155 !important;
+        color: #f1f5f9 !important;
+      }
+      html.kv2-dark-mode .kv2-month-stat-card.is-curr {
+        background: rgba(220, 38, 38, 0.16) !important;
+        border-color: rgba(248, 113, 113, 0.5) !important;
+      }
+      html.kv2-dark-mode .kv2-hub-tabs {
+        background: #1e293b !important;
+        border: 1px solid #334155 !important;
+      }
+      html.kv2-minimal-ui.kv2-dark-mode .kv2-hub-tabs {
+        background: #18181b !important;
+        border-color: #27272a !important;
+      }
+      html.kv2-dark-mode .kv2-hub-tab-btn {
+        color: #cbd5e1 !important;
+      }
+      html.kv2-dark-mode .kv2-hub-tab-btn.active {
+        background: #2563eb !important;
+        color: #ffffff !important;
+        box-shadow: 0 2px 8px rgba(37, 99, 235, 0.35) !important;
+      }
+      html.kv2-minimal-ui.kv2-dark-mode .kv2-hub-tab-btn.active {
+        background: #27272a !important;
+        color: #ffffff !important;
+        border: 1px solid #52525b !important;
+        box-shadow: none !important;
+      }
+      /* 2 thẻ chọn OFF PHÉP & Đăng Ký OFF — CHỐNG NỀN TRẮNG CHỮ TRẮNG TÀNG HÌNH! */
+      html.kv2-dark-mode .kv2-hub-mode-card {
+        background: #111827 !important;
+        border-color: #334155 !important;
+        color: #f1f5f9 !important;
+      }
+      html.kv2-dark-mode .kv2-hub-mode-card.is-blue {
+        background: rgba(37, 99, 235, 0.22) !important;
+        border-color: #3b82f6 !important;
+        color: #f8fafc !important;
+      }
+      html.kv2-dark-mode .kv2-hub-mode-card.is-green {
+        background: rgba(22, 163, 74, 0.22) !important;
+        border-color: #22c55e !important;
+        color: #f8fafc !important;
+      }
+      html.kv2-dark-mode .kv2-hub-mode-card.is-red {
+        background: rgba(220, 38, 38, 0.22) !important;
+        border-color: #ef4444 !important;
+        color: #f8fafc !important;
+      }
+      html.kv2-dark-mode .kv2-hub-mode-card .text-muted,
+      html.kv2-dark-mode .kv2-hub-mode-card .text-secondary,
+      html.kv2-dark-mode .kv2-hub-mode-card .small {
+        color: #cbd5e1 !important;
+      }
+      html.kv2-dark-mode .kv2-hub-mode-card .text-success { color: #4ade80 !important; }
+      html.kv2-dark-mode .kv2-hub-mode-card .text-danger { color: #fca5a5 !important; }
+      html.kv2-dark-mode .kv2-hub-mode-card .text-primary { color: #60a5fa !important; }
+      /* Ô chọn ngày tuần hiện tại & chọn nhiều ngày */
+      html.kv2-dark-mode .kv2-curweek-pill {
+        background: #111827 !important;
+        border-color: #334155 !important;
+        color: #e2e8f0 !important;
+      }
+      html.kv2-dark-mode .kv2-curweek-pill.is-today {
+        background: rgba(37, 99, 235, 0.24) !important;
+        border-color: #3b82f6 !important;
+        color: #93c5fd !important;
+      }
+      html.kv2-dark-mode .kv2-curweek-pill.is-more-btn {
+        background: rgba(37, 99, 235, 0.16) !important;
+        border-color: #60a5fa !important;
+        color: #93c5fd !important;
+      }
+      html.kv2-dark-mode .kv2-curweek-pill.is-more-btn.is-open {
+        background: #2563eb !important;
+        border-color: #60a5fa !important;
+        color: #ffffff !important;
+      }
+      html.kv2-dark-mode .kv2-curweek-pill.is-beyond {
+        background: rgba(245, 158, 11, 0.18) !important;
+        border-color: #f59e0b !important;
+        color: #fcd34d !important;
+      }
+      html.kv2-dark-mode .kv2-curweek-pill.is-picked {
+        background: #dc2626 !important;
+        border-color: #fca5a5 !important;
+        color: #ffffff !important;
+        box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.4) !important;
+      }
+      html.kv2-dark-mode .kv2-curweek-pill.is-picked-phep {
+        background: #16a34a !important;
+        border-color: #86efac !important;
+        color: #ffffff !important;
+        box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.4) !important;
+      }
+      html.kv2-dark-mode .kv2-multi-day-chip {
+        background: rgba(220, 38, 38, 0.26) !important;
+        color: #fecaca !important;
+        border-color: rgba(248, 113, 113, 0.6) !important;
+      }
+      html.kv2-dark-mode .kv2-multi-day-chip.is-phep {
+        background: rgba(22, 163, 74, 0.26) !important;
+        color: #bbf7d0 !important;
+        border-color: rgba(74, 222, 128, 0.6) !important;
+      }
+      html.kv2-dark-mode .kv2-hub-off-pill {
+        background: #111827 !important;
+        border-color: #334155 !important;
+        color: #e2e8f0 !important;
+      }
+      html.kv2-dark-mode .kv2-hub-off-pill.active {
+        background: rgba(2, 132, 199, 0.28) !important;
+        border-color: #38bdf8 !important;
+        color: #e0f2fe !important;
+      }
+      html.kv2-dark-mode .kv2-hub-day-tile.is-free { background: rgba(22, 163, 74, 0.16) !important; border-color: rgba(74, 222, 128, 0.45) !important; color: #bbf7d0 !important; }
+      html.kv2-dark-mode .kv2-hub-day-tile.is-busy { background: rgba(245, 158, 11, 0.18) !important; border-color: rgba(251, 191, 36, 0.5) !important; color: #fde68a !important; }
+      html.kv2-dark-mode .kv2-hub-day-tile.is-mine { background: rgba(37, 99, 235, 0.22) !important; border-color: rgba(96, 165, 250, 0.55) !important; color: #bfdbfe !important; }
+      html.kv2-dark-mode .kv2-hub-day-tile.is-holiday { background: rgba(139, 92, 246, 0.2) !important; border-color: rgba(167, 139, 250, 0.5) !important; color: #ddd6fe !important; }
+      html.kv2-dark-mode .kv2-hub-day-tile.is-selected { background: #2563eb !important; border-color: #93c5fd !important; color: #ffffff !important; }
+      html.kv2-dark-mode .kv2-grp-day-tile { background: #111827 !important; border-color: #334155 !important; color: #e2e8f0 !important; }
+      html.kv2-dark-mode .kv2-grp-day-tile.is-hot { background: rgba(220, 38, 38, 0.22) !important; border-color: rgba(248, 113, 113, 0.55) !important; color: #fecaca !important; }
+      html.kv2-dark-mode .kv2-grp-sticky { background: #111827 !important; border-right-color: #334155 !important; color: #f1f5f9 !important; }
+      html.kv2-dark-mode .kv2-grp-tbl tbody tr.table-primary .kv2-grp-sticky { background: rgba(37, 99, 235, 0.28) !important; color: #ffffff !important; }
+      html.kv2-dark-mode .kv2-dup-alert-box { background: rgba(220, 38, 38, 0.18) !important; border-color: #f87171 !important; color: #fecaca !important; }
+      /* Bảng lịch tháng khi bấm "..." trong Dark Mode */
+      html.kv2-dark-mode .kv2-rcal-month-pill { background: #18181b !important; border-color: #475569 !important; color: #cbd5e1 !important; }
+      html.kv2-dark-mode .kv2-rcal-month-pill.active { background: #2563eb !important; border-color: #3b82f6 !important; color: #ffffff !important; }
+      html.kv2-dark-mode .kv2-rcal-card { background: #111827 !important; border-color: #334155 !important; }
+      html.kv2-dark-mode .kv2-rcal-table tbody td { border-bottom-color: #1e293b !important; color: #e2e8f0 !important; }
+      html.kv2-dark-mode .kv2-rcal-week-col { background: #111827 !important; border-right-color: #334155 !important; color: #f1f5f9 !important; }
+      html.kv2-dark-mode .kv2-rcal-table tbody tr.is-cur-week td,
+      html.kv2-dark-mode .kv2-rcal-table tbody tr.is-cur-week td.kv2-rcal-week-col { background: rgba(37, 99, 235, 0.2) !important; }
+      html.kv2-dark-mode .kv2-rcal-table tbody tr.is-next-week td,
+      html.kv2-dark-mode .kv2-rcal-table tbody tr.is-next-week td.kv2-rcal-week-col { background: rgba(22, 163, 74, 0.16) !important; }
+      html.kv2-dark-mode .kv2-rcal-day-btn { background: #1e293b !important; border-color: #475569 !important; color: #f1f5f9 !important; }
+      html.kv2-dark-mode .kv2-rcal-day-btn.is-special { background: rgba(234, 179, 8, 0.22) !important; border-color: #f59e0b !important; color: #fde68a !important; }
     `;
     document.head.appendChild(style);
   }

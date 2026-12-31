@@ -265,6 +265,67 @@ function khoiTaoGiaoDienPerformanceDOM() {
       .scr-pill-good { background: #dcfce7; color: #15803d; font-weight: 700; padding: 2px 8px; border-radius: 999px; font-size: 0.73rem; }
       .scr-pill-warn { background: #fef3c7; color: #b45309; font-weight: 700; padding: 2px 8px; border-radius: 999px; font-size: 0.73rem; }
       .scr-pill-bad  { background: #fee2e2; color: #dc2626; font-weight: 700; padding: 2px 8px; border-radius: 999px; font-size: 0.73rem; }
+
+      /* ===== DARK MODE & TỐI GIẢN CHO PERFORMANCE LIVE, HIỆU SUẤT & CẢNH BÁO QUÉT (PC + MOBILE) ===== */
+      html.kv2-dark-mode .perf-alert-card {
+        background: #111827 !important;
+        border-color: #334155 !important;
+        color: #e2e8f0 !important;
+      }
+      html.kv2-minimal-ui.kv2-dark-mode .perf-alert-card {
+        background: #111113 !important;
+        border-color: #27272a !important;
+      }
+      html.kv2-dark-mode .perf-kpi-warn-amber {
+        background: linear-gradient(180deg, rgba(245, 158, 11, 0.16) 0%, #111827 100%) !important;
+        border-color: rgba(245, 158, 11, 0.5) !important;
+        color: #fde68a !important;
+      }
+      html.kv2-dark-mode .perf-kpi-warn-red {
+        background: linear-gradient(180deg, rgba(220, 38, 38, 0.18) 0%, #111827 100%) !important;
+        border-color: rgba(248, 113, 113, 0.5) !important;
+        color: #fecaca !important;
+      }
+      html.kv2-dark-mode .perf-kpi-warn-ok {
+        background: linear-gradient(180deg, rgba(22, 163, 74, 0.16) 0%, #111827 100%) !important;
+        border-color: rgba(74, 222, 128, 0.45) !important;
+        color: #bbf7d0 !important;
+      }
+      html.kv2-dark-mode .perf-summary-row td {
+        background-color: rgba(245, 158, 11, 0.18) !important;
+        color: #fde68a !important;
+        border-bottom-color: rgba(245, 158, 11, 0.5) !important;
+      }
+      html.kv2-dark-mode .perf-rider-row:hover td {
+        background-color: #1e293b !important;
+        color: #ffffff !important;
+      }
+      html.kv2-minimal-ui.kv2-dark-mode .perf-rider-row:hover td {
+        background-color: var(--kv2-min-hover-row, #222634) !important;
+        color: #fafafa !important;
+      }
+      html.kv2-dark-mode .hist-pill-wrap {
+        background: #1e293b !important;
+        border: 1px solid #334155;
+      }
+      html.kv2-dark-mode .hist-sub-btn { color: #cbd5e1 !important; }
+      html.kv2-dark-mode .hist-sub-btn:hover { color: #ffffff !important; }
+      html.kv2-dark-mode .hist-sub-btn.active {
+        background: #2563eb !important;
+        color: #ffffff !important;
+      }
+      html.kv2-dark-mode .hist-empty-box {
+        background: #111827 !important;
+        border-color: #334155 !important;
+        color: #cbd5e1 !important;
+      }
+      html.kv2-dark-mode .hist-empty-icon {
+        background: rgba(79, 70, 229, 0.22) !important;
+        color: #a5b4fc !important;
+      }
+      html.kv2-dark-mode .scr-pill-good { background: rgba(22, 163, 74, 0.24) !important; color: #86efac !important; }
+      html.kv2-dark-mode .scr-pill-warn { background: rgba(245, 158, 11, 0.24) !important; color: #fcd34d !important; }
+      html.kv2-dark-mode .scr-pill-bad  { background: rgba(220, 38, 38, 0.24) !important; color: #fca5a5 !important; }
     </style>
 
     <!-- THANH CHỌN TAB SIÊU GỌN CHỈ HIỆN TRÊN MOBILE (PC/LAPTOP ĐÃ CÓ SIDEBAR TRÁI RIÊNG TỪNG TAB — KHÔNG LẶP LẠI) -->
@@ -287,7 +348,7 @@ function khoiTaoGiaoDienPerformanceDOM() {
             </optgroup>
           </select>
         </div>
-        <button type="button" class="btn btn-sm btn-outline-warning text-dark fw-bold py-1 px-2 flex-shrink-0" style="background:#fffbeb; border-color:#fde68a; font-size:11.5px;" onclick="moModalPhanPhuongPick()" title="Quản lý Phường Lấy Hàng (BK)">
+        <button type="button" class="btn btn-sm btn-warning text-dark fw-bold py-1 px-2 flex-shrink-0" style="font-size:11.5px;" onclick="moModalPhanPhuongPick()" title="Quản lý Phường Lấy Hàng (BK)">
           <i class="bi bi-box-seam-fill text-warning me-1"></i>Phường BK
         </button>
       </div>
@@ -305,7 +366,7 @@ function khoiTaoGiaoDienPerformanceDOM() {
           <span class="small text-muted d-none d-xl-inline" id="perfRateInlineSummary">Hoàn thành: <b>0.0%</b></span>
         </div>
         <div class="d-flex align-items-center gap-2 flex-wrap">
-          <button type="button" class="btn btn-sm btn-outline-warning text-dark fw-semibold py-1 px-2 d-none d-md-inline-flex align-items-center gap-1" style="background:#fffbeb; border-color:#fde68a; font-size:11.5px;" onclick="moModalPhanPhuongPick()" title="Mở bảng phân Phường Lấy Hàng (BK)">
+          <button type="button" class="btn btn-sm btn-warning text-dark fw-semibold py-1 px-2 d-none d-md-inline-flex align-items-center gap-1" style="font-size:11.5px;" onclick="moModalPhanPhuongPick()" title="Mở bảng phân Phường Lấy Hàng (BK)">
             <i class="bi bi-box-seam-fill text-warning"></i>
             <span>Phường BK:</span>
             <span id="lblCountChuaCoPick" class="fw-bold">Đang đếm...</span>
@@ -316,7 +377,7 @@ function khoiTaoGiaoDienPerformanceDOM() {
           <button type="button" class="btn btn-sm btn-primary fw-semibold py-1 px-3 shadow-sm" id="btnRefreshPerf" onclick="window.loadPerformanceData(true)">
             <i class="bi bi-arrow-repeat me-1"></i> Cập nhật ngay
           </button>
-          <button type="button" class="kv2-help-btn" style="background:#e2e8f0; color:#0f172a; border-color:#cbd5e1;" onclick="window.kiemTraHuongDanMucFte && window.kiemTraHuongDanMucFte('performance', true)" title="Xem hướng dẫn Performance Live">?</button>
+          <button type="button" class="kv2-help-btn is-light" onclick="window.kiemTraHuongDanMucFte && window.kiemTraHuongDanMucFte('performance', true)" title="Xem hướng dẫn Performance Live">?</button>
         </div>
       </div>
 
@@ -490,7 +551,7 @@ function khoiTaoGiaoDienPerformanceDOM() {
             <button type="button" class="btn btn-sm btn-primary fw-bold py-1 px-2" id="btnRefreshPerfDed" onclick="window.loadPerformanceData(true)" title="Cập nhật dữ liệu Live mới nhất">
               <i class="bi bi-arrow-repeat me-1"></i>Cập nhật
             </button>
-            <button type="button" class="kv2-help-btn" style="background:#e2e8f0; color:#0f172a; border-color:#cbd5e1;" onclick="window.moHuongDanTabCanhBaoPerfHienTai()" title="Xem hướng dẫn chi tiết mục này">?</button>
+            <button type="button" class="kv2-help-btn is-light" onclick="window.moHuongDanTabCanhBaoPerfHienTai()" title="Xem hướng dẫn chi tiết mục này">?</button>
           </div>
         </div>
         <div id="perfAlertPanelBody" class="p-2 p-md-3 bg-light">

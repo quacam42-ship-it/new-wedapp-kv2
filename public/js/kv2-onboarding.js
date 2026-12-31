@@ -468,6 +468,16 @@
         background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px;
         padding: 7px 9px; font-size: 11.8px; line-height: 1.42;
       }
+      html.kv2-dark-mode #kv2SpotCard,
+      html.kv2-dark-mode #kv2SpotInspectBar {
+        background: #111827 !important;
+        color: #f1f5f9 !important;
+      }
+      html.kv2-dark-mode .kv2-ins-item {
+        background: #1e293b !important;
+        border-color: #334155 !important;
+        color: #e2e8f0 !important;
+      }
     `;
     document.head.appendChild(style);
 

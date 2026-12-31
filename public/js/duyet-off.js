@@ -1559,6 +1559,91 @@ function damBaoModalPreviewOffTuanSau() {
           max-height: none !important;
         }
       }
+
+      /* ===== DARK MODE & TỐI GIẢN CHO PREVIEW TUẦN (PC & MOBILE) ===== */
+      html.kv2-dark-mode .preview-group-scroll-wrap thead tr.preview-summary-row td {
+        background-color: #1e293b !important;
+        color: #f8fafc !important;
+        border-bottom-color: #475569 !important;
+      }
+      html.kv2-dark-mode .pv-compact-table tbody tr.pv-row-reviewing > td {
+        background-color: rgba(37, 99, 235, 0.28) !important;
+        color: #ffffff !important;
+      }
+      html.kv2-dark-mode .pv-kpi-chip {
+        background: #18181b !important;
+        border-color: #334155 !important;
+        color: #e2e8f0 !important;
+      }
+      html.kv2-dark-mode .pv-kpi-chip:hover {
+        background: #1e293b !important;
+        border-color: #60a5fa !important;
+        color: #ffffff !important;
+      }
+      html.kv2-dark-mode .pv-kpi-chip.is-active {
+        background: #2563eb !important;
+        border-color: #3b82f6 !important;
+        color: #ffffff !important;
+      }
+      html.kv2-dark-mode .pv-kpi-chip.is-active .badge {
+        background: rgba(255, 255, 255, 0.22) !important;
+        color: #ffffff !important;
+      }
+      html.kv2-dark-mode .pv-m-group-card {
+        background: #111827 !important;
+        border-color: #334155 !important;
+      }
+      html.kv2-dark-mode .pv-m-week-sum {
+        background: #0f172a !important;
+        border-bottom-color: #334155 !important;
+      }
+      html.kv2-dark-mode .pv-m-sum-cell {
+        background: #18181b !important;
+        border-color: #334155 !important;
+        color: #e2e8f0 !important;
+      }
+      html.kv2-dark-mode .pv-m-sum-cell.has-off { background: rgba(220, 38, 38, 0.2) !important; border-color: rgba(248, 113, 113, 0.5) !important; }
+      html.kv2-dark-mode .pv-m-sum-cell.has-pend { background: rgba(245, 158, 11, 0.2) !important; border-color: #f59e0b !important; }
+      html.kv2-dark-mode .pv-m-sum-cell.is-selected { background: rgba(37, 99, 235, 0.26) !important; outline-color: #60a5fa !important; }
+      html.kv2-dark-mode .pv-m-sum-cnt.zero { background: #1e293b !important; color: #94a3b8 !important; }
+      html.kv2-dark-mode .pv-m-rider-card {
+        background: #111827 !important;
+        border-bottom-color: #1e293b !important;
+      }
+      html.kv2-dark-mode .pv-m-rider-card.is-pending {
+        background: rgba(245, 158, 11, 0.12) !important;
+        border-left-color: #f59e0b !important;
+      }
+      html.kv2-dark-mode .pv-m-rider-card.is-need-info,
+      html.kv2-dark-mode .pv-m-rider-card.pv-card-reviewing {
+        background: rgba(37, 99, 235, 0.18) !important;
+        border-color: #3b82f6 !important;
+      }
+      html.kv2-dark-mode .pv-m-rider-name { color: #f8fafc !important; }
+      html.kv2-dark-mode .pv-m-rider-meta { color: #94a3b8 !important; }
+      html.kv2-dark-mode .pv-m-day-pill {
+        background: #1e293b !important;
+        border-color: #334155 !important;
+        color: #cbd5e1 !important;
+      }
+      html.kv2-dark-mode .pv-m-day-pill.st-off { background: rgba(220, 38, 38, 0.24) !important; border-color: rgba(248, 113, 113, 0.55) !important; color: #fecaca !important; }
+      html.kv2-dark-mode .pv-m-day-pill.st-full { background: rgba(22, 163, 74, 0.22) !important; border-color: rgba(74, 222, 128, 0.5) !important; color: #bbf7d0 !important; }
+      html.kv2-dark-mode .pv-m-day-pill.st-pend { background: rgba(245, 158, 11, 0.24) !important; border-color: #f87171 !important; color: #fde68a !important; }
+      html.kv2-dark-mode .pv-m-day-pill.st-info { background: rgba(37, 99, 235, 0.26) !important; border-color: #60a5fa !important; color: #bfdbfe !important; }
+      html.kv2-dark-mode .pv-m-req-box {
+        background: #0f172a !important;
+        border-color: rgba(245, 158, 11, 0.45) !important;
+        color: #e2e8f0 !important;
+      }
+      html.kv2-dark-mode .pv-m-quiet-toggle {
+        background: #1e293b !important;
+        color: #cbd5e1 !important;
+        border-top-color: #334155 !important;
+      }
+      html.kv2-dark-mode .pv-m-quiet-row {
+        border-top-color: #1e293b !important;
+        color: #e2e8f0 !important;
+      }
     `;
     document.head.appendChild(st);
   }
