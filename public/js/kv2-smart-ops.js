@@ -3326,7 +3326,7 @@
             <div class="modal-header py-2 px-3 bg-dark text-white d-flex justify-content-between align-items-center">
               <div>
                 <h6 class="modal-title fw-bold mb-0"><i class="bi bi-file-earmark-text-fill text-info me-2"></i>NẠP ĐỊA CHỈ GIAO HÀNG TỪ AWB MÁY KHO CHO RIDER COI</h6>
-                <div class="small opacity-75" style="font-size:11px;">Tự động ẩn 100% SĐT khách hàng • Lưu bền vững 72h trên Sheet AWB_ADDRESS_CACHE • Rider xem ngay lập tức (&lt;5ms)</div>
+                <div class="small opacity-75" style="font-size:11px;">Tự ẩn 100% SĐT khách • Nạp FULL không giới hạn 500 đơn • Tự xóa địa chỉ ngày cũ &amp; đơn đã chuyển trạng thái</div>
               </div>
               <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
             </div>
@@ -3343,7 +3343,7 @@
                   </div>
                   <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
                     <button type="button" class="btn btn-sm btn-success fw-bold px-3 shadow-sm" id="btnAwbRunAutoNow" onclick="window.raLenhChayAutoAwbNgay()">
-                      <i class="bi bi-rocket-takeoff-fill me-1"></i>Ra lệnh máy kho tự mở AWB &amp; nạp ngay
+                      <i class="bi bi-rocket-takeoff-fill me-1"></i>Ra lệnh máy kho tự mở AWB &amp; nạp FULL ngay
                     </button>
                     <button type="button" class="btn btn-sm btn-primary fw-bold px-3" onclick="window.tuCopyVaMoTrangAwbNgay()" title="Tự copy sẵn lô 50 mã chưa có địa chỉ và mở thẳng trang AWB Print ngay trên máy này">
                       <i class="bi bi-box-arrow-up-right me-1"></i>Tự nạp sẵn 50 mã &amp; Mở AWB tại đây
@@ -3382,6 +3382,7 @@
                         <input class="form-check-input" type="checkbox" id="chkAwbHvOnly" onchange="window.taiThongKeAwbDiaChi()">
                         <label class="form-check-label fw-semibold" for="chkAwbHvOnly">Chỉ đơn HV</label>
                       </div>
+                      <button type="button" class="btn btn-sm btn-outline-danger fw-semibold" id="btnPruneAwbNow" onclick="window.donKhoAwbDiaChiNgay()" title="Xóa ngay địa chỉ ngày cũ và những đơn đã chuyển trạng thái / đã gán Rider"><i class="bi bi-trash3 me-1"></i>Dọn đơn cũ / đổi TT</button>
                       <button type="button" class="btn btn-sm btn-outline-secondary" onclick="window.taiThongKeAwbDiaChi(true)" title="Làm mới thống kê"><i class="bi bi-arrow-clockwise"></i></button>
                     </div>
                   </div>
@@ -3639,7 +3640,7 @@
             const en = Math.min(miss.length, st + step);
             btns.push(`<button type="button" class="btn btn-sm ${b === 0 ? 'btn-primary fw-bold' : 'btn-outline-primary'}" onclick="window.copyLoMaDonAwb(${st}, ${step})"><i class="bi bi-clipboard me-1"></i>Copy lô ${b + 1} (${st + 1}–${en})</button>`);
           }
-          batchBox.innerHTML = btns.join('') + `<span class="small text-muted ms-auto">Kho AWB đang lưu: <b>${d.awbCacheCount || 0}</b> đơn</span>`;
+          batchBox.innerHTML = btns.join('') + `<span class="small text-muted ms-auto">Kho AWB hôm nay: <b>${d.awbCacheCount || 0}</b> đơn${d.prunedCount ? ` <span class="text-success fw-semibold">(vừa tự dọn ${d.prunedCount} đơn cũ/đổi TT)</span>` : ''}</span>`;
         }
       }
 
@@ -3780,7 +3781,9 @@
       const res = await fetch(`${api()}/order-address/awb-auto/status${forceRefreshCache ? '?refresh=1' : ''}`, { credentials: 'same-origin', cache: 'no-cache' });
       const d = await res.json();
       if (!res.ok || !d.success) return;
+      const prevImp = Number(_awbAutoStatusData?.workerStatus?.lastImportedCount || 0);
       _awbAutoStatusData = d;
+      const newImp = Number(d.workerStatus?.lastImportedCount || 0);
       const badge = document.getElementById('badgeAwbWorkerOnline');
       if (badge) {
         if (d.workerOnline) {
@@ -3821,13 +3824,37 @@
 
       const modalOpen = document.getElementById('modalNapDiaChiAwb')?.classList.contains('show');
       const shouldPoll = modalOpen && (d.pendingCommand || d.workerStatus?.state === 'RUNNING' || d.workerStatus?.state === 'WAITING_LOGIN');
+      if (modalOpen && newImp > prevImp) {
+        window.taiThongKeAwbDiaChi(true);
+      }
       if (_awbAutoStatusPollTimer) { clearTimeout(_awbAutoStatusPollTimer); _awbAutoStatusPollTimer = null; }
       if (shouldPoll) {
-        _awbAutoStatusPollTimer = setTimeout(() => window.taiTrangThaiAutoAwb(true), 4000);
+        _awbAutoStatusPollTimer = setTimeout(() => window.taiTrangThaiAutoAwb(true), 6000);
       } else if (modalOpen && forceRefreshCache && d.workerStatus?.state === 'DONE') {
         window.taiThongKeAwbDiaChi(true);
       }
     } catch (e) {}
+  };
+
+  window.donKhoAwbDiaChiNgay = async function () {
+    const btn = document.getElementById('btnPruneAwbNow');
+    const orig = btn ? btn.innerHTML : '';
+    if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Đang dọn...'; }
+    try {
+      const res = await fetch(`${api()}/order-address/prune-awb`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin'
+      });
+      const d = await res.json();
+      if (!res.ok || !d.success) throw new Error(d.message || 'Lỗi dọn kho AWB');
+      toast(d.message, 'success', 4500);
+      window.taiThongKeAwbDiaChi(true);
+    } catch (e) {
+      toast('❌ ' + e.message, 'danger');
+    } finally {
+      if (btn) { btn.disabled = false; btn.innerHTML = orig; }
+    }
   };
 
   window.raLenhChayAutoAwbNgay = async function () {

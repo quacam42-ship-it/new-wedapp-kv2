@@ -1202,10 +1202,10 @@
     },
     duyetOff: {
       title: '✅ HƯỚNG DẪN: DUYỆT ĐƠN XIN OFF & BỘ CÔNG CỤ CUỐI TUẦN',
-      summary: 'Xử lý nhanh đơn OFF tuần, OFF đột xuất, OFF Phép, Hủy OFF — tích hợp luôn 3 công cụ cuối tuần (Preview Tuần Sau, Log FULL & Chưa điền, Tổng Quan OFF Nhóm) ngay trên thanh đầu cửa sổ!',
+      summary: 'Xử lý nhanh đơn OFF tuần, OFF đột xuất, OFF Phép, Hủy OFF — tích hợp luôn bộ 3 công cụ cuối tuần (Preview Tuần, Log FULL & Chưa điền, Tổng Quan OFF Nhóm) ngay trên thanh đầu cửa sổ (và tab nhỏ Preview Tuần ở Sidebar)!',
       steps: [
         '<b>Ưu tiên lọc theo nhóm nóng:</b> Dùng các nút lọc nhanh (<b>Trùng slot</b>, <b>Đột xuất</b>, <b>OFF Phép</b>, <b>Hủy OFF</b>) để duyệt chính xác.',
-        '<b>Bộ 3 công cụ cuối tuần ngay trên thanh đầu:</b> Bấm thẳng <b>Preview Tuần Sau</b>, <b>Log FULL &amp; Chưa điền</b> hoặc <b>OFF Nhóm</b> ngay góc trên phải mà không cần đóng cửa sổ duyệt đơn!',
+        '<b>Bộ 3 công cụ cuối tuần ngay trên thanh đầu:</b> Bấm thẳng <b>Preview Tuần</b> (hoặc tab nhỏ <b>Preview Tuần</b> dưới Lịch OFF &amp; Backup), <b>Log FULL &amp; Chưa điền</b> hoặc <b>OFF Nhóm</b> ngay góc trên phải mà không cần đóng cửa sổ duyệt đơn!',
         '<b>Auto gửi Group Zalo Duyệt Phép:</b> Khi bấm <b>Duyệt</b> một đơn <b>[OFF PHÉP]</b>, hệ thống tự bật bảng tin nhắn chuẩn sẵn → bấm 1 chạm <b>Copy &amp; Mở Group Zalo Duyệt Phép</b>!'
       ],
       tip: 'Khi Rider xin Hủy OFF, bấm <b>Review</b> hệ thống sẽ nhấp nháy đúng ô OFF cũ và tô sáng dòng Rider để kiểm tra trong 2 giây.'

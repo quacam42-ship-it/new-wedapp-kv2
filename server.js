@@ -3778,8 +3778,9 @@ app.get('/api/hang-hoa-data', requireAuth, async (req, res) => {
     const nowMs = Date.now();
     const force = req.query.force === '1';
     const ageMs = nowMs - lastHangHoaComputeTime;
-    if (!force && lastValidHangHoaPack && ageMs < 300000) {
-      if (ageMs >= 60000 && !hangHoaComputeInFlight) {
+    // Giữ SWR tối đa 90s (tự làm mới nền sau 30s) để KHÔNG bao giờ kẹt số cũ 5 phút khi DATA INBOUND vừa đổ đơn mới!
+    if (!force && lastValidHangHoaPack && ageMs < 90000) {
+      if (ageMs >= 30000 && !hangHoaComputeInFlight) {
         triggerHangHoaComputeBackground();
       }
       return await sendHangHoaForRequest(req, res, lastValidHangHoaPack);
@@ -4035,9 +4036,10 @@ function runHangHoaComputeJob() {
       lastValidHangHoaPack = pack;
       lastHangHoaComputeTime = Date.now();
     } else if (lastValidHangHoaResponse && banGiaoHv.length > 0) {
+      // Sheet DATA INBOUND đang tạm trống/đang nạp giữa chừng -> giữ tạm số cũ nhưng KHÔNG gia hạn TTL để lượt gọi sau đọc lại ngay!
       lastValidHangHoaResponse.banGiaoHv = banGiaoHv;
-      lastValidHangHoaPack = buildJsonPack(lastValidHangHoaResponse);
-      lastHangHoaComputeTime = Date.now();
+      lastValidHangHoaPack = buildJsonPack({ ...lastValidHangHoaResponse, restoredFromCache: true });
+      lastHangHoaComputeTime = Date.now() - 75000;
     }
 
     return pack;
@@ -21524,64 +21526,132 @@ function parseAwbRawTextServer(rawText) {
 }
 
 const AWB_BRIDGE_TAB_READY = {};
+const AWB_BRIDGE_SHEET_META = {};
 const AWB_CTRL_TAB = 'AWB_AUTO_CTRL';
 const AWB_CTRL_HEADERS = ['Key', 'Value', 'UpdatedBy', 'UpdatedAt'];
+const AWB_CACHE_MAX_ROWS = 15000;
+const AWB_CACHE_READ_RANGE = `'${AWB_ADDRESS_CACHE_TAB}'!A2:H20000`;
 
-async function damBaoTabAwbBridge(tabName, headers) {
-  if (AWB_BRIDGE_TAB_READY[tabName]) return;
+function layNgayVnTuChuoiAwb(str) {
+  const m = String(str || '').match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+  if (!m) return '';
+  return `${String(m[1]).padStart(2, '0')}/${String(m[2]).padStart(2, '0')}/${m[3]}`;
+}
+
+function laDiaChiAwbCuaHomNay(updatedAtStr, todayVnStr) {
+  const d = layNgayVnTuChuoiAwb(updatedAtStr);
+  return Boolean(d && todayVnStr && d === todayVnStr);
+}
+
+async function damBaoTabAwbBridge(tabName, headers, minRows = 0) {
+  const cachedMeta = AWB_BRIDGE_SHEET_META[tabName];
+  const exactCols = headers.length;
+  const needExpandRows = minRows > 0 && (!cachedMeta || cachedMeta.rowCount < minRows);
+  const needShrinkCols = !cachedMeta || cachedMeta.columnCount > exactCols;
+  if (AWB_BRIDGE_TAB_READY[tabName] && !needExpandRows && !needShrinkCols) return;
   const meta = await sheets.spreadsheets.get({
     spreadsheetId: SPREADSHEET_DOI_DES_ID,
-    fields: 'sheets.properties(title,sheetId)'
+    fields: 'sheets.properties(title,sheetId,gridProperties)'
   });
-  const exists = (meta.data.sheets || []).some(s => s.properties?.title === tabName);
-  if (!exists) {
-    await sheets.spreadsheets.batchUpdate({
+  const found = (meta.data.sheets || []).find(s => s.properties?.title === tabName);
+  const defaultRows = tabName === AWB_ADDRESS_CACHE_TAB ? Math.max(minRows || 1000, 1000) : 50;
+  if (!found) {
+    const addRes = await sheets.spreadsheets.batchUpdate({
       spreadsheetId: SPREADSHEET_DOI_DES_ID,
       requestBody: {
         requests: [{
           addSheet: {
-            properties: { title: tabName, gridProperties: { rowCount: 2200, columnCount: Math.max(headers.length + 2, 10) } }
+            properties: { title: tabName, gridProperties: { rowCount: defaultRows, columnCount: exactCols } }
           }
         }]
       }
     });
+    const newId = addRes.data?.replies?.[0]?.addSheet?.properties?.sheetId;
+    AWB_BRIDGE_SHEET_META[tabName] = { sheetId: newId, rowCount: defaultRows, columnCount: exactCols };
+  } else {
+    const curRows = Number(found.properties?.gridProperties?.rowCount || 1000);
+    const curCols = Number(found.properties?.gridProperties?.columnCount || exactCols);
+    const sheetId = found.properties?.sheetId;
+    let nextRows = curRows;
+    let nextCols = curCols;
+    // Thu gọn cột thừa trước (30 -> 8 cột cho AWB_ADDRESS_CACHE, 30 -> 4 cột & 50 dòng cho AWB_AUTO_CTRL) để tiết kiệm tối đa số ô toàn workbook!
+    const targetCols = curCols > exactCols ? exactCols : curCols;
+    const targetRows = tabName === AWB_CTRL_TAB
+      ? Math.min(curRows, 50)
+      : (minRows > curRows ? Math.min(AWB_CACHE_MAX_ROWS + 200, Math.max(minRows + 200, curRows)) : curRows);
+    if ((targetCols !== curCols || targetRows !== curRows) && typeof sheetId === 'number') {
+      try {
+        // Phải tách 2 bước: THU GỌN CỘT TRƯỚC (30 -> 8) rồi mới MỞ RỘNG DÒNG SAU để Google Sheets không bị cộng tạm ô vượt trần 20M!
+        const gridReqs = [];
+        if (targetCols < curCols) {
+          gridReqs.push({
+            updateSheetProperties: {
+              properties: { sheetId, gridProperties: { columnCount: targetCols } },
+              fields: 'gridProperties.columnCount'
+            }
+          });
+        }
+        if (targetRows !== curRows) {
+          gridReqs.push({
+            updateSheetProperties: {
+              properties: { sheetId, gridProperties: { rowCount: targetRows } },
+              fields: 'gridProperties.rowCount'
+            }
+          });
+        }
+        if (gridReqs.length > 0) {
+          await sheets.spreadsheets.batchUpdate({
+            spreadsheetId: SPREADSHEET_DOI_DES_ID,
+            requestBody: { requests: gridReqs }
+          });
+        }
+        nextRows = targetRows;
+        nextCols = targetCols;
+      } catch (gridErr) {
+        console.warn(`[${tabName}] Grid resize warning (non-fatal):`, gridErr.message);
+      }
+    }
+    AWB_BRIDGE_SHEET_META[tabName] = { sheetId, rowCount: nextRows, columnCount: nextCols };
   }
-  const lastCol = String.fromCharCode(64 + headers.length);
-  const hdrRes = await sheets.spreadsheets.values.get({
-    spreadsheetId: SPREADSHEET_DOI_DES_ID,
-    range: `'${tabName}'!A1:${lastCol}1`
-  });
-  const r1 = (hdrRes.data.values && hdrRes.data.values[0]) || [];
-  if (!r1[0] || r1.length < headers.length) {
-    await sheets.spreadsheets.values.update({
+  if (!AWB_BRIDGE_TAB_READY[tabName]) {
+    const lastCol = String.fromCharCode(64 + headers.length);
+    const hdrRes = await sheets.spreadsheets.values.get({
       spreadsheetId: SPREADSHEET_DOI_DES_ID,
-      range: `'${tabName}'!A1:${lastCol}1`,
-      valueInputOption: 'RAW',
-      requestBody: { values: [headers] }
+      range: `'${tabName}'!A1:${lastCol}1`
     });
+    const r1 = (hdrRes.data.values && hdrRes.data.values[0]) || [];
+    if (!r1[0] || r1.length < headers.length) {
+      await sheets.spreadsheets.values.update({
+        spreadsheetId: SPREADSHEET_DOI_DES_ID,
+        range: `'${tabName}'!A1:${lastCol}1`,
+        valueInputOption: 'RAW',
+        requestBody: { values: [headers] }
+      });
+    }
+    AWB_BRIDGE_TAB_READY[tabName] = true;
   }
-  AWB_BRIDGE_TAB_READY[tabName] = true;
 }
 
 // Đọc TRỰC TIẾP danh sách đơn CHƯA ĐƯỢC GÁN từ tab 'DATA AUTO' (chính file Sheet cầu nối với DASHBOARD KV2)
-let cachedDataAutoUnassigned = null;
+let cachedDataAutoSnapshot = null;
 let lastDataAutoUnassignedTs = 0;
 
-async function fetchUnassignedOrdersFromDataAuto(force = false) {
-  if (!force && Array.isArray(cachedDataAutoUnassigned) && (Date.now() - lastDataAutoUnassignedTs < 20000)) {
-    return cachedDataAutoUnassigned;
+async function fetchDataAutoSnapshot(force = false) {
+  if (!force && cachedDataAutoSnapshot && (Date.now() - lastDataAutoUnassignedTs < 20000)) {
+    return cachedDataAutoSnapshot;
   }
   try {
     const [res, zoneMap] = await Promise.all([
       sheets.spreadsheets.values.get({
         spreadsheetId: SPREADSHEET_DOI_DES_ID,
-        range: "'DATA AUTO'!A2:M18000"
+        range: "'DATA AUTO'!A2:M25000"
       }),
       fetchZoneIdLookupMapCached(false).catch(() => new Map())
     ]);
     const rows = res.data.values || [];
     const emptySet = new Set(['', '0', '-', '—', 'none', 'null', 'n/a', '#n/a']);
     const list = [];
+    const unassignedSet = new Set();
     const seen = new Set();
     rows.forEach(r => {
       const sid = String(r[0] || '').trim().toUpperCase();
@@ -21592,6 +21662,7 @@ async function fetchUnassignedOrdersFromDataAuto(force = false) {
       if (!emptySet.has(did) || !emptySet.has(dname)) return;
       if (status && !status.includes('received') && !status.includes('chờ')) return;
       seen.add(sid);
+      unassignedSet.add(sid);
       const zoneId = String(r[1] || '').trim().toUpperCase();
       const zHit = zoneId ? zoneMap.get(zoneId) : null;
       list.push({
@@ -21604,37 +21675,85 @@ async function fetchUnassignedOrdersFromDataAuto(force = false) {
         isHv: String(r[12] || '').trim()
       });
     });
-    cachedDataAutoUnassigned = list;
+    cachedDataAutoSnapshot = { totalRows: rows.length, list, unassignedSet };
     lastDataAutoUnassignedTs = Date.now();
-    return list;
+    return cachedDataAutoSnapshot;
   } catch (e) {
     console.warn('[DATA AUTO unassigned] warning:', e.message);
-    return Array.isArray(lastValidHangHoaResponse?.cachedInboundOrders) ? lastValidHangHoaResponse.cachedInboundOrders : [];
+    const fb = Array.isArray(lastValidHangHoaResponse?.cachedInboundOrders) ? lastValidHangHoaResponse.cachedInboundOrders : [];
+    return { totalRows: 0, list: fb, unassignedSet: new Set(fb.map(o => String(o.shipmentId || '').trim().toUpperCase()).filter(Boolean)) };
   }
 }
 
+async function fetchUnassignedOrdersFromDataAuto(force = false) {
+  const snap = await fetchDataAutoSnapshot(force);
+  return snap.list || [];
+}
+
+let lastAwbPruneSheetMs = 0;
+
+async function pruneStaleAwbAddresses(snap = null, forceSheetWrite = false) {
+  const todayVn = getNowVNParts().ngayVN;
+  const activeSnap = snap || await fetchDataAutoSnapshot(false);
+  const canCheckStatus = Boolean(activeSnap && activeSnap.totalRows >= 10 && activeSnap.unassignedSet);
+  const activeSet = canCheckStatus ? activeSnap.unassignedSet : null;
+
+  let removedOldDay = 0;
+  let removedChangedStatus = 0;
+  for (const [oid, entry] of Array.from(awbAddressRamMap.entries())) {
+    const isToday = laDiaChiAwbCuaHomNay(entry.updatedAt, todayVn);
+    const isStillPending = !activeSet || activeSet.has(oid);
+    if (!isToday) {
+      awbAddressRamMap.delete(oid);
+      orderAddressCache.delete(oid);
+      removedOldDay++;
+    } else if (!isStillPending) {
+      awbAddressRamMap.delete(oid);
+      orderAddressCache.delete(oid);
+      removedChangedStatus++;
+    }
+  }
+  const totalRemoved = removedOldDay + removedChangedStatus;
+
+  // Đồng bộ xóa sạch các dòng cũ / đã đổi trạng thái trên Sheet AWB_ADDRESS_CACHE (chống ghi dồn quá 90s/lần trừ khi bấm tay)
+  const shouldSyncSheet = totalRemoved > 0 && (forceSheetWrite || (Date.now() - lastAwbPruneSheetMs > 90000));
+  if (shouldSyncSheet) {
+    try {
+      lastAwbPruneSheetMs = Date.now();
+      await persistAwbAddressesToSheet([], activeSnap);
+    } catch (e) {
+      console.warn('[AWB_ADDRESS_CACHE] Auto-prune sheet warning:', e.message);
+    }
+  }
+  return { totalRemoved, removedOldDay, removedChangedStatus, remaining: awbAddressRamMap.size };
+}
+
 async function hydrateAwbAddressCacheFromSheet(force = false) {
-  if (!force && awbAddressHydratedTs > 0 && (Date.now() - awbAddressHydratedTs < 5 * 60 * 1000)) {
+  if (!force && awbAddressHydratedTs > 0 && (Date.now() - awbAddressHydratedTs < 90 * 1000)) {
     return awbAddressRamMap;
   }
   if (awbAddressHydratePromise) return awbAddressHydratePromise;
   awbAddressHydratePromise = (async () => {
     try {
-      await damBaoTabAwbBridge(AWB_ADDRESS_CACHE_TAB, AWB_ADDRESS_CACHE_HEADERS);
+      await damBaoTabAwbBridge(AWB_ADDRESS_CACHE_TAB, AWB_ADDRESS_CACHE_HEADERS, 0);
       const res = await sheets.spreadsheets.values.get({
         spreadsheetId: SPREADSHEET_DOI_DES_ID,
-        range: `'${AWB_ADDRESS_CACHE_TAB}'!A2:H3000`
+        range: AWB_CACHE_READ_RANGE
       });
       const rows = res.data.values || [];
       const now = Date.now();
+      const todayVn = getNowVNParts().ngayVN;
+      const freshIds = new Set();
       rows.forEach(r => {
         const oid = String(r[0] || '').trim().toUpperCase();
         const addr = lamSachDiaChiAwbAnToan(r[1] || '');
         if (!oid || !addr) return;
+        const updatedAt = String(r[5] || '').trim();
+        // CHỈ nạp địa chỉ trong ngày hôm nay (tự loại bỏ mọi đơn ngày cũ!)
+        if (!laDiaChiAwbCuaHomNay(updatedAt, todayVn)) return;
         const ward = String(r[2] || '').trim();
         const district = String(r[3] || '').trim();
         const sortCode = String(r[4] || '').trim().toUpperCase();
-        const updatedAt = String(r[5] || '').trim();
         const source = String(r[6] || 'AWB_IMPORT').trim() || 'AWB_IMPORT';
         const updatedBy = String(r[7] || '').trim();
         const entry = {
@@ -21650,9 +21769,17 @@ async function hydrateAwbAddressCacheFromSheet(force = false) {
           updatedBy,
           ts: now
         };
+        freshIds.add(oid);
         awbAddressRamMap.set(oid, entry);
         cacheOrderAddressSafe(oid, entry);
       });
+      // Xóa khỏi RAM các mã đã bị xóa trên Sheet (đổi trạng thái hoặc ngày cũ)
+      for (const oldOid of Array.from(awbAddressRamMap.keys())) {
+        if (!freshIds.has(oldOid)) {
+          awbAddressRamMap.delete(oldOid);
+          orderAddressCache.delete(oldOid);
+        }
+      }
       awbAddressHydratedTs = Date.now();
     } catch (e) {
       console.warn('[AWB_ADDRESS_CACHE] Hydrate warning:', e.message);
@@ -21664,27 +21791,29 @@ async function hydrateAwbAddressCacheFromSheet(force = false) {
   return awbAddressHydratePromise;
 }
 
-async function persistAwbAddressesToSheet(newEntries) {
-  await damBaoTabAwbBridge(AWB_ADDRESS_CACHE_TAB, AWB_ADDRESS_CACHE_HEADERS);
-  const existingRes = await sheets.spreadsheets.values.get({
-    spreadsheetId: SPREADSHEET_DOI_DES_ID,
-    range: `'${AWB_ADDRESS_CACHE_TAB}'!A2:H3000`
-  });
+async function persistAwbAddressesToSheet(newEntries, snapOverride = null) {
+  await damBaoTabAwbBridge(AWB_ADDRESS_CACHE_TAB, AWB_ADDRESS_CACHE_HEADERS, 0);
+  const [existingRes, activeSnap] = await Promise.all([
+    sheets.spreadsheets.values.get({
+      spreadsheetId: SPREADSHEET_DOI_DES_ID,
+      range: AWB_CACHE_READ_RANGE
+    }),
+    snapOverride ? Promise.resolve(snapOverride) : fetchDataAutoSnapshot(false)
+  ]);
   const existingRows = existingRes.data.values || [];
   const merged = new Map();
-  const cutoffMs = Date.now() - AWB_ADDRESS_TTL_MS;
-
-  const parseVnTimeToMs = (str) => {
-    const m = String(str || '').match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/);
-    if (!m) return Date.now();
-    return new Date(Number(m[3]), Number(m[2]) - 1, Number(m[1]), 12, 0, 0).getTime();
-  };
+  const todayVn = getNowVNParts().ngayVN;
+  const canCheckStatus = Boolean(activeSnap && activeSnap.totalRows >= 10 && activeSnap.unassignedSet);
+  const activeSet = canCheckStatus ? activeSnap.unassignedSet : null;
 
   existingRows.forEach(r => {
     const oid = String(r[0] || '').trim().toUpperCase();
     const addr = lamSachDiaChiAwbAnToan(r[1] || '');
     if (!oid || !addr) return;
-    if (parseVnTimeToMs(r[5]) < cutoffMs) return; // Tự dọn dòng cũ > 3 ngày cho Sheet luôn nhẹ
+    // 1. Xóa địa chỉ đơn ngày cũ (khác ngày hôm nay)
+    if (!laDiaChiAwbCuaHomNay(r[5], todayVn)) return;
+    // 2. Xóa địa chỉ đơn đã chuyển trạng thái / đã gán Rider (không còn nằm trong đơn Pending chưa gán của DATA AUTO)
+    if (activeSet && !activeSet.has(oid)) return;
     merged.set(oid, [
       oid,
       addr,
@@ -21698,6 +21827,8 @@ async function persistAwbAddressesToSheet(newEntries) {
   });
 
   (newEntries || []).forEach(it => {
+    if (!it || !it.orderId || !it.address) return;
+    if (activeSet && !activeSet.has(it.orderId)) return;
     merged.set(it.orderId, [
       it.orderId,
       it.address,
@@ -21710,11 +21841,14 @@ async function persistAwbAddressesToSheet(newEntries) {
     ]);
   });
 
-  // Giữ tối đa 2000 dòng gần nhất
-  const outRows = Array.from(merged.values()).slice(-2000);
+  // Hỗ trợ đầy đủ tới 15.000 đơn Pending đang hoạt động trong ngày
+  const outRows = Array.from(merged.values()).slice(-AWB_CACHE_MAX_ROWS);
+  if (outRows.length + 100 > (AWB_BRIDGE_SHEET_META[AWB_ADDRESS_CACHE_TAB]?.rowCount || 0)) {
+    await damBaoTabAwbBridge(AWB_ADDRESS_CACHE_TAB, AWB_ADDRESS_CACHE_HEADERS, outRows.length + 500);
+  }
   await sheets.spreadsheets.values.clear({
     spreadsheetId: SPREADSHEET_DOI_DES_ID,
-    range: `'${AWB_ADDRESS_CACHE_TAB}'!A2:H3000`
+    range: AWB_CACHE_READ_RANGE
   });
   if (outRows.length > 0) {
     await sheets.spreadsheets.values.update({
@@ -22122,14 +22256,17 @@ async function enrichOrderAddressWithZoneArea(info, orderId) {
 app.get('/api/order-address/awb-stats', requireStaff, async (req, res) => {
   try {
     const force = req.query.refresh === '1';
-    const [, pendingAll] = await Promise.all([
+    const [, snap] = await Promise.all([
       hydrateAwbAddressCacheFromSheet(force),
-      fetchUnassignedOrdersFromDataAuto(force)
+      fetchDataAutoSnapshot(force)
     ]);
+    // Tự động xóa địa chỉ ngày cũ & đơn đã chuyển trạng thái (đã gán Rider / đang giao / đã giao)
+    const pruneRes = await pruneStaleAwbAddresses(snap, false);
+    const pendingAll = snap.list || [];
     const quanFilter = String(req.query.quan || '').trim();
     const hvOnly = req.query.hvOnly === '1' || req.query.hvOnly === 'true';
 
-    const filtered = (pendingAll || []).filter(o => {
+    const filtered = pendingAll.filter(o => {
       if (quanFilter && quanFilter !== 'ALL' && String(o.quan || '').trim() !== quanFilter) return false;
       if (hvOnly && String(o.isHv || '').toLowerCase() !== 'yes') return false;
       return Boolean(o.shipmentId);
@@ -22167,12 +22304,33 @@ app.get('/api/order-address/awb-stats', requireStaff, async (req, res) => {
       matchedPending,
       missingPending: missingOrderIds.length,
       awbCacheCount: awbAddressRamMap.size,
+      prunedCount: pruneRes.totalRemoved,
       missingOrderIds: missingOrderIds.slice(0, 600),
       matchedSample,
       sheetUrl: `https://docs.google.com/spreadsheets/d/${SPREADSHEET_DOI_DES_ID}/edit`
     });
   } catch (e) {
     return res.status(500).json({ success: false, message: 'Lỗi đọc thống kê địa chỉ AWB từ DATA AUTO: ' + e.message });
+  }
+});
+
+// DỌN KHO ĐỊA CHỈ AWB THỦ CÔNG (XÓA ĐƠN NGÀY CŨ & ĐƠN ĐÃ CHUYỂN TRẠNG THÁI — CHỈ FTE / ADMIN)
+app.post('/api/order-address/prune-awb', requireStaff, async (req, res) => {
+  try {
+    const [, snap] = await Promise.all([
+      hydrateAwbAddressCacheFromSheet(true),
+      fetchDataAutoSnapshot(true)
+    ]);
+    const pr = await pruneStaleAwbAddresses(snap, true);
+    return res.json({
+      success: true,
+      ...pr,
+      message: pr.totalRemoved > 0
+        ? `🧹 Đã xóa ${pr.totalRemoved} địa chỉ cũ/đổi trạng thái (Ngày cũ: ${pr.removedOldDay} • Đổi trạng thái: ${pr.removedChangedStatus}) — Kho AWB còn ${pr.remaining} đơn Pending hôm nay!`
+        : `✅ Kho AWB đang sạch (${pr.remaining} đơn Pending hôm nay, không có đơn cũ hay đơn đã đổi trạng thái)!`
+    });
+  } catch (e) {
+    return res.status(500).json({ success: false, message: 'Lỗi dọn kho địa chỉ AWB: ' + e.message });
   }
 });
 
@@ -22393,18 +22551,23 @@ app.post('/api/order-address/awb-auto/command', requireStaff, async (req, res) =
       reqId = `AWB_${Date.now()}`;
       const quan = String(req.body?.quan || 'ALL').trim();
       const hvOnly = Boolean(req.body?.hvOnly);
-      // Tự đọc sẵn danh sách đơn CHƯA GÁN từ DATA AUTO & đính kèm vào lệnh để máy kho dò AWB ngay!
-      await hydrateAwbAddressCacheFromSheet(false);
-      const unassignedAll = await fetchUnassignedOrdersFromDataAuto(true);
-      const targetOrderIds = (unassignedAll || [])
-        .filter(o => {
-          if (quan && quan !== 'ALL' && String(o.quan || '').trim() !== quan) return false;
-          if (hvOnly && String(o.isHv || '').toLowerCase() !== 'yes') return false;
-          return o.shipmentId && !awbAddressRamMap.has(o.shipmentId);
-        })
-        .map(o => o.shipmentId)
-        .slice(0, 500);
-      targetCount = targetOrderIds.length;
+      // Tự dọn đơn cũ/đổi trạng thái và đếm FULL toàn bộ đơn chưa gán từ DATA AUTO (KHÔNG giới hạn 500 đơn & không nhồi 6k ID vào 1 ô Sheet!)
+      const [, snap] = await Promise.all([
+        hydrateAwbAddressCacheFromSheet(false),
+        fetchDataAutoSnapshot(true)
+      ]);
+      await pruneStaleAwbAddresses(snap, false);
+      const unassignedAll = snap.list || [];
+      const missingFiltered = unassignedAll.filter(o => {
+        if (quan && quan !== 'ALL' && String(o.quan || '').trim() !== quan) return false;
+        if (hvOnly && String(o.isHv || '').toLowerCase() !== 'yes') return false;
+        return o.shipmentId && !awbAddressRamMap.has(o.shipmentId);
+      });
+      targetCount = missingFiltered.length;
+      // Chỉ gửi danh sách orderIds khi có lọc riêng Quận (<= 1.500 đơn); nếu ALL thì để PC kho đọc FULL trực tiếp từ DATA AUTO!
+      const inlineIds = (quan && quan !== 'ALL' && missingFiltered.length <= 1500)
+        ? missingFiltered.map(o => o.shipmentId)
+        : null;
       updates.AWB_RUN_NOW_CMD = JSON.stringify({
         reqId,
         requestedMs: Date.now(),
@@ -22412,7 +22575,9 @@ app.post('/api/order-address/awb-auto/command', requireStaff, async (req, res) =
         requestedBy: fteName,
         quan,
         hvOnly,
-        orderIds: targetOrderIds
+        fetchAllFromDataAuto: !inlineIds,
+        targetCount,
+        orderIds: inlineIds
       });
     }
 
@@ -22420,8 +22585,8 @@ app.post('/api/order-address/awb-auto/command', requireStaff, async (req, res) =
     const st = await docTrangThaiAutoAwbTuSheet();
     const msg = action === 'RUN_NOW'
       ? (st.workerOnline
-          ? `🚀 Đã gửi sẵn ${targetCount} đơn chưa gán từ DATA AUTO (${reqId}) — Máy kho đang mở AWB Print dò địa chỉ ngay!`
-          : `📡 Đã nạp sẵn ${targetCount} đơn chưa gán từ DATA AUTO (${reqId})! Máy kho DASHBOARD KV2 đang bật "🤖 AUTO AWB" sẽ tự nhận lệnh sau ≤ 5 giây!`)
+          ? `🚀 Đã gửi lệnh nạp FULL ${targetCount.toLocaleString('vi-VN')} đơn chưa gán từ DATA AUTO (${reqId}) — Máy kho đang dò AWB & lưu trực tiếp từng 100 đơn!`
+          : `📡 Đã gửi lệnh nạp FULL ${targetCount.toLocaleString('vi-VN')} đơn từ DATA AUTO (${reqId})! Hãy mở DASHBOARD KV2 và bấm "🤖 AUTO AWB (9h-18h)" để máy kho chạy ngay!`)
       : (action === 'SAVE_URL'
           ? '✅ Đã lưu link trang AWB Print của máy kho!'
           : `✅ Đã ${st.auto9to18 ? 'BẬT' : 'TẮT'} chế độ Tự động nạp AWB khung 09:00–18:00 (mỗi ${st.intervalMin} phút)!`);
@@ -22432,15 +22597,16 @@ app.post('/api/order-address/awb-auto/command', requireStaff, async (req, res) =
   }
 });
 
-// Tự đồng bộ ngầm AWB_ADDRESS_CACHE từ Sheet lên RAM mỗi 3 phút trong khung 09:00–18:30 (để dữ liệu từ DASHBOARD KV2 lên Rider ngay!)
+// Tự đồng bộ ngầm AWB_ADDRESS_CACHE + tự xóa đơn ngày cũ / đơn đã chuyển trạng thái mỗi 3 phút (để kho AWB luôn tinh gọn & Rider xem ngay!)
 const awbCacheAutoHydrateInterval = setInterval(() => {
   if (process.env.SKIP_WARMUP === '1') return;
-  try {
-    const vn = getNowVNParts();
-    if (vn.hour >= 9 && vn.hour <= 19) {
-      hydrateAwbAddressCacheFromSheet(true).catch(() => {});
-    }
-  } catch (e) {}
+  (async () => {
+    try {
+      await hydrateAwbAddressCacheFromSheet(true);
+      const snap = await fetchDataAutoSnapshot(false);
+      await pruneStaleAwbAddresses(snap, false);
+    } catch (e) {}
+  })();
 }, 180000);
 awbCacheAutoHydrateInterval.unref();
 

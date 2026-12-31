@@ -1574,7 +1574,7 @@ function damBaoModalPreviewOffTuanSau() {
             <div class="modal-header bg-dark text-white py-2 px-3 d-flex align-items-center justify-content-between gap-2">
               <div style="min-width:0;">
                 <h6 class="modal-title fw-bold mb-0 text-truncate" style="font-size: 0.92rem;">
-                  <i class="bi bi-calendar2-range-fill text-info me-2"></i><span class="d-none d-md-inline">PREVIEW LỊCH OFF TUẦN SAU — GOM THEO NHÓM (CỘT X)</span><span class="d-md-none">Preview OFF Tuần Sau</span>
+                  <i class="bi bi-calendar2-range-fill text-info me-2"></i><span class="d-none d-md-inline">PREVIEW TUẦN — LỊCH OFF GOM THEO NHÓM (CỘT X)</span><span class="d-md-none">Preview Tuần</span>
                 </h6>
                 <div class="small opacity-75 d-none d-md-block" id="subTitlePreviewTuanSau" style="font-size: 11.5px;">
                   Đọc trực tiếp đơn chờ duyệt từ DUYỆT OFF RIDER KV2 kết hợp lịch đã có trên TỔNG QUAN RD
@@ -1666,7 +1666,7 @@ function damBaoModalPreviewOffTuanSau() {
 
             <div class="modal-body p-3 bg-light" id="bodyModalPreviewOffTuanSau" style="max-height: 72vh;">
               <div class="text-center py-5 text-muted">
-                <span class="spinner-border spinner-border-sm text-primary me-2"></span>Đang tải dữ liệu Preview tuần sau...
+                <span class="spinner-border spinner-border-sm text-primary me-2"></span>Đang tải dữ liệu Preview Tuần...
               </div>
             </div>
 
@@ -3628,8 +3628,8 @@ function timHoacTaoBannerChoDuyetOff() {
       autoBox.id = 'kv2AutoPendingOffBanner';
       autoBox.className = 'alert alert-warning border border-warning rounded-3 shadow-sm py-2 px-3 mb-2 align-items-center justify-content-between gap-2 d-none';
       autoBox.innerHTML = `
-        <div class="kv2-banner-text small text-dark text-truncate"></div>
-        <button type="button" class="btn btn-danger btn-sm fw-bold px-3 flex-shrink-0" onclick="moBangDuyetOff()">
+        <div class="kv2-banner-text small text-dark text-truncate" style="min-width:0; flex:1 1 auto;"></div>
+        <button type="button" class="btn btn-danger btn-sm fw-bold px-3 flex-shrink-0 text-nowrap" onclick="moBangDuyetOff()">
           <i class="bi bi-list-check me-1"></i>Duyệt ngay
         </button>`;
       anchorRow.parentElement.insertBefore(autoBox, anchorRow);
@@ -3671,7 +3671,7 @@ window.dongBoThongBaoDonChoDuyet = async function(preloadedList = null, forceFre
       badgeStaffBnav.style.display = totalPending > 0 ? 'inline-block' : 'none';
     }
 
-    // 2. Cập nhật badge nút "Preview Tuần Sau"
+    // 2. Cập nhật badge nút & tab nhỏ "Preview Tuần"
     if (typeof window.capNhatBadgePreviewTuanSau === 'function') {
       window.capNhatBadgePreviewTuanSau(list);
     }
@@ -3739,7 +3739,8 @@ document.addEventListener('DOMContentLoaded', () => {
 let _lastFetchNextWeekBadgeMs = 0;
 window.capNhatBadgePreviewTuanSau = async function(preloadedList = null) {
   const badge = document.getElementById('badgePendingNextWeek');
-  if (!badge) return;
+  const sbBadge = document.getElementById('badgeSbPreviewTuan');
+  if (!badge && !sbBadge) return;
   try {
     let list = preloadedList;
     if (!Array.isArray(list)) {
@@ -3749,7 +3750,7 @@ window.capNhatBadgePreviewTuanSau = async function(preloadedList = null) {
       const data = await res.json();
       list = (data && data.success && Array.isArray(data.data)) ? data.data : [];
     }
-        const nextWeekSet = new Set(lay7NgayTuanSauChuan().map(d => d.dateStr));
+    const nextWeekSet = new Set(lay7NgayTuanSauChuan().map(d => d.dateStr));
     const cnt = list.filter(rq => {
       const rawN = String(rq.ngayNghi || '');
       if (rawN.toUpperCase().startsWith('FULL')) {
@@ -3762,8 +3763,14 @@ window.capNhatBadgePreviewTuanSau = async function(preloadedList = null) {
       return parseDDMMListFromRequestStr(rawN).some(d => nextWeekSet.has(d));
     }).length;
 
-    badge.innerText = cnt;
-    badge.style.display = cnt > 0 ? 'inline-block' : 'none';
+    if (badge) {
+      badge.innerText = cnt;
+      badge.style.display = cnt > 0 ? 'inline-block' : 'none';
+    }
+    if (sbBadge) {
+      sbBadge.innerText = String(cnt);
+      sbBadge.classList.toggle('d-none', cnt <= 0);
+    }
   } catch (e) {}
 };
 

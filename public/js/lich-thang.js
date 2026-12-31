@@ -118,7 +118,7 @@ function renderMaTranOff() {
   
   categoriesOff.forEach(cat => {
     tbHtml += `<tr>
-      <td class="text-start fw-bold" style="cursor:pointer; transition: 0.2s;" onmouseover="this.style.backgroundColor='#f1f5f9'" onmouseout="this.style.backgroundColor=''" onclick="xemDanhSachOffTuan('${cat.quan}', '${cat.ca}', '${cat.label}')" title="Xem chi tiết tổng OFF tuần">
+      <td class="text-start fw-bold off-mtx-cat-cell" onclick="xemDanhSachOffTuan('${cat.quan}', '${cat.ca}', '${cat.label}')" title="Xem chi tiết tổng OFF tuần">
         ${cat.label} 
       </td>`;
     
@@ -136,11 +136,11 @@ function renderMaTranOff() {
       
       sumTuan += countOff;
       const isTodayCol = (dh.date === todayStr);
-      const todayCellStyle = isTodayCol ? 'background-color:#cfe2ff;' : '';
+      const todayCellCls = isTodayCol ? ' off-mtx-today-cell' : '';
       if (countOff > 0) {
-        colsHtml += `<td style="cursor:pointer; transition: 0.2s; ${todayCellStyle}" onmouseover="this.style.backgroundColor='#ffe4e6'" onmouseout="this.style.backgroundColor='${isTodayCol ? '#cfe2ff' : ''}'" onclick="xemDanhSachOff('${dh.date}', '${cat.quan}', '${cat.ca}', '${cat.label}')"><span class="badge bg-danger shadow-sm">${countOff}</span></td>`;
+        colsHtml += `<td class="off-mtx-cnt-cell${todayCellCls}" onclick="xemDanhSachOff('${dh.date}', '${cat.quan}', '${cat.ca}', '${cat.label}')"><span class="badge bg-danger shadow-sm">${countOff}</span></td>`;
       } else {
-        colsHtml += `<td style="${todayCellStyle}"><span class="text-muted">0</span></td>`;
+        colsHtml += `<td class="${todayCellCls.trim()}"><span class="text-muted">0</span></td>`;
       }
     });
 
@@ -173,11 +173,11 @@ function renderMaTranOff() {
       }).length;
       
       const isTodayTotal = (dh.date === todayStr);
-      const todayTotalStyle = isTodayTotal ? 'background-color:#cfe2ff;' : '';
+      const todayTotalCls = isTodayTotal ? ' off-mtx-today-cell' : '';
       if (totalOffDay > 0) {
-        tbHtml += `<td class="text-danger fw-bold fs-6 font-monospace" style="cursor:pointer; transition: 0.2s; ${todayTotalStyle}" onmouseover="this.style.backgroundColor='#ffe4e6'" onmouseout="this.style.backgroundColor='${isTodayTotal ? '#cfe2ff' : ''}'" onclick="xemDanhSachOff('${dh.date}', '', '', 'TỔNG KHU VỰC 2')">${totalOffDay}</td>`;
+        tbHtml += `<td class="text-danger fw-bold fs-6 font-monospace off-mtx-cnt-cell${todayTotalCls}" onclick="xemDanhSachOff('${dh.date}', '', '', 'TỔNG KHU VỰC 2')">${totalOffDay}</td>`;
       } else {
-        tbHtml += `<td class="text-danger fw-bold fs-6 font-monospace" style="${todayTotalStyle}">0</td>`;
+        tbHtml += `<td class="text-danger fw-bold fs-6 font-monospace${todayTotalCls}">0</td>`;
       }
     });
   }

@@ -600,6 +600,39 @@
     .lvl-mid { background: #fef3c7; color: #b45309; }
     .lvl-high { background: #fee2e2; color: #dc2626; }
 
+    /* BIỂU ĐỒ DONUT, Ô TỔNG QUAN OFF & MA TRẬN OFF (TƯƠNG THÍCH SÁNG / TỐI / TỐI GIẢN) */
+    .canvas-donut-empty-ring { stroke: #e2e8f0; }
+    .canvas-donut-center-lbl { fill: #64748b; }
+    .canvas-donut-center-val { fill: #0f172a; }
+    .canvas-donut-row {
+      cursor: pointer;
+      border-bottom: 1px solid #f1f5f9;
+      border-radius: 8px;
+      transition: background-color 0.14s ease, box-shadow 0.14s ease;
+    }
+    .canvas-donut-row:hover { background-color: #f1f5f9; }
+    .canvas-donut-name, .canvas-donut-val { color: #0f172a; }
+    .canvas-donut-total {
+      border-top: 1.5px solid #e2e8f0;
+      font-weight: 700;
+    }
+    .kv2-off-tile,
+    .kv2-off-tile-white,
+    .kv2-off-tile-danger {
+      cursor: pointer;
+      transition: background-color 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+    }
+    .kv2-off-tile:hover { background-color: #e2e8f0 !important; }
+    .kv2-off-tile-white:hover { background-color: #f1f5f9 !important; }
+    .kv2-off-tile-danger:hover { background-color: #fecdd3 !important; }
+    .kv2-clickable-warn-card { cursor: pointer; transition: background-color 0.14s ease, box-shadow 0.14s ease; }
+    .kv2-clickable-warn-card:hover .card-body { background-color: #fffbeb !important; }
+    .off-mtx-today-cell { background-color: #cfe2ff; }
+    .off-mtx-cat-cell { cursor: pointer; transition: background-color 0.14s ease; }
+    .off-mtx-cat-cell:hover { background-color: #f1f5f9 !important; }
+    .off-mtx-cnt-cell { cursor: pointer; transition: background-color 0.14s ease; }
+    .off-mtx-cnt-cell:hover { background-color: #ffe4e6 !important; }
+
     .rank-pill {
       display: inline-block;
       padding: 2px 8px;
@@ -2236,6 +2269,32 @@
     html.kv2-dark-mode .lvl-low { background: rgba(34, 197, 94, 0.2) !important; color: #86efac !important; }
     html.kv2-dark-mode .lvl-mid { background: rgba(245, 158, 11, 0.22) !important; color: #fcd34d !important; }
     html.kv2-dark-mode .lvl-high { background: rgba(239, 68, 68, 0.22) !important; color: #fca5a5 !important; }
+    html.kv2-dark-mode .canvas-donut-empty-ring { stroke: #334155 !important; }
+    html.kv2-dark-mode .canvas-donut-center-lbl { fill: #94a3b8 !important; }
+    html.kv2-dark-mode .canvas-donut-center-val { fill: #f8fafc !important; }
+    html.kv2-dark-mode .canvas-donut-row { border-bottom-color: #1e293b !important; }
+    html.kv2-dark-mode .canvas-donut-row:hover {
+      background-color: #1e293b !important;
+      box-shadow: inset 3px 0 0 #38bdf8 !important;
+    }
+    html.kv2-dark-mode .canvas-donut-name,
+    html.kv2-dark-mode .canvas-donut-val { color: #f8fafc !important; }
+    html.kv2-dark-mode .canvas-donut-total { border-top-color: #334155 !important; }
+    html.kv2-dark-mode .kv2-off-tile:hover,
+    html.kv2-dark-mode .kv2-off-tile-white:hover,
+    html.kv2-dark-mode .kv2-clickable-warn-card:hover .card-body {
+      background-color: #1e293b !important;
+      border-color: #475569 !important;
+    }
+    html.kv2-dark-mode .kv2-off-tile-danger:hover {
+      background-color: rgba(220, 38, 38, 0.34) !important;
+      border-color: #f87171 !important;
+    }
+    html.kv2-dark-mode .off-mtx-today-cell { background-color: rgba(37, 99, 235, 0.24) !important; }
+    html.kv2-dark-mode .off-mtx-cat-cell:hover { background-color: #1e293b !important; }
+    html.kv2-dark-mode .off-mtx-cnt-cell:hover { background-color: rgba(225, 29, 72, 0.28) !important; }
+    html.kv2-dark-mode .pv-m-quiet-toggle { background: #1e293b !important; color: #cbd5e1 !important; border-top-color: #334155 !important; }
+    html.kv2-dark-mode .pv-m-quiet-row { border-top-color: #1e293b !important; color: #e2e8f0 !important; }
     html.kv2-dark-mode .rank-1 { background: rgba(239, 68, 68, 0.22) !important; color: #fca5a5 !important; }
     html.kv2-dark-mode .rank-2,
     html.kv2-dark-mode .rank-3 { background: rgba(245, 158, 11, 0.22) !important; color: #fcd34d !important; }
@@ -2495,6 +2554,48 @@
     html.kv2-minimal-ui .sheet-kpi-hv .sheet-kpi-sub {
       color: var(--kv2-min-accent-fg) !important;
     }
+    /* Chống thẻ ĐƠN RỚT HV biến thành khối trắng chói khi bật Tối Giản + Tối */
+    html.kv2-minimal-ui.kv2-dark-mode .sheet-kpi-hv {
+      background: linear-gradient(135deg, #1b1629 0%, #24193d 100%) !important;
+      border: 1px solid #6d28d9 !important;
+      color: #fafafa !important;
+    }
+    html.kv2-minimal-ui.kv2-dark-mode .sheet-kpi-hv .sheet-kpi-title { color: #fde047 !important; }
+    html.kv2-minimal-ui.kv2-dark-mode .sheet-kpi-hv .sheet-kpi-val { color: #ffffff !important; }
+    html.kv2-minimal-ui.kv2-dark-mode .sheet-kpi-hv .sheet-kpi-sub { color: #c4b5fd !important; }
+    html.kv2-minimal-ui.kv2-dark-mode .sheet-kpi-hv .canvas-icon-box {
+      background: rgba(250, 204, 21, 0.14) !important;
+      color: #fde047 !important;
+      border: 1px solid rgba(250, 204, 21, 0.38) !important;
+    }
+    html.kv2-minimal-ui.kv2-dark-mode .sheet-kpi-hv:hover {
+      background: linear-gradient(135deg, #241c38 0%, #302052 100%) !important;
+      border-color: #a78bfa !important;
+      box-shadow: 0 4px 16px rgba(139, 92, 246, 0.25), inset 3px 0 0 #a78bfa !important;
+    }
+    /* Đồng bộ Donut, Ô Tổng Quan OFF & Ma trận OFF trong Tối Giản (Sáng & Tối) */
+    html.kv2-minimal-ui .canvas-donut-row { border-bottom-color: var(--kv2-min-border) !important; }
+    html.kv2-minimal-ui .canvas-donut-row:hover {
+      background-color: var(--kv2-min-hover-row) !important;
+      box-shadow: inset 3px 0 0 var(--kv2-min-hover-bar) !important;
+    }
+    html.kv2-minimal-ui .canvas-donut-name,
+    html.kv2-minimal-ui .canvas-donut-val { color: var(--kv2-min-text) !important; }
+    html.kv2-minimal-ui .canvas-donut-total { border-top-color: var(--kv2-min-border) !important; }
+    html.kv2-minimal-ui.kv2-dark-mode .canvas-donut-empty-ring { stroke: #27272a !important; }
+    html.kv2-minimal-ui.kv2-dark-mode .canvas-donut-center-lbl { fill: #a1a1aa !important; }
+    html.kv2-minimal-ui.kv2-dark-mode .canvas-donut-center-val { fill: #fafafa !important; }
+    html.kv2-minimal-ui .kv2-off-tile:hover,
+    html.kv2-minimal-ui .kv2-off-tile-white:hover,
+    html.kv2-minimal-ui .kv2-off-tile-danger:hover,
+    html.kv2-minimal-ui .kv2-clickable-warn-card:hover .card-body {
+      background-color: var(--kv2-min-hover-row) !important;
+      border-color: var(--kv2-min-hover-bd) !important;
+      box-shadow: inset 3px 0 0 var(--kv2-min-hover-bar) !important;
+    }
+    html.kv2-minimal-ui.kv2-dark-mode .off-mtx-today-cell { background-color: #1e293b !important; }
+    html.kv2-minimal-ui .off-mtx-cat-cell:hover,
+    html.kv2-minimal-ui .off-mtx-cnt-cell:hover { background-color: var(--kv2-min-hover-row) !important; }
     html.kv2-minimal-ui .sheet-kpi-card:not(.sheet-kpi-hv) .sheet-kpi-title {
       color: var(--kv2-min-muted) !important;
     }
@@ -2581,6 +2682,18 @@
     html.kv2-minimal-ui .top-navbar .menu-btn.active i,
     html.kv2-minimal-ui .top-navbar .kv2-sb-sublink.is-sub-active i {
       color: var(--kv2-min-accent-fg) !important;
+    }
+    /* Trong Tối Giản + Tối: mục Sidebar đang mở dùng nền xám đậm + vạch sáng 3px gọn mắt (không chói trắng gắt) */
+    html.kv2-minimal-ui.kv2-dark-mode .top-navbar .menu-btn.active,
+    html.kv2-minimal-ui.kv2-dark-mode .top-navbar .kv2-sb-sublink.is-sub-active {
+      background: #27272a !important;
+      border-color: #52525b !important;
+      color: #ffffff !important;
+      box-shadow: inset 3px 0 0 #fafafa !important;
+    }
+    html.kv2-minimal-ui.kv2-dark-mode .top-navbar .menu-btn.active i,
+    html.kv2-minimal-ui.kv2-dark-mode .top-navbar .kv2-sb-sublink.is-sub-active i {
+      color: #fafafa !important;
     }
     html.kv2-minimal-ui .top-navbar .kv2-cmd-trigger,
     html.kv2-minimal-ui .top-navbar .kv2-nav-icon-btn,
@@ -3085,9 +3198,9 @@
           </div>
         </div>
 
-        <!-- NHÓM 2: LỊCH OFF & BACKUP (TINH GỌN 6 MỤC CỐT LÕI — 3 MỤC CUỐI TUẦN NẰM NGAY TRÊN ĐẦU DUYỆT ĐƠN OFF!) -->
+        <!-- NHÓM 2: LỊCH OFF & BACKUP (TÁCH RIÊNG TAB NHỎ PREVIEW TUẦN ĐỂ MỞ 1 CHẠM) -->
         <div class="kv2-sb-acc-group" id="sbAccGroup_lichOff" data-acc-group="lichOff">
-          <button type="button" class="kv2-sb-acc-head" onclick="window.toggleSidebarAccGroup('lichOff')" title="Tổng quan ngày OFF, Backup, Ma trận OFF, Duyệt đơn &amp; Xếp Backup">
+          <button type="button" class="kv2-sb-acc-head" onclick="window.toggleSidebarAccGroup('lichOff')" title="Tổng quan ngày OFF, Backup, Ma trận OFF, Duyệt đơn, Preview Tuần &amp; Xếp Backup">
             <i class="bi bi-calendar2-week-fill text-warning"></i>
             <span class="kv2-sb-text">Lịch OFF &amp; Backup</span>
             <span class="badge rounded-pill bg-danger kv2-sb-acc-badge d-none" id="badgeAccGroupLichOff" style="font-size:10px;">0</span>
@@ -3098,9 +3211,13 @@
               <i class="bi bi-calendar2-week-fill"></i> <span class="kv2-sb-text">Lịch OFF &amp; Tổng Quan BK</span>
               <span class="badge rounded-pill bg-danger ms-1" id="badgeMenuLichOff" style="display:none; font-size:10px;">0</span>
             </button>
-            <button type="button" class="kv2-sb-sublink" data-perm-parent="btn-lichOff" onclick="moBangDuyetOff()" title="Duyệt Đơn Xin OFF (kèm lối tắt Preview Tuần Sau, Log FULL &amp; Tổng Quan OFF Nhóm)">
+            <button type="button" class="kv2-sb-sublink" data-perm-parent="btn-lichOff" onclick="moBangDuyetOff()" title="Duyệt Đơn Xin OFF (kèm lối tắt Preview Tuần, Log FULL &amp; Tổng Quan OFF Nhóm)">
               <i class="bi bi-ui-checks text-warning"></i> <span class="kv2-sb-text">Duyệt Đơn Xin OFF</span>
               <span class="badge rounded-pill bg-danger ms-auto d-none" id="sbBadgeDuyetOffSub" style="font-size:10px;">0</span>
+            </button>
+            <button type="button" class="kv2-sb-sublink" id="sbLichOffSub_PREVIEW" data-perm-parent="btn-lichOff" onclick="moModalPreviewOffTuanSau()" title="Xem trước lịch OFF theo tuần &amp; duyệt tổng nhóm">
+              <i class="bi bi-calendar2-range-fill text-info"></i> <span class="kv2-sb-text">Preview Tuần</span>
+              <span class="badge rounded-pill bg-danger ms-auto d-none" id="badgeSbPreviewTuan" style="font-size:10px;">0</span>
             </button>
             <button type="button" class="kv2-sb-sublink" data-perm-parent="btn-lichOff" onclick="window.moXepBackupDeliHomNayNgay()" title="Mở nhanh bảng Xếp Backup Deli hôm nay">
               <i class="bi bi-shield-fill-check text-success"></i> <span class="kv2-sb-text">Xếp Backup Deli</span>
@@ -3464,12 +3581,12 @@
   <div id="kv2OpsActionQueueHost" class="d-none"></div>
 
   <!-- BANNER THÔNG BÁO ĐƠN XIN OFF CHỜ DUYỆT TỰ ĐỘNG HIỆN NGAY KHI MỞ TRANG -->
-  <div id="bannerDuyetOffDauTrang" class="alert alert-warning border-warning shadow-sm mx-2 mx-md-3 mb-2 py-2 px-3 align-items-center justify-content-between gap-2" style="display:none; border-radius:12px;">
-    <div class="d-flex align-items-center gap-2 small text-dark">
-      <i class="bi bi-bell-fill text-danger fs-5"></i>
-      <span id="txtBannerDuyetOffDauTrang">Có đơn xin OFF đang chờ duyệt.</span>
+  <div id="bannerDuyetOffDauTrang" class="alert alert-warning border-warning shadow-sm mx-2 mx-md-3 mb-2 py-2 px-3 align-items-center justify-content-between gap-2" style="display:none; border-radius:12px; max-width:calc(100% - 1rem); overflow:hidden;">
+    <div class="kv2-banner-text d-flex align-items-center gap-2 small text-dark text-truncate" style="min-width:0; flex:1 1 auto;">
+      <i class="bi bi-bell-fill text-danger fs-5 flex-shrink-0"></i>
+      <span id="txtBannerDuyetOffDauTrang" class="text-truncate">Có đơn xin OFF đang chờ duyệt.</span>
     </div>
-    <button type="button" class="btn btn-sm btn-danger fw-bold px-3 py-1" onclick="moBangDuyetOff()">
+    <button type="button" class="btn btn-sm btn-danger fw-bold px-3 py-1 flex-shrink-0 text-nowrap" onclick="moBangDuyetOff()">
       <i class="bi bi-ui-checks me-1"></i>Duyệt ngay
     </button>
   </div>
@@ -3705,7 +3822,7 @@
               <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger border border-light d-none" id="badgeSwapOffAdminRibbon" style="font-size:10px;">0</span>
             </button>
             <button class="btn btn-outline-primary bg-white fw-bold shadow-sm position-relative" onclick="moModalPreviewOffTuanSau()" id="btnPreviewOffTuanSau">
-              <i class="bi bi-calendar2-range-fill me-1"></i> Preview Tuần Sau
+              <i class="bi bi-calendar2-range-fill me-1"></i> Preview Tuần
               <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger border border-light" id="badgePendingNextWeek" style="display:none; font-size:10px;">0</span>
             </button>
             <button class="btn btn-outline-dark bg-white fw-bold shadow-sm position-relative" onclick="moModalTongHopDonXinPhep()" id="btnTongHopDonXinPhep">
@@ -3739,31 +3856,31 @@
             <div class="card-body p-2">
               <div class="row row-cols-3 row-cols-sm-5 g-2 text-center mb-2">
                 <div class="col">
-                  <div class="p-2 border rounded bg-light shadow-sm" style="cursor:pointer; transition: 0.2s;" onmouseover="this.style.backgroundColor='#e2e8f0'" onmouseout="this.style.backgroundColor=''" onclick="xemDanhSachOff(document.getElementById('selectNgayTongQuanOff').value, 'quận 2', '', 'QUẬN 2')">
+                  <div class="p-2 border rounded bg-light shadow-sm kv2-off-tile" onclick="xemDanhSachOff(document.getElementById('selectNgayTongQuanOff').value, 'quận 2', '', 'QUẬN 2')">
                     <div class="small fw-bold text-primary mb-1">QUẬN 2</div>
                     <div class="fs-5 fw-bold text-dark" id="offCountQ2">0</div>
                   </div>
                 </div>
                 <div class="col">
-                  <div class="p-2 border rounded bg-light shadow-sm" style="cursor:pointer; transition: 0.2s;" onmouseover="this.style.backgroundColor='#e2e8f0'" onmouseout="this.style.backgroundColor=''" onclick="xemDanhSachOff(document.getElementById('selectNgayTongQuanOff').value, 'quận 4', '', 'QUẬN 4')">
+                  <div class="p-2 border rounded bg-light shadow-sm kv2-off-tile" onclick="xemDanhSachOff(document.getElementById('selectNgayTongQuanOff').value, 'quận 4', '', 'QUẬN 4')">
                     <div class="small fw-bold text-warning mb-1">QUẬN 4</div>
                     <div class="fs-5 fw-bold text-dark" id="offCountQ4">0</div>
                   </div>
                 </div>
                 <div class="col">
-                  <div class="p-2 border rounded bg-light shadow-sm" style="cursor:pointer; transition: 0.2s;" onmouseover="this.style.backgroundColor='#e2e8f0'" onmouseout="this.style.backgroundColor=''" onclick="xemDanhSachOff(document.getElementById('selectNgayTongQuanOff').value, 'quận 7', '', 'QUẬN 7')">
+                  <div class="p-2 border rounded bg-light shadow-sm kv2-off-tile" onclick="xemDanhSachOff(document.getElementById('selectNgayTongQuanOff').value, 'quận 7', '', 'QUẬN 7')">
                     <div class="small fw-bold text-info mb-1">QUẬN 7</div>
                     <div class="fs-5 fw-bold text-dark" id="offCountQ7">0</div>
                   </div>
                 </div>
                 <div class="col">
-                  <div class="p-2 border rounded bg-light shadow-sm" style="cursor:pointer; transition: 0.2s;" onmouseover="this.style.backgroundColor='#e2e8f0'" onmouseout="this.style.backgroundColor=''" onclick="xemDanhSachOff(document.getElementById('selectNgayTongQuanOff').value, 'quận 9', '', 'QUẬN 9')">
+                  <div class="p-2 border rounded bg-light shadow-sm kv2-off-tile" onclick="xemDanhSachOff(document.getElementById('selectNgayTongQuanOff').value, 'quận 9', '', 'QUẬN 9')">
                     <div class="small fw-bold text-success mb-1">QUẬN 9</div>
                     <div class="fs-5 fw-bold text-dark" id="offCountQ9">0</div>
                   </div>
                 </div>
                 <div class="col">
-                  <div class="p-2 border rounded bg-light shadow-sm" style="cursor:pointer; transition: 0.2s;" onmouseover="this.style.backgroundColor='#e2e8f0'" onmouseout="this.style.backgroundColor=''" onclick="xemDanhSachOff(document.getElementById('selectNgayTongQuanOff').value, 'bình thạnh', '', 'BÌNH THẠNH')">
+                  <div class="p-2 border rounded bg-light shadow-sm kv2-off-tile" onclick="xemDanhSachOff(document.getElementById('selectNgayTongQuanOff').value, 'bình thạnh', '', 'BÌNH THẠNH')">
                     <div class="small fw-bold text-danger mb-1">BÌNH THẠNH</div>
                     <div class="fs-5 fw-bold text-dark" id="offCountBT">0</div>
                   </div>
@@ -3771,19 +3888,19 @@
               </div>
               <div class="row g-2 text-center">
                 <div class="col-4">
-                  <div class="p-2 border rounded bg-white shadow-sm border-secondary" style="cursor:pointer; transition: 0.2s;" onmouseover="this.style.backgroundColor='#f1f5f9'" onmouseout="this.style.backgroundColor=''" onclick="xemTongHopCa(document.getElementById('selectNgayTongQuanOff').value, 'cot 1', 'TỔNG HỢP ĐIỀU PHỐI - COT 1')">
+                  <div class="p-2 border rounded bg-white shadow-sm border-secondary kv2-off-tile-white" onclick="xemTongHopCa(document.getElementById('selectNgayTongQuanOff').value, 'cot 1', 'TỔNG HỢP ĐIỀU PHỐI - COT 1')">
                     <div class="small fw-bold text-secondary mb-1">COT 1</div>
                     <div class="fs-5 fw-bold text-dark" id="offCountCOT1">0</div>
                   </div>
                 </div>
                 <div class="col-4">
-                  <div class="p-2 border rounded bg-white shadow-sm border-secondary" style="cursor:pointer; transition: 0.2s;" onmouseover="this.style.backgroundColor='#f1f5f9'" onmouseout="this.style.backgroundColor=''" onclick="xemTongHopCa(document.getElementById('selectNgayTongQuanOff').value, 'cot 2', 'TỔNG HỢP ĐIỀU PHỐI - COT 2')">
+                  <div class="p-2 border rounded bg-white shadow-sm border-secondary kv2-off-tile-white" onclick="xemTongHopCa(document.getElementById('selectNgayTongQuanOff').value, 'cot 2', 'TỔNG HỢP ĐIỀU PHỐI - COT 2')">
                     <div class="small fw-bold text-secondary mb-1">COT 2</div>
                     <div class="fs-5 fw-bold text-dark" id="offCountCOT2">0</div>
                   </div>
                 </div>
                 <div class="col-4">
-                  <div class="p-2 border rounded bg-danger-subtle shadow-sm border-danger" style="cursor:pointer; transition: 0.2s;" onmouseover="this.style.backgroundColor='#fecdd3'" onmouseout="this.style.backgroundColor=''" onclick="xemTongHopCa(document.getElementById('selectNgayTongQuanOff').value, '', 'TỔNG HỢP ĐIỀU PHỐI - TOÀN KHU VỰC 2')">
+                  <div class="p-2 border rounded bg-danger-subtle shadow-sm border-danger kv2-off-tile-danger" onclick="xemTongHopCa(document.getElementById('selectNgayTongQuanOff').value, '', 'TỔNG HỢP ĐIỀU PHỐI - TOÀN KHU VỰC 2')">
                     <div class="small fw-bold text-danger mb-1">TỔNG KV 2</div>
                     <div class="fs-5 fw-bold text-danger" id="offCountKV2">0</div>
                   </div>
@@ -3861,7 +3978,7 @@
 <!-- THẺ QUẢN LÝ TUYẾN PICK CHO RIDER BACKUP -->
       <div class="row g-2 mb-2">
         <div class="col-12 col-md-8 col-lg-6">
-           <div class="card border-0 shadow-sm border-start border-warning border-4" style="cursor:pointer; transition: 0.2s;" onmouseover="this.style.backgroundColor='#fffbeb'" onmouseout="this.style.backgroundColor=''" onclick="moModalPhanPhuongPick()">
+           <div class="card border-0 shadow-sm border-start border-warning border-4 kv2-clickable-warn-card" onclick="moModalPhanPhuongPick()">
              <div class="card-body py-2 d-flex justify-content-between align-items-center bg-white rounded-end">
                <div>
                  <h6 class="fw-bold text-dark mb-0" style="font-size:14px;"><i class="bi bi-box-seam-fill text-warning me-2 fs-5"></i>QUẢN LÝ PHƯỜNG LẤY HÀNG (BK)</h6>
@@ -6237,8 +6354,8 @@
             <span id="badgeDongBoOffSheetLive" class="badge rounded-pill d-none" style="font-size:11px; font-weight:700;"></span>
           </div>
           <div class="d-flex align-items-center gap-1 gap-sm-2 flex-shrink-0 flex-wrap justify-content-end">
-            <button type="button" class="btn btn-sm btn-outline-primary bg-white fw-bold py-1 px-2 shadow-sm text-nowrap" style="font-size:11.5px;" onclick="moModalPreviewOffTuanSau()" title="Xem trước lịch OFF tuần sau theo nhóm">
-              <i class="bi bi-calendar2-range-fill me-1"></i><span class="d-none d-md-inline">Preview Tuần Sau</span><span class="d-md-none">Preview</span>
+            <button type="button" class="btn btn-sm btn-outline-primary bg-white fw-bold py-1 px-2 shadow-sm text-nowrap" style="font-size:11.5px;" onclick="moModalPreviewOffTuanSau()" title="Xem trước lịch OFF tuần theo nhóm">
+              <i class="bi bi-calendar2-range-fill me-1"></i><span class="d-none d-md-inline">Preview Tuần</span><span class="d-md-none">Preview</span>
             </button>
             <button type="button" class="btn btn-sm btn-outline-success bg-white fw-bold py-1 px-2 shadow-sm text-nowrap" style="font-size:11.5px;" onclick="window.moModalLogFullVaChuaDienTuan('FULL')" title="Xem Log đăng ký làm FULL &amp; Rider chưa điền lịch tuần">
               <i class="bi bi-journal-check me-1"></i><span class="d-none d-md-inline">Log FULL &amp; Chưa điền</span><span class="d-md-none">FULL</span>
@@ -7109,9 +7226,9 @@
   <script src="/js/lich-off-core.js?v=20261230f"></script>
   <script src="/js/thong-tin-rider.js?v=20261230f"></script>
   <script src="/js/profile_rider.js?v=20261226f"></script>
-  <script src="/js/kv2-smart-ops.js?v=20261230i"></script>
+  <script src="/js/kv2-smart-ops.js?v=20261231a"></script>
   <script src="/js/rider-off-hub.js?v=20261228a"></script>
-  <script src="/js/kv2-onboarding.js?v=20261230b"></script>
+  <script src="/js/kv2-onboarding.js?v=20261231a"></script>
 
 
   <script>
@@ -7368,9 +7485,9 @@
     try { window.kv2SyncThemeUi(); window.kv2SyncMinimalUi(); } catch (e) {}
 
     const KV2_STAFF_BUNDLES = [
-      { url: '/js/duyet-off.js?v=20261230f', check: () => typeof window.moBangDuyetOff === 'function' && !window.moBangDuyetOff._isKv2LazyStub },
+      { url: '/js/duyet-off.js?v=20261231a', check: () => typeof window.moBangDuyetOff === 'function' && !window.moBangDuyetOff._isKv2LazyStub },
       { url: '/js/xep-backup.js?v=20261230b', check: () => typeof window.moXepBackupDeliHomNayNgay === 'function' && !window.moXepBackupDeliHomNayNgay._isKv2LazyStub },
-      { url: '/js/lich-thang.js?v=20261228a', check: () => typeof window.renderMaTranOff === 'function' && !window.renderMaTranOff._isKv2LazyStub },
+      { url: '/js/lich-thang.js?v=20261231a', check: () => typeof window.renderMaTranOff === 'function' && !window.renderMaTranOff._isKv2LazyStub },
       { url: '/js/performance_rider.js?v=20261230g', check: () => typeof window.loadPerformanceData === 'function' },
       { url: '/js/tv-dashboard.js?v=20261221o', check: () => typeof window.moCheDoManHinhTvKv2 === 'function' },
       { url: '/js/doi-des.js?v=20261229f', check: () => typeof window.loadDoiDesData === 'function' },
@@ -8054,9 +8171,9 @@
 if (typeof window.capNhatDonTonHoSoRider === 'function') window.capNhatDonTonHoSoRider();
     }
 
-    async function loadHangHoaData(isBackgroundSync = false) {
+    async function loadHangHoaData(isBackgroundSync = false, forceFresh = false) {
       // Khôi phục từ bản lưu ngầm ngay khi mở trang để không bao giờ hiện 0 lúc chờ mạng
-      if (!loadedTabs.hangHoa && (!cachedInboundOrders || cachedInboundOrders.length === 0)) {
+      if (!forceFresh && !loadedTabs.hangHoa && (!cachedInboundOrders || cachedInboundOrders.length === 0)) {
         const cached = docNgamHangHoaCache();
         if (cached && cached.data) {
           apDungDuLieuHangHoaLenGiaoDien(cached.data, true);
@@ -8073,7 +8190,10 @@ if (typeof window.capNhatDonTonHoSoRider === 'function') window.capNhatDonTonHoS
       }
 
       try {
-        const res = await fetch(`${API_BASE}/hang-hoa-data`, { cache: 'no-cache' });
+        const fetchUrl = forceFresh
+          ? `${API_BASE}/hang-hoa-data?force=1&_t=${Date.now()}`
+          : `${API_BASE}/hang-hoa-data`;
+        const res = await fetch(fetchUrl, { cache: forceFresh ? 'no-store' : 'no-cache' });
         const data = await res.json();
         loadedTabs.hangHoa = true;
         if (!data) return;
@@ -8087,8 +8207,14 @@ if (typeof window.capNhatDonTonHoSoRider === 'function') window.capNhatDonTonHoS
               saved.data.banGiaoHv = data.banGiaoHv;
             }
             apDungDuLieuHangHoaLenGiaoDien(saved.data, true);
+            setTimeout(() => { if (!document.hidden) loadHangHoaData(true, true); }, 12000);
             return;
           }
+        }
+
+        // Nếu server phải tạm phục hồi từ cache vì Sheet vừa nạp dở -> tự gọi lại sau 12s để lấy số mới nhất ngay!
+        if (data.restoredFromCache) {
+          setTimeout(() => { if (!document.hidden) loadHangHoaData(true, true); }, 12000);
         }
 
         // Nếu dữ liệu hợp lệ -> Lưu ngầm vào localStorage và hiển thị
@@ -9500,7 +9626,7 @@ let currentModalAllOrders = [];
 
       if (canView('lichOff')) {
         items.push({ icon: 'bi-ui-checks text-warning', title: 'Duyệt đơn xin OFF chờ duyệt', hint: 'Thao tác', keys: 'duyet off don phep cho duyet', run: () => moBangDuyetOff() });
-        items.push({ icon: 'bi-calendar2-range-fill text-primary', title: 'Preview lịch OFF tuần sau (theo nhóm)', hint: 'Thao tác', keys: 'preview tuan sau nhom duyet tong', run: () => window.moModalPreviewOffTuanSau && window.moModalPreviewOffTuanSau() });
+        items.push({ icon: 'bi-calendar2-range-fill text-primary', title: 'Preview Tuần (lịch OFF theo nhóm)', hint: 'Thao tác', keys: 'preview tuan sau nhom duyet tong', run: () => window.moModalPreviewOffTuanSau && window.moModalPreviewOffTuanSau() });
         items.push({ icon: 'bi-folder2-open text-dark', title: 'Tổng hợp tất cả đơn OFF & Log duyệt phép', hint: 'Thao tác', keys: 'tong hop don log duyet phep', run: () => window.moModalTongHopDonXinPhep && window.moModalTongHopDonXinPhep() });
         items.push({ icon: 'bi-journal-check text-primary', title: 'Xem Nhật ký (Log) duyệt phép', hint: 'Thao tác', keys: 'log nhat ky duyet phep fte', run: () => window.moModalLogDuyetPhep && window.moModalLogDuyetPhep() });
         items.push({ icon: 'bi-table text-primary', title: 'Đăng ký / Điền OFF hàng loạt theo tuần', hint: 'Thao tác', keys: 'dien off dang ky lich tuan', run: () => moBangDangKyAllRider() });
@@ -9763,7 +9889,7 @@ let currentModalAllOrders = [];
 // Đăng ký Service Worker để biến Web thành App
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('/sw.js?v=16').then((reg) => {
+        navigator.serviceWorker.register('/sw.js?v=18').then((reg) => {
           console.log('App KV2 đã sẵn sàng tải về!');
           try { reg.update(); } catch (e) {}
         }).catch(() => {});
@@ -10593,9 +10719,11 @@ let currentUser = null;
           else b.classList.add('d-none');
         };
         const nLichOff = readNum('badgeMenuLichOff');
+        const nPreviewTuan = readNum('badgePendingNextWeek');
         const nAq = readNum('badgeOpsActionQueueSb');
         setGrp('badgeAccGroupLichOff', nLichOff);
         setGrp('sbBadgeDuyetOffSub', nLichOff);
+        setGrp('badgeSbPreviewTuan', nPreviewTuan);
         setGrp('badgeAccGroupCanhBaoPerf', readNum('sbBadgePerfNk') + readNum('sbBadgePerfTc') + readNum('sbBadgePerfKv') + readNum('sbBadgePerfAnom'));
         setGrp('badgeAccGroupHangHoa', readNum('sbBadgeHhHv'));
         setGrp('badgeAccGroupDieuHanh', nAq + readNum('badgeIssueRiderOpenSb'));
@@ -12477,7 +12605,7 @@ let currentUser = null;
       const isStaff = u && String(u.role || '').toUpperCase() !== 'RIDER';
       if (!isStaff) {
         if (currentKieuHangHoa === 'INBOUND') fetchDataInboundThucTe();
-        else loadHangHoaData(false);
+        else loadHangHoaData(false, true);
         return;
       }
 
@@ -12520,7 +12648,7 @@ let currentUser = null;
             if (btn) { btn.disabled = false; btn.innerHTML = origBtnHtml; }
             if (bar) bar.classList.add('d-none');
             if (typeof window.kv2Toast === 'function') window.kv2Toast('⚠️ SPX phản hồi quá chậm — đang nạp lại từ Google Sheet!', 'warning', 4000);
-            loadHangHoaData(false);
+            loadHangHoaData(false, true);
             return;
           }
           try {
@@ -12545,11 +12673,11 @@ let currentUser = null;
                 if (prog) prog.className = 'progress-bar bg-warning';
                 if (typeof window.kv2Toast === 'function') window.kv2Toast(`⚠️ SPX Live lỗi (${job.error}) — Đang nạp lại từ Google Sheet!`, 'warning', 4500);
                 if (currentKieuHangHoa === 'INBOUND') fetchDataInboundThucTe();
-                else loadHangHoaData(false);
+                else loadHangHoaData(false, true);
               } else {
                 if (prog) prog.className = 'progress-bar bg-success';
                 if (typeof window.kv2Toast === 'function') window.kv2Toast(job.stage || '✅ Đã đồng bộ SPX Live thành công!', 'success', 4200);
-                loadHangHoaData(false);
+                loadHangHoaData(false, false);
                 if (currentKieuHangHoa === 'INBOUND') fetchDataInboundThucTe();
                 setTimeout(() => { if (bar) bar.classList.add('d-none'); }, 5500);
               }
@@ -12566,7 +12694,7 @@ let currentUser = null;
         if (bar) bar.classList.add('d-none');
         if (typeof window.kv2Toast === 'function') window.kv2Toast(`⚠️ Đang nạp lại từ Google Sheet (${err.message})`, 'warning');
         if (currentKieuHangHoa === 'INBOUND') fetchDataInboundThucTe();
-        else loadHangHoaData(false);
+        else loadHangHoaData(false, true);
       }
     }
 
@@ -13123,7 +13251,7 @@ loadTodayBackupDeliAssignments().then(() => veKhungAnhBaoCaoPending());
       let circlesHtml = '';
 
       if (tongDon === 0) {
-        circlesHtml = `<circle cx="100" cy="100" r="${r}" fill="none" stroke="#e2e8f0" stroke-width="26" />`;
+        circlesHtml = `<circle class="canvas-donut-empty-ring" cx="100" cy="100" r="${r}" fill="none" stroke-width="26" />`;
       } else {
         districtStats.forEach(d => {
           if (d.count <= 0) return;
@@ -13149,8 +13277,8 @@ loadTodayBackupDeliAssignments().then(() => veKhungAnhBaoCaoPending());
       svgWrap.innerHTML = `
         <svg viewBox="0 0 200 200" width="200" height="200">
           ${circlesHtml}
-          <text x="100" y="90" text-anchor="middle" font-size="11.5" fill="#64748b" font-weight="600">Tổng đơn</text>
-          <text x="100" y="116" text-anchor="middle" font-size="26" fill="#0f172a" font-weight="800">${tongDon.toLocaleString('vi-VN')}</text>
+          <text class="canvas-donut-center-lbl" x="100" y="90" text-anchor="middle" font-size="11.5" font-weight="600">Tổng đơn</text>
+          <text class="canvas-donut-center-val" x="100" y="116" text-anchor="middle" font-size="26" font-weight="800">${tongDon.toLocaleString('vi-VN')}</text>
         </svg>`;
 
       const rowsToShow = qFilter === 'ALL'
@@ -13160,17 +13288,15 @@ loadTodayBackupDeliAssignments().then(() => veKhungAnhBaoCaoPending());
       let legendHtml = '';
       rowsToShow.forEach(d => {
         legendHtml += `
-          <div class="d-flex align-items-center justify-content-between py-2 px-2 rounded"
-               style="cursor:pointer; border-bottom: 1px solid #f1f5f9; transition: background 0.15s;"
-               onmouseover="this.style.background='#f8fafc'" onmouseout="this.style.background='transparent'"
+          <div class="d-flex align-items-center justify-content-between py-2 px-2 canvas-donut-row"
                onclick="xemDonTheoKpi('${d.name}', '${d.name}')">
             <div class="d-flex align-items-center gap-2" style="min-width: 105px;">
               <span style="width:11px; height:11px; border-radius:3px; background:${d.color}; display:inline-block; flex-shrink:0;"></span>
-              <span class="text-dark fw-semibold">${d.name}</span>
+              <span class="canvas-donut-name fw-semibold">${d.name}</span>
             </div>
             <div class="d-flex align-items-center gap-2">
               <div class="font-monospace text-end" style="min-width: 92px;">
-                <b class="text-dark">${d.count.toLocaleString('vi-VN')}</b>
+                <b class="canvas-donut-val">${d.count.toLocaleString('vi-VN')}</b>
                 <span class="text-muted ms-1">(${d.pctNum.toFixed(1)}%)</span>
               </div>
               <span class="lvl-pill ${d.lvlCls} text-center" style="min-width: 78px;">${d.lvlLabel}</span>
@@ -13181,11 +13307,11 @@ loadTodayBackupDeliAssignments().then(() => veKhungAnhBaoCaoPending());
       const sumCount = rowsToShow.reduce((s, i) => s + i.count, 0);
       const sumPct = tongDon > 0 ? ((sumCount / tongDon) * 100).toFixed(1) : '0.0';
       legendHtml += `
-        <div class="d-flex align-items-center justify-content-between pt-2 px-2 mt-1" style="border-top: 1.5px solid #e2e8f0; font-weight: 700;">
-          <span class="text-dark">Tổng cộng</span>
+        <div class="d-flex align-items-center justify-content-between pt-2 px-2 mt-1 canvas-donut-total">
+          <span class="canvas-donut-name">Tổng cộng</span>
           <div class="d-flex align-items-center gap-2">
             <div class="font-monospace text-end" style="min-width: 92px;">
-              <span class="text-dark">${sumCount.toLocaleString('vi-VN')}</span>
+              <span class="canvas-donut-val">${sumCount.toLocaleString('vi-VN')}</span>
               <span class="text-muted ms-1">(${sumPct}%)</span>
             </div>
             <span style="min-width: 78px; text-align:center;" class="text-muted">—</span>
@@ -13723,7 +13849,7 @@ loadTodayBackupDeliAssignments().then(() => veKhungAnhBaoCaoPending());
           '<b>Bước 1 — Mở "Duyệt đơn OFF" & lọc ưu tiên (Smart Triage):</b> Dùng các chip lọc <b>⏳ Chờ duyệt</b>, <b>📝 Chờ bổ sung</b>, <b>🚨 Trùng slot</b>, <b>📌 Vượt 1 ngày/tuần</b>, <b>⚡ OFF đột xuất</b>, <b>📋 OFF Phép</b>.',
           '<b>Bước 2 — Kiểm tra ảnh & Preview tuần nhóm:</b> Bấm <b>Xem ảnh</b> (bắt buộc với OFF Phép / nghỉ gấp) và bấm <b>Preview</b> để kiểm tra nhóm đó ngày đó có bị trống tuyến không.',
           '<b>Bước 3 — Chọn 1 trong 3 hành động:</b><br>• <b>✓ Duyệt (Xanh):</b> Tự động điền lịch vào cả 2 Sheet (<i>TỔNG QUAN RD</i> &amp; <i>Ops 1-2</i>), lưu Log và bắn Push kèm <b>tên bạn</b> về Rider.<br>• <b>📝 Yêu cầu bổ sung (Vàng):</b> Chọn nhanh mẫu (ảnh App phép năm, ghi rõ lý do...) để yêu cầu Rider bổ sung. Khi Rider gửi bổ sung, đơn tự quay lại <b>Chờ duyệt</b> gắn nhãn <i>✓ Đã bổ sung TT</i>.<br>• <b>✕ Từ chối (Đỏ):</b> Bắt buộc nhập lý do rõ ràng — hệ thống báo tên bạn + lý do về hồ sơ Rider.',
-          '<b>Bước 4 — Duyệt nhanh tuần sau &amp; tra Log:</b> Dùng <b>Preview tuần sau</b> → <b>Duyệt tổng nhóm</b> (tự bỏ qua đơn đang chờ bổ sung). Bấm <b>📜 Log duyệt phép</b> để tra toàn bộ lịch sử ai đã duyệt/từ chối/bổ sung.'
+          '<b>Bước 4 — Duyệt nhanh tuần &amp; tra Log:</b> Dùng tab <b>Preview Tuần</b> → <b>Duyệt tổng nhóm</b> (tự bỏ qua đơn đang chờ bổ sung). Bấm <b>📜 Log duyệt phép</b> để tra toàn bộ lịch sử ai đã duyệt/từ chối/bổ sung.'
         ],
         tip: 'Hệ thống chỉ ghi <b>Tên FTE</b> (không ghi vai trò) vào Log và thông báo cho Rider. Riêng đơn xin tuần sau gửi vào Chủ nhật sẽ có nhãn <b>Sau chốt CN (Liên hệ Phúc Anh)</b>.',
         actionLabel: 'Mở bảng Duyệt đơn OFF ngay',
