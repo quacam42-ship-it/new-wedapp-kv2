@@ -1,4 +1,4 @@
-const STATIC_CACHE = 'kv2-static-v20';
+const STATIC_CACHE = 'kv2-static-v21';
 
 self.addEventListener('install', () => {
   self.skipWaiting();
@@ -78,12 +78,14 @@ self.addEventListener('push', (event) => {
       icon: '/icons/icon-192.png?v=5',
       badge: '/icons/icon-192.png?v=5',
       vibrate: [200, 100, 200],
+      tag: payload.tag || 'kv2-notif',
+      requireInteraction: Boolean(payload.requireInteraction),
       data: { url: payload.url || '/' }
     })
   );
 });
 
-// MỞ ĐÚNG MÀN HÌNH KHI BẤM VÀO THÔNG BÁO TRÊN ĐIỆN THOẠI
+// MỞ ĐÚNG MÀN HÌNH KHI BẤM VÀO THÔNG BÁO TRÊN ĐIỆN THOẠI (KHÔNG RELOAD LẠI NẾU APP ĐANG MỞ)
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const targetUrl = (event.notification.data && event.notification.data.url) || '/';
@@ -91,7 +93,14 @@ self.addEventListener('notificationclick', (event) => {
     clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
       for (const client of clientList) {
         if ('focus' in client) {
-          client.navigate(targetUrl);
+          try {
+            const curPath = new URL(client.url).pathname;
+            if (curPath === '/' || curPath === '/index.html') {
+              client.postMessage({ type: 'KV2_OPEN_TARGET', url: targetUrl });
+              return client.focus();
+            }
+          } catch (e) {}
+          if ('navigate' in client) client.navigate(targetUrl);
           return client.focus();
         }
       }

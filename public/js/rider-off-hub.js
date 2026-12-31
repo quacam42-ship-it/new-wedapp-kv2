@@ -532,6 +532,128 @@
       html.kv2-dark-mode .kv2-rcal-table tbody tr.is-next-week td.kv2-rcal-week-col { background: rgba(22, 163, 74, 0.16) !important; }
       html.kv2-dark-mode .kv2-rcal-day-btn { background: #1e293b !important; border-color: #475569 !important; color: #f1f5f9 !important; }
       html.kv2-dark-mode .kv2-rcal-day-btn.is-special { background: rgba(234, 179, 8, 0.22) !important; border-color: #f59e0b !important; color: #fde68a !important; }
+
+      /* ==================== CỔNG THÔNG BÁO BẮT BUỘC ĐĂNG KÝ LỊCH OFF TUẦN SAU (T5-T7) ==================== */
+      @keyframes kv2WkGatePulse {
+        0%, 100% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.55); }
+        50% { box-shadow: 0 0 0 8px rgba(34, 197, 94, 0); }
+      }
+      #modalBatBuocDangKyOffTuanSau {
+        position: fixed;
+        inset: 0;
+        z-index: 9999978;
+        display: none;
+        align-items: center;
+        justify-content: center;
+        padding: max(16px, env(safe-area-inset-top)) 14px max(16px, env(safe-area-inset-bottom));
+        background: rgba(15, 23, 42, 0.86);
+        backdrop-filter: blur(6px);
+        -webkit-backdrop-filter: blur(6px);
+        overflow-y: auto;
+      }
+      .kv2-wk-gate-card {
+        width: 100%;
+        max-width: 430px;
+        background: #ffffff;
+        color: #0f172a;
+        border-radius: 22px;
+        overflow: hidden;
+        box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+        border: 1.5px solid #cbd5e1;
+      }
+      .kv2-wk-gate-head {
+        background: linear-gradient(135deg, #0f172a 0%, #1d4ed8 58%, #0f766e 100%);
+        color: #ffffff;
+        padding: 18px 18px 16px;
+        text-align: center;
+      }
+      .kv2-wk-gate-live-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        background: rgba(22, 163, 74, 0.22);
+        border: 1px solid rgba(134, 239, 172, 0.65);
+        color: #dcfce7;
+        font-size: 11px;
+        font-weight: 800;
+        letter-spacing: 0.3px;
+        padding: 4px 12px;
+        border-radius: 999px;
+      }
+      .kv2-wk-gate-live-dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: #4ade80;
+        animation: kv2WkGatePulse 1.6s infinite;
+      }
+      .kv2-wk-gate-body {
+        padding: 16px 18px 18px;
+      }
+      .kv2-wk-gate-info {
+        background: #f8fafc;
+        border: 1.5px solid #e2e8f0;
+        border-radius: 14px;
+        padding: 11px 13px;
+        font-size: 12.5px;
+      }
+      .kv2-wk-gate-cta {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        width: 100%;
+        border: 0;
+        border-radius: 14px;
+        padding: 13px 16px;
+        font-size: 14px;
+        font-weight: 800;
+        color: #ffffff;
+        background: linear-gradient(135deg, #2563eb 0%, #0f766e 100%);
+        box-shadow: 0 10px 24px rgba(37, 99, 235, 0.35);
+        cursor: pointer;
+        transition: transform .15s, box-shadow .15s;
+      }
+      .kv2-wk-gate-cta:active { transform: scale(0.985); }
+      .kv2-wk-gate-push-box {
+        margin-top: 10px;
+        padding: 9px 11px;
+        border-radius: 12px;
+        background: #fffbeb;
+        border: 1px solid #fcd34d;
+        color: #92400e;
+        font-size: 11.5px;
+      }
+      .kv2-mandatory-pinned-bar {
+        border-radius: 12px;
+        padding: 9px 12px;
+        background: linear-gradient(135deg, #fef2f2 0%, #fffbeb 100%);
+        border: 1.5px solid #f59e0b;
+        color: #7c2d12;
+        font-size: 11.5px;
+      }
+      html.kv2-dark-mode .kv2-wk-gate-card {
+        background: #0f172a !important;
+        color: #f8fafc !important;
+        border-color: #334155 !important;
+      }
+      html.kv2-dark-mode .kv2-wk-gate-info {
+        background: #1e293b !important;
+        border-color: #334155 !important;
+        color: #e2e8f0 !important;
+      }
+      html.kv2-dark-mode .kv2-wk-gate-info .text-muted { color: #94a3b8 !important; }
+      html.kv2-dark-mode .kv2-wk-gate-info .text-dark { color: #f8fafc !important; }
+      html.kv2-dark-mode .kv2-wk-gate-push-box {
+        background: rgba(245, 158, 11, 0.16) !important;
+        border-color: rgba(251, 191, 36, 0.5) !important;
+        color: #fde68a !important;
+      }
+      html.kv2-dark-mode .kv2-mandatory-pinned-bar {
+        background: rgba(245, 158, 11, 0.16) !important;
+        border-color: #f59e0b !important;
+        color: #fde68a !important;
+      }
     `;
     document.head.appendChild(style);
   }
@@ -552,7 +674,14 @@
     groupWeekMode: 'THIS',     // THIS | NEXT
     groupDayFilter: '',        // '' hoặc dd/mm
     groupStatusFilter: 'ALL',  // ALL | OFF | PENDING | FULL
-    groupPendingCache: []
+    groupPendingCache: [],
+    mandatoryGateRequired: false,
+    workingInsideMandatoryNextWeek: false,
+    mandatoryCompletedForWeekKey: '',
+    demoTempBypassWeekKey: '',
+    currentNextWeekKey: '',
+    lastMandatoryCheckTs: 0,
+    mandatoryCheckingInFlight: false
   };
 
   function detectNextWeekHolidays(days) {
@@ -880,6 +1009,15 @@
 
             <!-- ==================== TAB 1: LỊCH TUẦN SAU & LÀM FULL ==================== -->
             <div id="hubPane_week">
+              <div id="hubMandatoryNextWeekBanner" class="kv2-mandatory-pinned-bar mb-2 d-none">
+                <div class="d-flex align-items-start gap-2">
+                  <i class="bi bi-shield-exclamation fs-5 text-danger flex-shrink-0"></i>
+                  <div>
+                    <div class="fw-bold text-danger">BẮT BUỘC HOÀN TẤT ĐĂNG KÝ LỊCH OFF / FULL TUẦN SAU</div>
+                    <div>Cổng đăng ký tuần sau đang mở (Thứ 5 → 23:59 Thứ 7). Hãy chọn <b>ngày OFF</b> hoặc <b>Làm FULL tuần</b> bên dưới và bấm <b>Gửi</b> để mở khóa toàn bộ App!</div>
+                  </div>
+                </div>
+              </div>
               <div id="hubWeekPortalAlert" class="alert alert-success py-2 px-3 small mb-2" style="border-radius:10px; font-size:11.5px;"></div>
 
               <div class="d-flex justify-content-between align-items-center gap-2 mb-2">
@@ -1256,11 +1394,17 @@
     if (!targetTab || targetTab === 'auto') {
       const swaps = window._kv2RiderSwapData?.swaps || [];
       const hasIncomingSwap = swaps.some(s => s.status === 'Chờ đồng đội xác nhận' && (String(s.riderBId) === String(user.id) || s.isDemo));
-      // Mặc định bấm vô Lịch OFF tự mở thẳng tab "📝 Đăng Ký OFF" (trừ khi có lời mời đổi 2 bên cần xác nhận ngay)
-      targetTab = hasIncomingSwap ? 'swap' : 'special';
+      // Khi cổng tuần sau đang MỞ và Rider chưa đăng ký tuần sau -> mở thẳng tab "📅 Tuần sau" luôn!
+      if (state.mandatoryGateRequired && portal.isOpen) {
+        targetTab = 'week';
+      } else {
+        targetTab = hasIncomingSwap ? 'swap' : 'special';
+      }
     }
     const wkShort = document.getElementById('hubSpWeeklyShortcutBar');
     if (wkShort) wkShort.classList.toggle('d-none', !portal.isOpen);
+    const mandBar = document.getElementById('hubMandatoryNextWeekBanner');
+    if (mandBar) mandBar.classList.toggle('d-none', !state.mandatoryGateRequired);
 
     if (Array.isArray(opts.preselectIsos) && opts.preselectIsos.length > 0) {
       state.selectedWeekIsos = [...new Set(opts.preselectIsos)];
@@ -1867,6 +2011,18 @@
       state.selectedWeekIsos = [];
       if (document.getElementById('hubWeekReason')) document.getElementById('hubWeekReason').value = '';
       if (document.getElementById('hubWeekProofFile')) document.getElementById('hubWeekProofFile').value = '';
+      // Mở khóa ngay cổng bắt buộc đăng ký tuần sau khi Rider vừa gửi thành công!
+      const wasMandatory = state.mandatoryGateRequired;
+      if (state.currentNextWeekKey) state.mandatoryCompletedForWeekKey = state.currentNextWeekKey;
+      state.mandatoryGateRequired = false;
+      state.workingInsideMandatoryNextWeek = false;
+      const gateEl = document.getElementById('modalBatBuocDangKyOffTuanSau');
+      if (gateEl) gateEl.style.display = 'none';
+      const mandBar = document.getElementById('hubMandatoryNextWeekBanner');
+      if (mandBar) mandBar.classList.add('d-none');
+      if (wasMandatory) {
+        notify('🎉 Đã hoàn tất đăng ký lịch tuần sau — Đã mở khóa toàn bộ App Điều Phối KV2!', 'success', 5500);
+      }
       if (typeof loadLichSuCuaRider === 'function') loadLichSuCuaRider(user.id);
       if (typeof window.taiSlotNhomTuanSauChoRider === 'function') window.taiSlotNhomTuanSauChoRider();
       window.chuyenTabTrungTamOff('history', { forceRefresh: true });
@@ -2921,6 +3077,354 @@
     }
   };
 
+  // ==================== CỔNG THÔNG BÁO BẮT BUỘC RIDER ĐĂNG KÝ LỊCH OFF TUẦN SAU (T5 → T7) ====================
+  function coModalUuTienCaoHonDangMo() {
+    const isVis = (id) => {
+      const el = document.getElementById(id);
+      if (!el) return false;
+      if (el.classList.contains('show')) return true;
+      const st = window.getComputedStyle(el);
+      return st.display !== 'none' && st.visibility !== 'hidden' && el.offsetParent !== null;
+    };
+    if (window._kv2MandatoryPwaBlockActive === true) return true;
+    return isVis('modalAuthLogin') || isVis('modalChangePassword') || isVis('modalBatBuocNhapHoSoRider') || isVis('modalBatBuocTaiAppMobile');
+  }
+
+  function kiemTraRiderDaDangKyTuanSauTuDuLieu(user, days, myReqsList) {
+    if (!user || !Array.isArray(days) || days.length !== 7) return true;
+    const holidays = detectNextWeekHolidays(days);
+    const nextDdMmSet = new Set(days.map(d => d.dateStr));
+    const myRd = getMyRiderRecord(user.id);
+    const dhList = (typeof dateHeadersGlobal !== 'undefined' && Array.isArray(dateHeadersGlobal)) ? dateHeadersGlobal : (window.dateHeadersGlobal || []);
+
+    // 1. Đã duyệt FULL tuần sau
+    if (myRd && myRd.approvedFullDays) {
+      if (days.some(d => myRd.approvedFullDays[d.dateStr])) return true;
+    }
+
+    // 2. Đã có lịch OFF / PHÉP / FULL trên Sheet TỔNG QUAN RD (bỏ qua ngày lễ chung >= 85% toàn kho)
+    if (myRd && myRd.dailySchedule && dhList.length > 0) {
+      for (const d of days) {
+        if (holidays.has(d.dateStr)) continue;
+        const dh = dhList.find(x => String(x.date || '').startsWith(d.dateStr));
+        if (!dh) continue;
+        const v = String(myRd.dailySchedule[dh.date] || '').toLowerCase();
+        if (v.includes('off') || v.includes('phép') || v.includes('phep') || v.includes('full')) return true;
+      }
+    }
+
+    // 3. Đã gửi đơn OFF / FULL tuần sau (Chờ duyệt / Yêu cầu bổ sung / Đã duyệt)
+    const reqs = Array.isArray(myReqsList) ? myReqsList : [];
+    for (const r of reqs) {
+      const st = String(r.trangThai || 'Chờ duyệt').toLowerCase();
+      if (st.includes('từ chối') || st.includes('hủy')) continue;
+      const nn = String(r.ngayNghi || '').trim();
+      const ld = String(r.lyDo || '').trim();
+      if (/^hủy\s*off/i.test(nn) || /\[làm bù\]/i.test(ld)) continue;
+      const blob = `${nn} ${ld}`;
+      const isFull = /^full/i.test(nn) || /\[làm full\]/i.test(ld) || /full/i.test(nn);
+      let toks = extractDdMmTokens(blob);
+      const rng = nn.match(/(\d{1,2})\/(\d{1,2})\s*(?:đến|->|→|-)\s*(\d{1,2})\/(\d{1,2})/i);
+      if (rng) {
+        const y = new Date().getFullYear();
+        const d1 = new Date(y, parseInt(rng[2], 10) - 1, parseInt(rng[1], 10));
+        const d2 = new Date(y, parseInt(rng[4], 10) - 1, parseInt(rng[3], 10));
+        if (d2 < d1) d2.setFullYear(y + 1);
+        const cur = new Date(d1);
+        let guard = 0;
+        while (cur <= d2 && guard < 31) {
+          toks.push(`${String(cur.getDate()).padStart(2, '0')}/${String(cur.getMonth() + 1).padStart(2, '0')}`);
+          cur.setDate(cur.getDate() + 1);
+          guard++;
+        }
+        toks = [...new Set(toks)];
+      }
+      if (toks.some(t => nextDdMmSet.has(t) && !holidays.has(t)) || (isFull && toks.some(t => nextDdMmSet.has(t)))) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function damBaoCongBatBuocDangKyOffTuanSauDOM() {
+    injectHubStyles();
+    let el = document.getElementById('modalBatBuocDangKyOffTuanSau');
+    if (el) return el;
+    el = document.createElement('div');
+    el.id = 'modalBatBuocDangKyOffTuanSau';
+    el.setAttribute('role', 'dialog');
+    el.setAttribute('aria-modal', 'true');
+    el.setAttribute('aria-label', 'Cổng bắt buộc đăng ký lịch OFF tuần sau');
+    el.innerHTML = `
+      <div class="kv2-wk-gate-card">
+        <div class="kv2-wk-gate-head">
+          <div class="kv2-wk-gate-live-pill mb-2">
+            <span class="kv2-wk-gate-live-dot"></span>
+            <span>ĐÃ MỞ CỔNG ĐĂNG KÝ LỊCH OFF TUẦN SAU</span>
+          </div>
+          <div class="fw-bold" style="font-size:18px; line-height:1.25;">📅 Bắt buộc đăng ký lịch tuần sau</div>
+          <div class="mt-1" style="font-size:12px; opacity:0.9;" id="wkGateHeadSub">Vui lòng chọn ngày OFF hoặc Làm FULL tuần trước khi tiếp tục dùng App</div>
+        </div>
+        <div class="kv2-wk-gate-body">
+          <div class="kv2-wk-gate-info mb-3">
+            <div class="d-flex justify-content-between align-items-center mb-1">
+              <span class="text-muted">Rider:</span>
+              <span class="fw-bold text-dark" id="wkGateRiderInfo">—</span>
+            </div>
+            <div class="d-flex justify-content-between align-items-center mb-1">
+              <span class="text-muted">Tuần đăng ký:</span>
+              <span class="badge bg-primary font-monospace" style="font-size:11.5px;" id="wkGateWeekRange">--/-- → --/--</span>
+            </div>
+            <div class="d-flex justify-content-between align-items-center">
+              <span class="text-muted">Hạn đóng cổng:</span>
+              <span class="fw-bold text-danger" id="wkGateDeadlineTxt">23:59 Thứ 7</span>
+            </div>
+            <hr class="my-2 opacity-25">
+            <div class="text-muted" style="font-size:11.5px; line-height:1.42;">
+              • Chọn <b>1 ngày OFF</b> theo kế hoạch tuần sau, <b>HOẶC</b> chọn <b>💚 Làm FULL tuần</b> (0 ngày OFF).<br>
+              • Sau khi bấm <b>Gửi</b>, toàn bộ các mục khác trên App sẽ tự động mở khóa ngay lập tức!
+            </div>
+          </div>
+
+          <button type="button" class="kv2-wk-gate-cta" id="btnWkGateGoNow" onclick="window.diThangDangKyOffTuanSauTuCongBatBuoc()">
+            <i class="bi bi-calendar2-check-fill fs-5"></i>
+            <span>Vào thẳng mục Đăng Ký Lịch OFF Tuần Sau →</span>
+          </button>
+
+          <div class="kv2-wk-gate-push-box d-none" id="wkGatePushOptInBox">
+            <div class="d-flex align-items-center justify-content-between gap-2">
+              <div style="line-height:1.35;">
+                <b>🔔 Chưa bật thông báo đẩy?</b><br>
+                Bật 1 chạm để nhận tin nhắn nhắc tự động mỗi Thứ 5 mở cổng!
+              </div>
+              <button type="button" class="btn btn-sm btn-warning text-dark fw-bold flex-shrink-0 px-2 py-1" style="font-size:11px; border-radius:9px;" onclick="window.batPushNhacTuCongOff(this)">
+                Bật ngay
+              </button>
+            </div>
+          </div>
+
+          <div class="text-center mt-2 d-none" id="wkGateDemoBypassWrap">
+            <button type="button" class="btn btn-link btn-sm text-muted text-decoration-none p-0" style="font-size:11px;" onclick="window.boQuaTamCongOffTuanDemo()">
+              🧪 [Chế độ Test 999999] Đóng tạm để test mục khác
+            </button>
+          </div>
+        </div>
+      </div>`;
+    document.body.appendChild(el);
+    return el;
+  }
+
+  function hienThiCongBatBuocOffTuanSau(user, days, portal) {
+    if (coModalUuTienCaoHonDangMo()) return;
+    const gateEl = damBaoCongBatBuocDangKyOffTuanSauDOM();
+    const weekLabel = (days && days.length === 7) ? `${days[0].dateStr} → ${days[6].dateStr}` : '';
+    const rEl = document.getElementById('wkGateRiderInfo');
+    const wEl = document.getElementById('wkGateWeekRange');
+    const dEl = document.getElementById('wkGateDeadlineTxt');
+    const subEl = document.getElementById('wkGateHeadSub');
+    if (rEl) rEl.innerText = `${user.name || user.id} (${user.id})`;
+    if (wEl) wEl.innerText = weekLabel || 'Tuần sau';
+    if (dEl) dEl.innerText = `23:59 Thứ 7 (Hôm nay: ${portal?.tenThu || 'Đang mở'})`;
+    if (subEl) {
+      subEl.innerText = portal?.dow === 6
+        ? '⏰ Hôm nay là THỨ 7 — Hạn chót 23:59 tối nay! Đăng ký ngay để không bị sót lịch.'
+        : 'Cổng đăng ký lịch OFF tuần sau đang mở (Thứ 5 → Thứ 7). Chạm nút bên dưới để vào đăng ký ngay!';
+    }
+
+    // Hiện ô 1-chạm bật Push nếu Rider chưa cấp quyền thông báo trên máy
+    const pushBox = document.getElementById('wkGatePushOptInBox');
+    if (pushBox) {
+      const canAskPush = ('Notification' in window && Notification.permission === 'default' && typeof window.dangKyThongBaoDienThoai === 'function');
+      pushBox.classList.toggle('d-none', !canAskPush);
+    }
+
+    // Chỉ tài khoản Test 999999 mới có nút đóng tạm để Super Admin kiểm thử — Rider thật KHÔNG có nút tắt!
+    const demoWrap = document.getElementById('wkGateDemoBypassWrap');
+    if (demoWrap) {
+      demoWrap.classList.toggle('d-none', String(user.id || '').trim() !== '999999');
+    }
+
+    gateEl.style.display = 'flex';
+  }
+
+  window.batPushNhacTuCongOff = async function (btnEl) {
+    try {
+      if (btnEl) { btnEl.disabled = true; btnEl.innerText = 'Đang bật...'; }
+      if (typeof window.dangKyThongBaoDienThoai === 'function') {
+        await window.dangKyThongBaoDienThoai();
+      }
+      const pushBox = document.getElementById('wkGatePushOptInBox');
+      if (pushBox && 'Notification' in window && Notification.permission === 'granted') {
+        pushBox.classList.add('d-none');
+      }
+    } catch (e) {
+      notify('⚠️ Không bật được thông báo lúc này, bạn vẫn có thể vào đăng ký lịch OFF bình thường!', 'warning');
+    } finally {
+      if (btnEl) { btnEl.disabled = false; btnEl.innerText = 'Bật ngay'; }
+    }
+  };
+
+  window.boQuaTamCongOffTuanDemo = function () {
+    const user = getLoggedRider();
+    if (!user || String(user.id || '').trim() !== '999999') return;
+    if (state.currentNextWeekKey) state.demoTempBypassWeekKey = state.currentNextWeekKey;
+    state.mandatoryGateRequired = false;
+    state.workingInsideMandatoryNextWeek = false;
+    const gateEl = document.getElementById('modalBatBuocDangKyOffTuanSau');
+    if (gateEl) gateEl.style.display = 'none';
+    const mandBar = document.getElementById('hubMandatoryNextWeekBanner');
+    if (mandBar) mandBar.classList.add('d-none');
+    notify('🧪 [Test 999999] Đã đóng tạm cổng bắt buộc trong phiên này.', 'info', 2800);
+  };
+
+  window.diThangDangKyOffTuanSauTuCongBatBuoc = function () {
+    const gateEl = document.getElementById('modalBatBuocDangKyOffTuanSau');
+    if (gateEl) gateEl.style.display = 'none';
+    state.workingInsideMandatoryNextWeek = true;
+    window.moTrungTamOffRider('week', {
+      forceRefresh: false,
+      bannerText: '📌 Đang mở cổng bắt buộc — Hãy chọn ngày OFF hoặc Làm FULL tuần sau và bấm Gửi để mở khóa toàn bộ App!'
+    });
+    setTimeout(() => {
+      const mandBar = document.getElementById('hubMandatoryNextWeekBanner');
+      if (mandBar) mandBar.classList.toggle('d-none', !state.mandatoryGateRequired);
+      const pane = document.getElementById('hubPane_week');
+      if (pane && typeof pane.scrollIntoView === 'function') {
+        try { pane.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) {}
+      }
+    }, 180);
+  };
+
+  window.kiemTraCongBatBuocDangKyOffTuanSau = async function (forceFetch = false, opts = {}) {
+    const user = getLoggedRider();
+    if (!user) {
+      state.mandatoryGateRequired = false;
+      const g = document.getElementById('modalBatBuocDangKyOffTuanSau');
+      if (g) g.style.display = 'none';
+      return { shouldBlock: false };
+    }
+
+    const portal = (typeof kiemTraTrongKhungMoTuanSauVN === 'function')
+      ? kiemTraTrongKhungMoTuanSauVN()
+      : { isOpen: false, dow: -1, tenThu: '' };
+    const days = (typeof lay7NgayTuanSauChuan === 'function') ? lay7NgayTuanSauChuan() : [];
+    if (!portal.isOpen || days.length !== 7) {
+      state.mandatoryGateRequired = false;
+      const g = document.getElementById('modalBatBuocDangKyOffTuanSau');
+      if (g) g.style.display = 'none';
+      return { shouldBlock: false, isOpen: false };
+    }
+
+    const weekKey = `${days[0].iso}_${days[6].iso}`;
+    state.currentNextWeekKey = weekKey;
+    const isDemo = String(user.id || '').trim() === '999999';
+    if (state.mandatoryCompletedForWeekKey === weekKey || (isDemo && state.demoTempBypassWeekKey === weekKey)) {
+      state.mandatoryGateRequired = false;
+      const g = document.getElementById('modalBatBuocDangKyOffTuanSau');
+      if (g) g.style.display = 'none';
+      return { shouldBlock: false, hasRegistered: true };
+    }
+
+    // Chờ dữ liệu ridersData sẵn sàng (tránh bật nhầm khi chưa nạp lịch kho của Rider)
+    const rdList = (typeof ridersData !== 'undefined' && Array.isArray(ridersData)) ? ridersData : (window.ridersData || []);
+    if (rdList.length === 0 && !forceFetch) return { shouldBlock: false, waitingData: true };
+
+    // Tránh gọi trùng liên tiếp trong 1.5s
+    const nowMs = Date.now();
+    if (!forceFetch && state.mandatoryCheckingInFlight) return { shouldBlock: state.mandatoryGateRequired };
+    if (!forceFetch && (nowMs - state.lastMandatoryCheckTs) < 1500 && !opts.reopenGate) {
+      if (state.mandatoryGateRequired && !state.workingInsideMandatoryNextWeek) {
+        hienThiCongBatBuocOffTuanSau(user, days, portal);
+      }
+      return { shouldBlock: state.mandatoryGateRequired };
+    }
+
+    state.mandatoryCheckingInFlight = true;
+    state.lastMandatoryCheckTs = nowMs;
+    try {
+      let myReqs = Array.isArray(window._lastRiderMyRequestsList) ? window._lastRiderMyRequestsList : null;
+      if (!myReqs || forceFetch) {
+        try {
+          const res = await fetch(`${api()}/xin-off/my-requests?riderId=${encodeURIComponent(user.id)}&_t=${Date.now()}`, {
+            credentials: 'same-origin',
+            cache: 'no-store'
+          });
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          const d = await res.json();
+          if (d && d.success && Array.isArray(d.data)) {
+            myReqs = d.data;
+            window._lastRiderMyRequestsList = myReqs;
+          } else {
+            return { shouldBlock: false, fetchFailed: true };
+          }
+        } catch (netErr) {
+          // Fail-open khi mạng/server lỗi để KHÔNG bao giờ khóa oan Rider
+          return { shouldBlock: false, fetchFailed: true };
+        }
+      }
+
+      const hasRegistered = kiemTraRiderDaDangKyTuanSauTuDuLieu(user, days, myReqs);
+      if (hasRegistered) {
+        state.mandatoryCompletedForWeekKey = weekKey;
+        state.mandatoryGateRequired = false;
+        state.workingInsideMandatoryNextWeek = false;
+        const g = document.getElementById('modalBatBuocDangKyOffTuanSau');
+        if (g) g.style.display = 'none';
+        const mandBar = document.getElementById('hubMandatoryNextWeekBanner');
+        if (mandBar) mandBar.classList.add('d-none');
+        return { shouldBlock: false, hasRegistered: true };
+      }
+
+      // CHƯA ĐĂNG KÝ trong khung Thứ 5 → Thứ 7 -> Bật trạng thái BẮT BUỘC!
+      state.mandatoryGateRequired = true;
+      const mandBar = document.getElementById('hubMandatoryNextWeekBanner');
+      if (mandBar) mandBar.classList.remove('d-none');
+
+      // Nếu Rider vừa chạm vào thông báo Push (?open=weeklyOff) thì vào thẳng mục Tuần sau không cần chặn thêm popup
+      let openedFromWeeklyPush = false;
+      try {
+        openedFromWeeklyPush = new URLSearchParams(window.location.search).get('open') === 'weeklyOff';
+      } catch (e) {}
+
+      if (openedFromWeeklyPush && !opts.reopenGate) {
+        state.workingInsideMandatoryNextWeek = true;
+        return { shouldBlock: true, hasRegistered: false, autoRoutedFromPush: true };
+      }
+
+      const onOffCenter = document.getElementById('section-riderOffCenter')?.classList.contains('active');
+      if (opts.reopenGate || !state.workingInsideMandatoryNextWeek || !onOffCenter) {
+        hienThiCongBatBuocOffTuanSau(user, days, portal);
+      }
+      return { shouldBlock: true, hasRegistered: false };
+    } finally {
+      state.mandatoryCheckingInFlight = false;
+    }
+  };
+
+  // Lắng nghe lệnh điều hướng trực tiếp từ Service Worker khi chạm Push Notification (không phải reload cả trang!)
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.addEventListener('message', (event) => {
+      const msg = event && event.data;
+      if (!msg || msg.type !== 'KV2_OPEN_TARGET' || !msg.url) return;
+      try {
+        const u = new URL(msg.url, window.location.origin);
+        const openParam = u.searchParams.get('open');
+        if (openParam === 'weeklyOff') {
+          const gateEl = document.getElementById('modalBatBuocDangKyOffTuanSau');
+          if (gateEl) gateEl.style.display = 'none';
+          state.workingInsideMandatoryNextWeek = true;
+          if (typeof window.moTrungTamOffRider === 'function') {
+            window.moTrungTamOffRider('week', { forceRefresh: true });
+          }
+        } else if (openParam === 'ghqd' && typeof window.moModalGhqd22h === 'function') {
+          window.moModalGhqd22h();
+        } else if (openParam === 'pendingReport' && typeof window.diChupBaoCaoPendingAttemptNgay === 'function') {
+          window.diChupBaoCaoPendingAttemptNgay();
+        }
+      } catch (e) {}
+    });
+  }
+
   // Cầu nối toàn bộ lời gọi cũ (Lịch tháng / ĐK tuần sau) sang trang riêng #section-riderOffCenter
   document.addEventListener('DOMContentLoaded', () => {
     window.moChiTietLichOffProfile = function () {
@@ -2936,6 +3440,17 @@
     const origChuyenTab = window.chuyenTab;
     if (typeof origChuyenTab === 'function') {
       window.chuyenTab = function (tabId) {
+        const user = getLoggedRider();
+        if (user && tabId !== 'riderOffCenter' && state.mandatoryGateRequired && !coModalUuTienCaoHonDangMo()) {
+          const days = (typeof lay7NgayTuanSauChuan === 'function') ? lay7NgayTuanSauChuan() : [];
+          const portal = (typeof kiemTraTrongKhungMoTuanSauVN === 'function') ? kiemTraTrongKhungMoTuanSauVN() : { isOpen: false };
+          if (portal.isOpen && days.length === 7) {
+            state.workingInsideMandatoryNextWeek = false;
+            hienThiCongBatBuocOffTuanSau(user, days, portal);
+            notify('⚠️ Vui lòng hoàn tất đăng ký lịch OFF / FULL tuần sau trước khi chuyển sang mục khác!', 'warning', 4200);
+            return;
+          }
+        }
         const res = origChuyenTab(tabId);
         if (tabId === 'riderOffCenter') {
           const pending = window._pendingRiderOffHubOpen || { tab: 'auto', opts: {} };
@@ -2950,14 +3465,20 @@
     if (typeof origHienThi === 'function') {
       window.hienThiLichOffThucTe = function (rid) {
         origHienThi(rid);
-        setTimeout(() => window.capNhatTheTrungTamOffRider(), 80);
+        setTimeout(() => {
+          window.capNhatTheTrungTamOffRider();
+          window.kiemTraCongBatBuocDangKyOffTuanSau(false);
+        }, 120);
       };
     }
     const origCapNhatNhac = window.capNhatCanhBaoNhacDkOffTuanRider;
     if (typeof origCapNhatNhac === 'function') {
       window.capNhatCanhBaoNhacDkOffTuanRider = function (rid, list) {
         origCapNhatNhac(rid, list);
-        setTimeout(() => window.capNhatTheTrungTamOffRider(), 50);
+        setTimeout(() => {
+          window.capNhatTheTrungTamOffRider();
+          window.kiemTraCongBatBuocDangKyOffTuanSau(false);
+        }, 90);
       };
     }
   });

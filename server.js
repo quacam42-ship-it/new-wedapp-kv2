@@ -14534,9 +14534,9 @@ async function guiThongBaoPushHaiChieu(targetType, targetRiderId, payloadObj) {
 
 async function guiThongBaoPushHangLoatRiders(items) {
   try {
-    if (!Array.isArray(items) || items.length === 0) return;
+    if (!Array.isArray(items) || items.length === 0) return { pushedDevices: 0, matchedRiders: 0 };
     const keys = await damBaoVapidKeys();
-    if (!keys || !webpushLib) return;
+    if (!keys || !webpushLib) return { pushedDevices: 0, matchedRiders: 0 };
     const rows = await layDanhSachPushSubsCached();
     const subByUid = new Map();
     for (const r of rows) {
@@ -14549,14 +14549,19 @@ async function guiThongBaoPushHangLoatRiders(items) {
       } catch (e) {}
     }
     const tasks = [];
+    let matchedRiders = 0;
     items.forEach(({ riderId, payload }) => {
       const subs = subByUid.get(String(riderId || '').trim());
       if (!subs || subs.length === 0) return;
+      matchedRiders++;
       const payloadStr = JSON.stringify(payload);
       subs.forEach(subObj => tasks.push({ subObj, payloadStr }));
     });
     if (tasks.length > 0) await sendPushBatched(tasks, 15);
-  } catch (e) {}
+    return { pushedDevices: tasks.length, matchedRiders };
+  } catch (e) {
+    return { pushedDevices: 0, matchedRiders: 0 };
+  }
 }
 
 
@@ -18987,12 +18992,28 @@ async function timDanhSachRiderChuaDkOffTuanSauServer() {
   };
   xinOffRows.forEach(r => {
     const rid = String(r[1] || '').trim();
-    const ngayStr = String(r[5] || '');
-    const lyDo = String(r[7] || '');
-    const status = String(r[9] || '').toLowerCase();
+    const ngayStr = String(r[3] || '').trim();
+    const lyDo = String(r[5] || '').trim();
+    const status = String(r[7] || '').toLowerCase();
     if (!rid || status.includes('từ chối') || status.includes('hủy')) return;
-    const isFull = /full/i.test(ngayStr) || /full/i.test(lyDo);
+    if (/^hủy\s*off/i.test(ngayStr) || /\[làm bù\]/i.test(lyDo)) return;
+    const isFull = /^full/i.test(ngayStr) || /\[làm full\]/i.test(lyDo) || /full/i.test(ngayStr);
     const dates = extractDdMm(ngayStr + ' ' + lyDo);
+    // Hỗ trợ mở rộng khoảng ngày (VD: "05/01 đến 07/01") để không bỏ sót ngày ở giữa
+    const rng = ngayStr.match(/(\d{1,2})\/(\d{1,2})\s*(?:đến|->|→|-)\s*(\d{1,2})\/(\d{1,2})/i);
+    if (rng) {
+      const y = parseInt(vn.ngayVN.slice(6, 10), 10) || new Date().getFullYear();
+      const d1 = new Date(y, parseInt(rng[2], 10) - 1, parseInt(rng[1], 10));
+      const d2 = new Date(y, parseInt(rng[4], 10) - 1, parseInt(rng[3], 10));
+      if (d2 < d1) d2.setFullYear(y + 1);
+      const cur = new Date(d1);
+      let guard = 0;
+      while (cur <= d2 && guard < 31) {
+        dates.push(`${String(cur.getDate()).padStart(2, '0')}/${String(cur.getMonth() + 1).padStart(2, '0')}`);
+        cur.setDate(cur.getDate() + 1);
+        guard++;
+      }
+    }
     const touchesNextWeek = dates.some(d => nextDatesSet.has(d) && !holidayDatesSet.has(d)) || (isFull && dates.some(d => nextDatesSet.has(d)));
     if (touchesNextWeek) registeredByReqSet.add(rid);
   });
@@ -19002,6 +19023,9 @@ async function timDanhSachRiderChuaDkOffTuanSauServer() {
     const rid = String(rd.id || '').trim();
     if (!rid || rid === DEMO_RIDER_ID) return;
     if (registeredByReqSet.has(rid)) return;
+    if (rd.approvedFullDays && nextWeekDays.some(dh => rd.approvedFullDays[String(dh.date || '').slice(0, 5)])) {
+      return;
+    }
     let hasOwnOffOrFull = false;
     for (const dh of nextWeekDays) {
       const dk = String(dh.date || '').slice(0, 5);
@@ -19019,33 +19043,54 @@ async function timDanhSachRiderChuaDkOffTuanSauServer() {
   return { weekLabel, unregistered };
 }
 
-async function guiPushNhacRiderChuaDkOffTuan(reasonTag = 'Tự động') {
+async function guiPushNhacRiderChuaDkOffTuan(reasonTag = 'Tự động', opts = {}) {
   const { weekLabel, unregistered } = await timDanhSachRiderChuaDkOffTuanSauServer();
   if (!unregistered || unregistered.length === 0) {
-    return { success: true, totalUnregistered: 0, weekLabel, message: `🎉 100% Rider đã đăng ký lịch OFF/FULL tuần sau (${weekLabel})!` };
+    return { success: true, totalUnregistered: 0, pushedDevices: 0, matchedRiders: 0, weekLabel, message: `🎉 100% Rider đã đăng ký lịch OFF/FULL tuần sau (${weekLabel})!` };
   }
+  const isOpeningAlert = Boolean(opts && opts.isOpeningAlert);
+  const isLastCall = Boolean(opts && opts.isLastCall);
+  const slotTag = String(opts?.slotTag || reasonTag || 'manual').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 24) || 'manual';
+
+  let title = '📅 Nhắc đăng ký lịch OFF tuần sau (KV2)';
+  let body = `Bạn chưa đăng ký ngày OFF hoặc FULL tuần ${weekLabel}. Chạm để mở thẳng mục Đăng Ký Lịch OFF Tuần Sau (hạn 23:59 Thứ 7)!`;
+  if (isOpeningAlert) {
+    title = '🟢 ĐÃ MỞ CỔNG ĐĂNG KÝ LỊCH OFF TUẦN SAU!';
+    body = `Cổng đăng ký lịch OFF/FULL tuần ${weekLabel} vừa MỞ (Thứ 5 → 23:59 Thứ 7). Chạm vào đây để đăng ký ngay nhé!`;
+  } else if (isLastCall) {
+    title = '⏰ SẮP ĐÓNG CỔNG ĐĂNG KÝ OFF TUẦN SAU (23:59 TỐI NAY)!';
+    body = `Bạn vẫn CHƯA đăng ký ngày OFF hoặc FULL tuần ${weekLabel}. Chạm mở App đăng ký ngay trước 23:59 hôm nay!`;
+  }
+
   const pushItems = unregistered.map(rd => ({
     riderId: rd.id,
     payload: {
-      title: '📅 Nhắc đăng ký lịch OFF tuần sau (KV2)',
-      body: `Bạn chưa đăng ký ngày OFF hoặc FULL tuần ${weekLabel}. Vui lòng vào App Điều Phối KV2 đăng ký trước 23:59 Thứ 7 nhé!`,
+      title,
+      body,
       url: '/?open=weeklyOff',
-      tag: `remind-weekly-off-${weekLabel}`
+      tag: `remind-weekly-off-${weekLabel}-${slotTag}`,
+      requireInteraction: true
     }
   }));
-  await guiThongBaoPushHangLoatRiders(pushItems);
+  const pushStat = await guiThongBaoPushHangLoatRiders(pushItems);
   return {
     success: true,
     weekLabel,
     totalUnregistered: unregistered.length,
-    message: `📣 [${reasonTag}] Đã đẩy thông báo nhắc ${unregistered.length} Rider chưa đăng ký lịch OFF/FULL tuần ${weekLabel}!`
+    pushedDevices: pushStat?.pushedDevices || 0,
+    matchedRiders: pushStat?.matchedRiders || 0,
+    message: `📣 [${reasonTag}] Đã đẩy thông báo nhắc ${unregistered.length} Rider chưa ĐK tuần ${weekLabel} (gửi tới ${pushStat?.pushedDevices || 0} thiết bị đã bật Push)!`
   };
 }
 
 app.post('/api/xin-off/remind-unregistered', requireStaff, async (req, res) => {
   try {
     const fteName = layTenFteTuSession(req, req.body?.fteName);
-    const result = await guiPushNhacRiderChuaDkOffTuan(`FTE ${fteName}`);
+    const result = await guiPushNhacRiderChuaDkOffTuan(`FTE ${fteName}`, {
+      isOpeningAlert: Boolean(req.body?.isOpeningAlert),
+      isLastCall: Boolean(req.body?.isLastCall),
+      slotTag: `fte_${Date.now()}`
+    });
     return res.json(result);
   } catch (err) {
     return res.status(500).json({ success: false, message: 'Lỗi gửi thông báo nhắc đăng ký OFF tuần: ' + err.message });
@@ -19156,18 +19201,38 @@ async function chayBoLapLichTongHopVN() {
       }
     }
 
-    // 4. AUTO PUSH NHẮC RIDER CHƯA ĐĂNG KÝ OFF TUẦN SAU (T5 18:00, T6 18:00, T7 11:00 & 19:30 VN)
+    // 4. AUTO PUSH BÁO MỞ CỔNG & NHẮC RIDER CHƯA ĐĂNG KÝ OFF TUẦN SAU (T5 08:00 Mở cổng & 18:00 • T6 08:30 & 18:00 • T7 09:00, 15:00 & 20:00 Chốt cổng VN)
     let offSlot = '';
-    if ((dayOfWeekVN === 4 || dayOfWeekVN === 5) && curMins >= 18 * 60 && curMins <= 18 * 60 + 15) offSlot = '1800';
-    else if (dayOfWeekVN === 6 && curMins >= 11 * 60 && curMins <= 11 * 60 + 15) offSlot = '1100';
-    else if (dayOfWeekVN === 6 && curMins >= 19 * 60 + 30 && curMins <= 19 * 60 + 45) offSlot = '1930';
+    let offPushOpts = {};
+    if (dayOfWeekVN === 4 && curMins >= 8 * 60 && curMins <= 8 * 60 + 20) {
+      offSlot = 'T5_OPEN_0800';
+      offPushOpts = { isOpeningAlert: true, slotTag: 'T5_OPEN_0800' };
+    } else if (dayOfWeekVN === 4 && curMins >= 18 * 60 && curMins <= 18 * 60 + 20) {
+      offSlot = 'T5_1800';
+      offPushOpts = { slotTag: 'T5_1800' };
+    } else if (dayOfWeekVN === 5 && curMins >= 8 * 60 + 30 && curMins <= 8 * 60 + 50) {
+      offSlot = 'T6_0830';
+      offPushOpts = { slotTag: 'T6_0830' };
+    } else if (dayOfWeekVN === 5 && curMins >= 18 * 60 && curMins <= 18 * 60 + 20) {
+      offSlot = 'T6_1800';
+      offPushOpts = { slotTag: 'T6_1800' };
+    } else if (dayOfWeekVN === 6 && curMins >= 9 * 60 && curMins <= 9 * 60 + 20) {
+      offSlot = 'T7_0900';
+      offPushOpts = { slotTag: 'T7_0900' };
+    } else if (dayOfWeekVN === 6 && curMins >= 15 * 60 && curMins <= 15 * 60 + 20) {
+      offSlot = 'T7_1500';
+      offPushOpts = { slotTag: 'T7_1500' };
+    } else if (dayOfWeekVN === 6 && curMins >= 20 * 60 && curMins <= 20 * 60 + 20) {
+      offSlot = 'T7_2000';
+      offPushOpts = { isLastCall: true, slotTag: 'T7_2000' };
+    }
     if (offSlot) {
       const wkKey = `${vn.isoDay}|${offSlot}`;
       if (!weeklyOffRemindTracker.sentKeys.has(wkKey)) {
         weeklyOffRemindTracker.sentKeys.add(wkKey);
         weeklyOffRemindTracker.lastSentAt = `${vn.gioChot} ${vn.ngayVN} (${offSlot})`;
         if (weeklyOffRemindTracker.sentKeys.size > 30) weeklyOffRemindTracker.sentKeys.clear();
-        guiPushNhacRiderChuaDkOffTuan(`Auto ${offSlot}`).then(r => {
+        guiPushNhacRiderChuaDkOffTuan(`Auto ${offSlot}`, offPushOpts).then(r => {
           weeklyOffRemindTracker.lastMsg = r.message || 'OK';
           console.log('[Auto-Nhắc OFF Tuần]', r.message);
         }).catch(e => {
@@ -20528,12 +20593,12 @@ app.get('/api/ops-pro/auto-health', requireStaff, async (req, res) => {
       },
       {
         id: 'AUTO_OFF_REMIND',
-        name: 'Auto Push Nhắc Rider Chưa ĐK OFF Tuần Sau',
-        schedule: 'T5 18:00 • T6 18:00 • T7 11:00 & 19:30',
+        name: 'Auto Push Mở Cổng & Nhắc Rider Chưa ĐK OFF Tuần Sau',
+        schedule: 'T5 08:00 (Mở cổng) & 18:00 • T6 08:30 & 18:00 • T7 09:00, 15:00 & 20:00',
         status: weeklyOffRemindTracker.lastError ? 'WARN' : 'OK',
         todayDone: offRemDoneToday.length > 0 ? offRemDoneToday.join(', ') : 'Theo lịch T5–T7',
         lastRun: weeklyOffRemindTracker.lastSentAt || 'Chưa tới mốc T5–T7',
-        detail: weeklyOffRemindTracker.lastError || weeklyOffRemindTracker.lastMsg || 'Chỉ gửi đúng các Rider chưa đăng ký OFF tuần sau'
+        detail: weeklyOffRemindTracker.lastError || weeklyOffRemindTracker.lastMsg || 'Tự báo mở cổng T5 & nhắc định kỳ đúng Rider chưa đăng ký OFF/FULL tuần sau'
       },
       {
         id: 'CHOT_NGOAI_KHO_JOB',

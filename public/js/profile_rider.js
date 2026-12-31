@@ -279,6 +279,9 @@ window.luuHoSoBatBuocRider = async function() {
         if (typeof window.kv2Toast === 'function') {
             window.kv2Toast('✅ Đã lưu đầy đủ thông tin cá nhân — Chào mừng bạn vào App Điều Phối KV2!', 'success');
         }
+        if (typeof window.kiemTraCongBatBuocDangKyOffTuanSau === 'function') {
+            setTimeout(() => window.kiemTraCongBatBuocDangKyOffTuanSau(true), 280);
+        }
     } catch (e) {
         showErr('❌ Lỗi kết nối máy chủ, vui lòng bấm Lưu lại!');
     } finally {
@@ -749,13 +752,18 @@ window.capNhatCanhBaoNhacDkOffTuanRider = function(riderId, myReqsList = null) {
     });
 
     let hasRegistered = false;
-    for (const dh of nextWeekDays) {
-        const dk = String(dh.date || '').slice(0, 5);
-        if (holidaySet.has(dk)) continue;
-        const val = String(myRd.dailySchedule?.[dh.date] || '').toLowerCase();
-        if (val.includes('off') || val.includes('phép') || val.includes('phep') || val.includes('full')) {
-            hasRegistered = true;
-            break;
+    if (myRd.approvedFullDays && nextWeekDays.some(dh => myRd.approvedFullDays[String(dh.date || '').slice(0, 5)])) {
+        hasRegistered = true;
+    }
+    if (!hasRegistered) {
+        for (const dh of nextWeekDays) {
+            const dk = String(dh.date || '').slice(0, 5);
+            if (holidaySet.has(dk)) continue;
+            const val = String(myRd.dailySchedule?.[dh.date] || '').toLowerCase();
+            if (val.includes('off') || val.includes('phép') || val.includes('phep') || val.includes('full')) {
+                hasRegistered = true;
+                break;
+            }
         }
     }
 
