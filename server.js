@@ -1384,32 +1384,64 @@ async function fetchRiderDataCached(force = false) {
       });
     });
 
-    // Bổ sung chéo từ DUYỆT OFF RIDER KV2 đã nạp RAM (chống trường hợp đơn FULL đã duyệt chưa kịp ghi về LƯU ĐIỀN OFF)
+    // Bổ sung chéo từ DUYỆT OFF RIDER KV2 đã nạp RAM (cả đơn FULL lẫn đơn OFF PHÉP / OFF TUẦN / ĐỘT XUẤT đã duyệt để phân biệt chuẩn từng ngày!)
     if (Array.isArray(cachedXinOffRows) && cachedXinOffRows.length > 0) {
       cachedXinOffRows.forEach(xr => {
         const rId = String(xr[1] || '').trim();
         const ngayNghi = String(xr[3] || '').trim();
         const lyDo = String(xr[5] || '').trim();
+        const hopLe = String(xr[6] || '').trim();
         const st = String(xr[7] || '').trim().toLowerCase();
         if (!rId || !st.includes('đã duyệt')) return;
-        const isFullRow = ngayNghi.toUpperCase().startsWith('FULL') || lyDo.toUpperCase().includes('[LÀM FULL]');
-        if (!isFullRow) return;
-        const expanded = tachDanhSachNgayFullTuChuoi(ngayNghi);
-        if (expanded.length === 0) return;
-        if (!fullLogMap[rId]) fullLogMap[rId] = {};
-        const rangeStr = `${expanded[0]} - ${expanded[expanded.length - 1]}`;
         const nguoiDuyet = chuanHoaChuoiTenFte(xr[11] || '');
         const thoiGian = String(xr[12] || xr[0] || '').trim();
-        expanded.forEach(k => {
-          if (!fullLogMap[rId][k]) {
-            fullLogMap[rId][k] = {
-              weekDays: expanded,
-              rangeStr,
-              lyDo: lyDo.replace(/^\[LÀM FULL\]\s*/i, '').trim() || 'Đăng ký làm FULL tuần',
-              nguoiDuyet,
-              thoiGian
-            };
-          }
+        const isFullRow = ngayNghi.toUpperCase().startsWith('FULL') || lyDo.toUpperCase().includes('[LÀM FULL]');
+        if (isFullRow) {
+          const expanded = tachDanhSachNgayFullTuChuoi(ngayNghi);
+          if (expanded.length === 0) return;
+          if (!fullLogMap[rId]) fullLogMap[rId] = {};
+          const rangeStr = `${expanded[0]} - ${expanded[expanded.length - 1]}`;
+          expanded.forEach(k => {
+            if (!fullLogMap[rId][k]) {
+              fullLogMap[rId][k] = {
+                weekDays: expanded,
+                rangeStr,
+                lyDo: lyDo.replace(/^\[LÀM FULL\]\s*/i, '').trim() || 'Đăng ký làm FULL tuần',
+                nguoiDuyet,
+                thoiGian
+              };
+            }
+          });
+          return;
+        }
+        // Không ghi đè với đơn Hủy OFF
+        const upNgay = ngayNghi.toUpperCase();
+        const upLyDo = lyDo.toUpperCase();
+        if (upNgay.includes('HỦY OFF') || upLyDo.includes('[LÀM BÙ')) return;
+        const dmList = ngayNghi.match(/\d{1,2}[\/\-]\d{1,2}/g) || [];
+        if (dmList.length === 0) return;
+
+        const isOffPhepReq = upLyDo.includes('[OFF PHÉP]') || upLyDo.includes('[OFF PHEP]') || hopLe.toLowerCase().includes('off phép');
+        const isOffPickReq = upLyDo.includes('[OFF PICK]');
+        const isOffDeliReq = upLyDo.includes('[OFF DELI]');
+        const isDxReq = hopLe.toLowerCase().includes('đột xuất') || upLyDo.includes('[OFF ĐỘT XUẤT]');
+        const loaiChuan = isOffPhepReq
+          ? 'OFF PHÉP'
+          : (isOffPickReq ? 'OFF PICK' : (isOffDeliReq ? 'OFF DELI' : (isDxReq ? 'OFF đột xuất' : 'OFF Tuần')));
+        const cleanLyDo = lyDo.replace(/\[(?:VƯỢT 1 NGÀY[^\]]*|TRÙNG SLOT[^\]]*|ĐÃ TÁCH ĐƠN[^\]]*|LÀM FULL|OFF[^\]]*)\]/gi, '').replace(/\s+/g, ' ').trim();
+        if (!offLogMap[rId]) offLogMap[rId] = {};
+        dmList.forEach(dm => {
+          const p = dm.split(/[\/\-]/);
+          const k = `${String(p[0]).padStart(2, '0')}/${String(p[1]).padStart(2, '0')}`;
+          const prev = offLogMap[rId][k] || {};
+          const prevUp = String(prev.loai || '').toUpperCase();
+          const shouldUpgradeLoai = !prev.loai || prevUp === 'OFF' || (isOffPhepReq && !prevUp.includes('PHÉP') && !prevUp.includes('PHEP'));
+          offLogMap[rId][k] = {
+            loai: shouldUpgradeLoai ? loaiChuan : prev.loai,
+            lyDo: prev.lyDo || cleanLyDo || '',
+            nguoiDien: prev.nguoiDien || nguoiDuyet || '',
+            thoiGian: prev.thoiGian || thoiGian || ''
+          };
         });
       });
     }
@@ -4484,12 +4516,16 @@ function applyOffOverlayToRiderCache(riderPayloads) {
   normList.forEach(p => {
     const rid = p.id;
     const val = p.loaiOff;
+    const loaiChiTiet = String(p.loaiChiTiet || '').trim();
+    const lyDoDet = String(p.lyDo || p.ghiChu || '').trim();
+    const nguoiDuyetDet = String(p.nguoiDuyet || '').trim();
+    const thoiGianDet = String(p.thoiGian || '').trim();
     p.dates.forEach(d => {
       const ddmm = chuanHoaNgayDDMM(d);
       if (!ddmm) return;
       recentApprovedOffOverlay.set(`${rid}|${ddmm}`, { val, expiresAt });
       if (!byRider.has(rid)) byRider.set(rid, []);
-      byRider.get(rid).push({ ddmm, val });
+      byRider.get(rid).push({ ddmm, val, loaiChiTiet, lyDoDet, nguoiDuyetDet, thoiGianDet });
       if (val.toLowerCase().includes('off')) {
         for (const [fKey, fOv] of recentApprovedFullOverlay.entries()) {
           if (fOv.riderId === rid && Array.isArray(fOv.weekDays) && fOv.weekDays.includes(ddmm)) {
@@ -4505,7 +4541,7 @@ function applyOffOverlayToRiderCache(riderPayloads) {
     cachedRiderDataResponse.riders.forEach(rd => {
       const patches = byRider.get(String(rd.id || '').trim());
       if (!patches || !rd.dailySchedule) return;
-      patches.forEach(({ ddmm, val }) => {
+      patches.forEach(({ ddmm, val, loaiChiTiet, lyDoDet, nguoiDuyetDet, thoiGianDet }) => {
         cachedRiderDataResponse.dateHeaders.forEach(dh => {
           const m = dh.date.match(/^(\d{1,2})[\/\-](\d{1,2})/);
           if (m && `${String(m[1]).padStart(2, '0')}/${String(m[2]).padStart(2, '0')}` === ddmm) {
@@ -4515,6 +4551,15 @@ function applyOffOverlayToRiderCache(riderPayloads) {
         });
         if (!val && rd.offDetails && rd.offDetails[ddmm]) {
           delete rd.offDetails[ddmm];
+          touched = true;
+        } else if (val && val.toLowerCase().includes('off')) {
+          if (!rd.offDetails) rd.offDetails = {};
+          rd.offDetails[ddmm] = {
+            loai: loaiChiTiet || (val.toLowerCase().includes('đột xuất') ? 'OFF đột xuất' : (val.toUpperCase() === 'OFF' ? 'OFF Tuần' : val)),
+            lyDo: lyDoDet.replace(/^Duyệt đơn:\s*/i, '').trim(),
+            nguoiDien: nguoiDuyetDet,
+            thoiGian: thoiGianDet
+          };
           touched = true;
         }
         if (val.toLowerCase().includes('off') && rd.approvedFullDays && rd.approvedFullDays[ddmm]) {
@@ -10506,10 +10551,10 @@ app.post('/api/xin-off/update-status', requireMenuEdit('lichOff'), async (req, r
 
         const riderPayload = [];
         if (datesDotXuat.length > 0) {
-          riderPayload.push({ id: riderId, ten: riderName, dates: datesDotXuat, loaiOff: 'OFF đột xuất', ghiChu: `Duyệt đơn: ${lyDoThucSu}` });
+          riderPayload.push({ id: riderId, ten: riderName, dates: datesDotXuat, loaiOff: 'OFF đột xuất', loaiChiTiet: isOffPhep ? 'OFF PHÉP' : 'OFF đột xuất', lyDo: lyDoThucSu, nguoiDuyet: fteName, thoiGian: nowActionTs, ghiChu: `Duyệt đơn: ${lyDoThucSu}` });
         }
         if (datesThuong.length > 0) {
-          riderPayload.push({ id: riderId, ten: riderName, dates: datesThuong, loaiOff: giaTriOffThuong, ghiChu: `Duyệt đơn: ${lyDoThucSu}` });
+          riderPayload.push({ id: riderId, ten: riderName, dates: datesThuong, loaiOff: giaTriOffThuong, loaiChiTiet: isOffPhep ? 'OFF PHÉP' : (giaTriOffThuong === 'OFF' ? 'OFF Tuần' : giaTriOffThuong), lyDo: lyDoThucSu, nguoiDuyet: fteName, thoiGian: nowActionTs, ghiChu: `Duyệt đơn: ${lyDoThucSu}` });
         }
 
         const logRow = [];
@@ -10719,6 +10764,10 @@ app.post('/api/xin-off/approve-batch', requireMenuEdit('lichOff'), async (req, r
             ten: riderName,
             dates: datesDotXuat,
             loaiOff: 'OFF đột xuất',
+            loaiChiTiet: isOffPhep ? 'OFF PHÉP' : 'OFF đột xuất',
+            lyDo: lyDoThucSu || 'Duyệt tổng',
+            nguoiDuyet: fteName,
+            thoiGian: timestamp,
             ghiChu: lyDoThucSu || 'Duyệt tổng'
           });
           logRows.push([
@@ -10741,6 +10790,10 @@ app.post('/api/xin-off/approve-batch', requireMenuEdit('lichOff'), async (req, r
             ten: riderName,
             dates: datesThuong,
             loaiOff: giaTriOffThuong,
+            loaiChiTiet: isOffPhep ? 'OFF PHÉP' : (giaTriOffThuong === 'OFF' ? 'OFF Tuần' : giaTriOffThuong),
+            lyDo: lyDoThucSu || 'Duyệt tổng tuần sau',
+            nguoiDuyet: fteName,
+            thoiGian: timestamp,
             ghiChu: lyDoThucSu || 'Duyệt tổng tuần sau'
           });
           logRows.push([

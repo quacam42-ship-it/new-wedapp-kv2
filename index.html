@@ -7485,7 +7485,7 @@
     try { window.kv2SyncThemeUi(); window.kv2SyncMinimalUi(); } catch (e) {}
 
     const KV2_STAFF_BUNDLES = [
-      { url: '/js/duyet-off.js?v=20261231a', check: () => typeof window.moBangDuyetOff === 'function' && !window.moBangDuyetOff._isKv2LazyStub },
+      { url: '/js/duyet-off.js?v=20261231b', check: () => typeof window.moBangDuyetOff === 'function' && !window.moBangDuyetOff._isKv2LazyStub },
       { url: '/js/xep-backup.js?v=20261230b', check: () => typeof window.moXepBackupDeliHomNayNgay === 'function' && !window.moXepBackupDeliHomNayNgay._isKv2LazyStub },
       { url: '/js/lich-thang.js?v=20261231a', check: () => typeof window.renderMaTranOff === 'function' && !window.renderMaTranOff._isKv2LazyStub },
       { url: '/js/performance_rider.js?v=20261230g', check: () => typeof window.loadPerformanceData === 'function' },
@@ -9889,7 +9889,7 @@ let currentModalAllOrders = [];
 // Đăng ký Service Worker để biến Web thành App
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('/sw.js?v=18').then((reg) => {
+        navigator.serviceWorker.register('/sw.js?v=19').then((reg) => {
           console.log('App KV2 đã sẵn sàng tải về!');
           try { reg.update(); } catch (e) {}
         }).catch(() => {});

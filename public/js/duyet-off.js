@@ -1784,6 +1784,128 @@ window.dongChiTietOPreviewMobile = function() {
   if (sheet) sheet.classList.remove('show');
 };
 
+// POPUP CHI TIẾT LỊCH OFF THÁNG CỦA 1 RIDER KHI BẤM VÀO CỘT "OFF T..." (HIỆN RÕ TỪNG NGÀY LÀ OFF PHÉP HAY OFF TUẦN!)
+window.moChiTietOffThangRiderPreview = function(tkMonth) {
+  if (typeof window.anTooltipOffO === 'function') window.anTooltipOffO();
+  const payload = window._previewMonthDetailMap && window._previewMonthDetailMap[tkMonth];
+  if (!payload) return;
+
+  let modalEl = document.getElementById('modalChiTietOffThangPreview');
+  if (!modalEl) {
+    const wrap = document.createElement('div');
+    wrap.innerHTML = `
+      <div class="modal fade" id="modalChiTietOffThangPreview" tabindex="-1" aria-hidden="true" style="z-index: 1092;">
+        <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+          <div class="modal-content border-0 shadow-lg" style="border-radius:16px;">
+            <div class="modal-header bg-dark text-white py-2 px-3 d-flex align-items-center justify-content-between gap-2">
+              <div style="min-width:0;">
+                <h6 class="modal-title fw-bold mb-0 text-truncate" id="ttlChiTietOffThangPv" style="font-size:0.95rem;"></h6>
+                <div class="small opacity-75 text-truncate" id="subChiTietOffThangPv" style="font-size:11.5px;"></div>
+              </div>
+              <button type="button" class="btn-close btn-close-white m-0" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body p-3" id="bodyChiTietOffThangPv"></div>
+            <div class="modal-footer py-2 px-3 d-flex justify-content-between align-items-center">
+              <span class="small text-muted" style="font-size:11.5px;">Phân loại tự động từ <b>TỔNG QUAN RD</b> + <b>LƯU ĐIỀN OFF</b> + <b>DUYỆT OFF RIDER KV2</b></span>
+              <button type="button" class="btn btn-sm btn-secondary fw-bold px-3" data-bs-dismiss="modal">Đóng</button>
+            </div>
+          </div>
+        </div>
+      </div>`;
+    document.body.appendChild(wrap.firstElementChild);
+    modalEl = document.getElementById('modalChiTietOffThangPreview');
+    modalEl.addEventListener('hidden.bs.modal', () => {
+      if (document.getElementById('modalPreviewOffTuanSau')?.classList.contains('show')) {
+        setTimeout(() => document.body.classList.add('modal-open'), 120);
+      }
+    });
+  }
+
+  const mStat = payload.mStat || {};
+  const items = Array.isArray(mStat.allMonthItems) ? mStat.allMonthItems : [];
+  const ttlEl = document.getElementById('ttlChiTietOffThangPv');
+  const subEl = document.getElementById('subChiTietOffThangPv');
+  const bodyEl = document.getElementById('bodyChiTietOffThangPv');
+
+  if (ttlEl) ttlEl.innerHTML = `<i class="bi bi-calendar2-check-fill text-info me-2"></i>CHI TIẾT OFF THÁNG ${payload.monthNum} — ${escapeHtmlOffTip(payload.riderName)} (${escapeHtmlOffTip(payload.riderId)})`;
+  if (subEl) subEl.textContent = [payload.ca, payload.phuong ? `Phường ${payload.phuong}` : '', payload.nhom].filter(Boolean).join(' • ');
+
+  const kpiChips = [
+    `<span class="badge px-2 py-2" style="background:#7c3aed; color:#fff; font-size:12px;">🟣 OFF Phép: <b>${mStat.phepCnt || 0}</b> ngày</span>`,
+    `<span class="badge px-2 py-2" style="background:#0284c7; color:#fff; font-size:12px;">🔵 OFF Tuần: <b>${mStat.tuanCnt || 0}</b> ngày</span>`
+  ];
+  if ((mStat.suddenCnt || 0) > 0) {
+    kpiChips.push(`<span class="badge bg-danger px-2 py-2" style="font-size:12px;">🔴 OFF Đột xuất: <b>${mStat.suddenCnt}</b> ngày</span>`);
+  }
+  if ((mStat.partialCnt || 0) > 0) {
+    kpiChips.push(`<span class="badge px-2 py-2" style="background:#d97706; color:#fff; font-size:12px;">🟠 OFF Pick/Deli: <b>${mStat.partialCnt}</b> ngày</span>`);
+  }
+  if ((mStat.pendingCount || 0) > 0) {
+    kpiChips.push(`<span class="badge bg-warning text-dark px-2 py-2" style="font-size:12px;">⏳ Chờ duyệt thêm: <b>+${mStat.pendingCount}</b> ngày</span>`);
+  }
+
+  window._pvMonthProofImgs = window._pvMonthProofImgs || {};
+  let rowsHtml = '';
+  if (items.length === 0) {
+    rowsHtml = `<div class="text-center py-4 text-muted border rounded-3">Rider chưa có ngày OFF nào trong Tháng ${payload.monthNum}.</div>`;
+  } else {
+    rowsHtml = `
+      <div class="table-responsive border rounded-3">
+        <table class="table table-hover align-middle mb-0" style="font-size:13px;">
+          <thead>
+            <tr>
+              <th style="width:90px;">Ngày</th>
+              <th style="width:95px;">Thứ</th>
+              <th style="width:140px;">Loại OFF</th>
+              <th style="width:120px;">Trạng thái</th>
+              <th>Lý do &amp; Thông tin duyệt</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${items.map((it, idx) => {
+              const ti = it.typeInfo || {};
+              const imgKey = `${tkMonth}_${idx}`;
+              if (ti.hinhAnh) window._pvMonthProofImgs[imgKey] = ti.hinhAnh;
+              const statusBadge = it.isPending
+                ? `<span class="badge ${it.status.includes('bổ sung') ? 'bg-info text-dark' : 'bg-warning text-dark'}">⏳ ${escapeHtmlOffTip(it.status)}</span>`
+                : `<span class="badge bg-success-subtle text-success border border-success-subtle">✅ Đã duyệt</span>`;
+              const metaLine = [
+                ti.nguoiDuyet ? `👤 ${ti.nguoiDuyet}` : '',
+                ti.thoiGian ? `🕒 ${ti.thoiGian}` : ''
+              ].filter(Boolean).join(' • ');
+              const imgBtn = ti.hinhAnh
+                ? ` <button type="button" class="btn btn-xs btn-outline-primary py-0 px-2 ms-1 fw-bold" style="font-size:11px;" onclick="if(typeof window.xemAnhMinhChung==='function'){window.xemAnhMinhChung(window._pvMonthProofImgs['${imgKey}'])}">🖼️ Xem ảnh</button>`
+                : '';
+              return `
+                <tr>
+                  <td class="fw-bold font-monospace">${escapeHtmlOffTip(it.ddmm)}</td>
+                  <td class="text-muted small">${escapeHtmlOffTip(it.thu || '—')}</td>
+                  <td><span class="badge px-2 py-1 fw-bold" style="${ti.badgeStyle || 'background:#0284c7;color:#fff;'} font-size:11.5px;">${escapeHtmlOffTip(it.label || 'OFF Tuần')}</span></td>
+                  <td>${statusBadge}</td>
+                  <td>
+                    <div class="fw-semibold" style="font-size:12.5px;">${escapeHtmlOffTip(ti.lyDo || '—')}${imgBtn}</div>
+                    ${metaLine ? `<div class="text-muted small" style="font-size:11px;">${escapeHtmlOffTip(metaLine)}</div>` : ''}
+                  </td>
+                </tr>`;
+            }).join('')}
+          </tbody>
+        </table>
+      </div>`;
+  }
+
+  if (bodyEl) {
+    bodyEl.innerHTML = `
+      <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+        ${kpiChips.join('')}
+        <span class="ms-auto small fw-bold text-muted">Tổng dự kiến tháng ${payload.monthNum}: <b class="text-danger">${mStat.totalProjected || 0} ngày</b></span>
+      </div>
+      ${rowsHtml}`;
+  }
+
+  if (typeof window.kv2ShowStackedModal === 'function') window.kv2ShowStackedModal(modalEl);
+  else bootstrap.Modal.getOrCreateInstance(modalEl).show();
+};
+
 window.capNhatBadgeBoLocPreviewMobile = function(weekDaysRef) {
   const ca = document.getElementById('selCaPreviewNext')?.value || 'ALL';
   const quan = document.getElementById('selQuanPreviewNext')?.value || 'ALL';
@@ -2096,15 +2218,19 @@ window.moModalPreviewOffTuanSau = async function(isRefreshOnly = false, opts = {
   try {
     const tasks = [
       fetch(`${API_BASE}/xin-off/list?force=1&_t=${Date.now()}`, { cache: 'no-store' }).then(r => r.json()).catch(() => null),
-      window.taiLogDangKyFullTuan(true)
+      window.taiLogDangKyFullTuan(true),
+      fetch(`${API_BASE}/xin-off/all`, { cache: 'no-cache' }).then(r => r.json()).catch(() => null)
     ];
     if ((!ridersData || ridersData.length === 0 || isRefreshOnly) && typeof loadRiderData === 'function') {
       tasks.push(loadRiderData(true));
     }
 
-    const [offData] = await Promise.all(tasks);
+    const [offData, , allOffData] = await Promise.all(tasks);
     if (mySeq !== window._previewLoadSeq) return; // Tránh response cũ ghi đè response mới hơn
 
+    if (allOffData && allOffData.success && Array.isArray(allOffData.data)) {
+      window._allOffRequestsCache = allOffData.data;
+    }
     if (offData && offData.success && Array.isArray(offData.data)) {
       window.previewNextWeekPendingCache = offData.data;
       window._duyetOffAllList = offData.data;
@@ -2211,27 +2337,179 @@ window.renderPreviewOffTuanSau = function() {
   if (!previewTargetMonth) previewTargetMonth = layNgayHomNayVNClient().getMonth() + 1;
   const previewMonthLabel = `T${previewTargetMonth}`;
 
-  // Gom toàn bộ ngày OFF đang chờ duyệt trong tháng previewTargetMonth (theo từng Rider)
-  const pendingMonthDatesByRider = {};
-  (window.previewNextWeekPendingCache || []).forEach(req => {
-    const rId = String(req.riderId || '').trim();
-    const isFullReq = String(req.ngayNghi || '').toUpperCase().startsWith('FULL') ||
-                      String(req.lyDo || '').toUpperCase().includes('[LÀM FULL]');
-    if (!rId || isFullReq) return;
-    const dList = parseDDMMListFromRequestStr(req.ngayNghi);
-    dList.forEach(ddmm => {
-      if (parseMonthDayFromDateStr(ddmm).month === previewTargetMonth) {
-        if (!pendingMonthDatesByRider[rId]) pendingMonthDatesByRider[rId] = new Set();
-        pendingMonthDatesByRider[rId].add(ddmm);
+  // Helper phân loại chuẩn từng ngày OFF: OFF Phép vs OFF Tuần vs OFF Đột xuất vs OFF Pick/Deli
+  window.phanLoaiChiTietNgayOffPreview = function(sheetVal, detObj, histReq, pendReq) {
+    const det = detObj || {};
+    const sVal = String(sheetVal || '').trim();
+    const sUp = sVal.toUpperCase();
+    const detLoaiUp = String(det.loai || '').toUpperCase();
+    const detLyDoUp = String(det.lyDo || '').toUpperCase();
+    const srcReq = pendReq || histReq || null;
+    const reqLyDo = String(srcReq?.lyDo || '');
+    const reqLyDoUp = reqLyDo.toUpperCase();
+    const reqHopLeLow = String(srcReq?.hopLe || '').toLowerCase();
+
+    const isOffPhep =
+      sUp.includes('PHÉP') || sUp.includes('PHEP') ||
+      detLoaiUp.includes('PHÉP') || detLoaiUp.includes('PHEP') ||
+      detLyDoUp.includes('[OFF PHÉP]') || detLyDoUp.includes('[OFF PHEP]') ||
+      reqLyDoUp.includes('[OFF PHÉP]') || reqLyDoUp.includes('[OFF PHEP]') ||
+      reqHopLeLow.includes('off phép') || reqHopLeLow.includes('off phep');
+    const isOffPick =
+      sUp.includes('PICK') || detLoaiUp.includes('PICK') || reqLyDoUp.includes('[OFF PICK]');
+    const isOffDeli =
+      sUp.includes('DELI') || detLoaiUp.includes('DELI') || reqLyDoUp.includes('[OFF DELI]');
+    const isOffDx =
+      sVal.toLowerCase().includes('đột xuất') || sVal.toLowerCase().includes('(đx)') ||
+      detLoaiUp.includes('ĐỘT XUẤT') || detLoaiUp.includes('(ĐX)') ||
+      reqHopLeLow.includes('đột xuất') || reqLyDoUp.includes('[OFF ĐỘT XUẤT]');
+
+    const cleanReasonRaw = String(det.lyDo || reqLyDo || '')
+      .replace(/\[(?:VƯỢT 1 NGÀY[^\]]*|TRÙNG SLOT[^\]]*|ĐÃ TÁCH ĐƠN[^\]]*|LÀM FULL|OFF[^\]]*)\]/gi, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+    if (isOffPhep) {
+      return {
+        code: 'OFF_PHEP',
+        label: 'OFF Phép',
+        shortLbl: 'PHÉP',
+        badgeStyle: 'background:#7c3aed; color:#ffffff;',
+        badgeCls: 'text-white',
+        textColor: '#a78bfa',
+        isOffPhep: true,
+        isDx: false,
+        lyDo: cleanReasonRaw || 'Nghỉ phép năm (Đã ĐK App Rider)',
+        nguoiDuyet: window.chuanHoaTenFteChiTenClient(det.nguoiDien || srcReq?.nguoiDuyet || ''),
+        thoiGian: det.thoiGian || srcReq?.thoiGianXuLy || srcReq?.timestamp || '',
+        hinhAnh: srcReq?.hinhAnh || ''
+      };
+    }
+    if (isOffPick) {
+      return {
+        code: 'OFF_PICK',
+        label: 'OFF Pick',
+        shortLbl: 'PICK',
+        badgeStyle: 'background:#d97706; color:#ffffff;',
+        badgeCls: 'text-white',
+        textColor: '#fbbf24',
+        isOffPhep: false,
+        isDx: isOffDx,
+        lyDo: cleanReasonRaw || 'Nghỉ ca Lấy hàng (Pick)',
+        nguoiDuyet: window.chuanHoaTenFteChiTenClient(det.nguoiDien || srcReq?.nguoiDuyet || ''),
+        thoiGian: det.thoiGian || srcReq?.thoiGianXuLy || srcReq?.timestamp || '',
+        hinhAnh: srcReq?.hinhAnh || ''
+      };
+    }
+    if (isOffDeli) {
+      return {
+        code: 'OFF_DELI',
+        label: 'OFF Deli',
+        shortLbl: 'DELI',
+        badgeStyle: 'background:#ea580c; color:#ffffff;',
+        badgeCls: 'text-white',
+        textColor: '#fb923c',
+        isOffPhep: false,
+        isDx: isOffDx,
+        lyDo: cleanReasonRaw || 'Nghỉ ca Giao hàng (Deli)',
+        nguoiDuyet: window.chuanHoaTenFteChiTenClient(det.nguoiDien || srcReq?.nguoiDuyet || ''),
+        thoiGian: det.thoiGian || srcReq?.thoiGianXuLy || srcReq?.timestamp || '',
+        hinhAnh: srcReq?.hinhAnh || ''
+      };
+    }
+    if (isOffDx) {
+      return {
+        code: 'OFF_DOT_XUAT',
+        label: 'OFF Đột xuất',
+        shortLbl: 'ĐX',
+        badgeStyle: 'background:#dc2626; color:#ffffff;',
+        badgeCls: 'text-white',
+        textColor: '#f87171',
+        isOffPhep: false,
+        isDx: true,
+        lyDo: cleanReasonRaw || 'OFF đột xuất trong tuần',
+        nguoiDuyet: window.chuanHoaTenFteChiTenClient(det.nguoiDien || srcReq?.nguoiDuyet || ''),
+        thoiGian: det.thoiGian || srcReq?.thoiGianXuLy || srcReq?.timestamp || '',
+        hinhAnh: srcReq?.hinhAnh || ''
+      };
+    }
+    return {
+      code: 'OFF_TUAN',
+      label: 'OFF Tuần',
+      shortLbl: 'OFF',
+      badgeStyle: 'background:#0284c7; color:#ffffff;',
+      badgeCls: 'text-white',
+      textColor: '#38bdf8',
+      isOffPhep: false,
+      isDx: false,
+      lyDo: cleanReasonRaw || 'Nghỉ định kỳ trong tuần',
+      nguoiDuyet: window.chuanHoaTenFteChiTenClient(det.nguoiDien || srcReq?.nguoiDuyet || ''),
+      thoiGian: det.thoiGian || srcReq?.thoiGianXuLy || srcReq?.timestamp || '',
+      hinhAnh: srcReq?.hinhAnh || ''
+    };
+  };
+
+  // Lập bản đồ đơn ĐÃ DUYỆT trong tháng từ /api/xin-off/all để nhận diện chuẩn 100% OFF Phép vs OFF Tuần theo từng ngày!
+  const approvedHistByRiderDate = {};
+  (window._allOffRequestsCache || []).forEach(rq => {
+    const rId = String(rq.riderId || '').trim();
+    const stLow = String(rq.trangThai || '').toLowerCase();
+    const rawN = String(rq.ngayNghi || '').trim();
+    const rawL = String(rq.lyDo || '').trim();
+    if (!rId || !stLow.includes('đã duyệt')) return;
+    if (rawN.toUpperCase().startsWith('FULL') || rawL.toUpperCase().includes('[LÀM FULL]')) return;
+    if (rawN.toUpperCase().includes('HỦY OFF') || rawL.toUpperCase().includes('[LÀM BÙ')) return;
+    parseDDMMListFromRequestStr(rawN).forEach(ddmm => {
+      if (parseMonthDayFromDateStr(ddmm).month !== previewTargetMonth) return;
+      if (!approvedHistByRiderDate[rId]) approvedHistByRiderDate[rId] = {};
+      // Ưu tiên bản ghi mới hơn hoặc bản ghi có [OFF PHÉP]
+      const prev = approvedHistByRiderDate[rId][ddmm];
+      const curIsPhep = rawL.toUpperCase().includes('[OFF PHÉP]') || rawL.toUpperCase().includes('[OFF PHEP]') || String(rq.hopLe || '').toLowerCase().includes('off phép');
+      if (!prev || curIsPhep) {
+        approvedHistByRiderDate[rId][ddmm] = rq;
       }
     });
   });
 
-  // Hàm đếm tổng ngày OFF của 1 Rider trong tháng previewTargetMonth (từ TỔNG QUAN RD + đơn chờ duyệt)
+  // Gom toàn bộ ngày OFF đang chờ duyệt trong tháng previewTargetMonth (kèm đầy đủ metadata loại OFF Phép / OFF Tuần!)
+  const pendingMonthDatesByRider = {};
+  (window.previewNextWeekPendingCache || []).forEach(req => {
+    const rId = String(req.riderId || '').trim();
+    const rawN = String(req.ngayNghi || '').trim();
+    const rawL = String(req.lyDo || '').trim();
+    const isFullReq = rawN.toUpperCase().startsWith('FULL') || rawL.toUpperCase().includes('[LÀM FULL]');
+    if (!rId || isFullReq) return;
+    if (rawN.toUpperCase().includes('HỦY OFF') || rawL.toUpperCase().includes('[LÀM BÙ')) return;
+    const dList = parseDDMMListFromRequestStr(rawN);
+    dList.forEach(ddmm => {
+      if (parseMonthDayFromDateStr(ddmm).month === previewTargetMonth) {
+        if (!pendingMonthDatesByRider[rId]) pendingMonthDatesByRider[rId] = {};
+        if (!pendingMonthDatesByRider[rId][ddmm]) pendingMonthDatesByRider[rId][ddmm] = req;
+      }
+    });
+  });
+
+  // Lập bảng tra thứ theo dd/mm từ dateHeadersGlobal
+  const thuByDdmmMap = {};
+  (typeof dateHeadersGlobal !== 'undefined' && Array.isArray(dateHeadersGlobal) ? dateHeadersGlobal : []).forEach(dh => {
+    const p = parseMonthDayFromDateStr(dh.date);
+    if (p.day && p.month && dh.thu) {
+      thuByDdmmMap[`${String(p.day).padStart(2, '0')}/${String(p.month).padStart(2, '0')}`] = dh.thu;
+    }
+  });
+  weekDays.forEach(wd => {
+    if (wd.ddmm && wd.thu && !thuByDdmmMap[wd.ddmm]) thuByDdmmMap[wd.ddmm] = wd.thu;
+  });
+
+  // Hàm đếm tổng ngày OFF của 1 Rider trong tháng previewTargetMonth (phân tách chuẩn OFF Phép vs OFF Tuần vs Đột xuất!)
   const tinhOffTrongThangRider = (rd) => {
+    const rIdStr = String(rd.id || '').trim();
     const sheetOffDates = [];
     const sheetOffSet = new Set();
+    let phepCnt = 0;
+    let tuanCnt = 0;
     let suddenCnt = 0;
+    let partialCnt = 0;
     const sched = rd.dailySchedule || {};
     const headersRef = (typeof dateHeadersGlobal !== 'undefined' && dateHeadersGlobal.length > 0)
       ? dateHeadersGlobal
@@ -2246,21 +2524,60 @@ window.renderPreviewOffTuanSau = function() {
       const ddmm = `${String(day).padStart(2, '0')}/${String(month).padStart(2, '0')}`;
       if (!sheetOffSet.has(ddmm)) {
         sheetOffSet.add(ddmm);
-        const isDx = val.toLowerCase().includes('đột xuất') || val.toLowerCase().includes('(đx)');
-        if (isDx) suddenCnt++;
-        sheetOffDates.push({ ddmm, label: val, isDx });
+        const detObj = (rd.offDetails && rd.offDetails[ddmm]) || null;
+        const histReq = (approvedHistByRiderDate[rIdStr] && approvedHistByRiderDate[rIdStr][ddmm]) || null;
+        const typeInfo = window.phanLoaiChiTietNgayOffPreview(val, detObj, histReq, null);
+        if (typeInfo.code === 'OFF_PHEP') phepCnt++;
+        else if (typeInfo.code === 'OFF_DOT_XUAT') suddenCnt++;
+        else if (typeInfo.code === 'OFF_PICK' || typeInfo.code === 'OFF_DELI') partialCnt++;
+        else tuanCnt++;
+        sheetOffDates.push({
+          ddmm,
+          dayNum: day,
+          thu: dh.thu || thuByDdmmMap[ddmm] || '',
+          rawVal: val,
+          label: typeInfo.label,
+          typeInfo,
+          status: 'Đã duyệt',
+          isPending: false
+        });
       }
     });
 
-    const pendSet = pendingMonthDatesByRider[String(rd.id).trim()] || new Set();
-    const pendingNewDates = [...pendSet].filter(d => !sheetOffSet.has(d)).sort();
+    const pendMap = pendingMonthDatesByRider[rIdStr] || {};
+    const pendingNewDates = Object.keys(pendMap)
+      .filter(d => !sheetOffSet.has(d))
+      .sort((a, b) => parseMonthDayFromDateStr(a).day - parseMonthDayFromDateStr(b).day)
+      .map(ddmm => {
+        const req = pendMap[ddmm];
+        const typeInfo = window.phanLoaiChiTietNgayOffPreview('', null, null, req);
+        const isNeedInfo = String(req?.trangThai || '').toLowerCase().includes('bổ sung');
+        return {
+          ddmm,
+          dayNum: parseMonthDayFromDateStr(ddmm).day,
+          thu: thuByDdmmMap[ddmm] || '',
+          rawVal: req?.ngayNghi || '',
+          label: typeInfo.label,
+          typeInfo,
+          status: isNeedInfo ? 'Chờ bổ sung' : 'Chờ duyệt',
+          isPending: true,
+          reqRowIndex: req?.rowIndex || 0
+        };
+      });
+
+    sheetOffDates.sort((a, b) => a.dayNum - b.dayNum);
+    const allMonthItems = [...sheetOffDates, ...pendingNewDates].sort((a, b) => a.dayNum - b.dayNum);
     return {
       sheetCount: sheetOffDates.length,
       pendingCount: pendingNewDates.length,
       totalProjected: sheetOffDates.length + pendingNewDates.length,
+      phepCnt,
+      tuanCnt,
       suddenCnt,
+      partialCnt,
       sheetOffDates,
-      pendingNewDates
+      pendingNewDates,
+      allMonthItems
     };
   };
 
@@ -2552,23 +2869,19 @@ window.renderPreviewOffTuanSau = function() {
         }
         if (isSheetOff) {
           const det = (rd.offDetails && rd.offDetails[wd.ddmm]) || {};
-          const cleanDetFte = window.chuanHoaTenFteChiTenClient(det.nguoiDien || '');
-          const isOffPhep = String(det.loai || '').toUpperCase().includes('PHÉP') || String(det.loai || '').toUpperCase().includes('PHEP');
-          const isDxCell = String(sheetVal || '').toLowerCase().includes('đột xuất') || String(sheetVal || '').toLowerCase().includes('(đx)');
+          const histReqDay = (approvedHistByRiderDate[String(rd.id || '').trim()] && approvedHistByRiderDate[String(rd.id || '').trim()][wd.ddmm]) || null;
+          const dayType = window.phanLoaiChiTietNgayOffPreview(sheetVal, det, histReqDay, null);
+          const isOffPhep = dayType.isOffPhep;
           const tk = `pv_${++tipSeq}`;
           window._previewTooltipDataMap[tk] = {
-            title: isOffPhep
-              ? `📅 ${wd.ddmm} • OFF PHÉP đã duyệt`
-              : `📅 ${wd.ddmm} • Đã điền trên Sheet`,
-            titleColor: isOffPhep ? '#4ade80' : '#fbbf24',
-            loai: isOffPhep ? 'OFF PHÉP (Đã duyệt)' : (sheetVal || det.loai || 'OFF'),
-            loaiColor: isOffPhep ? '#fde047' : '#fda4af',
-            lyDo: det.lyDo || 'Không có lí do',
-            extra: cleanDetFte ? `👤 ${cleanDetFte}${det.thoiGian ? ' • ' + det.thoiGian : ''}` : ''
+            title: `📅 ${wd.ddmm} • ${dayType.label} (Đã duyệt)`,
+            titleColor: dayType.textColor || '#fbbf24',
+            loai: `${dayType.label} — Đã điền trên Sheet`,
+            loaiColor: isOffPhep ? '#c4b5fd' : '#fde047',
+            lyDo: dayType.lyDo || 'Không có lí do',
+            extra: dayType.nguoiDuyet ? `👤 ${dayType.nguoiDuyet}${dayType.thoiGian ? ' • ' + dayType.thoiGian : ''}` : ''
           };
-          const shortOffLbl = String(sheetVal || 'OFF').toUpperCase().includes('PICK')
-            ? 'PICK'
-            : (String(sheetVal || 'OFF').toUpperCase().includes('DELI') ? 'DELI' : (isOffPhep ? 'PHÉP' : (isDxCell ? 'ĐX' : 'OFF')));
+          const shortOffLbl = dayType.shortLbl;
           const focusOffBlinkCls = (isFocusedDate && hlIsCancel)
             ? 'pv-cell-cancel-blink'
             : (isFocusedDate ? 'pv-cell-review-pulse' : '');
@@ -2582,7 +2895,7 @@ window.renderPreviewOffTuanSau = function() {
                       onmousemove="window.diChuyenTooltipOffO(event)"
                       onmouseleave="window.anTooltipOffO()"
                       onclick="window.moChiTietOPreviewMobile('${tk}')">
-            <span class="pv-day-pill ${isOffPhep ? 'bg-primary text-white' : 'bg-danger text-white'}">${shortOffLbl}</span>
+            <span class="pv-day-pill ${isOffPhep ? 'text-white' : 'bg-danger text-white'}" ${isOffPhep ? 'style="background:#7c3aed;"' : ''}>${shortOffLbl}</span>
           </td>`;
         }
 
@@ -2734,31 +3047,49 @@ window.renderPreviewOffTuanSau = function() {
         actionHtml = '<span class="badge bg-light text-secondary border fw-semibold" style="font-size:10px;">✓ Đã có lịch OFF</span>';
       }
 
-      const mStat = entry.monthStat || { sheetCount: 0, pendingCount: 0, totalProjected: 0, suddenCnt: 0, sheetOffDates: [], pendingNewDates: [] };
+      const mStat = entry.monthStat || { sheetCount: 0, pendingCount: 0, totalProjected: 0, phepCnt: 0, tuanCnt: 0, suddenCnt: 0, partialCnt: 0, sheetOffDates: [], pendingNewDates: [], allMonthItems: [] };
       const mTotal = mStat.totalProjected;
       const mBadgeCls = mTotal >= 4
         ? 'bg-danger text-white'
         : (mTotal >= 3 ? 'bg-warning text-dark' : (mTotal > 0 ? 'bg-primary-subtle text-primary border border-primary-subtle' : 'bg-light text-muted border'));
       const tkMonth = `pvm_${++tipSeq}`;
+      const breakdownParts = [];
+      if (mStat.phepCnt > 0) breakdownParts.push(`🟣 OFF Phép: ${mStat.phepCnt}`);
+      if (mStat.tuanCnt > 0) breakdownParts.push(`🔵 OFF Tuần: ${mStat.tuanCnt}`);
+      if (mStat.suddenCnt > 0) breakdownParts.push(`🔴 Đột xuất: ${mStat.suddenCnt}`);
+      if (mStat.partialCnt > 0) breakdownParts.push(`🟠 Pick/Deli: ${mStat.partialCnt}`);
+      const approvedSummaryStr = breakdownParts.length > 0 ? breakdownParts.join(' • ') : `Đã duyệt: ${mStat.sheetCount} ngày`;
       const listSheetStr = mStat.sheetOffDates.length > 0
         ? mStat.sheetOffDates.map(x => `${x.ddmm} (${x.label})`).join(', ')
         : 'Chưa có ngày OFF trên Sheet';
       const listPendStr = mStat.pendingNewDates.length > 0
-        ? `Chờ duyệt thêm: ${mStat.pendingNewDates.join(', ')}`
+        ? `Chờ duyệt thêm: ${mStat.pendingNewDates.map(x => `${x.ddmm} (${x.label})`).join(', ')}`
         : '';
+      window._previewMonthDetailMap = window._previewMonthDetailMap || {};
+      window._previewMonthDetailMap[tkMonth] = {
+        riderId: rd.id,
+        riderName: rd.name,
+        ca: rd.ca || '',
+        phuong: rd.phuongDeli || '',
+        nhom: grp.name,
+        monthNum: previewTargetMonth,
+        mStat
+      };
       window._previewTooltipDataMap[tkMonth] = {
         title: `📊 Tổng OFF Tháng ${previewTargetMonth} — ${rd.name}`,
         titleColor: '#38bdf8',
-        loai: `Đã duyệt: ${mStat.sheetCount} ngày${mStat.suddenCnt > 0 ? ` (${mStat.suddenCnt} ĐX)` : ''}${mStat.pendingCount > 0 ? ` • Chờ: +${mStat.pendingCount} ngày` : ''}`,
+        loai: `${approvedSummaryStr}${mStat.pendingCount > 0 ? ` • ⏳ Chờ: +${mStat.pendingCount}` : ''}`,
         loaiColor: mTotal >= 4 ? '#fda4af' : '#fde047',
         lyDo: listSheetStr,
-        extra: listPendStr
+        extra: [listPendStr, '👆 Bấm vào số để xem chi tiết từng ngày OFF Phép / OFF Tuần'].filter(Boolean).join(' • ')
       };
       const monthCountCellHtml = `
         <td class="p-1" style="cursor:pointer; width:56px;"
+            title="Bấm để xem rõ từng ngày OFF Phép hay OFF Tuần trong tháng ${previewTargetMonth}"
             onmouseenter="window.hienTooltipPreviewTheoKey(event, '${tkMonth}')"
             onmousemove="window.diChuyenTooltipOffO(event)"
-            onmouseleave="window.anTooltipOffO()">
+            onmouseleave="window.anTooltipOffO()"
+            onclick="window.moChiTietOffThangRiderPreview('${tkMonth}')">
           <span class="badge ${mBadgeCls} font-monospace" style="font-size:11px; min-width:24px;">${mStat.sheetCount}</span>
           ${mStat.pendingCount > 0 ? `<div class="text-primary fw-bold" style="font-size:9px; line-height:1.1;">+${mStat.pendingCount}</div>` : ''}
         </td>`;
@@ -2789,7 +3120,7 @@ window.renderPreviewOffTuanSau = function() {
               </div>
               <div class="d-flex align-items-center gap-1 flex-shrink-0">
                 <span class="badge ${hasApprovedFullInWeek ? 'bg-success-subtle text-success border border-success-subtle' : 'bg-warning-subtle text-warning-emphasis border border-warning-subtle'}" style="font-size:10px;">${hasApprovedFullInWeek ? '✅ Đã ĐK FULL' : '⚠️ Chưa điền'}</span>
-                <span class="badge ${mBadgeCls} font-monospace" style="font-size:10.5px; cursor:pointer;" onclick="window.moChiTietOPreviewMobile('${tkMonth}')">${previewMonthLabel}: ${mStat.sheetCount}</span>
+                <span class="badge ${mBadgeCls} font-monospace" style="font-size:10.5px; cursor:pointer;" onclick="window.moChiTietOffThangRiderPreview('${tkMonth}')">${previewMonthLabel}: ${mStat.sheetCount}</span>
               </div>
             </div>`);
         } else {
@@ -2803,7 +3134,7 @@ window.renderPreviewOffTuanSau = function() {
                     <div class="pv-m-rider-name text-truncate">${escapeHtmlOffTip(rd.name)}</div>
                     <div class="pv-m-rider-meta">${escapeHtmlOffTip(rd.id)}${rd.phuongDeli ? ' • P.' + escapeHtmlOffTip(rd.phuongDeli) : ''}</div>
                   </div>
-                  <button type="button" class="badge ${mBadgeCls} font-monospace border-0 flex-shrink-0" style="font-size:10.5px; padding:4px 7px; cursor:pointer;" onclick="window.moChiTietOPreviewMobile('${tkMonth}')">
+                  <button type="button" class="badge ${mBadgeCls} font-monospace border-0 flex-shrink-0" style="font-size:10.5px; padding:4px 7px; cursor:pointer;" onclick="window.moChiTietOffThangRiderPreview('${tkMonth}')">
                     OFF ${previewMonthLabel}: ${mStat.sheetCount}${mStat.pendingCount > 0 ? `+${mStat.pendingCount}` : ''}
                   </button>
                 </div>
