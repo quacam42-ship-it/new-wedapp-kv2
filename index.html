@@ -7325,7 +7325,7 @@
     };
   </script>
   <!-- CORE SCRIPTS (RIDER + STAFF). ĐÃ TÁCH LICH-OFF.JS (648KB) -> LICH-OFF-CORE (203KB) + 3 MODULE STAFF LAZY-LOAD (duyet-off, xep-backup, lich-thang) + 5 MODULE STAFF KHÁC = TIẾT KIỆM ~810KB JS CHO RIDER TRÊN 4G! -->
-  <script src="/js/lich-off-core.js?v=20261231b"></script>
+  <script src="/js/lich-off-core.js?v=20261231c"></script>
   <script src="/js/thong-tin-rider.js?v=20261230f"></script>
   <script src="/js/profile_rider.js?v=20261231c"></script>
   <script src="/js/kv2-smart-ops.js?v=20261231b"></script>
@@ -7587,7 +7587,7 @@
     try { window.kv2SyncThemeUi(); window.kv2SyncMinimalUi(); } catch (e) {}
 
     const KV2_STAFF_BUNDLES = [
-      { url: '/js/duyet-off.js?v=20261231d', check: () => typeof window.moBangDuyetOff === 'function' && !window.moBangDuyetOff._isKv2LazyStub },
+      { url: '/js/duyet-off.js?v=20261231e', check: () => typeof window.moBangDuyetOff === 'function' && !window.moBangDuyetOff._isKv2LazyStub },
       { url: '/js/xep-backup.js?v=20261230b', check: () => typeof window.moXepBackupDeliHomNayNgay === 'function' && !window.moXepBackupDeliHomNayNgay._isKv2LazyStub },
       { url: '/js/lich-thang.js?v=20261231a', check: () => typeof window.renderMaTranOff === 'function' && !window.renderMaTranOff._isKv2LazyStub },
       { url: '/js/performance_rider.js?v=20261231a', check: () => typeof window.loadPerformanceData === 'function' },

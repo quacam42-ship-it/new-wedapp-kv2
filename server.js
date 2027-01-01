@@ -1277,6 +1277,16 @@ function tachDanhSachNgayFullTuChuoi(ngayNghiStr) {
   });
 }
 
+// Nhận diện chính xác đơn còn là "Đăng ký làm FULL" hay đã đổi sang ngày OFF cụ thể (VD: Rider ban đầu ĐK FULL nhưng FTE yêu cầu đổi sang 09/01 -> KHÔNG còn là FULL!)
+function laDonDangKyLamFullServer(ngayNghi, lyDo) {
+  const nn = String(ngayNghi || '').trim().toUpperCase();
+  const ld = String(lyDo || '').trim().toUpperCase();
+  if (nn.startsWith('FULL')) return true;
+  if (!ld.includes('[LÀM FULL]')) return false;
+  if (/\[ĐỔI NGÀY OFF:[^\]]*(?:➔|->|→)/i.test(ld) && /\d{1,2}\/\d{1,2}/.test(nn)) return false;
+  return !/\d{1,2}\/\d{1,2}/.test(nn);
+}
+
 async function fetchRiderDataCached(force = false) {
   const now = Date.now();
   const age = now - lastRiderDataFetchTime;
@@ -1307,17 +1317,7 @@ async function fetchRiderDataCached(force = false) {
 
     const expandDDMMRange = expandDDMMRangeServer;
 
-    // Nhận diện chính xác đơn còn là "Đăng ký làm FULL" hay đã đổi sang ngày OFF cụ thể (VD: Rider ban đầu ĐK FULL nhưng FTE yêu cầu đổi sang 09/01 -> KHÔNG còn là FULL!)
-function laDonDangKyLamFullServer(ngayNghi, lyDo) {
-  const nn = String(ngayNghi || '').trim().toUpperCase();
-  const ld = String(lyDo || '').trim().toUpperCase();
-  if (nn.startsWith('FULL')) return true;
-  if (!ld.includes('[LÀM FULL]')) return false;
-  if (/\[ĐỔI NGÀY OFF:[^\]]*(?:➔|->|→)/i.test(ld) && /\d{1,2}\/\d{1,2}/.test(nn)) return false;
-  return !/\d{1,2}\/\d{1,2}/.test(nn);
-}
-
-// Lập từ điển tra cứu Phân loại & Lí do OFF + Lịch đã duyệt LÀM FULL từ sheet LƯU ĐIỀN OFF
+    // Lập từ điển tra cứu Phân loại & Lí do OFF + Lịch đã duyệt LÀM FULL từ sheet LƯU ĐIỀN OFF
     const offLogMap = {};
     const fullLogMap = {};
     const luuOffFullEntries = [];

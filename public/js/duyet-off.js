@@ -7,6 +7,15 @@ window._duyetOffTuanFilter = 'ALL'; // ALL | THIS_WEEK | NEXT_WEEK | OTHER
 window._duyetOffSortMode = 'NEWEST'; // NEWEST | OLDEST | QUAN | DATE
 window._duyetOffSearchQuery = '';
 
+window.laDonLamFullClient = function(itOrNgay, lyDoOpt) {
+  const nn = String(typeof itOrNgay === 'object' ? (itOrNgay?.ngayNghi || '') : (itOrNgay || '')).trim().toUpperCase();
+  const ld = String(typeof itOrNgay === 'object' ? (itOrNgay?.lyDo || '') : (lyDoOpt || '')).trim().toUpperCase();
+  if (nn.startsWith('FULL')) return true;
+  if (!ld.includes('[LÀM FULL]')) return false;
+  if (/\[ĐỔI NGÀY OFF:[^\]]*(?:➔|->|→)/i.test(ld) && /\d{1,2}\/\d{1,2}/.test(nn)) return false;
+  return !/\d{1,2}\/\d{1,2}/.test(nn);
+};
+
 function boDauChuoiLocOff(str) {
   return String(str || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase();
 }
@@ -79,22 +88,11 @@ window.renderBangDuyetOffDaLoc = function() {
     : rawAllItems;
   const { thisSet: thisWeekDDMMSet, nextSet: nextWeekDDMMSet } = layTapNgayTuanHienTaiVaTuanSauVN();
 
-  const laDonLamFullClient = (itOrNgay, lyDoOpt) => {
-    const nn = String(typeof itOrNgay === 'object' ? (itOrNgay?.ngayNghi || '') : (itOrNgay || '')).trim().toUpperCase();
-    const ld = String(typeof itOrNgay === 'object' ? (itOrNgay?.lyDo || '') : (lyDoOpt || '')).trim().toUpperCase();
-    if (nn.startsWith('FULL')) return true;
-    if (!ld.includes('[LÀM FULL]')) return false;
-    // Nếu Rider đã đổi từ FULL sang ngày OFF cụ thể (VD: "09/01") thì KHÔNG còn là đơn Làm FULL nữa!
-    if (/\[ĐỔI NGÀY OFF:[^\]]*(?:➔|->|→)/i.test(ld) && /\d{1,2}\/\d{1,2}/.test(nn)) return false;
-    return !/\d{1,2}\/\d{1,2}/.test(nn);
-  };
-  window.laDonLamFullClient = laDonLamFullClient;
-
   const isItemNeedInfo = (it) => String(it.trangThai || '').toLowerCase().includes('bổ sung');
   const isItemMeetFte = (it) => String(it.trangThai || '').toLowerCase().includes('gặp fte') || String(it.yeuCauBoSung || '').includes('[VÔ BÀN GẶP FTE');
   const isItemWaitingApprove = (it) => !isItemNeedInfo(it);
   const isItemSupplemented = (it) => !isItemNeedInfo(it) && (String(it.yeuCauBoSung || '').includes('[ĐÃ BỔ SUNG') || String(it.yeuCauBoSung || '').includes('[VÔ BÀN GẶP FTE'));
-  const isItemFull = (it) => laDonLamFullClient(it);
+  const isItemFull = (it) => window.laDonLamFullClient(it);
   const isItemSwapOrCancel = (it) => {
     const ng = String(it.ngayNghi || '').toUpperCase();
     const ld = String(it.lyDo || '').toUpperCase();

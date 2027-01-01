@@ -4235,7 +4235,7 @@ window.renderLuoi7NgayBoSungRider = async function(fetchFreshSlots = false) {
   }
   if (fetchFreshSlots && !window._riderNextWeekSlotInfo) {
     try {
-      const res = await fetch(`${API_BASE}/xin-off/next-week-slots?_t=${Date.now()}`, { credentials: 'same-origin' });
+      const res = await fetch(`${API_BASE}/xin-off/group-next-week?_t=${Date.now()}`, { credentials: 'same-origin' });
       const d = await res.json();
       if (d && d.success) window._riderNextWeekSlotInfo = d;
     } catch (e) {}
