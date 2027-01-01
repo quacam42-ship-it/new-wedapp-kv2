@@ -4064,12 +4064,15 @@ function damBaoModalRiderBoSungThongTinOff() {
         <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
           <div class="modal-content border-0 shadow-lg" style="border-radius: 16px;">
             <div class="modal-header bg-warning text-dark py-2 px-3">
-              <h6 class="modal-title fw-bold mb-0">
-                <i class="bi bi-pencil-square me-1"></i>BỔ SUNG THÔNG TIN ĐƠN XIN NGHỈ
+              <h6 class="modal-title fw-bold mb-0" id="titleModalRiderBoSungOff">
+                <i class="bi bi-pencil-square me-1"></i>ĐỔI NGÀY OFF / BỔ SUNG TRỰC TIẾP TRÊN ĐƠN NÀY
               </h6>
               <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body p-3">
+              <div class="alert alert-danger py-2 px-2 small mb-2 fw-semibold" style="border-radius:10px; font-size:11.5px;">
+                <i class="bi bi-exclamation-octagon-fill me-1"></i><b>Lưu ý:</b> Hãy đổi ngày hoặc bổ sung <b>ngay tại đây</b> — <b>KHÔNG tạo thêm đơn OFF mới</b> để tránh bị trùng đơn!
+              </div>
               <div id="boxRiderBoSungInfoDon" class="p-2 rounded bg-light border mb-2 small"></div>
               <div id="boxRiderBoSungYeuCauFte" class="alert alert-warning border-warning py-2 px-2 small mb-3"></div>
 
@@ -4123,11 +4126,16 @@ function damBaoModalRiderBoSungThongTinOff() {
                 <div id="wrapAnhCuRiderBoSung" class="mt-1 d-none small text-muted"></div>
               </div>
             </div>
-            <div class="modal-footer bg-light py-2 px-3 d-flex justify-content-between align-items-center">
-              <button type="button" class="btn btn-sm btn-secondary fw-bold px-3" data-bs-dismiss="modal">Đóng</button>
-              <button type="button" class="btn btn-sm btn-primary fw-bold px-4" id="btnRiderGuiBoSungOff" onclick="window.guiThongTinBoSungRider()">
-                <i class="bi bi-send-fill me-1"></i>Gửi bổ sung thông tin
+            <div class="modal-footer bg-light py-2 px-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+              <button type="button" class="btn btn-sm btn-outline-danger fw-bold px-2" id="btnRiderSkipBoSungMeetFte" onclick="window.boQuaDoiNgayVoBanGapFteRider(window._riderSupplementTarget?.rowIndex, this)">
+                <i class="bi bi-person-walking me-1"></i>Bỏ qua → Vô bàn gặp FTE
               </button>
+              <div class="d-flex gap-2 ms-auto">
+                <button type="button" class="btn btn-sm btn-secondary fw-bold px-3" data-bs-dismiss="modal">Đóng</button>
+                <button type="button" class="btn btn-sm btn-primary fw-bold px-3" id="btnRiderGuiBoSungOff" onclick="window.guiThongTinBoSungRider()">
+                  <i class="bi bi-send-fill me-1"></i>Gửi đổi ngày / bổ sung
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -4154,8 +4162,15 @@ window.previewAnhRiderBoSung = function(inputEl) {
   reader.readAsDataURL(file);
 };
 
-window.moBoSungThongTinDonOff = function(rowIndex) {
-  const item = window._riderMyReqByRow && window._riderMyReqByRow[Number(rowIndex)];
+window.moBoSungThongTinDonOff = function(rowIndex, opts = {}) {
+  let item = window._riderMyReqByRow && window._riderMyReqByRow[Number(rowIndex)];
+  if (!item && Array.isArray(window._lastRiderMyRequestsList)) {
+    item = window._lastRiderMyRequestsList.find(r => Number(r.rowIndex) === Number(rowIndex));
+    if (item) {
+      window._riderMyReqByRow = window._riderMyReqByRow || {};
+      window._riderMyReqByRow[Number(rowIndex)] = item;
+    }
+  }
   if (!item) return alert('Không tìm thấy dữ liệu đơn cần bổ sung!');
 
   const modalEl = damBaoModalRiderBoSungThongTinOff();
@@ -4166,18 +4181,24 @@ window.moBoSungThongTinDonOff = function(rowIndex) {
   const infoBox = document.getElementById('boxRiderBoSungInfoDon');
   if (infoBox) {
     infoBox.innerHTML = `
-      <div><b>Ngày xin nghỉ:</b> <span class="text-danger fw-bold">${escapeHtmlOffTip(ngayHienThi)}</span> <span class="badge bg-primary ms-1">${escapeHtmlOffTip(item.tongNgay || '')}</span></div>
+      <div><b>Ngày xin nghỉ cũ:</b> <span class="text-danger fw-bold">${escapeHtmlOffTip(ngayHienThi)}</span> <span class="badge bg-primary ms-1">${escapeHtmlOffTip(item.tongNgay || '')}</span></div>
       <div class="mt-1"><b>Lý do đã gửi:</b> <span class="text-dark">${escapeHtmlOffTip(item.lyDo || '—')}</span></div>`;
   }
 
   const reqBox = document.getElementById('boxRiderBoSungYeuCauFte');
   const reqText = String(item.yeuCauBoSung || '').trim();
   const needPhotoHint = /(ảnh|hình|minh chứng|chụp)/i.test(reqText);
-  const needChangeDateHint = /(\[YÊU CẦU ĐỔI NGÀY OFF\]|đổi ngày off|đổi sang ngày|chọn ngày khác|ngày gợi ý)/i.test(reqText);
+  const needChangeDateHint = Boolean(opts && opts.forceOpenChangeDate) || /(\[YÊU CẦU ĐỔI NGÀY OFF\]|đổi ngày off|đổi sang ngày|chọn ngày khác|ngày gợi ý)/i.test(reqText);
+  const titleEl = document.getElementById('titleModalRiderBoSungOff');
+  if (titleEl) {
+    titleEl.innerHTML = needChangeDateHint
+      ? '<i class="bi bi-calendar2-week-fill me-1"></i>ĐỔI NGÀY OFF TRỰC TIẾP TRÊN ĐƠN NÀY'
+      : '<i class="bi bi-pencil-square me-1"></i>BỔ SUNG THÔNG TIN ĐƠN XIN NGHỈ';
+  }
   if (reqBox) {
     reqBox.innerHTML = `
-      <div class="fw-bold text-dark mb-1"><i class="bi bi-megaphone-fill text-warning me-1"></i>Yêu cầu bổ sung${fteClean ? ` từ <u>${escapeHtmlOffTip(fteClean)}</u>` : ''}:</div>
-      <div class="text-dark">${escapeHtmlOffTip(reqText || 'Điều phối yêu cầu bạn bổ sung thêm thông tin / ảnh minh chứng cho đơn này.')}</div>`;
+      <div class="fw-bold text-dark mb-1"><i class="bi bi-megaphone-fill text-warning me-1"></i>${needChangeDateHint ? 'Yêu cầu ĐỔI NGÀY OFF' : 'Yêu cầu bổ sung'}${fteClean ? ` từ <u>${escapeHtmlOffTip(fteClean)}</u>` : ''}:</div>
+      <div class="text-dark">${escapeHtmlOffTip(reqText || 'Điều phối yêu cầu bạn đổi ngày OFF hoặc bổ sung thêm thông tin cho đơn này.')}</div>`;
   }
 
   // Reset & hiện/ẩn khung chọn đổi ngày OFF mới
@@ -4220,8 +4241,63 @@ window.moBoSungThongTinDonOff = function(rowIndex) {
     }
   }
 
-  bootstrap.Modal.getOrCreateInstance(modalEl).show();
-  setTimeout(() => ta?.focus(), 200);
+  if (typeof window.kv2ShowStackedModal === 'function') {
+    window.kv2ShowStackedModal(modalEl);
+  } else {
+    bootstrap.Modal.getOrCreateInstance(modalEl).show();
+  }
+  setTimeout(() => {
+    if (needChangeDateHint) document.getElementById('inpBoSungNgayMoi1')?.focus();
+    else ta?.focus();
+  }, 200);
+};
+
+window.boQuaDoiNgayVoBanGapFteRider = async function(rowIndex, btnEl) {
+  let item = window._riderMyReqByRow && window._riderMyReqByRow[Number(rowIndex)];
+  if (!item && Array.isArray(window._lastRiderMyRequestsList)) {
+    item = window._lastRiderMyRequestsList.find(r => Number(r.rowIndex) === Number(rowIndex));
+  }
+  if (!item) item = window._riderSupplementTarget;
+  if (!item) return kv2Notify('⚠️ Không tìm thấy đơn cần xác nhận!', 'warning');
+
+  const ngayTxt = item.ngayNghi || '';
+  const ok = confirm(`Xác nhận BỎ QUA đổi ngày online cho đơn (${ngayTxt}) và sẽ VÔ BÀN GẶP TRỰC TIẾP FTE để trao đổi?\n\nLưu ý: KHÔNG cần đăng ký thêm đơn OFF mới để tránh trùng đơn nhé!`);
+  if (!ok) return;
+
+  const orig = btnEl ? btnEl.innerHTML : '';
+  if (btnEl) { btnEl.disabled = true; btnEl.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Đang gửi...'; }
+  try {
+    const res = await fetch(`${API_BASE}/xin-off/supplement`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify({
+        rowIndex: item.rowIndex,
+        requestId: item.requestId || '',
+        skipToMeetFte: true,
+        noiDungBoSung: 'Rider bỏ qua đổi ngày online, sẽ vô bàn gặp trực tiếp FTE'
+      })
+    });
+    const data = await res.json();
+    if (res.ok && data.success) {
+      kv2Notify(data.message || '✅ Đã báo FTE bạn sẽ vô bàn gặp trực tiếp — không tạo thêm đơn OFF mới!', 'success', 5200);
+      const alertGate = document.getElementById('modalCanhBaoYeuCauDoiNgayOffRider');
+      if (alertGate) alertGate.style.display = 'none';
+      bootstrap.Modal.getInstance(document.getElementById('modalRiderBoSungThongTinOff'))?.hide();
+      window._riderSupplementTarget = null;
+      let user = window.currentUser;
+      if (!user) { try { user = JSON.parse(localStorage.getItem('KV2_LOGGED_USER') || 'null'); } catch (e) {} }
+      if (user?.id && typeof loadLichSuCuaRider === 'function') await loadLichSuCuaRider(user.id);
+      if (typeof window.capNhatTheTrungTamOffRider === 'function') window.capNhatTheTrungTamOffRider();
+      if (typeof window.napTabLichSuHub === 'function') window.napTabLichSuHub(true);
+    } else {
+      kv2Notify('❌ ' + (data.message || 'Không gửi được xác nhận!'), 'danger');
+    }
+  } catch (e) {
+    kv2Notify('❌ Lỗi kết nối máy chủ!', 'danger');
+  } finally {
+    if (btnEl) { btnEl.disabled = false; btnEl.innerHTML = orig; }
+  }
 };
 
 window.toggleKieuDoiNgayBoSungRider = function() {
@@ -4327,11 +4403,15 @@ window.guiThongTinBoSungRider = async function() {
     const data = await res.json();
     if (res.ok && data.success) {
       kv2Notify('✅ ' + (data.message || 'Đã gửi thông tin bổ sung thành công!'), 'success');
+      const alertGate = document.getElementById('modalCanhBaoYeuCauDoiNgayOffRider');
+      if (alertGate) alertGate.style.display = 'none';
       bootstrap.Modal.getInstance(document.getElementById('modalRiderBoSungThongTinOff'))?.hide();
       window._riderSupplementTarget = null;
       let user = window.currentUser;
       if (!user) { try { user = JSON.parse(localStorage.getItem('KV2_LOGGED_USER') || 'null'); } catch (e) {} }
-      if (user?.id && typeof loadLichSuCuaRider === 'function') loadLichSuCuaRider(user.id);
+      if (user?.id && typeof loadLichSuCuaRider === 'function') await loadLichSuCuaRider(user.id);
+      if (typeof window.capNhatTheTrungTamOffRider === 'function') window.capNhatTheTrungTamOffRider();
+      if (typeof window.napTabLichSuHub === 'function') window.napTabLichSuHub(true);
     } else {
       kv2Notify('❌ Lỗi: ' + (data.message || 'Không thể gửi thông tin bổ sung!'), 'danger');
     }

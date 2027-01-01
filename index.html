@@ -4174,7 +4174,7 @@
             <span class="badge-pulse"></span>
             <span class="opacity-75">Nạp lúc: <strong class="text-warning font-monospace" id="hangLastFetchTime">—</strong></span>
             <span class="opacity-75 small" id="hangSheetTimeLabel"></span>
-            <span class="badge bg-info text-dark font-monospace" id="nextUpdateCountdown">30s</span>
+            <span class="badge bg-info text-dark font-monospace" id="nextUpdateCountdown">45s</span>
             <span class="badge bg-warning text-dark d-none" id="badgeCacheHangHoa" title="Đang giữ dữ liệu lưu ngầm do Sheet đang cập nhật"><i class="bi bi-shield-check me-1"></i>Lưu ngầm</span>
             <span class="d-none d-xl-inline-flex align-items-center gap-1 opacity-75 small font-monospace">
               <i class="bi bi-clock text-info"></i><span id="pendingCanvasLastUpdate">Last update: —</span>
@@ -7325,11 +7325,11 @@
     };
   </script>
   <!-- CORE SCRIPTS (RIDER + STAFF). ĐÃ TÁCH LICH-OFF.JS (648KB) -> LICH-OFF-CORE (203KB) + 3 MODULE STAFF LAZY-LOAD (duyet-off, xep-backup, lich-thang) + 5 MODULE STAFF KHÁC = TIẾT KIỆM ~810KB JS CHO RIDER TRÊN 4G! -->
-  <script src="/js/lich-off-core.js?v=20261230f"></script>
+  <script src="/js/lich-off-core.js?v=20261231a"></script>
   <script src="/js/thong-tin-rider.js?v=20261230f"></script>
-  <script src="/js/profile_rider.js?v=20261231a"></script>
-  <script src="/js/kv2-smart-ops.js?v=20261231a"></script>
-  <script src="/js/rider-off-hub.js?v=20261231b"></script>
+  <script src="/js/profile_rider.js?v=20261231c"></script>
+  <script src="/js/kv2-smart-ops.js?v=20261231b"></script>
+  <script src="/js/rider-off-hub.js?v=20261231c"></script>
   <script src="/js/kv2-onboarding.js?v=20261231b"></script>
 
 
@@ -8059,10 +8059,10 @@
       });
     })();
 
-    // ================= TẢI DỮ LIỆU HÀNG HÓA (LƯU NGẦM + ETAG 304 + TIẾT KIỆM BĂNG THÔNG) =================
-    const REFRESH_INTERVAL_SEC = 90;
+    // ================= TẢI DỮ LIỆU HÀNG HÓA (LƯU NGẦM + ETAG 304 + ĐỌC SHEET MỖI 45S) =================
+    const REFRESH_INTERVAL_SEC = 45;
     function getNextHangHoaCountdownSec() {
-      return REFRESH_INTERVAL_SEC + Math.floor(Math.random() * 15); // Jitter ngẫu nhiên chống 300 user gọi cùng 1 giây
+      return REFRESH_INTERVAL_SEC + Math.floor(Math.random() * 5); // 45-49s (jitter nhẹ 0-4s chống 300 user gọi cùng 1 giây)
     }
     const HANG_HOA_STORAGE_KEY = 'KV2_LAST_VALID_HANG_HOA_CACHE_V2';
     let countdownSec = getNextHangHoaCountdownSec(), autoRefreshTimer = null, isFetchingHangHoa = false;
@@ -9982,16 +9982,25 @@ let currentModalAllOrders = [];
     }
 
 
-        window.onload = function() {
+    let _kv2AuthBootStarted = false;
+    function khoiChayHeThongAuthVaDongHo() {
+      if (_kv2AuthBootStarted) return;
+      _kv2AuthBootStarted = true;
       kiemTraDangNhap();
       startAutoRefreshCountdown();
-    };
+    }
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', khoiChayHeThongAuthVaDongHo, { once: true });
+    } else {
+      khoiChayHeThongAuthVaDongHo();
+    }
+    window.addEventListener('load', khoiChayHeThongAuthVaDongHo, { once: true });
 
 
 // Đăng ký Service Worker để biến Web thành App
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('/sw.js?v=21').then((reg) => {
+        navigator.serviceWorker.register('/sw.js?v=22').then((reg) => {
           console.log('App KV2 đã sẵn sàng tải về!');
           try { reg.update(); } catch (e) {}
         }).catch(() => {});
@@ -10502,7 +10511,11 @@ let currentUser = null;
         });
         const data = await res.json();
         if (res.ok && data.success && data.user) {
-          localStorage.setItem('KV2_LOGGED_USER', JSON.stringify(data.user));
+          if (data.user.isDemo || String(data.user.id || '').trim() === '999999') {
+            localStorage.removeItem('KV2_LOGGED_USER');
+          } else {
+            localStorage.setItem('KV2_LOGGED_USER', JSON.stringify(data.user));
+          }
           window.location.reload();
         } else {
           window.kv2Toast('⚠️ ' + (data.message || 'Phiên lưu đã hết hạn, vui lòng nhập lại mật khẩu!'), 'warning');
@@ -10988,47 +11001,133 @@ let currentUser = null;
       });
     }
 
+    function donSachGiaoDienRiderKhiChuyenSangStaff() {
+      document.body.classList.remove('role-rider');
+      window._demoRiderPortalOverride = null;
+      [
+        'demoRiderSandboxBar',
+        'alertNhacDkOffTuanRider',
+        'alertThieuThongTinRider',
+        'bannerRiderCanBoSungOff'
+      ].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.classList.add('d-none');
+      });
+      [
+        'modalBatBuocDangKyOffTuanSau',
+        'modalCanhBaoYeuCauDoiNgayOffRider',
+        'modalBatBuocNhapHoSoRider',
+        'modalBatBuocCaiAppRider',
+        'kv2RiderTapSuOverlay'
+      ].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.style.display = 'none';
+      });
+      ['section-profile', 'section-riderOffCenter'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.classList.remove('active');
+      });
+    }
+
     async function dongBoPhienDangNhapTuServer(user) {
-      try {
-        const res = await fetch(`${API_BASE}/auth/sync-session`, { credentials: 'same-origin', cache: 'no-store' });
-        const data = await res.json();
-        if (!data) return false;
-        if (data.locked) {
-          alert('Tài khoản của bạn đã bị khóa bởi Admin!');
-          localStorage.removeItem('KV2_LOGGED_USER');
-          hienThiModalDangNhap(true);
-          return false;
+      let lastErr = null;
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          const res = await fetch(`${API_BASE}/auth/sync-session?_t=${Date.now()}`, {
+            credentials: 'same-origin',
+            cache: 'no-store'
+          });
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          const data = await res.json();
+          if (!data) return false;
+          if (data.locked) {
+            alert('Tài khoản của bạn đã bị khóa bởi Admin!');
+            localStorage.removeItem('KV2_LOGGED_USER');
+            currentUser = null;
+            window.currentUser = null;
+            hienThiModalDangNhap(true);
+            return false;
+          }
+          if (data.requireLogin || !data.success) {
+            // Phiên chưa có JWT HttpOnly cookie (hoặc đã hết hạn) -> xóa sạch cache cũ (nhất là acc test 999999) và hiện form đăng nhập
+            localStorage.removeItem('KV2_LOGGED_USER');
+            currentUser = null;
+            window.currentUser = null;
+            hienThiModalDangNhap(true);
+            return false;
+          }
+          const srvRole = String(data.role || '').trim().toUpperCase();
+          const srvId = String(data.id || data.username || '').trim();
+          const sameIdentity = Boolean(
+            user &&
+            String(user.role || '').trim().toUpperCase() === srvRole &&
+            String(user.id || user.username || '').trim().toLowerCase() === srvId.toLowerCase()
+          );
+          // Nếu tài khoản trên Server khác tài khoản lưu tạm trong localStorage (VD: localStorage còn sót Acc Test 999999 nhưng Cookie thật là Admin) -> BỎ SẠCH base cũ!
+          const base = sameIdentity ? (user || {}) : {};
+          const isSrvDemo = Boolean(srvRole === 'RIDER' && (data.isDemo || srvId === '999999'));
+          currentUser = {
+            ...base,
+            id: data.id || base.id,
+            username: data.username || base.username || data.id,
+            role: srvRole || base.role,
+            name: data.name || base.name,
+            phone: isSrvDemo ? (data.phone ?? '') : (data.phone !== undefined ? data.phone : base.phone),
+            quanO: isSrvDemo ? (data.quanO ?? '') : (data.quanO !== undefined ? data.quanO : base.quanO),
+            bienSoXe: isSrvDemo ? (data.bienSoXe ?? '') : (data.bienSoXe !== undefined ? data.bienSoXe : base.bienSoXe),
+            isDemo: isSrvDemo,
+            demoMode: isSrvDemo ? (data.demoMode || base.demoMode || 'RIDER_THUONG') : '',
+            rememberMe: data.rememberMe !== undefined ? data.rememberMe : base.rememberMe,
+            coverage: data.coverage !== undefined ? data.coverage : base.coverage,
+            permissions: data.permissions || base.permissions
+          };
+          window.currentUser = currentUser;
+          // KHÔNG ghi đè localStorage bằng Acc Test 999999 lâu dài; chỉ lưu tài khoản thật
+          if (isSrvDemo) {
+            try { sessionStorage.setItem('KV2_DEMO_ACTIVE_SESSION', '1'); } catch (e) {}
+            localStorage.removeItem('KV2_LOGGED_USER');
+          } else {
+            try { sessionStorage.removeItem('KV2_DEMO_ACTIVE_SESSION'); } catch (e) {}
+            localStorage.setItem('KV2_LOGGED_USER', JSON.stringify(currentUser));
+          }
+          apDungPhanQuyen(currentUser);
+          return true;
+        } catch (e) {
+          lastErr = e;
+          if (attempt === 0) {
+            await new Promise(r => setTimeout(r, 450));
+            continue;
+          }
         }
-        if (data.requireLogin || !data.success) {
-          // Phiên chưa có JWT HttpOnly cookie (hoặc đã hết hạn) -> yêu cầu đăng nhập lại gọn gàng
-          localStorage.removeItem('KV2_LOGGED_USER');
-          currentUser = null;
-          window.currentUser = null;
-          hienThiModalDangNhap(true);
-          return false;
-        }
-        const base = user || {};
-        currentUser = {
-          ...base,
-          id: data.id || base.id,
-          username: data.username || base.username || data.id,
-          role: data.role || base.role,
-          name: data.name || base.name,
-          phone: data.isDemo ? (data.phone ?? '') : (data.phone !== undefined ? data.phone : base.phone),
-          quanO: data.isDemo ? (data.quanO ?? '') : (data.quanO !== undefined ? data.quanO : base.quanO),
-          bienSoXe: data.isDemo ? (data.bienSoXe ?? '') : (data.bienSoXe !== undefined ? data.bienSoXe : base.bienSoXe),
-          isDemo: Boolean(data.isDemo || String(data.id || base.id || '').trim() === '999999'),
-          demoMode: data.demoMode || base.demoMode || 'RIDER_THUONG',
-          rememberMe: data.rememberMe !== undefined ? data.rememberMe : base.rememberMe,
-          coverage: data.coverage !== undefined ? data.coverage : base.coverage,
-          permissions: data.permissions || base.permissions
-        };
-        window.currentUser = currentUser;
-        localStorage.setItem('KV2_LOGGED_USER', JSON.stringify(currentUser));
-        apDungPhanQuyen(currentUser);
+      }
+      // Lỗi mạng tạm thời sau 2 lần thử: TUYỆT ĐỐI không tự mở nhầm Acc Test 999999 từ localStorage cũ!
+      const isCachedDemo = Boolean(user && (user.isDemo || String(user.id || '').trim() === '999999'));
+      if (isCachedDemo) {
+        localStorage.removeItem('KV2_LOGGED_USER');
+        currentUser = null;
+        window.currentUser = null;
+        return false;
+      }
+      if (user) {
+        currentUser = user;
+        window.currentUser = user;
         return true;
-      } catch (e) {
-        return Boolean(user); // Lỗi mạng tạm thời -> vẫn giữ giao diện cục bộ nếu đã có user
+      }
+      return false;
+    }
+
+    function chonTabDauTienTheoQuyen(user) {
+      if (!user) return;
+      if (String(user.role || '').toUpperCase() === 'RIDER') {
+        chuyenTab('profile');
+      } else {
+        donSachGiaoDienRiderKhiChuyenSangStaff();
+        const menus = layDanhSachMenuHeThong();
+        const perms = user.permissions || {};
+        const firstAllowed = String(user.role || '').toUpperCase() === 'SUPER_ADMIN'
+          ? 'tuyenRider'
+          : (menus.find(m => perms[m.key]?.view)?.key || 'tuyenRider');
+        chuyenTab(firstAllowed);
       }
     }
 
@@ -11037,35 +11136,62 @@ let currentUser = null;
       const savedUser = localStorage.getItem('KV2_LOGGED_USER');
       if (savedUser) {
         try {
-          cachedUser = JSON.parse(savedUser);
-          currentUser = cachedUser;
-          window.currentUser = cachedUser;
+          const parsed = JSON.parse(savedUser);
+          // Nếu localStorage còn sót Acc Test 999999 từ lần test trước -> xóa luôn để không bao giờ tự vào nhầm Acc Test trước khi Server xác nhận!
+          if (parsed && (parsed.isDemo || String(parsed.id || '').trim() === '999999')) {
+            localStorage.removeItem('KV2_LOGGED_USER');
+          } else {
+            cachedUser = parsed;
+          }
         } catch (e) {
           localStorage.removeItem('KV2_LOGGED_USER');
         }
       }
 
-      // Luôn kiểm tra phiên HttpOnly Cookie với server (kể cả khi localStorage bị xóa) để tự động đăng nhập khi bật "Lưu đăng nhập"
+      // Luôn xác thực phiên HttpOnly Cookie THẬT từ Server TRƯỚC KHI gắn currentUser & vẽ giao diện
       const sessionOk = await dongBoPhienDangNhapTuServer(cachedUser);
       if (sessionOk && currentUser) {
         hienThiModalDangNhap(false);
         apDungPhanQuyen(currentUser);
-
-        if (currentUser.role === 'RIDER') {
-          chuyenTab('profile');
-        } else {
-          const menus = layDanhSachMenuHeThong();
-          const perms = currentUser.permissions || {};
-          const firstAllowed = currentUser.role === 'SUPER_ADMIN'
-            ? 'tuyenRider'
-            : (menus.find(m => perms[m.key]?.view)?.key || 'tuyenRider');
-          chuyenTab(firstAllowed);
-        }
+        chonTabDauTienTheoQuyen(currentUser);
       } else {
         hienThiModalDangNhap(true);
       }
       setTimeout(capNhatMuiTenMenu, 150);
     }
+
+    // Tự động đồng bộ lại phiên khi mở lại App từ nền / bfcache / đổi tài khoản ở tab khác (KHÔNG cần kéo reload từ trên xuống!)
+    let _kv2LastResumeSyncMs = 0;
+    async function kiemTraDongBoPhienKhiMoLaiApp(forceNow = false) {
+      const now = Date.now();
+      if (!forceNow && (now - _kv2LastResumeSyncMs) < 3000) return;
+      _kv2LastResumeSyncMs = now;
+      const prevId = String(currentUser?.id || currentUser?.username || '').trim().toLowerCase();
+      const prevRole = String(currentUser?.role || '').trim().toUpperCase();
+      const prevWasDemo = Boolean(currentUser?.isDemo || prevId === '999999');
+
+      const ok = await dongBoPhienDangNhapTuServer(currentUser);
+      if (!ok || !currentUser) return;
+
+      const nextId = String(currentUser.id || currentUser.username || '').trim().toLowerCase();
+      const nextRole = String(currentUser.role || '').trim().toUpperCase();
+      const switchedAccount = (prevId !== nextId) || (prevRole !== nextRole) || (prevWasDemo && nextRole !== 'RIDER');
+      if (switchedAccount) {
+        hienThiModalDangNhap(false);
+        chonTabDauTienTheoQuyen(currentUser);
+      }
+    }
+    window.addEventListener('pageshow', (ev) => {
+      if (ev.persisted || (currentUser && (currentUser.isDemo || String(currentUser.id || '').trim() === '999999'))) {
+        kiemTraDongBoPhienKhiMoLaiApp(true);
+      }
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) kiemTraDongBoPhienKhiMoLaiApp(false);
+    });
+    window.addEventListener('storage', (ev) => {
+      if (ev.key === 'KV2_LOGGED_USER') kiemTraDongBoPhienKhiMoLaiApp(true);
+    });
 
 
     function doiTabAuth(type) {
@@ -11272,6 +11398,7 @@ let currentUser = null;
       if (ddTitle) ddTitle.innerText = user.name || user.username || user.id || 'Người dùng KV2';
       if (ddSub) ddSub.innerText = `${roleUpper}${user.id ? ' • ID: ' + user.id : ''}${user.coverage ? ' • ' + user.coverage : ''}`;
       document.body.classList.toggle('role-rider', isRider);
+      if (!isRider) donSachGiaoDienRiderKhiChuyenSangStaff();
 
             if (roleUpper === 'SUPER_ADMIN') {
         if (badge) {
@@ -11861,7 +11988,12 @@ let currentUser = null;
             setTimeout(() => { bootstrap.Modal.getOrCreateInstance(document.getElementById('modalChangePassword')).show(); }, 200);
             if (btn) { btn.disabled = false; btn.innerHTML = '<i class="bi bi-box-arrow-in-right me-1"></i> VÀO HỆ THỐNG'; }
           } else {
-            localStorage.setItem('KV2_LOGGED_USER', JSON.stringify(data.user)); window.location.reload();
+            if (data.user && (data.user.isDemo || String(data.user.id || '').trim() === '999999')) {
+              localStorage.removeItem('KV2_LOGGED_USER');
+            } else {
+              localStorage.setItem('KV2_LOGGED_USER', JSON.stringify(data.user));
+            }
+            window.location.reload();
           }
         } else {
           const errMsg = data.message || 'Sai Mã ID hoặc Mật khẩu! Vui lòng kiểm tra lại (lưu ý tắt CapsLock hoặc bấm Quên mật khẩu nếu đã đổi).';
@@ -14089,7 +14221,8 @@ loadTodayBackupDeliAssignments().then(() => veKhungAnhBaoCaoPending());
         if (data.user) {
           currentUser = data.user;
           window.currentUser = data.user;
-          localStorage.setItem('KV2_LOGGED_USER', JSON.stringify(data.user));
+          // KHÔNG lưu Acc Test 999999 vào localStorage để lần mở App sau không bị tự nhận nhầm Acc Test!
+          localStorage.removeItem('KV2_LOGGED_USER');
         }
 
         // Xóa sạch cache cục bộ và nạp tươi dữ liệu theo chế độ Sandbox mới

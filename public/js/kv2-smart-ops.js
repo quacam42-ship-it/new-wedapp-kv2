@@ -2258,6 +2258,9 @@
                   <button type="button" class="btn btn-sm btn-danger fw-bold" onclick="window.chayChotNgoaiKhoSpx()">
                     <i class="bi bi-shield-check me-1"></i>Chốt Ngoài Kho SPX
                   </button>
+                  <button type="button" id="btnDedupIssueRiderSheet" class="btn btn-sm btn-outline-danger bg-white fw-bold d-none" onclick="window.donTrungIssueRiderTrenSheet(this)" title="Gộp & xóa hẳn các dòng trùng mã vận đơn trên Sheet XU_LY_ISSUE_RIDER">
+                    <i class="bi bi-stars me-1"></i>Dọn trùng (<span id="cntDedupIssueRiderSheet">0</span>)
+                  </button>
                   <a id="lnkSheetIssueRider" href="https://docs.google.com/spreadsheets/d/1BCDLa-tnO2iFsaJXv5K5J63djVWPr89yPcLBQQjEP4Y/edit?gid=0#gid=0" target="_blank" rel="noopener" class="btn btn-sm btn-outline-success bg-white fw-bold">
                     <i class="bi bi-file-earmark-spreadsheet-fill me-1"></i>Mở Sheet
                   </a>
@@ -2555,7 +2558,8 @@
   };
 
   function parseIssueItemIsoDate(it) {
-    const raw = String(it?.ngayGhiNhan || it?.timestamp || '').trim();
+    if (it?.iso && /^\d{4}-\d{2}-\d{2}$/.test(String(it.iso).trim())) return String(it.iso).trim();
+    const raw = String(it?.ngay || it?.ngayGhiNhan || it?.timestamp || '').trim();
     if (!raw) return '';
     let m = raw.match(/(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})/);
     if (m) return `${m[1]}-${String(parseInt(m[2], 10)).padStart(2, '0')}-${String(parseInt(m[3], 10)).padStart(2, '0')}`;
@@ -2567,12 +2571,39 @@
     return '';
   }
 
+  window.donTrungIssueRiderTrenSheet = async function (btnEl) {
+    if (!confirm('Gộp sạch mã vận đơn & xóa hẳn các dòng trùng lặp trên Sheet XU_LY_ISSUE_RIDER?')) return;
+    const orig = btnEl ? btnEl.innerHTML : '';
+    if (btnEl) { btnEl.disabled = true; btnEl.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Đang dọn...'; }
+    try {
+      const res = await fetch(`${api()}/rider-issues/dedup`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin'
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.message || 'Lỗi dọn trùng Sheet');
+      toast(data.message || '✅ Đã dọn sạch dòng trùng trên Sheet!', 'success', 4200);
+      await window.taiDanhSachIssueRider(true);
+    } catch (e) {
+      toast('❌ ' + e.message, 'danger');
+    } finally {
+      if (btnEl) { btnEl.disabled = false; btnEl.innerHTML = orig; }
+    }
+  };
+
   window.renderBangXuLyIssueRider = function () {
     const d = window._kv2IssueRiderData;
     const tbody = document.getElementById('tbodyXuLyIssueRider');
     const kpiBar = document.getElementById('issueRiderKpiBar');
     const footer = document.getElementById('footerIssueRiderCount');
     if (!d || !tbody) return;
+
+    const dupCnt = Number(d.duplicateRowsCount || 0);
+    const btnDedup = document.getElementById('btnDedupIssueRiderSheet');
+    const cntDedup = document.getElementById('cntDedupIssueRiderSheet');
+    if (btnDedup) btnDedup.classList.toggle('d-none', dupCnt <= 0);
+    if (cntDedup) cntDedup.textContent = String(dupCnt);
 
     const st = d.stats || {};
     if (kpiBar) {
@@ -2581,7 +2612,8 @@
         <span class="badge bg-danger py-1 px-2">🚨 Chờ gặp FTE: ${st.waiting || 0}</span>
         <span class="badge bg-warning text-dark py-1 px-2">🔄 Đang xử lý: ${st.processing || 0}</span>
         <span class="badge bg-success py-1 px-2">✅ Đã xong: ${st.done || 0}</span>
-        <span class="badge bg-primary py-1 px-2">🔔 Đang báo App RD: ${st.alertingRider || 0}</span>`;
+        <span class="badge bg-primary py-1 px-2">🔔 Đang báo App RD: ${st.alertingRider || 0}</span>
+        ${dupCnt > 0 ? `<span class="badge bg-secondary py-1 px-2" title="Giao diện đã tự gộp không hiện trùng; bấm nút Dọn trùng để xóa hẳn trên Sheet">🧹 Đã gộp ${dupCnt} dòng trùng</span>` : ''}`;
     }
 
     const fDateMode = document.getElementById('selIssueFilterDateMode')?.value || 'ALL';

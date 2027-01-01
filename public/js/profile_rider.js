@@ -348,12 +348,15 @@ document.addEventListener('DOMContentLoaded', () => {
             const chuong = document.getElementById('badgeRiderNoti');
             if (chuong) chuong.style.display = 'none'; // Tắt chuông khi đã vào xem
             
-            // Ép đọc dữ liệu chuẩn từ LocalStorage để khắc phục lỗi không hiện Tên/ID
-            let user = null;
-            try {
-                const saved = localStorage.getItem('KV2_LOGGED_USER');
-                if (saved) user = JSON.parse(saved);
-            } catch(e) {}
+            // Ưu tiên phiên đã xác thực từ Server (window.currentUser), chỉ đọc LocalStorage khi chưa nạp và KHÔNG đọc nhầm Acc Staff
+            let user = window.currentUser || null;
+            if (!user) {
+                try {
+                    const saved = localStorage.getItem('KV2_LOGGED_USER');
+                    if (saved) user = JSON.parse(saved);
+                } catch(e) {}
+            }
+            if (user && String(user.role || '').toUpperCase() !== 'RIDER') user = null;
             
             if (user) {
                 const nameClean = String(user.name || '').normalize('NFC').trim();
@@ -467,6 +470,9 @@ async function loadLichSuCuaRider(riderId) {
             if (typeof window.capNhatTheTrungTamOffRider === 'function') {
                 window.capNhatTheTrungTamOffRider();
             }
+            if (typeof window.kiemTraCanhBaoYeuCauDoiNgayOffRider === 'function') {
+                window.kiemTraCanhBaoYeuCauDoiNgayOffRider(data.data || []);
+            }
         } else {
             if (bannerBoSung) { bannerBoSung.classList.add('d-none'); bannerBoSung.innerHTML = ''; }
             if (tbody) tbody.innerHTML = '<tr><td colspan="3" class="text-muted py-3">Bạn chưa có đơn xin nghỉ nào.</td></tr>';
@@ -476,6 +482,9 @@ async function loadLichSuCuaRider(riderId) {
             }
             if (typeof window.capNhatTheTrungTamOffRider === 'function') {
                 window.capNhatTheTrungTamOffRider();
+            }
+            if (typeof window.kiemTraCanhBaoYeuCauDoiNgayOffRider === 'function') {
+                window.kiemTraCanhBaoYeuCauDoiNgayOffRider(data.data || []);
             }
         }
     } catch (e) {
@@ -890,8 +899,11 @@ window.moChiTietLichOffProfile = function() {
     document.getElementById('offThangNay').innerText = countCurrentMonth;
     document.getElementById('offThangTruoc').innerText = countPrevMonth;
     
-    document.getElementById('offTuanNayList').innerHTML = tuanNayOffs.length > 0 ? tuanNayOffs.join('<br>') : '<span class="text-success"><i class="bi bi-check-circle-fill me-1"></i>Full (Không có OFF)</span>';
-    document.getElementById('offTuanSauList').innerHTML = tuanSauOffs.length > 0 ? tuanSauOffs.join('<br>') : '<span class="text-success"><i class="bi bi-check-circle-fill me-1"></i>Full (Không có OFF)</span>';
+    const hasApprovedFullNext = Boolean(rd.approvedFullDays && datesTuanSau.some(dt => rd.approvedFullDays[String(dt || '').slice(0, 5)]));
+    document.getElementById('offTuanNayList').innerHTML = tuanNayOffs.length > 0 ? tuanNayOffs.join('<br>') : '<span class="text-muted fw-bold">Không có</span>';
+    document.getElementById('offTuanSauList').innerHTML = tuanSauOffs.length > 0
+        ? tuanSauOffs.join('<br>')
+        : (hasApprovedFullNext ? '<span class="text-success fw-bold"><i class="bi bi-check-circle-fill me-1"></i>Đã duyệt làm FULL</span>' : '<span class="text-muted fw-bold">Không có</span>');
 
     bootstrap.Modal.getOrCreateInstance(document.getElementById('modalChiTietLichOffRider')).show();
 };
@@ -919,8 +931,11 @@ document.addEventListener('DOMContentLoaded', () => {
             const chuong = document.getElementById('badgeRiderNoti');
             if (chuong) chuong.style.display = 'none'; 
             
-            let user = null;
-            try { const saved = localStorage.getItem('KV2_LOGGED_USER'); if (saved) user = JSON.parse(saved); } catch(e) {}
+            let user = window.currentUser || null;
+            if (!user) {
+                try { const saved = localStorage.getItem('KV2_LOGGED_USER'); if (saved) user = JSON.parse(saved); } catch(e) {}
+            }
+            if (user && String(user.role || '').toUpperCase() !== 'RIDER') user = null;
             
             if (user) {
                 const normPhone = chuanHoaSdtClient(user.phone || '');

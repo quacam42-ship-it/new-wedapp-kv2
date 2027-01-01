@@ -344,18 +344,27 @@ function removeAccountFromRememberVault(res, req, accountKey) {
 }
 
 function setAuthSessionCookie(res, req, userPayload, opts = {}) {
-  const rememberMe = typeof opts === 'number'
-    ? opts > JWT_SESSION_MAX_AGE_MS
-    : (opts && typeof opts.rememberMe === 'boolean' ? opts.rememberMe : true);
-  const maxAgeMs = typeof opts === 'number'
-    ? opts
-    : (rememberMe ? JWT_REMEMBER_MAX_AGE_MS : JWT_SESSION_MAX_AGE_MS);
+  const isDemoSess = Boolean(
+    String(userPayload.role || '').trim().toUpperCase() === 'RIDER' &&
+    isDemoRiderId(userPayload.id || userPayload.username)
+  );
+  const rememberMe = isDemoSess
+    ? false
+    : (typeof opts === 'number'
+      ? opts > JWT_SESSION_MAX_AGE_MS
+      : (opts && typeof opts.rememberMe === 'boolean' ? opts.rememberMe : true));
+  const maxAgeMs = isDemoSess
+    ? (2 * 60 * 60 * 1000)
+    : (typeof opts === 'number'
+      ? opts
+      : (rememberMe ? JWT_REMEMBER_MAX_AGE_MS : JWT_SESSION_MAX_AGE_MS));
   const tokenPayload = {
     id: String(userPayload.id || userPayload.username || '').trim(),
     username: String(userPayload.username || userPayload.id || '').trim(),
     role: String(userPayload.role || 'RIDER').trim().toUpperCase(),
     name: String(userPayload.name || userPayload.id || '').trim(),
-    rememberMe: Boolean(rememberMe)
+    rememberMe: Boolean(rememberMe),
+    ...(isDemoSess ? { demoSession: true } : {})
   };
   const token = jwt.sign(tokenPayload, JWT_SECRET, { expiresIn: Math.floor(maxAgeMs / 1000) });
   const isHttps = Boolean(req.secure || String(req.headers['x-forwarded-proto'] || '').includes('https'));
@@ -397,7 +406,8 @@ app.use((req, res, next) => {
           username: String(decoded.username || decoded.id).trim(),
           role: String(decoded.role).trim().toUpperCase(),
           name: String(decoded.name || decoded.id).trim(),
-          rememberMe: decoded.rememberMe !== false
+          rememberMe: decoded.rememberMe !== false,
+          demoSession: Boolean(decoded.demoSession)
         };
       }
     } catch (e) {
@@ -3810,9 +3820,9 @@ app.get('/api/hang-hoa-data', requireAuth, async (req, res) => {
     const nowMs = Date.now();
     const force = req.query.force === '1';
     const ageMs = nowMs - lastHangHoaComputeTime;
-    // Giữ SWR tối đa 90s (tự làm mới nền sau 30s) để KHÔNG bao giờ kẹt số cũ 5 phút khi DATA INBOUND vừa đổ đơn mới!
-    if (!force && lastValidHangHoaPack && ageMs < 90000) {
-      if (ageMs >= 30000 && !hangHoaComputeInFlight) {
+    // Giảm chu kỳ đọc Google Sheet Pending Attempt xuống 45s (tự làm mới nền từ 20s) để số đơn luôn tươi từng 45s mà 300 user vẫn gom chung 1 lượt đọc!
+    if (!force && lastValidHangHoaPack && ageMs < 45000) {
+      if (ageMs >= 20000 && !hangHoaComputeInFlight) {
         triggerHangHoaComputeBackground();
       }
       return await sendHangHoaForRequest(req, res, lastValidHangHoaPack);
@@ -4071,7 +4081,7 @@ function runHangHoaComputeJob() {
       // Sheet DATA INBOUND đang tạm trống/đang nạp giữa chừng -> giữ tạm số cũ nhưng KHÔNG gia hạn TTL để lượt gọi sau đọc lại ngay!
       lastValidHangHoaResponse.banGiaoHv = banGiaoHv;
       lastValidHangHoaPack = buildJsonPack({ ...lastValidHangHoaResponse, restoredFromCache: true });
-      lastHangHoaComputeTime = Date.now() - 75000;
+      lastHangHoaComputeTime = Date.now() - 35000;
     }
 
     return pack;
@@ -6759,16 +6769,18 @@ app.post('/api/auth/logout', (req, res) => {
   res.json({ success: true, message: 'Đã đăng xuất an toàn!' });
 });
 
-// API đọc danh sách tài khoản đã lưu trên thiết bị này (CHỈ trả metadata hiển thị từ HttpOnly cookie mã hóa AES-256-GCM, không lộ mật khẩu)
+// API đọc danh sách tài khoản đã lưu trên thiết bị này (CHỈ trả metadata hiển thị từ HttpOnly cookie mã hóa AES-256-GCM, không lộ mật khẩu; tự lọc bỏ Acc Test 999999)
 app.get('/api/auth/remembered-accounts', (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
-  const list = readRememberVault(req).map(x => ({
-    accountKey: x.accountKey,
-    role: x.role,
-    id: x.id,
-    username: x.username,
-    name: x.name
-  }));
+  const list = readRememberVault(req)
+    .filter(x => !(String(x.role || '').toUpperCase() === 'RIDER' && isDemoRiderId(x.id)))
+    .map(x => ({
+      accountKey: x.accountKey,
+      role: x.role,
+      id: x.id,
+      username: x.username,
+      name: x.name
+    }));
   return res.json({ success: true, accounts: list });
 });
 
@@ -6813,7 +6825,7 @@ app.post('/api/auth/quick-login', async (req, res) => {
         rememberMe: true,
         permissions: { ...DEFAULT_RIDER_PERMS }
       };
-      setAuthSessionCookie(res, req, demoUserObj, { rememberMe: true });
+      setAuthSessionCookie(res, req, demoUserObj, { rememberMe: false });
       return res.json({ success: true, user: demoUserObj });
     }
 
@@ -6914,6 +6926,9 @@ app.post('/api/auth/quick-login', async (req, res) => {
 
 // API đồng bộ phiên đăng nhập: xác thực bắt buộc qua JWT HttpOnly Cookie & cập nhật quyền mới nhất + tự gia hạn phiên Lưu đăng nhập
 app.get('/api/auth/sync-session', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+  res.setHeader('Pragma', 'no-cache');
+  res.setHeader('Expires', '0');
   try {
     if (!req.authUser) {
       return res.json({ success: false, requireLogin: true });
@@ -6936,10 +6951,13 @@ app.get('/api/auth/sync-session', async (req, res) => {
     const isRemember = req.authUser.rememberMe !== false;
 
     if (access.role === 'RIDER') {
-      if (isRemember) {
-        setAuthSessionCookie(res, req, { id: access.id, username: access.id, role: 'RIDER', name: access.name }, { rememberMe: true });
-      }
       if (isDemoRiderId(access.id)) {
+        // Tự động thu hồi các Cookie Acc Test 999999 cũ (90 ngày trước bản fix) để điện thoại Admin KHÔNG bao giờ bị tự vào Acc Test nữa!
+        if (!req.authUser.demoSession) {
+          clearAuthSessionCookie(res, req);
+          removeAccountFromRememberVault(res, req, buildRememberAccountKey('RIDER', DEMO_RIDER_ID));
+          return res.json({ success: false, requireLogin: true, clearedLegacyDemo: true });
+        }
         return res.json({
           success: true,
           role: 'RIDER',
@@ -6950,9 +6968,12 @@ app.get('/api/auth/sync-session', async (req, res) => {
           bienSoXe: demoRiderSandbox.bienSoXe,
           isDemo: true,
           demoMode: demoRiderSandbox.mode,
-          rememberMe: isRemember,
+          rememberMe: false,
           permissions: access.permissions
         });
+      }
+      if (isRemember) {
+        setAuthSessionCookie(res, req, { id: access.id, username: access.id, role: 'RIDER', name: access.name }, { rememberMe: true });
       }
       let extraProfile = { phone: '', quanO: '', bienSoXe: '' };
       try {
@@ -7033,17 +7054,15 @@ app.post('/api/auth/login', async (req, res) => {
           bienSoXe: demoRiderSandbox.bienSoXe,
           isDemo: true,
           demoMode: demoRiderSandbox.mode,
-          rememberMe,
+          rememberMe: false,
           permissions: { ...DEFAULT_RIDER_PERMS }
         };
-        setAuthSessionCookie(res, req, demoUserObj, { rememberMe });
-        if (rememberMe) {
-          saveAccountToRememberVault(res, req, { role: 'RIDER', id: DEMO_RIDER_ID, username: DEMO_RIDER_ID, name: DEMO_RIDER_NAME, passFingerprint: makePassFingerprint(DEMO_RIDER_PASS) });
-        }
+        // Acc test 999999 chỉ cấp phiên tạm trong lúc test (KHÔNG lưu cookie 90 ngày / KHÔNG ghi đè kho nhớ Admin để mở App không bao giờ tự rơi vào acc test!)
+        setAuthSessionCookie(res, req, demoUserObj, { rememberMe: false });
         return res.json({
           success: true,
           requirePasswordChange: false,
-          rememberMe,
+          rememberMe: false,
           user: demoUserObj
         });
       }
@@ -10058,13 +10077,14 @@ app.post('/api/xin-off/supplement', requireAuth, async (req, res) => {
   try {
     const out = await withWriteLock('XIN_OFF', async () => {
       if (xinOffCreateQueue.size() > 0) await xinOffCreateQueue.flushAll();
-      const { rowIndex, requestId, noiDungBoSung, hinhAnhBase64, newNgayNghi, newTongNgay } = req.body || {};
+      const { rowIndex, requestId, noiDungBoSung, hinhAnhBase64, newNgayNghi, newTongNgay, skipToMeetFte } = req.body || {};
+      const isSkipMeetFte = Boolean(skipToMeetFte);
       const noiDungClean = String(noiDungBoSung || '').trim();
       const safeImgBase64 = String(hinhAnhBase64 || '').trim();
-      const cleanNewNgay = String(newNgayNghi || '').trim().slice(0, 80);
-      const cleanNewTong = String(newTongNgay || '').trim().slice(0, 30);
+      const cleanNewNgay = isSkipMeetFte ? '' : String(newNgayNghi || '').trim().slice(0, 80);
+      const cleanNewTong = isSkipMeetFte ? '' : String(newTongNgay || '').trim().slice(0, 30);
 
-      if (!noiDungClean && !safeImgBase64 && !cleanNewNgay) {
+      if (!isSkipMeetFte && !noiDungClean && !safeImgBase64 && !cleanNewNgay) {
         return { status: 400, body: { success: false, message: 'Vui lòng nhập nội dung bổ sung, chọn ngày OFF mới hoặc tải lên ảnh minh chứng!' } };
       }
       if (safeImgBase64.length > 49000) {
@@ -10082,6 +10102,30 @@ app.post('/api/xin-off/supplement', requireAuth, async (req, res) => {
         const prevReq = String(targetDemo.yeuCauBoSung || '').trim();
         const prevFte = chuanHoaChuoiTenFte(targetDemo.nguoiDuyet || '');
         const oldDemoNgay = String(targetDemo.ngayNghi || '').trim();
+        if (isSkipMeetFte) {
+          targetDemo.trangThai = 'Chờ gặp FTE';
+          targetDemo.yeuCauBoSung = `[VÔ BÀN GẶP FTE ${nowTs}] ${prevReq ? `YC(${prevFte || 'FTE'}): ${prevReq} ➔ ` : ''}Rider chọn bỏ qua đổi online, sẽ vô bàn gặp trực tiếp FTE${noiDungClean ? ` (${noiDungClean})` : ''}`;
+          targetDemo.isDemo = true;
+          targetDemo.fromUserSubmit = true;
+          recordDemoSandboxEvent({
+            category: 'BO_SUNG',
+            title: `Rider chọn VÔ BÀN GẶP FTE (${oldDemoNgay})`,
+            summary: `Rider bỏ qua đổi ngày online, sẽ vô bàn gặp trực tiếp FTE để xử lý đơn ${oldDemoNgay}`,
+            payload: { requestId: targetDemo.requestId, rowIndex: targetDemo.rowIndex, skipToMeetFte: true },
+            linkedRequestId: targetDemo.requestId
+          });
+          return {
+            status: 200,
+            body: {
+              success: true,
+              isDemo: true,
+              skipToMeetFte: true,
+              requestId: targetDemo.requestId,
+              ngayNghi: targetDemo.ngayNghi,
+              message: '[CHẾ ĐỘ TEST DEMO] Đã ghi nhận bạn sẽ vô bàn gặp trực tiếp FTE — không cần đăng ký thêm đơn OFF mới!'
+            }
+          };
+        }
         let dateChangeTag = '';
         if (cleanNewNgay && cleanNewNgay !== oldDemoNgay) {
           targetDemo.ngayNghi = cleanNewNgay;
@@ -10159,7 +10203,7 @@ app.post('/api/xin-off/supplement', requireAuth, async (req, res) => {
         }
       }
 
-      const isDateChanged = Boolean(cleanNewNgay && cleanNewNgay !== ngayNghiStr);
+      const isDateChanged = Boolean(!isSkipMeetFte && cleanNewNgay && cleanNewNgay !== ngayNghiStr);
       const finalNgayNghi = isDateChanged ? cleanNewNgay : ngayNghiStr;
       const finalTongNgay = isDateChanged
         ? (cleanNewTong || `${Math.max(1, tachChuoiNgayNghi(cleanNewNgay).length)} ngày`)
@@ -10167,22 +10211,30 @@ app.post('/api/xin-off/supplement', requireAuth, async (req, res) => {
       const dateChangeNote = isDateChanged ? `[Đổi ngày OFF: ${ngayNghiStr} ➔ ${cleanNewNgay}]` : '';
 
       let updatedLyDo = oldLyDo;
-      if (dateChangeNote) {
-        updatedLyDo = updatedLyDo ? `${updatedLyDo} | ${dateChangeNote}` : dateChangeNote;
-      }
-      if (noiDungClean) {
-        updatedLyDo = updatedLyDo ? `${updatedLyDo} | [Bổ sung]: ${noiDungClean}` : `[Bổ sung]: ${noiDungClean}`;
+      if (isSkipMeetFte) {
+        const skipTag = `[Rider chọn vô bàn gặp FTE${noiDungClean ? ': ' + noiDungClean : ''}]`;
+        updatedLyDo = updatedLyDo ? `${updatedLyDo} | ${skipTag}` : skipTag;
+      } else {
+        if (dateChangeNote) {
+          updatedLyDo = updatedLyDo ? `${updatedLyDo} | ${dateChangeNote}` : dateChangeNote;
+        }
+        if (noiDungClean) {
+          updatedLyDo = updatedLyDo ? `${updatedLyDo} | [Bổ sung]: ${noiDungClean}` : `[Bổ sung]: ${noiDungClean}`;
+        }
       }
       const updatedImg = safeImgBase64 || existingRow[8] || '';
       const riderReplyParts = [];
       if (dateChangeNote) riderReplyParts.push(dateChangeNote);
       if (noiDungClean) riderReplyParts.push(noiDungClean);
       if (safeImgBase64) riderReplyParts.push('[Có ảnh mới]');
-      const updatedYeuCauNote = `[ĐÃ BỔ SUNG ${nowTs}] ${prevYeuCau ? `YC(${prevFte || 'FTE'}): ${prevYeuCau} ➔ ` : ''}Rider bổ sung: ${riderReplyParts.join(' ') || '(Đã tải lên ảnh minh chứng mới)'}`;
+      const updatedYeuCauNote = isSkipMeetFte
+        ? `[VÔ BÀN GẶP FTE ${nowTs}] ${prevYeuCau ? `YC(${prevFte || 'FTE'}): ${prevYeuCau} ➔ ` : ''}Rider bỏ qua đổi online, sẽ vô bàn gặp trực tiếp FTE${noiDungClean ? ` (${noiDungClean})` : ''}`
+        : `[ĐÃ BỔ SUNG ${nowTs}] ${prevYeuCau ? `YC(${prevFte || 'FTE'}): ${prevYeuCau} ➔ ` : ''}Rider bổ sung: ${riderReplyParts.join(' ') || '(Đã tải lên ảnh minh chứng mới)'}`;
+      const nextTrangThaiSheet = isSkipMeetFte ? 'Chờ gặp FTE' : 'Chờ duyệt';
 
       const batchUpdates = [
         { range: `'Sheet1'!F${parsedRowIdx}`, values: [[updatedLyDo]] },
-        { range: `'Sheet1'!H${parsedRowIdx}`, values: [['Chờ duyệt']] },
+        { range: `'Sheet1'!H${parsedRowIdx}`, values: [[nextTrangThaiSheet]] },
         { range: `'Sheet1'!I${parsedRowIdx}`, values: [[updatedImg]] },
         { range: `'Sheet1'!K${parsedRowIdx}`, values: [[keptReqId]] },
         { range: `'Sheet1'!N${parsedRowIdx}`, values: [[updatedYeuCauNote]] }
@@ -10211,18 +10263,24 @@ app.post('/api/xin-off/supplement', requireAuth, async (req, res) => {
         ownerId,
         riderName,
         finalNgayNghi,
-        'Rider đã bổ sung',
+        isSkipMeetFte ? 'Rider chọn gặp FTE' : 'Rider đã bổ sung',
         riderName,
-        `${noiDungClean || '(Đã tải lên ảnh minh chứng mới)'}${safeImgBase64 ? ' [Có ảnh mới]' : ''}`,
+        isSkipMeetFte
+          ? `Bỏ qua đổi online — sẽ vô bàn gặp trực tiếp FTE${noiDungClean ? ': ' + noiDungClean : ''}`
+          : `${noiDungClean || '(Đã tải lên ảnh minh chứng mới)'}${safeImgBase64 ? ' [Có ảnh mới]' : ''}`,
         loaiOffTuyChon || 'OFF'
       ]]);
 
       scheduleCoalescedAdminXinOffPush({
         riderLabel: `${riderName} (${ownerId})`,
-        title: isDateChanged ? '🔁 Rider đã đổi ngày OFF theo yêu cầu bổ sung' : '📝 Rider đã bổ sung thông tin đơn OFF',
-        body: isDateChanged
-          ? `${riderName} (${ownerId}) vừa đổi ngày OFF từ ${ngayNghiStr} ➔ ${finalNgayNghi}${noiDungClean ? `: ${noiDungClean}` : ''} (chờ duyệt lại).`
-          : `${riderName} (${ownerId}) vừa bổ sung thông tin cho đơn nghỉ ngày ${ngayNghiStr}${noiDungClean ? `: ${noiDungClean}` : ' (đã đính kèm ảnh mới)'}.`,
+        title: isSkipMeetFte
+          ? '🚶 Rider chọn VÔ BÀN GẶP FTE (đổi ngày OFF)'
+          : (isDateChanged ? '🔁 Rider đã đổi ngày OFF theo yêu cầu bổ sung' : '📝 Rider đã bổ sung thông tin đơn OFF'),
+        body: isSkipMeetFte
+          ? `${riderName} (${ownerId}) bỏ qua đổi online đơn ${ngayNghiStr}, sẽ vô bàn gặp trực tiếp FTE xử lý.`
+          : (isDateChanged
+            ? `${riderName} (${ownerId}) vừa đổi ngày OFF từ ${ngayNghiStr} ➔ ${finalNgayNghi}${noiDungClean ? `: ${noiDungClean}` : ''} (chờ duyệt lại).`
+            : `${riderName} (${ownerId}) vừa bổ sung thông tin cho đơn nghỉ ngày ${ngayNghiStr}${noiDungClean ? `: ${noiDungClean}` : ' (đã đính kèm ảnh mới)'}.`),
         url: '/'
       });
 
@@ -10230,12 +10288,15 @@ app.post('/api/xin-off/supplement', requireAuth, async (req, res) => {
         status: 200,
         body: {
           success: true,
+          skipToMeetFte: isSkipMeetFte,
           requestId: keptReqId,
           ngayNghi: finalNgayNghi,
           tongNgay: finalTongNgay,
-          message: isDateChanged
-            ? `✅ Đã đổi ngày xin nghỉ từ ${ngayNghiStr} ➔ ${finalNgayNghi} và gửi lại trạng thái Chờ duyệt cho Điều phối!`
-            : 'Đã gửi bổ sung thông tin thành công! Đơn đã chuyển lại trạng thái Chờ duyệt cho Điều phối.'
+          message: isSkipMeetFte
+            ? `✅ Đã ghi nhận bạn sẽ vô bàn gặp trực tiếp FTE cho đơn ${ngayNghiStr} — KHÔNG cần đăng ký thêm đơn OFF mới nhé!`
+            : (isDateChanged
+              ? `✅ Đã đổi ngày xin nghỉ từ ${ngayNghiStr} ➔ ${finalNgayNghi} và gửi lại trạng thái Chờ duyệt cho Điều phối!`
+              : 'Đã gửi bổ sung thông tin thành công! Đơn đã chuyển lại trạng thái Chờ duyệt cho Điều phối.')
         }
       };
     });
@@ -17156,7 +17217,7 @@ app.get('/api/bao-cao-giao-ca-zalo', requireStaff, async (req, res) => {
       (!lastValidPerformanceResponse || (Date.now() - lastPerfComputeTime > 120000))
         ? runPerformanceDataComputeJob().catch(() => null)
         : Promise.resolve(null),
-      (!lastValidHangHoaPack || (Date.now() - lastHangHoaComputeTime > 120000))
+      (!lastValidHangHoaPack || (Date.now() - lastHangHoaComputeTime > 45000))
         ? runHangHoaComputeJob().catch(() => null)
         : Promise.resolve(null)
     ]);
@@ -19349,13 +19410,43 @@ async function damBaoTabIssueRider() {
   }
 }
 
+function tachMaVanDonIssueChuan(rawStr) {
+  const seen = new Set();
+  const out = [];
+  String(rawStr || '').split(/[\s,;\n|]+/).forEach(tok => {
+    const clean = tok.trim().toUpperCase();
+    if (!clean || seen.has(clean)) return;
+    seen.add(clean);
+    out.push(clean);
+  });
+  return out;
+}
+
+function coTrungMaVanDonIssue(listA, listB) {
+  if (!Array.isArray(listA) || !Array.isArray(listB) || listA.length === 0 || listB.length === 0) return false;
+  const setA = new Set(listA.map(x => String(x || '').trim().toUpperCase()).filter(Boolean));
+  return listB.some(x => setA.has(String(x || '').trim().toUpperCase()));
+}
+
+function hopNhatDanhSachMaDonIssue(listA, listB) {
+  const seen = new Set();
+  const out = [];
+  [...(listA || []), ...(listB || [])].forEach(x => {
+    const c = String(x || '').trim().toUpperCase();
+    if (!c || seen.has(c)) return;
+    seen.add(c);
+    out.push(c);
+  });
+  return out;
+}
+
 function parseIssueRiderRow(r, rowNum) {
   const issueId = cleanZeroVal(r[0]);
   const riderId = cleanZeroVal(r[4]);
   const riderName = cleanZeroVal(r[5]);
   if (!issueId && !riderId && !riderName) return null;
-  const maDonStr = cleanZeroVal(r[9]);
-  const maDonList = maDonStr ? maDonStr.split(/[\s,;\n]+/).map(x => x.trim()).filter(Boolean) : [];
+  const maDonList = tachMaVanDonIssueChuan(cleanZeroVal(r[9]));
+  const maDonStr = maDonList.join(', ');
   const status = cleanZeroVal(r[11]) || 'Chờ gặp FTE';
   const alertRaw = cleanZeroVal(r[12]).toUpperCase();
   const isResolved = status === 'Đã xử lý xong' || status === 'Bỏ qua / Hợp lệ';
@@ -19371,7 +19462,7 @@ function parseIssueRiderRow(r, rowNum) {
     riderName: riderName || riderId,
     ca: cleanZeroVal(r[6]) || '—',
     quan: cleanZeroVal(r[7]) || '—',
-    soDon: parseIntSheetNum(r[8]) || maDonList.length,
+    soDon: maDonList.length > 0 ? maDonList.length : parseIntSheetNum(r[8]),
     maDonStr,
     maDonList,
     chiTiet: cleanZeroVal(r[10]),
@@ -19382,8 +19473,87 @@ function parseIssueRiderRow(r, rowNum) {
     noteFte: cleanZeroVal(r[15]),
     updatedBy: cleanZeroVal(r[16]),
     updatedAt: cleanZeroVal(r[17]),
-    dedupKey: cleanZeroVal(r[18])
+    dedupKey: cleanZeroVal(r[18]),
+    duplicateRowNums: []
   };
+}
+
+// Gom/khử trùng các dòng Issue bị trùng mã vận đơn (hoặc trùng DedupKey cùng ngày/Rider/Loại) để FTE không bao giờ phải xử lý 2 lần!
+function khuTrungDanhSachIssueRider(rawItems) {
+  const rankItem = (it) => {
+    const isClosed = it.status === 'Đã xử lý xong' || it.status === 'Bỏ qua / Hợp lệ';
+    return (isClosed ? 100 : (it.status === 'Đang xử lý' ? 50 : 0))
+      + (it.noteFte ? 20 : 0)
+      + (it.outcome ? 15 : 0)
+      + (it.riderAckAt ? 10 : 0)
+      + (it.maDonList.length || 0);
+  };
+
+  const clusters = [];
+  for (const it of (rawItems || [])) {
+    const ridKey = String(it.riderId || it.riderName || '').trim().toLowerCase();
+    const loaiKey = String(it.loaiIssue || '').trim().toLowerCase();
+    const dkKey = String(it.dedupKey || '').trim().toLowerCase();
+
+    let matchedCluster = null;
+    for (const cl of clusters) {
+      if (cl.ridKey !== ridKey || cl.loaiKey !== loaiKey) continue;
+      const sameDedup = Boolean(dkKey && !dkKey.startsWith('manual|') && cl.dedupKeys.has(dkKey));
+      const sameWaybill = coTrungMaVanDonIssue(cl.allOrders, it.maDonList);
+      const sameDayAuto = Boolean(it.iso && cl.isos.has(it.iso) && !dkKey.startsWith('manual|') && !cl.isManualOnly && it.maDonList.length > 0 && cl.allOrders.length > 0 && sameWaybill);
+      if (sameDedup || sameWaybill || sameDayAuto) {
+        matchedCluster = cl;
+        break;
+      }
+    }
+    if (!matchedCluster) {
+      clusters.push({
+        ridKey,
+        loaiKey,
+        dedupKeys: new Set(dkKey ? [dkKey] : []),
+        isos: new Set(it.iso ? [it.iso] : []),
+        isManualOnly: dkKey.startsWith('manual|'),
+        allOrders: [...it.maDonList],
+        members: [it]
+      });
+    } else {
+      if (dkKey) matchedCluster.dedupKeys.add(dkKey);
+      if (it.iso) matchedCluster.isos.add(it.iso);
+      if (!dkKey.startsWith('manual|')) matchedCluster.isManualOnly = false;
+      matchedCluster.allOrders = hopNhatDanhSachMaDonIssue(matchedCluster.allOrders, it.maDonList);
+      matchedCluster.members.push(it);
+    }
+  }
+
+  let duplicateRowsCount = 0;
+  const deduped = clusters.map(cl => {
+    cl.members.sort((a, b) => rankItem(b) - rankItem(a) || a.rowNum - b.rowNum);
+    const primary = { ...cl.members[0] };
+    const extraMembers = cl.members.slice(1);
+    if (extraMembers.length > 0) {
+      duplicateRowsCount += extraMembers.length;
+      primary.duplicateRowNums = extraMembers.map(m => m.rowNum);
+      primary.maDonList = cl.allOrders;
+      primary.maDonStr = cl.allOrders.join(', ');
+      if (primary.maDonList.length > 0) primary.soDon = primary.maDonList.length;
+      if (!primary.riderAckAt) {
+        const acked = extraMembers.find(m => m.riderAckAt);
+        if (acked) primary.riderAckAt = acked.riderAckAt;
+      }
+      if (!primary.noteFte) {
+        const noted = extraMembers.find(m => m.noteFte);
+        if (noted) primary.noteFte = noted.noteFte;
+      }
+      if (!primary.outcome) {
+        const outc = extraMembers.find(m => m.outcome);
+        if (outc) primary.outcome = outc.outcome;
+      }
+    }
+    return primary;
+  });
+
+  deduped.sort((a, b) => (b.iso || '').localeCompare(a.iso || '') || (b.gioTao || '').localeCompare(a.gioTao || '') || (b.rowNum - a.rowNum));
+  return { items: deduped, duplicateRowsCount };
 }
 
 async function docDanhSachIssueRider(force = false) {
@@ -19397,12 +19567,13 @@ async function docDanhSachIssueRider(force = false) {
     range: `'${ISSUE_RIDER_SHEET_TAB}'!A2:S`
   });
   const rows = resSheet.data.values || [];
-  const items = [];
+  const rawItems = [];
   rows.forEach((r, idx) => {
     const it = parseIssueRiderRow(r, idx + 2);
-    if (it) items.push(it);
+    if (it) rawItems.push(it);
   });
-  items.sort((a, b) => (b.iso || '').localeCompare(a.iso || '') || (b.gioTao || '').localeCompare(a.gioTao || '') || (b.rowNum - a.rowNum));
+  const { items, duplicateRowsCount } = khuTrungDanhSachIssueRider(rawItems);
+  items._duplicateRowsCount = duplicateRowsCount;
   cachedRiderIssuesData = items;
   lastRiderIssuesFetchTs = Date.now();
   return items;
@@ -19413,39 +19584,91 @@ async function upsertRiderIssuesBatch(payloads, actorName = 'Hệ thống SPX') 
   return withWriteLock('RIDER_ISSUES', async () => {
     await damBaoTabIssueRider();
     const vn = getNowVNParts();
+
+    // Lớp 1: Khử trùng ngay trong lô payloads đầu vào (tránh cùng 1 giây ghi 2 dòng giống hệt nhau!)
+    const collapsedPayloads = [];
+    for (const rawP of payloads) {
+      const pOrders = tachMaVanDonIssueChuan(rawP.maDonStr);
+      const pRid = String(rawP.riderId || rawP.riderName || '').trim().toLowerCase();
+      const pLoai = String(rawP.loaiIssue || 'Quét ngoài kho').trim().toLowerCase();
+      const pDk = String(rawP.dedupKey || '').trim().toLowerCase();
+      const hitInBatch = collapsedPayloads.find(ex => {
+        if (ex._rid !== pRid || ex._loai !== pLoai) return false;
+        if (pDk && !pDk.startsWith('manual|') && ex._dk === pDk) return true;
+        if (coTrungMaVanDonIssue(ex._orders, pOrders)) return true;
+        return false;
+      });
+      if (hitInBatch) {
+        hitInBatch._orders = hopNhatDanhSachMaDonIssue(hitInBatch._orders, pOrders);
+        hitInBatch.maDonStr = hitInBatch._orders.join(', ');
+        hitInBatch.soDon = hitInBatch._orders.length > 0 ? hitInBatch._orders.length : Math.max(Number(hitInBatch.soDon || 0), Number(rawP.soDon || 0));
+        if (rawP.chiTiet && !String(hitInBatch.chiTiet || '').includes(rawP.chiTiet)) {
+          hitInBatch.chiTiet = hitInBatch.chiTiet ? `${hitInBatch.chiTiet} | ${rawP.chiTiet}` : rawP.chiTiet;
+        }
+      } else {
+        collapsedPayloads.push({
+          ...rawP,
+          maDonStr: pOrders.join(', '),
+          soDon: pOrders.length > 0 ? pOrders.length : Number(rawP.soDon || 0),
+          _rid: pRid,
+          _loai: pLoai,
+          _dk: pDk,
+          _orders: pOrders
+        });
+      }
+    }
+
     const resExist = await sheets.spreadsheets.values.get({
       spreadsheetId: SPREADSHEET_VI_PHAM_ID,
       range: `'${ISSUE_RIDER_SHEET_TAB}'!A2:S`
     });
     const existRows = resExist.data.values || [];
-    const byDedup = new Map();
-    existRows.forEach((r, idx) => {
-      const dk = cleanZeroVal(r[18]);
-      if (dk) byDedup.set(dk, { rowNum: idx + 2, row: r });
-    });
+    const existEntries = existRows.map((r, idx) => ({
+      rowNum: idx + 2,
+      row: r,
+      dk: cleanZeroVal(r[18]).toLowerCase(),
+      iso: chuanHoaNgayIso(cleanZeroVal(r[1])),
+      loai: (cleanZeroVal(r[3]) || 'Quét ngoài kho').toLowerCase(),
+      rid: (cleanZeroVal(r[4]) || cleanZeroVal(r[5]) || '').toLowerCase(),
+      orders: tachMaVanDonIssueChuan(cleanZeroVal(r[9]))
+    }));
 
-    const updates = [];
+    const updatesByRowNum = new Map();
     const appends = [];
-    payloads.forEach((p, i) => {
-      const dk = String(p.dedupKey || '').trim();
-      const hit = dk ? byDedup.get(dk) : null;
+    collapsedPayloads.forEach((p, i) => {
+      const pIso = chuanHoaNgayIso(p.ngay || vn.ngayVN);
+      const dkRaw = String(p.dedupKey || '').trim();
+      const dkLow = dkRaw.toLowerCase();
+
+      // Lớp 2: Khớp dòng đã tồn tại theo DedupKey HOẶC trùng mã vận đơn (cùng Rider & loại Issue) HOẶC trùng ngày auto!
+      const hit = existEntries.find(ex => {
+        if (dkLow && !dkLow.startsWith('manual|') && ex.dk === dkLow) return true;
+        if (ex.rid !== p._rid || ex.loai !== p._loai) return false;
+        if (coTrungMaVanDonIssue(ex.orders, p._orders)) return true;
+        if (!dkLow.startsWith('manual|') && pIso && ex.iso === pIso && !ex.dk.startsWith('manual|')) return true;
+        return false;
+      });
+
       if (hit) {
-        // Bảo toàn trạng thái đã xử lý, Note FTE & xác nhận Rider hiện có!
+        // Bảo toàn trạng thái đã xử lý, Note FTE & xác nhận Rider hiện có + gộp sạch mã vận đơn không trùng!
         const old = hit.row;
         const oldStatus = cleanZeroVal(old[11]) || 'Chờ gặp FTE';
         const isClosed = oldStatus === 'Đã xử lý xong' || oldStatus === 'Bỏ qua / Hợp lệ';
         const newAlertVal = isClosed ? 'TẮT' : (cleanZeroVal(old[12]) || (p.alertRider !== false ? 'BẬT' : 'TẮT'));
+        const mergedOrders = hopNhatDanhSachMaDonIssue(hit.orders, p._orders);
+        hit.orders = mergedOrders;
+        const mergedSoDon = mergedOrders.length > 0 ? mergedOrders.length : (Number(p.soDon || 0) || parseIntSheetNum(old[8]));
         const merged = [
           cleanZeroVal(old[0]) || `ISS-${vn.isoDay.replace(/-/g, '')}-${Date.now().toString().slice(-4)}${i}`,
-          p.ngay || cleanZeroVal(old[1]) || vn.ngayVN,
+          cleanZeroVal(old[1]) || p.ngay || vn.ngayVN,
           cleanZeroVal(old[2]) || p.gioTao || vn.gioChot,
           p.loaiIssue || cleanZeroVal(old[3]) || 'Quét ngoài kho',
           String(p.riderId || cleanZeroVal(old[4]) || '').trim(),
           String(p.riderName || cleanZeroVal(old[5]) || '').normalize('NFC').trim(),
           String(p.ca || cleanZeroVal(old[6]) || '—').trim(),
           String(p.quan || cleanZeroVal(old[7]) || '—').trim(),
-          Number(p.soDon || 0),
-          catChuoiAnToanSheetCell(p.maDonStr || cleanZeroVal(old[9]) || '', 44000),
+          mergedSoDon,
+          catChuoiAnToanSheetCell(mergedOrders.join(', '), 44000),
           catChuoiAnToanSheetCell(p.chiTiet || cleanZeroVal(old[10]) || '', 44000),
           oldStatus,
           newAlertVal,
@@ -19454,12 +19677,13 @@ async function upsertRiderIssuesBatch(payloads, actorName = 'Hệ thống SPX') 
           cleanZeroVal(old[15]),
           cleanZeroVal(old[16]) || actorName,
           cleanZeroVal(old[17]) || `${vn.gioChot} ${vn.ngayVN}`,
-          dk
+          cleanZeroVal(old[18]) || dkRaw
         ];
-        updates.push({ range: `'${ISSUE_RIDER_SHEET_TAB}'!A${hit.rowNum}:S${hit.rowNum}`, values: [merged] });
+        hit.row = merged;
+        updatesByRowNum.set(hit.rowNum, { range: `'${ISSUE_RIDER_SHEET_TAB}'!A${hit.rowNum}:S${hit.rowNum}`, values: [merged] });
       } else {
         const newId = `ISS-${vn.isoDay.replace(/-/g, '')}-${String(Date.now()).slice(-5)}${i}`;
-        appends.push([
+        const newRow = [
           newId,
           p.ngay || vn.ngayVN,
           p.gioTao || vn.gioChot,
@@ -19468,8 +19692,8 @@ async function upsertRiderIssuesBatch(payloads, actorName = 'Hệ thống SPX') 
           String(p.riderName || '').normalize('NFC').trim(),
           String(p.ca || '—').trim(),
           String(p.quan || '—').trim(),
-          Number(p.soDon || 0),
-          catChuoiAnToanSheetCell(p.maDonStr || '', 44000),
+          p._orders.length > 0 ? p._orders.length : Number(p.soDon || 0),
+          catChuoiAnToanSheetCell(p._orders.join(', '), 44000),
           catChuoiAnToanSheetCell(p.chiTiet || '', 44000),
           p.status || 'Chờ gặp FTE',
           p.alertRider === false ? 'TẮT' : 'BẬT',
@@ -19478,11 +19702,13 @@ async function upsertRiderIssuesBatch(payloads, actorName = 'Hệ thống SPX') 
           p.noteFte || '',
           actorName,
           `${vn.gioChot} ${vn.ngayVN}`,
-          dk
-        ]);
+          dkRaw
+        ];
+        appends.push(newRow);
       }
     });
 
+    const updates = Array.from(updatesByRowNum.values());
     const ops = [];
     if (updates.length > 0) {
       ops.push(sheets.spreadsheets.values.batchUpdate({
@@ -19887,11 +20113,16 @@ app.post('/api/rider-issues/rider-ack', requireAuth, async (req, res) => {
         err.statusCode = 404;
         throw err;
       }
-      await sheets.spreadsheets.values.update({
+      const targetRows = [hit.rowNum, ...(hit.duplicateRowNums || [])];
+      await sheets.spreadsheets.values.batchUpdate({
         spreadsheetId: SPREADSHEET_VI_PHAM_ID,
-        range: `'${ISSUE_RIDER_SHEET_TAB}'!N${hit.rowNum}`,
-        valueInputOption: 'RAW',
-        requestBody: { values: [[ackVal]] }
+        requestBody: {
+          valueInputOption: 'RAW',
+          data: targetRows.map(rn => ({
+            range: `'${ISSUE_RIDER_SHEET_TAB}'!N${rn}`,
+            values: [[ackVal]]
+          }))
+        }
       });
       cachedRiderIssuesData = null;
       lastRiderIssuesFetchTs = 0;
@@ -19902,7 +20133,7 @@ app.post('/api/rider-issues/rider-ack', requireAuth, async (req, res) => {
   }
 });
 
-// API 4: STAFF LẤY DANH SÁCH NOTE XỬ LÝ ISSUE RIDER
+// API 4: STAFF LẤY DANH SÁCH NOTE XỬ LÝ ISSUE RIDER (ĐÃ KHỬ TRÙNG MÃ VẬN ĐƠN)
 app.get('/api/rider-issues/list', requireStaff, async (req, res) => {
   try {
     const force = req.query.force === '1';
@@ -19918,12 +20149,101 @@ app.get('/api/rider-issues/list', requireStaff, async (req, res) => {
       success: true,
       sheetUrl: `https://docs.google.com/spreadsheets/d/${SPREADSHEET_VI_PHAM_ID}/edit?gid=0#gid=0`,
       tabName: ISSUE_RIDER_SHEET_TAB,
+      duplicateRowsCount: Number(items._duplicateRowsCount || 0),
       stats,
       lastChotNgoaiKhoSummary,
       items
     });
   } catch (err) {
     return res.status(500).json({ success: false, items: [], message: 'Lỗi đọc danh sách Issue Rider: ' + err.message });
+  }
+});
+
+// API 4B: STAFF DỌN SẠCH CÁC DÒNG TRÙNG MÃ VẬN ĐƠN TRÊN SHEET XU_LY_ISSUE_RIDER (1 BẤM XÓA HẲN TRÙNG)
+app.post('/api/rider-issues/dedup', requireStaff, async (req, res) => {
+  try {
+    const result = await withWriteLock('RIDER_ISSUES', async () => {
+      await damBaoTabIssueRider();
+      const meta = await sheets.spreadsheets.get({
+        spreadsheetId: SPREADSHEET_VI_PHAM_ID,
+        fields: 'sheets.properties(title,sheetId)'
+      });
+      const tabProp = (meta.data.sheets || []).find(s => s.properties?.title === ISSUE_RIDER_SHEET_TAB)?.properties;
+      if (!tabProp) return { removed: 0, merged: 0 };
+
+      const resSheet = await sheets.spreadsheets.values.get({
+        spreadsheetId: SPREADSHEET_VI_PHAM_ID,
+        range: `'${ISSUE_RIDER_SHEET_TAB}'!A2:S`
+      });
+      const rawRows = resSheet.data.values || [];
+      const rawItems = [];
+      rawRows.forEach((r, idx) => {
+        const it = parseIssueRiderRow(r, idx + 2);
+        if (it) rawItems.push(it);
+      });
+      const { items, duplicateRowsCount } = khuTrungDanhSachIssueRider(rawItems);
+      if (duplicateRowsCount === 0) return { removed: 0, merged: 0 };
+
+      // 1. Cập nhật các dòng chính đã gộp đủ mã đơn / ack / note
+      const mergeUpdates = [];
+      const rowsToDelete = [];
+      items.forEach(it => {
+        if (!it.duplicateRowNums || it.duplicateRowNums.length === 0) return;
+        rowsToDelete.push(...it.duplicateRowNums);
+        mergeUpdates.push({
+          range: `'${ISSUE_RIDER_SHEET_TAB}'!I${it.rowNum}:P${it.rowNum}`,
+          values: [[
+            it.soDon,
+            catChuoiAnToanSheetCell(it.maDonStr, 44000),
+            catChuoiAnToanSheetCell(it.chiTiet, 44000),
+            it.status,
+            it.alertRider ? 'BẬT' : 'TẮT',
+            it.riderAckAt || '',
+            it.outcome || '',
+            it.noteFte || ''
+          ]]
+        });
+      });
+
+      if (mergeUpdates.length > 0) {
+        await sheets.spreadsheets.values.batchUpdate({
+          spreadsheetId: SPREADSHEET_VI_PHAM_ID,
+          requestBody: { valueInputOption: 'RAW', data: mergeUpdates }
+        });
+      }
+
+      // 2. Xóa các dòng trùng từ dưới lên để không lệch số dòng!
+      const sortedDesc = [...new Set(rowsToDelete)].sort((a, b) => b - a);
+      if (sortedDesc.length > 0) {
+        await sheets.spreadsheets.batchUpdate({
+          spreadsheetId: SPREADSHEET_VI_PHAM_ID,
+          requestBody: {
+            requests: sortedDesc.map(rowNum => ({
+              deleteDimension: {
+                range: {
+                  sheetId: tabProp.sheetId,
+                  dimension: 'ROWS',
+                  startIndex: rowNum - 1,
+                  endIndex: rowNum
+                }
+              }
+            }))
+          }
+        });
+      }
+      cachedRiderIssuesData = null;
+      lastRiderIssuesFetchTs = 0;
+      return { removed: sortedDesc.length, merged: mergeUpdates.length };
+    });
+    return res.json({
+      success: true,
+      ...result,
+      message: result.removed > 0
+        ? `🧹 Đã gộp ${result.merged} nhóm & xóa sạch ${result.removed} dòng Issue trùng mã vận đơn trên Sheet!`
+        : '✅ Sheet Issue Rider hiện đã sạch, không còn dòng trùng mã vận đơn!'
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: 'Lỗi dọn trùng Issue Rider: ' + err.message });
   }
 });
 
@@ -20004,20 +20324,24 @@ app.post('/api/rider-issues/update', requireStaff, async (req, res) => {
       const nextOutcome = req.body?.outcome !== undefined ? String(req.body.outcome).trim() : hit.outcome;
       const nextNote = req.body?.noteFte !== undefined ? String(req.body.noteFte).trim() : hit.noteFte;
 
-      await sheets.spreadsheets.values.update({
+      const targetRows = [hit.rowNum, ...(hit.duplicateRowNums || [])];
+      const valRow = [[
+        nextStatus,
+        nextAlert ? 'BẬT' : 'TẮT',
+        hit.riderAckAt || '',
+        nextOutcome,
+        nextNote,
+        fteName,
+        `${vn.gioChot} ${vn.ngayVN}`
+      ]];
+      await sheets.spreadsheets.values.batchUpdate({
         spreadsheetId: SPREADSHEET_VI_PHAM_ID,
-        range: `'${ISSUE_RIDER_SHEET_TAB}'!L${hit.rowNum}:R${hit.rowNum}`,
-        valueInputOption: 'RAW',
         requestBody: {
-          values: [[
-            nextStatus,
-            nextAlert ? 'BẬT' : 'TẮT',
-            hit.riderAckAt || '',
-            nextOutcome,
-            nextNote,
-            fteName,
-            `${vn.gioChot} ${vn.ngayVN}`
-          ]]
+          valueInputOption: 'RAW',
+          data: targetRows.map(rn => ({
+            range: `'${ISSUE_RIDER_SHEET_TAB}'!L${rn}:R${rn}`,
+            values: valRow
+          }))
         }
       });
       cachedRiderIssuesData = null;

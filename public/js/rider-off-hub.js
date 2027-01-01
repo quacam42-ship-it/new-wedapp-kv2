@@ -654,6 +654,72 @@
         border-color: #f59e0b !important;
         color: #fde68a !important;
       }
+
+      /* ==================== CẢNH BÁO RÕ RÀNG KHI FTE YÊU CẦU ĐỔI NGÀY OFF (TRÁNH ĐK THÊM ĐƠN) ==================== */
+      #modalCanhBaoYeuCauDoiNgayOffRider {
+        position: fixed;
+        inset: 0;
+        z-index: 9999979;
+        display: none;
+        align-items: center;
+        justify-content: center;
+        padding: max(16px, env(safe-area-inset-top)) 14px max(16px, env(safe-area-inset-bottom));
+        background: rgba(15, 23, 42, 0.86);
+        backdrop-filter: blur(6px);
+        -webkit-backdrop-filter: blur(6px);
+        overflow-y: auto;
+      }
+      .kv2-chg-off-card {
+        width: 100%;
+        max-width: 440px;
+        background: #ffffff;
+        color: #0f172a;
+        border-radius: 22px;
+        overflow: hidden;
+        box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+        border: 1.5px solid #f59e0b;
+      }
+      .kv2-chg-off-head {
+        background: linear-gradient(135deg, #b45309 0%, #dc2626 100%);
+        color: #ffffff;
+        padding: 16px 18px;
+        text-align: center;
+      }
+      .kv2-chg-off-warn-nodup {
+        background: #fef2f2;
+        border: 1.5px solid #fca5a5;
+        color: #991b1b;
+        border-radius: 12px;
+        padding: 9px 12px;
+        font-size: 12px;
+        line-height: 1.42;
+      }
+      .kv2-chg-off-reqbox {
+        background: #fffbeb;
+        border: 1.5px solid #fcd34d;
+        color: #78350f;
+        border-radius: 13px;
+        padding: 11px 13px;
+        font-size: 12.5px;
+        line-height: 1.45;
+      }
+      .kv2-chg-off-cta-primary {
+        display: flex; align-items: center; justify-content: center; gap: 8px;
+        width: 100%; border: 0; border-radius: 13px; padding: 13px 14px;
+        font-size: 14px; font-weight: 800; color: #ffffff;
+        background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+        box-shadow: 0 8px 22px rgba(37, 99, 235, 0.32); cursor: pointer;
+      }
+      .kv2-chg-off-cta-skip {
+        display: flex; align-items: center; justify-content: center; gap: 8px;
+        width: 100%; border: 1.5px solid #dc2626; border-radius: 13px; padding: 11px 14px;
+        font-size: 13px; font-weight: 800; color: #b91c1c; background: #fef2f2;
+        cursor: pointer; margin-top: 9px;
+      }
+      html.kv2-dark-mode .kv2-chg-off-card { background: #0f172a !important; color: #f8fafc !important; border-color: #f59e0b !important; }
+      html.kv2-dark-mode .kv2-chg-off-warn-nodup { background: rgba(220, 38, 38, 0.2) !important; border-color: #f87171 !important; color: #fecaca !important; }
+      html.kv2-dark-mode .kv2-chg-off-reqbox { background: rgba(245, 158, 11, 0.16) !important; border-color: rgba(251, 191, 36, 0.5) !important; color: #fde68a !important; }
+      html.kv2-dark-mode .kv2-chg-off-cta-skip { background: rgba(220, 38, 38, 0.16) !important; border-color: #f87171 !important; color: #fecaca !important; }
     `;
     document.head.appendChild(style);
   }
@@ -958,6 +1024,9 @@
           </div>
 
           <div class="p-3 bg-light">
+            <!-- CẢNH BÁO GHIM KHI CÓ ĐƠN BỊ YÊU CẦU ĐỔI NGÀY OFF / BỔ SUNG (TRÁNH RIDER GỬI THÊM ĐƠN MỚI) -->
+            <div id="hubPendingChangeDateWarnBar" class="d-none mb-2"></div>
+
             <!-- ==================== TAB 2 MỚI: TỔNG QUAN LỊCH OFF TUẦN CỦA NHÓM ==================== -->
             <div id="hubPane_group" class="d-none">
               <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
@@ -1292,13 +1361,29 @@
     if (vCur) vCur.innerText = String(mStats.cntCur);
     if (vPrev) vPrev.innerText = String(mStats.cntPrev);
 
-    const fmtWk = (arr) => arr.length
+    const fmtWkThis = (arr) => arr.length
       ? arr.map(x => `<span class="badge bg-danger-subtle text-danger border border-danger-subtle me-1 mb-1">${esc(x.thu)} (${esc(x.ddmm)}) <span class="badge bg-danger ms-1" style="font-size:9px;">${esc(x.raw)}</span></span>`).join('')
-      : '<span class="text-success fw-bold"><i class="bi bi-check-circle-fill me-1"></i>Full (Không có OFF)</span>';
+      : '<span class="text-muted fw-bold">Không có</span>';
+
+    const myRd = getMyRiderRecord(userId);
+    const nextWeek7 = (typeof lay7NgayTuanSauChuan === 'function') ? lay7NgayTuanSauChuan() : [];
+    const hasApprovedFullNextWeek = Boolean(
+      myRd && myRd.approvedFullDays && nextWeek7.some(d => myRd.approvedFullDays[d.dateStr])
+    );
+    const fmtWkNext = (arr) => {
+      if (arr.length > 0) {
+        return arr.map(x => `<span class="badge bg-danger-subtle text-danger border border-danger-subtle me-1 mb-1">${esc(x.thu)} (${esc(x.ddmm)}) <span class="badge bg-danger ms-1" style="font-size:9px;">${esc(x.raw)}</span></span>`).join('');
+      }
+      if (hasApprovedFullNextWeek) {
+        return '<span class="text-success fw-bold"><i class="bi bi-check-circle-fill me-1"></i>Đã duyệt làm FULL</span>';
+      }
+      return '<span class="text-muted fw-bold">Không có</span>';
+    };
+
     const elThis = document.getElementById('hubOffTuanNayInline');
     const elNext = document.getElementById('hubOffTuanSauInline');
-    if (elThis) elThis.innerHTML = fmtWk(mStats.thisWeekOffs);
-    if (elNext) elNext.innerHTML = fmtWk(mStats.nextWeekOffs);
+    if (elThis) elThis.innerHTML = fmtWkThis(mStats.thisWeekOffs);
+    if (elNext) elNext.innerHTML = fmtWkNext(mStats.nextWeekOffs);
   }
 
   // Bấm vào ô Tháng trước / Tháng này -> xổ ngay danh sách ngày OFF & lí do chi tiết!
@@ -2983,13 +3068,26 @@
       let extraHtml = '';
 
       if (stLow.includes('bổ sung')) {
+        const isChg = /(\[YÊU CẦU ĐỔI NGÀY OFF\]|đổi ngày off|đổi sang ngày|chọn ngày khác|ngày gợi ý)/i.test(String(item.yeuCauBoSung || ''));
         cardCls = 'bg-warning-subtle border-warning';
-        badgeHtml = '<span class="badge bg-warning text-dark border border-dark">⚠️ Yêu cầu bổ sung</span>';
+        badgeHtml = isChg
+          ? '<span class="badge bg-danger text-white">🔁 Yêu cầu đổi ngày OFF</span>'
+          : '<span class="badge bg-warning text-dark border border-dark">⚠️ Yêu cầu bổ sung</span>';
         extraHtml = `
           <div class="mt-1 text-dark" style="font-size:11px;">💬 <b>${esc(fte || 'Điều phối')}:</b> ${esc(item.yeuCauBoSung || 'Vui lòng bổ sung thông tin')}</div>
-          <button type="button" class="btn btn-xs btn-warning text-dark fw-bold w-100 mt-1 py-1" onclick="window.moBoSungThongTinDonOff(${rowNum})">
-            <i class="bi bi-pencil-square me-1"></i>Bổ sung thông tin / Đổi ngày ngay
-          </button>`;
+          <div class="text-danger fw-bold mt-1" style="font-size:10.5px;">🚫 Không gửi thêm đơn OFF mới — chọn đổi ngay hoặc gặp FTE:</div>
+          <div class="d-flex flex-wrap gap-1 mt-1">
+            <button type="button" class="btn btn-xs btn-primary text-white fw-bold flex-fill py-1" style="font-size:11px;" onclick="window.moBoSungThongTinDonOff(${rowNum}, { forceOpenChangeDate: ${isChg ? 'true' : 'false'} })">
+              <i class="bi bi-calendar2-week-fill me-1"></i>${isChg ? 'Đổi ngày ngay →' : 'Bổ sung / Đổi ngày'}
+            </button>
+            <button type="button" class="btn btn-xs btn-outline-danger bg-white fw-bold flex-fill py-1" style="font-size:11px;" onclick="window.boQuaDoiNgayVoBanGapFteRider && window.boQuaDoiNgayVoBanGapFteRider(${rowNum}, this)">
+              <i class="bi bi-person-walking me-1"></i>Vô bàn gặp FTE
+            </button>
+          </div>`;
+      } else if (stLow.includes('gặp fte')) {
+        cardCls = 'bg-info-subtle border-info';
+        badgeHtml = '<span class="badge bg-primary">🚶 Chờ vô bàn gặp FTE</span>';
+        extraHtml = `<div class="mt-1 text-dark" style="font-size:10.5px;">Bạn đã chọn bỏ qua đổi online để vô bàn gặp trực tiếp FTE (không tạo thêm đơn OFF mới).</div>`;
       } else if (stLow.includes('duyệt') && !stLow.includes('chờ')) {
         badgeHtml = '<span class="badge bg-success">✅ Đã duyệt</span>';
         if (fte) extraHtml = `<div class="text-success mt-1" style="font-size:10.5px;"><i class="bi bi-person-check-fill me-1"></i>Duyệt bởi: <b>${esc(fte)}</b></div>`;
@@ -3075,6 +3173,159 @@
         alertBadge.classList.add('d-none');
       }
     }
+    if (typeof window.kiemTraCanhBaoYeuCauDoiNgayOffRider === 'function') {
+      window.kiemTraCanhBaoYeuCauDoiNgayOffRider(reqs);
+    }
+  };
+
+  // ==================== CẢNH BÁO GIAO DIỆN ĐỔI NGÀY OFF / BỔ SUNG (ĐỔI LIỀN HOẶC VÔ BÀN GẶP FTE — TRÁNH ĐK THÊM ĐƠN) ====================
+  function damBaoModalCanhBaoDoiNgayOffDOM() {
+    injectHubStyles();
+    let el = document.getElementById('modalCanhBaoYeuCauDoiNgayOffRider');
+    if (el) return el;
+    el = document.createElement('div');
+    el.id = 'modalCanhBaoYeuCauDoiNgayOffRider';
+    el.setAttribute('role', 'dialog');
+    el.setAttribute('aria-modal', 'true');
+    el.setAttribute('aria-label', 'Cảnh báo yêu cầu đổi ngày OFF từ Điều phối');
+    el.innerHTML = `
+      <div class="kv2-chg-off-card">
+        <div class="kv2-chg-off-head">
+          <div class="badge bg-warning text-dark fw-bold px-3 py-1 mb-2" style="border-radius:999px; font-size:11px;" id="chgOffAlertPill">🔁 ĐIỀU PHỐI YÊU CẦU ĐỔI NGÀY OFF</div>
+          <div class="fw-bold" style="font-size:17px; line-height:1.28;" id="chgOffAlertTitle">Đơn xin OFF của bạn cần xử lý ngay!</div>
+        </div>
+        <div class="p-3">
+          <div class="kv2-chg-off-reqbox mb-2" id="chgOffAlertBodyBox"></div>
+          <div class="kv2-chg-off-warn-nodup mb-3">
+            <b>🚫 KHÔNG đăng ký thêm đơn OFF mới!</b><br>
+            Hãy chọn <b>1 trong 2 cách bên dưới</b> để xử lý trực tiếp trên đơn này (tránh chồng đơn cho Điều phối):
+          </div>
+          <button type="button" class="kv2-chg-off-cta-primary" id="btnChgOffDoNow">
+            <i class="bi bi-calendar2-week-fill fs-5"></i>
+            <span>Đổi ngày OFF ngay trên đơn này →</span>
+          </button>
+          <button type="button" class="kv2-chg-off-cta-skip" id="btnChgOffSkipMeetFte">
+            <i class="bi bi-person-walking fs-5"></i>
+            <span>Bỏ qua — Vô bàn gặp trực tiếp FTE</span>
+          </button>
+        </div>
+      </div>`;
+    document.body.appendChild(el);
+    return el;
+  }
+
+  window.moDoiNgayTuCanhBaoRider = function (rowNum) {
+    const modal = document.getElementById('modalCanhBaoYeuCauDoiNgayOffRider');
+    if (modal) modal.style.display = 'none';
+    if (typeof window.moBoSungThongTinDonOff === 'function') {
+      window.moBoSungThongTinDonOff(Number(rowNum), { forceOpenChangeDate: true });
+    } else {
+      window.moTrungTamOffRider('history', { forceRefresh: true });
+    }
+  };
+
+  window.kiemTraCanhBaoYeuCauDoiNgayOffRider = function (myReqsList) {
+    const user = getLoggedRider();
+    const modalEl = document.getElementById('modalCanhBaoYeuCauDoiNgayOffRider');
+    const pinnedBar = document.getElementById('hubPendingChangeDateWarnBar');
+    if (!user) {
+      if (modalEl) modalEl.style.display = 'none';
+      if (pinnedBar) { pinnedBar.classList.add('d-none'); pinnedBar.innerHTML = ''; }
+      return;
+    }
+
+    const reqs = Array.isArray(myReqsList) ? myReqsList : (Array.isArray(window._lastRiderMyRequestsList) ? window._lastRiderMyRequestsList : []);
+    window._riderMyReqByRow = window._riderMyReqByRow || {};
+    reqs.forEach(r => {
+      const rn = parseInt(r.rowIndex, 10) || 0;
+      if (rn > 0) window._riderMyReqByRow[rn] = r;
+    });
+
+    const needItems = reqs.filter(r => String(r.trangThai || '').toLowerCase().includes('bổ sung'));
+    if (needItems.length === 0) {
+      if (modalEl) modalEl.style.display = 'none';
+      if (pinnedBar) { pinnedBar.classList.add('d-none'); pinnedBar.innerHTML = ''; }
+      return;
+    }
+
+    // Ưu tiên đơn bị yêu cầu ĐỔI NGÀY OFF trước
+    const isChgDate = (r) => /(\[YÊU CẦU ĐỔI NGÀY OFF\]|đổi ngày off|đổi sang ngày|chọn ngày khác|ngày gợi ý)/i.test(String(r.yeuCauBoSung || ''));
+    const target = needItems.find(isChgDate) || needItems[0];
+    const rowNum = parseInt(target.rowIndex, 10) || 0;
+    const isChangeDateReq = isChgDate(target);
+    const fteName = (typeof window.chuanHoaTenFteChiTenClient === 'function')
+      ? window.chuanHoaTenFteChiTenClient(target.nguoiDuyet || '')
+      : String(target.nguoiDuyet || '').trim();
+    const ngayHienThi = (typeof window.dinhDangChuoiNgayNghiKemThu === 'function')
+      ? window.dinhDangChuoiNgayNghiKemThu(target.ngayNghi, target.timestamp)
+      : (target.ngayNghi || '');
+    const ycText = String(target.yeuCauBoSung || '').trim() || 'Điều phối yêu cầu bạn đổi ngày OFF hoặc bổ sung thông tin cho đơn này.';
+
+    // 1. Luôn ghim thanh nhắc ngay đầu trang Lịch OFF để Rider thấy rõ KHÔNG gửi thêm đơn OFF mới!
+    if (pinnedBar) {
+      pinnedBar.classList.remove('d-none');
+      pinnedBar.innerHTML = `
+        <div class="alert alert-warning border-danger shadow-sm py-2 px-3 mb-0" style="border-radius:12px; font-size:11.5px; border-width:1.5px;">
+          <div class="fw-bold text-danger mb-1">
+            <i class="bi bi-exclamation-octagon-fill me-1"></i>${isChangeDateReq ? 'YÊU CẦU ĐỔI NGÀY OFF' : 'ĐƠN CẦN BỔ SUNG'}: ${esc(ngayHienThi)} — KHÔNG đăng ký thêm đơn mới!
+          </div>
+          <div class="text-dark mb-2">💬 <b>${esc(fteName || 'Điều phối')}:</b> ${esc(ycText)}</div>
+          <div class="d-flex flex-wrap gap-2">
+            <button type="button" class="btn btn-xs btn-primary fw-bold py-1 px-2" style="font-size:11px;" onclick="window.moDoiNgayTuCanhBaoRider(${rowNum})">
+              📅 Đổi ngày ngay trên đơn này →
+            </button>
+            <button type="button" class="btn btn-xs btn-outline-danger bg-white fw-bold py-1 px-2" style="font-size:11px;" onclick="window.boQuaDoiNgayVoBanGapFteRider && window.boQuaDoiNgayVoBanGapFteRider(${rowNum}, this)">
+              🚶 Bỏ qua → Vô bàn gặp FTE
+            </button>
+          </div>
+        </div>`;
+    }
+
+    // 2. Bật hộp thoại cảnh báo ngay trên giao diện (nếu không vướng modal ưu tiên cao hơn & chưa bật modal bổ sung)
+    const bsSuppOpen = document.getElementById('modalRiderBoSungThongTinOff')?.classList.contains('show');
+    if (coModalUuTienCaoHonDangMo() || bsSuppOpen) return;
+
+    const reqSig = `${target.requestId || rowNum}|${ycText}`;
+    if (window._kv2ShownChgOffAlertSig === reqSig) return;
+    window._kv2ShownChgOffAlertSig = reqSig;
+
+    const gate = damBaoModalCanhBaoDoiNgayOffDOM();
+    const pillEl = document.getElementById('chgOffAlertPill');
+    const titleEl = document.getElementById('chgOffAlertTitle');
+    const bodyEl = document.getElementById('chgOffAlertBodyBox');
+    const btnDo = document.getElementById('btnChgOffDoNow');
+    const btnSkip = document.getElementById('btnChgOffSkipMeetFte');
+
+    if (pillEl) pillEl.innerText = isChangeDateReq ? '🔁 ĐIỀU PHỐI YÊU CẦU ĐỔI NGÀY OFF' : '⚠️ ĐIỀU PHỐI YÊU CẦU BỔ SUNG ĐƠN OFF';
+    if (titleEl) titleEl.innerText = isChangeDateReq ? 'Vui lòng đổi ngày OFF ngay hoặc vô bàn gặp FTE' : 'Đơn xin OFF của bạn cần bổ sung thông tin';
+    if (bodyEl) {
+      bodyEl.innerHTML = `
+        <div class="d-flex justify-content-between align-items-center mb-1">
+          <span>Ngày OFF cũ:</span>
+          <span class="badge bg-danger font-monospace" style="font-size:11.5px;">${esc(ngayHienThi)}</span>
+        </div>
+        <div class="d-flex justify-content-between align-items-center mb-2">
+          <span>Người yêu cầu:</span>
+          <b>${esc(fteName || 'Điều phối KV2')}</b>
+        </div>
+        <div class="p-2 rounded bg-white border border-warning text-dark">
+          <b>Nội dung yêu cầu:</b> ${esc(ycText)}
+        </div>`;
+    }
+    if (btnDo) {
+      btnDo.innerHTML = isChangeDateReq
+        ? '<i class="bi bi-calendar2-week-fill fs-5"></i><span>Đổi ngày OFF ngay trên đơn này →</span>'
+        : '<i class="bi bi-pencil-square fs-5"></i><span>Đổi ngày / Bổ sung ngay trên đơn này →</span>';
+      btnDo.onclick = () => window.moDoiNgayTuCanhBaoRider(rowNum);
+    }
+    if (btnSkip) {
+      btnSkip.onclick = function () {
+        if (typeof window.boQuaDoiNgayVoBanGapFteRider === 'function') {
+          window.boQuaDoiNgayVoBanGapFteRider(rowNum, this);
+        }
+      };
+    }
+    gate.style.display = 'flex';
   };
 
   // ==================== CỔNG THÔNG BÁO BẮT BUỘC RIDER ĐĂNG KÝ LỊCH OFF TUẦN SAU (T5 → T7) ====================
