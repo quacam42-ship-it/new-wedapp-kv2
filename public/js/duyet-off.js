@@ -79,10 +79,22 @@ window.renderBangDuyetOffDaLoc = function() {
     : rawAllItems;
   const { thisSet: thisWeekDDMMSet, nextSet: nextWeekDDMMSet } = layTapNgayTuanHienTaiVaTuanSauVN();
 
+  const laDonLamFullClient = (itOrNgay, lyDoOpt) => {
+    const nn = String(typeof itOrNgay === 'object' ? (itOrNgay?.ngayNghi || '') : (itOrNgay || '')).trim().toUpperCase();
+    const ld = String(typeof itOrNgay === 'object' ? (itOrNgay?.lyDo || '') : (lyDoOpt || '')).trim().toUpperCase();
+    if (nn.startsWith('FULL')) return true;
+    if (!ld.includes('[LÀM FULL]')) return false;
+    // Nếu Rider đã đổi từ FULL sang ngày OFF cụ thể (VD: "09/01") thì KHÔNG còn là đơn Làm FULL nữa!
+    if (/\[ĐỔI NGÀY OFF:[^\]]*(?:➔|->|→)/i.test(ld) && /\d{1,2}\/\d{1,2}/.test(nn)) return false;
+    return !/\d{1,2}\/\d{1,2}/.test(nn);
+  };
+  window.laDonLamFullClient = laDonLamFullClient;
+
   const isItemNeedInfo = (it) => String(it.trangThai || '').toLowerCase().includes('bổ sung');
+  const isItemMeetFte = (it) => String(it.trangThai || '').toLowerCase().includes('gặp fte') || String(it.yeuCauBoSung || '').includes('[VÔ BÀN GẶP FTE');
   const isItemWaitingApprove = (it) => !isItemNeedInfo(it);
-  const isItemSupplemented = (it) => !isItemNeedInfo(it) && String(it.yeuCauBoSung || '').includes('[ĐÃ BỔ SUNG');
-  const isItemFull = (it) => String(it.ngayNghi || '').toUpperCase().startsWith('FULL') || String(it.lyDo || '').toUpperCase().includes('[LÀM FULL]');
+  const isItemSupplemented = (it) => !isItemNeedInfo(it) && (String(it.yeuCauBoSung || '').includes('[ĐÃ BỔ SUNG') || String(it.yeuCauBoSung || '').includes('[VÔ BÀN GẶP FTE'));
+  const isItemFull = (it) => laDonLamFullClient(it);
   const isItemSwapOrCancel = (it) => {
     const ng = String(it.ngayNghi || '').toUpperCase();
     const ld = String(it.lyDo || '').toUpperCase();
@@ -247,26 +259,58 @@ window.renderBangDuyetOffDaLoc = function() {
       : '<span class="text-muted small">Không</span>';
 
     const isTrongTuanGui = kiemTraDonTrongTuanGuiClient(item.ngayNghi, item.timestamp);
-    const hopLeDisplay = (isTrongTuanGui && !String(item.hopLe || '').toLowerCase().includes('đột xuất'))
-      ? 'OFF đột xuất (Trong tuần)'
-      : (item.hopLe || '—');
+    const isRealFullNow = isItemFull(item);
+    const rawHopLe = String(item.hopLe || '').trim();
+    const rawLyDoStr = String(item.lyDo || '').trim();
+    const rawBoSungStr = String(item.yeuCauBoSung || '').trim();
+    const mChgArrow = (rawLyDoStr + ' ' + rawBoSungStr).match(/\[Đổi ngày OFF:\s*([^\]]+?)\s*(?:➔|->|→)\s*([^\]]+?)\]/i);
+    const changedFromTxt = mChgArrow ? mChgArrow[1].trim() : '';
+    const changedToTxt = mChgArrow ? mChgArrow[2].trim() : '';
+    const changedFromFull = Boolean(changedFromTxt && /FULL/i.test(changedFromTxt) && !isRealFullNow);
+
+    let hopLeDisplay = rawHopLe || '—';
+    if (!isRealFullNow && rawHopLe.toLowerCase().includes('full')) {
+      hopLeDisplay = 'Đã đổi sang ngày OFF';
+    } else if (isTrongTuanGui && !rawHopLe.toLowerCase().includes('đột xuất') && !isRealFullNow) {
+      hopLeDisplay = 'OFF đột xuất (Trong tuần)';
+    }
     const hopLeLower = hopLeDisplay.toLowerCase();
     const hopLeBadge = hopLeLower.includes('đột xuất') || hopLeLower.includes('gấp') || hopLeLower.includes('trong tuần')
       ? 'bg-danger'
-      : (hopLeLower.includes('hợp lệ') || hopLeLower.includes('full') ? 'bg-success' : 'bg-warning text-dark');
+      : (hopLeLower.includes('đã đổi') ? 'bg-primary' : (hopLeLower.includes('hợp lệ') || hopLeLower.includes('full') ? 'bg-success' : 'bg-warning text-dark'));
     window._duyetOffItemsMap[item.rowIndex] = item;
     const safeRdIdPrev = String(item.riderId || '').replace(/'/g, "\\'");
     const safeNgayPrev = String(item.ngayNghi || '').replace(/'/g, "\\'");
     const ngayNghiKemThu = dinhDangChuoiNgayNghiKemThu(item.ngayNghi, item.timestamp);
+    const ngayNghiCellHtml = changedFromTxt
+      ? `<div class="text-muted text-decoration-line-through" style="font-size:10.5px; line-height:1.2;">${escapeHtmlOffTip(changedFromTxt)}</div>
+         <div class="fw-bold text-danger" style="line-height:1.3;">➔ ${escapeHtmlOffTip(ngayNghiKemThu)}</div>`
+      : `<div class="fw-bold text-danger">${escapeHtmlOffTip(ngayNghiKemThu)}</div>`;
 
     const needInfo = isItemNeedInfo(item);
+    const meetFte = isItemMeetFte(item);
     const supplemented = isItemSupplemented(item);
     const fteClean = window.chuanHoaTenFteChiTenClient(item.nguoiDuyet || '');
+
+    // Tách sạch lý do gốc & hộp đổi ngày / bổ sung gọn đẹp (không còn khối chữ dài nhằng!)
+    let cleanMainLyDo = rawLyDoStr
+      .replace(/\s*\|\s*\[Đổi ngày OFF:[^\]]*\]/gi, '')
+      .replace(/\[Đổi ngày OFF:[^\]]*\]/gi, '')
+      .replace(/\s*\|\s*\[Bổ sung\]:\s*/gi, ' • ')
+      .replace(/\s*\|\s*\[Rider chọn vô bàn gặp FTE[^\]]*\]/gi, '')
+      .trim();
+    if (changedFromFull) {
+      cleanMainLyDo = cleanMainLyDo.replace(/\[LÀM FULL\]\s*/gi, '').trim();
+    }
 
     // Nhãn cảnh báo chống lách luật & trạng thái bổ sung hiển thị ngay dưới tên Rider
     const alertTags = [];
     if (needInfo) {
       alertTags.push(`<span class="badge bg-warning text-dark border border-warning mt-1 me-1" style="font-size:9.5px;">📝 CHỜ BỔ SUNG${fteClean ? ' • ' + escapeHtmlOffTip(fteClean) : ''}</span>`);
+    } else if (meetFte) {
+      alertTags.push('<span class="badge bg-primary mt-1 me-1" style="font-size:9.5px;">🚶 CHỜ VÔ BÀN GẶP FTE</span>');
+    } else if (changedFromTxt) {
+      alertTags.push('<span class="badge bg-success-subtle text-success border border-success mt-1 me-1" style="font-size:9.5px;">🔁 ĐÃ ĐỔI NGÀY OFF</span>');
     } else if (supplemented) {
       alertTags.push('<span class="badge bg-success-subtle text-success border border-success mt-1 me-1" style="font-size:9.5px;">✓ RIDER ĐÃ BỔ SUNG TT</span>');
     }
@@ -282,11 +326,35 @@ window.renderBangDuyetOffDaLoc = function() {
     }
     const alertRowHtml = alertTags.length > 0 ? `<div class="mt-0">${alertTags.join('')}</div>` : '';
 
-    const supplementBoxHtml = needInfo && item.yeuCauBoSung
-      ? `<div class="mt-1 px-2 py-1 rounded bg-warning-subtle border border-warning text-dark text-start" style="font-size:11px; line-height:1.3;"><b>📝 Yêu cầu bổ sung${fteClean ? ' (' + escapeHtmlOffTip(fteClean) + ')' : ''}:</b> ${escapeHtmlOffTip(item.yeuCauBoSung)}</div>`
-      : (supplemented && item.yeuCauBoSung
-          ? `<div class="mt-1 px-2 py-1 rounded bg-success-subtle border border-success-subtle text-success text-start" style="font-size:10.5px; line-height:1.3;"><b>✓ Đã bổ sung:</b> ${escapeHtmlOffTip(item.yeuCauBoSung)}</div>`
-          : '');
+    let supplementBoxHtml = '';
+    if (needInfo && rawBoSungStr) {
+      const cleanYc = rawBoSungStr.replace(/\[YÊU CẦU ĐỔI NGÀY OFF\]\s*/i, '').trim();
+      const isYcDoi = /\[YÊU CẦU ĐỔI NGÀY OFF\]|đổi ngày off|đổi sang ngày/i.test(rawBoSungStr);
+      supplementBoxHtml = `<div class="mt-1 px-2 py-1 rounded bg-warning-subtle border border-warning text-dark text-start" style="font-size:11px; line-height:1.35;"><b>${isYcDoi ? '🔁 YC Đổi ngày' : '📝 YC Bổ sung'}${fteClean ? ' (' + escapeHtmlOffTip(fteClean) + ')' : ''}:</b> ${escapeHtmlOffTip(cleanYc)}</div>`;
+    } else if (meetFte) {
+      const mYc = rawBoSungStr.match(/YC\(([^)]+)\):\s*(.*?)\s*(?:➔|->|→)/i);
+      const ycShort = mYc ? mYc[2].replace(/\[YÊU CẦU ĐỔI NGÀY OFF\]\s*/i, '').trim() : '';
+      supplementBoxHtml = `
+        <div class="mt-1 px-2 py-1 rounded bg-primary-subtle border border-primary text-dark text-start" style="font-size:10.5px; line-height:1.35;">
+          ${ycShort ? `<div class="text-muted"><b>YC (${escapeHtmlOffTip(mYc[1])}):</b> ${escapeHtmlOffTip(ycShort)}</div>` : ''}
+          <div class="fw-bold text-primary">🚶 Rider bỏ qua đổi online — sẽ vô bàn gặp trực tiếp FTE</div>
+        </div>`;
+    } else if (supplemented && rawBoSungStr) {
+      const mYc = rawBoSungStr.match(/YC\(([^)]+)\):\s*(.*?)\s*(?:➔|->|→)\s*Rider bổ sung:\s*(.*)$/i);
+      if (mYc) {
+        const ycFte = mYc[1].trim();
+        const ycBody = mYc[2].replace(/\[YÊU CẦU ĐỔI NGÀY OFF\]\s*/i, '').trim();
+        const rdReply = mYc[3].replace(/\[Đổi ngày OFF:[^\]]*\]/gi, '').trim();
+        supplementBoxHtml = `
+          <div class="mt-1 px-2 py-1 rounded bg-success-subtle border border-success-subtle text-start" style="font-size:10.5px; line-height:1.38;">
+            <div class="text-dark"><b>💬 YC (${escapeHtmlOffTip(ycFte)}):</b> ${escapeHtmlOffTip(ycBody)}</div>
+            ${changedFromTxt ? `<div class="fw-bold text-success mt-1">🔁 Rider đã đổi: <span class="text-decoration-line-through text-muted">${escapeHtmlOffTip(changedFromTxt)}</span> ➔ <span class="badge bg-success">${escapeHtmlOffTip(changedToTxt || item.ngayNghi)}</span></div>` : ''}
+            ${rdReply ? `<div class="text-success mt-1"><b>✓ Ghi chú RD:</b> ${escapeHtmlOffTip(rdReply)}</div>` : ''}
+          </div>`;
+      } else {
+        supplementBoxHtml = `<div class="mt-1 px-2 py-1 rounded bg-success-subtle border border-success-subtle text-success text-start" style="font-size:10.5px; line-height:1.35;"><b>✓ Đã bổ sung:</b> ${escapeHtmlOffTip(rawBoSungStr)}</div>`;
+      }
+    }
 
     let statusHtml = `
       <div class="btn-group w-100 shadow-sm">
@@ -294,7 +362,7 @@ window.renderBangDuyetOffDaLoc = function() {
         <button class="btn btn-sm btn-warning text-dark py-0 px-2 fw-bold" onclick="chotDuyetOff(${item.rowIndex}, 'Yêu cầu bổ sung')" title="${needInfo ? 'Cập nhật / nhắc yêu cầu bổ sung' : 'Yêu cầu bổ sung thêm thông tin'}"><i class="bi bi-chat-dots-fill"></i></button>
         <button class="btn btn-sm btn-danger py-0 px-2 fw-bold" onclick="chotDuyetOff(${item.rowIndex}, 'Từ chối')" title="Từ chối đơn"><i class="bi bi-x-lg"></i></button>
       </div>
-      ${needInfo ? `<div class="text-warning-emphasis fw-bold mt-1" style="font-size:10px;">⏳ Chờ Rider bổ sung</div>` : ''}
+      ${needInfo ? `<div class="text-warning-emphasis fw-bold mt-1" style="font-size:10px;">⏳ Chờ Rider bổ sung</div>` : (meetFte ? `<div class="text-primary fw-bold mt-1" style="font-size:10px;">🚶 Chờ gặp trực tiếp</div>` : '')}
     `;
 
     const isDemoItem = Boolean(item.isDemo || String(item.riderId || '').trim() === '999999' || Number(item.rowIndex) >= 99000 || String(item.requestId || '').startsWith('DEMO_'));
@@ -311,9 +379,9 @@ window.renderBangDuyetOffDaLoc = function() {
         <td>${caHtml}</td>
         <td class="small">${quanHtml}</td>
         <td class="text-start small text-secondary fw-semibold">${escapeHtmlOffTip(phuongDeliStr)}</td>
-        <td class="fw-bold text-danger">${escapeHtmlOffTip(ngayNghiKemThu)}</td>
+        <td>${ngayNghiCellHtml}</td>
         <td class="fw-bold text-primary">${escapeHtmlOffTip(item.tongNgay)}</td>
-        <td class="text-start small">${escapeHtmlOffTip(item.lyDo)}${supplementBoxHtml}</td>
+        <td class="text-start small" style="min-width:220px; max-width:340px;">${escapeHtmlOffTip(cleanMainLyDo)}${supplementBoxHtml}</td>
         <td>
           <span class="badge ${hopLeBadge}">${escapeHtmlOffTip(hopLeDisplay)}</span>
           <div class="mt-1">
@@ -362,14 +430,15 @@ window.renderBangDuyetOffDaLoc = function() {
         <div class="mt-2 p-2 rounded-2 bg-light border d-flex flex-wrap align-items-center justify-content-between gap-1">
           <div>
             <span class="small text-muted">Ngày nghỉ: </span>
-            <span class="fw-bold text-danger" style="font-size:13px;">${escapeHtmlOffTip(ngayNghiKemThu)}</span>
+            ${changedFromTxt ? `<span class="text-muted text-decoration-line-through small me-1">${escapeHtmlOffTip(changedFromTxt)}</span>` : ''}
+            <span class="fw-bold text-danger" style="font-size:13px;">${changedFromTxt ? '➔ ' : ''}${escapeHtmlOffTip(ngayNghiKemThu)}</span>
             <span class="badge bg-primary ms-1" style="font-size:10px;">${escapeHtmlOffTip(item.tongNgay)}</span>
           </div>
           <span class="badge ${hopLeBadge}" style="font-size:10px;">${escapeHtmlOffTip(hopLeDisplay)}</span>
         </div>
 
         <div class="mt-2 small text-dark px-1" style="font-size:12px; line-height:1.4; word-break:break-word;">
-          <span class="text-muted fw-semibold">Lý do:</span> ${escapeHtmlOffTip(item.lyDo || '—')}
+          <span class="text-muted fw-semibold">Lý do:</span> ${escapeHtmlOffTip(cleanMainLyDo || '—')}
         </div>
         ${supplementBoxHtml}
 
@@ -482,7 +551,9 @@ window.dongBoSauKhiXuLyDonOffClient = function({ rowIndex, requestId = '', newSt
     if (rdRef) {
       const ngayStr = String(matchedItem.ngayNghi || '').trim();
       const lyDoStr = String(matchedItem.lyDo || '').trim();
-      const isFullReq = ngayStr.toUpperCase().startsWith('FULL') || lyDoStr.toUpperCase().includes('[LÀM FULL]');
+      const isFullReq = typeof window.laDonLamFullClient === 'function'
+    ? window.laDonLamFullClient(ngayStr, lyDoStr)
+    : (ngayStr.toUpperCase().startsWith('FULL') || (lyDoStr.toUpperCase().includes('[LÀM FULL]') && !/\d{1,2}\/\d{1,2}/.test(ngayStr)));
       const mDoiNgay = lyDoStr.match(/\[ĐỔI NGÀY OFF:\s*Hủy\s*(\d{1,2}\/\d{1,2})\s*(?:→|->)\s*Đổi sang\s*(\d{1,2}\/\d{1,2})\]/i);
       const mLamBu = lyDoStr.match(/\[LÀM BÙ\s*\/\s*HỦY OFF:\s*(\d{1,2}\/\d{1,2})\]/i);
       const setDayOnRider = (ddmmRaw, val) => {
@@ -2542,7 +2613,7 @@ window.renderPreviewOffTuanSau = function() {
     const rawN = String(rq.ngayNghi || '').trim();
     const rawL = String(rq.lyDo || '').trim();
     if (!rId || !stLow.includes('đã duyệt')) return;
-    if (rawN.toUpperCase().startsWith('FULL') || rawL.toUpperCase().includes('[LÀM FULL]')) return;
+    if (typeof window.laDonLamFullClient === 'function' ? window.laDonLamFullClient(rawN, rawL) : (rawN.toUpperCase().startsWith('FULL') || (rawL.toUpperCase().includes('[LÀM FULL]') && !/\d{1,2}\/\d{1,2}/.test(rawN)))) return;
     if (rawN.toUpperCase().includes('HỦY OFF') || rawL.toUpperCase().includes('[LÀM BÙ')) return;
     parseDDMMListFromRequestStr(rawN).forEach(ddmm => {
       if (parseMonthDayFromDateStr(ddmm).month !== previewTargetMonth) return;
@@ -2562,7 +2633,9 @@ window.renderPreviewOffTuanSau = function() {
     const rId = String(req.riderId || '').trim();
     const rawN = String(req.ngayNghi || '').trim();
     const rawL = String(req.lyDo || '').trim();
-    const isFullReq = rawN.toUpperCase().startsWith('FULL') || rawL.toUpperCase().includes('[LÀM FULL]');
+    const isFullReq = typeof window.laDonLamFullClient === 'function'
+      ? window.laDonLamFullClient(rawN, rawL)
+      : (rawN.toUpperCase().startsWith('FULL') || (rawL.toUpperCase().includes('[LÀM FULL]') && !/\d{1,2}\/\d{1,2}/.test(rawN)));
     if (!rId || isFullReq) return;
     if (rawN.toUpperCase().includes('HỦY OFF') || rawL.toUpperCase().includes('[LÀM BÙ')) return;
     const dList = parseDDMMListFromRequestStr(rawN);
@@ -2675,8 +2748,9 @@ window.renderPreviewOffTuanSau = function() {
   const pendingByRider = {};
 (window.previewNextWeekPendingCache || []).forEach(req => {
   const rId = String(req.riderId || '').trim();
-  const isFullReq = String(req.ngayNghi || '').toUpperCase().startsWith('FULL') ||
-                    String(req.lyDo || '').toUpperCase().includes('[LÀM FULL]');
+  const isFullReq = typeof window.laDonLamFullClient === 'function'
+    ? window.laDonLamFullClient(req.ngayNghi, req.lyDo)
+    : (String(req.ngayNghi || '').toUpperCase().startsWith('FULL') || (String(req.lyDo || '').toUpperCase().includes('[LÀM FULL]') && !/\d{1,2}\/\d{1,2}/.test(String(req.ngayNghi || ''))));
 
   let inWeekDates = [];
   if (isFullReq) {

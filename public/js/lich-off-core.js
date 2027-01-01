@@ -4058,66 +4058,114 @@ window._riderSupplementTarget = null;
 function damBaoModalRiderBoSungThongTinOff() {
   let modalEl = document.getElementById('modalRiderBoSungThongTinOff');
   if (!modalEl) {
+    if (!document.getElementById('kv2BoSungOffEasyUiCss')) {
+      const st = document.createElement('style');
+      st.id = 'kv2BoSungOffEasyUiCss';
+      st.textContent = `
+        .kv2-bs-swap-strip {
+          display: flex; align-items: center; justify-content: space-between; gap: 8px;
+          background: #f8fafc; border: 1.5px solid #cbd5e1; border-radius: 13px; padding: 10px 12px;
+        }
+        .kv2-bs-slot-grid {
+          display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px;
+        }
+        @media (min-width: 480px) { .kv2-bs-slot-grid { grid-template-columns: repeat(7, minmax(0, 1fr)); } }
+        .kv2-bs-day-tile {
+          border-radius: 11px; padding: 7px 3px; text-align: center; cursor: pointer;
+          border: 1.5px solid #cbd5e1; background: #ffffff; color: #0f172a;
+          transition: all .14s; user-select: none; line-height: 1.2;
+        }
+        .kv2-bs-day-tile.is-free { background: #f0fdf4; border-color: #86efac; color: #14532d; }
+        .kv2-bs-day-tile.is-busy { background: #fff7ed; border-color: #fdba74; color: #9a3412; }
+        .kv2-bs-day-tile.is-holiday { background: #f5f3ff; border-color: #c4b5fd; color: #6d28d9; opacity: 0.72; cursor: not-allowed; }
+        .kv2-bs-day-tile.is-selected {
+          background: #2563eb !important; border-color: #1e3a8a !important; color: #ffffff !important;
+          transform: translateY(-1px); box-shadow: 0 4px 12px rgba(37, 99, 235, 0.32);
+        }
+        .kv2-bs-day-tile.is-selected .bs-sub { color: #dbeafe !important; }
+        html.kv2-dark-mode #modalRiderBoSungThongTinOff .modal-content { background: #0f172a !important; color: #f8fafc !important; border: 1px solid #334155 !important; }
+        html.kv2-dark-mode #modalRiderBoSungThongTinOff .modal-footer { background: #111827 !important; border-top-color: #334155 !important; }
+        html.kv2-dark-mode .kv2-bs-swap-strip { background: #1e293b !important; border-color: #334155 !important; color: #f8fafc !important; }
+        html.kv2-dark-mode .kv2-bs-day-tile.is-free { background: rgba(22, 163, 74, 0.18) !important; border-color: rgba(74, 222, 128, 0.5) !important; color: #bbf7d0 !important; }
+        html.kv2-dark-mode .kv2-bs-day-tile.is-busy { background: rgba(245, 158, 11, 0.2) !important; border-color: rgba(251, 191, 36, 0.55) !important; color: #fde68a !important; }
+        html.kv2-dark-mode .kv2-bs-day-tile.is-holiday { background: rgba(139, 92, 246, 0.2) !important; border-color: rgba(167, 139, 250, 0.5) !important; color: #ddd6fe !important; }
+      `;
+      document.head.appendChild(st);
+    }
     const wrap = document.createElement('div');
     wrap.innerHTML = `
       <div class="modal fade" id="modalRiderBoSungThongTinOff" tabindex="-1" aria-hidden="true" style="z-index: 1082;">
         <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
-          <div class="modal-content border-0 shadow-lg" style="border-radius: 16px;">
-            <div class="modal-header bg-warning text-dark py-2 px-3">
+          <div class="modal-content border-0 shadow-lg" style="border-radius: 18px; overflow:hidden;">
+            <div class="modal-header text-white py-2 px-3" style="background:linear-gradient(135deg,#1d4ed8,#0f766e);">
               <h6 class="modal-title fw-bold mb-0" id="titleModalRiderBoSungOff">
-                <i class="bi bi-pencil-square me-1"></i>ĐỔI NGÀY OFF / BỔ SUNG TRỰC TIẾP TRÊN ĐƠN NÀY
+                <i class="bi bi-calendar2-week-fill me-1"></i>ĐỔI NGÀY OFF TRỰC TIẾP TRÊN ĐƠN NÀY
               </h6>
-              <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+              <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body p-3">
               <div class="alert alert-danger py-2 px-2 small mb-2 fw-semibold" style="border-radius:10px; font-size:11.5px;">
-                <i class="bi bi-exclamation-octagon-fill me-1"></i><b>Lưu ý:</b> Hãy đổi ngày hoặc bổ sung <b>ngay tại đây</b> — <b>KHÔNG tạo thêm đơn OFF mới</b> để tránh bị trùng đơn!
+                <i class="bi bi-exclamation-octagon-fill me-1"></i><b>KHÔNG tạo thêm đơn OFF mới!</b> Chọn ngày mới ngay bên dưới để cập nhật thẳng lên đơn cũ.
               </div>
-              <div id="boxRiderBoSungInfoDon" class="p-2 rounded bg-light border mb-2 small"></div>
-              <div id="boxRiderBoSungYeuCauFte" class="alert alert-warning border-warning py-2 px-2 small mb-3"></div>
 
-              <!-- MỤC CHỌN ĐỔI NGÀY OFF MỚI (TỰ BẬT NỔI BẬT KHI ĐIỀU PHỐI YÊU CẦU ĐỔI NGÀY OFF) -->
+              <!-- TÓM TẮT TRỰC QUAN: ĐƠN CŨ ➔ NGÀY MỚI -->
+              <div id="boxRiderBoSungInfoDon" class="kv2-bs-swap-strip mb-2 small"></div>
+              <div id="boxRiderBoSungYeuCauFte" class="alert alert-warning border-warning py-2 px-2 small mb-3" style="border-radius:11px;"></div>
+
+              <!-- MỤC CHỌN ĐỔI NGÀY OFF MỚI SIÊU DỄ HIỂU (7 Ô CHẠM TUẦN SAU + TÙY CHỌN NGÀY KHÁC) -->
               <div id="boxRiderChonDoiNgayBoSung" class="d-none rounded-3 p-2 px-3 mb-3 border border-2 border-primary bg-primary-subtle">
-                <div class="d-flex justify-content-between align-items-center mb-2">
-                  <span class="fw-bold text-primary small"><i class="bi bi-calendar-event-fill me-1"></i>CHỌN ĐỔI NGÀY OFF MỚI</span>
-                  <div class="btn-group btn-group-sm" role="group">
+                <div class="d-flex justify-content-between align-items-center mb-1">
+                  <span class="fw-bold text-primary small"><i class="bi bi-hand-index-thumb-fill me-1"></i>Bước 1: Chạm chọn 1 ngày OFF mới (Tuần sau)</span>
+                  <span class="badge bg-white text-primary border" id="lblBoSungSlotScope" style="font-size:9.5px;">Slot nhóm</span>
+                </div>
+                <div class="text-muted mb-2" style="font-size:10.5px;">🟢 Xanh = còn trống slot • 🟠 Cam = đã có đồng đội chọn</div>
+                <div id="gridBoSung7NgayTuanSau" class="kv2-bs-slot-grid mb-2"></div>
+
+                <div class="d-flex justify-content-between align-items-center pt-1 border-top border-primary-subtle">
+                  <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none fw-bold" style="font-size:11px;" onclick="window.toggleChonNgayKhacBoSungRider()">
+                    <i class="bi bi-calendar3 me-1"></i><span id="txtToggleNgayKhacBoSung">Chọn ngày khác / Nhiều ngày ▾</span>
+                  </button>
+                  <div class="btn-group btn-group-sm d-none" id="grpRadioKieuBoSung" role="group">
                     <input type="radio" class="btn-check" name="radBoSungKieuNgay" id="radBoSung1Ngay" checked onchange="window.toggleKieuDoiNgayBoSungRider()">
-                    <label class="btn btn-outline-primary py-0 px-2 fw-bold" for="radBoSung1Ngay" style="font-size:11px;">1 ngày</label>
+                    <label class="btn btn-outline-primary py-0 px-2 fw-bold" for="radBoSung1Ngay" style="font-size:10.5px;">1 ngày</label>
                     <input type="radio" class="btn-check" name="radBoSungKieuNgay" id="radBoSungNhieuNgay" onchange="window.toggleKieuDoiNgayBoSungRider()">
-                    <label class="btn btn-outline-primary py-0 px-2 fw-bold" for="radBoSungNhieuNgay" style="font-size:11px;">Nhiều ngày</label>
+                    <label class="btn btn-outline-primary py-0 px-2 fw-bold" for="radBoSungNhieuNgay" style="font-size:10.5px;">Nhiều ngày</label>
                   </div>
                 </div>
-                <div id="wrapBoSung1Ngay">
-                  <input type="date" id="inpBoSungNgayMoi1" class="form-control form-control-sm fw-bold border-primary" onchange="window.capNhatPreviewDoiNgayBoSungRider()">
-                </div>
-                <div id="wrapBoSungNhieuNgay" class="d-none row g-2">
-                  <div class="col-6">
-                    <label class="small fw-bold text-dark mb-1" style="font-size:11px;">Từ ngày:</label>
-                    <input type="date" id="inpBoSungTuNgay" class="form-control form-control-sm fw-bold border-primary" onchange="window.capNhatPreviewDoiNgayBoSungRider()">
+
+                <div id="wrapManualDateBoSung" class="d-none mt-2">
+                  <div id="wrapBoSung1Ngay">
+                    <input type="date" id="inpBoSungNgayMoi1" class="form-control form-control-sm fw-bold border-primary" onchange="window.onChonManualDateBoSungRider()">
                   </div>
-                  <div class="col-6">
-                    <label class="small fw-bold text-dark mb-1" style="font-size:11px;">Đến hết ngày:</label>
-                    <input type="date" id="inpBoSungDenNgay" class="form-control form-control-sm fw-bold border-primary" onchange="window.capNhatPreviewDoiNgayBoSungRider()">
+                  <div id="wrapBoSungNhieuNgay" class="d-none row g-2">
+                    <div class="col-6">
+                      <label class="small fw-bold text-dark mb-1" style="font-size:11px;">Từ ngày:</label>
+                      <input type="date" id="inpBoSungTuNgay" class="form-control form-control-sm fw-bold border-primary" onchange="window.capNhatPreviewDoiNgayBoSungRider()">
+                    </div>
+                    <div class="col-6">
+                      <label class="small fw-bold text-dark mb-1" style="font-size:11px;">Đến hết ngày:</label>
+                      <input type="date" id="inpBoSungDenNgay" class="form-control form-control-sm fw-bold border-primary" onchange="window.capNhatPreviewDoiNgayBoSungRider()">
+                    </div>
                   </div>
                 </div>
                 <div id="previewBoSungDoiNgay" class="small fw-bold text-primary mt-2 d-none"></div>
               </div>
               <div id="wrapNutMoDoiNgayBoSungTuyChon" class="mb-2 d-none">
-                <button type="button" class="btn btn-xs btn-outline-primary fw-bold py-1 px-2" style="font-size:11px;" onclick="document.getElementById('boxRiderChonDoiNgayBoSung').classList.remove('d-none'); document.getElementById('wrapNutMoDoiNgayBoSungTuyChon').classList.add('d-none');">
+                <button type="button" class="btn btn-xs btn-outline-primary fw-bold py-1 px-2" style="font-size:11px;" onclick="document.getElementById('boxRiderChonDoiNgayBoSung').classList.remove('d-none'); document.getElementById('wrapNutMoDoiNgayBoSungTuyChon').classList.add('d-none'); window.renderLuoi7NgayBoSungRider();">
                   <i class="bi bi-calendar2-week me-1"></i>Muốn đổi sang ngày OFF khác? Bấm để chọn ngày mới
                 </button>
               </div>
 
               <div class="mb-2">
                 <label class="form-label small fw-bold text-dark mb-1">
-                  <i class="bi bi-chat-left-text-fill text-primary me-1"></i>Nội dung thông tin bổ sung:
+                  <i class="bi bi-chat-left-text-fill text-primary me-1"></i>Bước 2: Ghi chú thêm (không bắt buộc nếu đã chọn ngày mới):
                 </label>
-                <textarea id="txtRiderNoiDungBoSung" class="form-control form-control-sm border-primary" rows="3" placeholder="Nhập thêm thông tin, giải trình rõ lý do theo yêu cầu của Điều phối..."></textarea>
+                <textarea id="txtRiderNoiDungBoSung" class="form-control form-control-sm border-primary" rows="2" placeholder="VD: Em xin đổi sang ngày mới này theo yêu cầu điều phối ạ..."></textarea>
               </div>
 
               <div class="mb-2">
                 <label class="form-label small fw-bold text-dark mb-1" id="lblRiderAnhBoSung">
-                  <i class="bi bi-camera-fill text-danger me-1"></i>Tải lên ảnh minh chứng bổ sung (nếu có / theo yêu cầu):
+                  <i class="bi bi-camera-fill text-danger me-1"></i>Ảnh minh chứng bổ sung (nếu Điều phối yêu cầu):
                 </label>
                 <input type="file" id="fileRiderAnhBoSung" class="form-control form-control-sm border-warning" accept="image/*" onchange="window.previewAnhRiderBoSung(this)">
                 <div id="wrapPreviewAnhRiderBoSung" class="mt-2 d-none text-center">
@@ -4133,7 +4181,7 @@ function damBaoModalRiderBoSungThongTinOff() {
               <div class="d-flex gap-2 ms-auto">
                 <button type="button" class="btn btn-sm btn-secondary fw-bold px-3" data-bs-dismiss="modal">Đóng</button>
                 <button type="button" class="btn btn-sm btn-primary fw-bold px-3" id="btnRiderGuiBoSungOff" onclick="window.guiThongTinBoSungRider()">
-                  <i class="bi bi-send-fill me-1"></i>Gửi đổi ngày / bổ sung
+                  <i class="bi bi-send-fill me-1"></i>Xác nhận đổi ngày / bổ sung
                 </button>
               </div>
             </div>
@@ -4145,6 +4193,90 @@ function damBaoModalRiderBoSungThongTinOff() {
   }
   return modalEl;
 }
+
+window.toggleChonNgayKhacBoSungRider = function(forceOpen) {
+  const wrap = document.getElementById('wrapManualDateBoSung');
+  const grp = document.getElementById('grpRadioKieuBoSung');
+  const txt = document.getElementById('txtToggleNgayKhacBoSung');
+  if (!wrap) return;
+  const open = typeof forceOpen === 'boolean' ? forceOpen : wrap.classList.contains('d-none');
+  wrap.classList.toggle('d-none', !open);
+  if (grp) grp.classList.toggle('d-none', !open);
+  if (txt) txt.innerText = open ? 'Thu gọn chọn ngày khác ▴' : 'Chọn ngày khác / Nhiều ngày ▾';
+};
+
+window.onChonManualDateBoSungRider = function() {
+  window._riderBoSungPickedTileIso = document.getElementById('inpBoSungNgayMoi1')?.value || '';
+  window.renderLuoi7NgayBoSungRider(false);
+  window.capNhatPreviewDoiNgayBoSungRider();
+};
+
+window.chonO7NgayBoSungRider = function(iso) {
+  const inp = document.getElementById('inpBoSungNgayMoi1');
+  const rad1 = document.getElementById('radBoSung1Ngay');
+  if (rad1) rad1.checked = true;
+  document.getElementById('wrapBoSung1Ngay')?.classList.remove('d-none');
+  document.getElementById('wrapBoSungNhieuNgay')?.classList.add('d-none');
+  const nextIso = window._riderBoSungPickedTileIso === iso ? '' : iso;
+  window._riderBoSungPickedTileIso = nextIso;
+  if (inp) inp.value = nextIso;
+  window.renderLuoi7NgayBoSungRider(false);
+  window.capNhatPreviewDoiNgayBoSungRider();
+};
+
+window.renderLuoi7NgayBoSungRider = async function(fetchFreshSlots = false) {
+  const grid = document.getElementById('gridBoSung7NgayTuanSau');
+  if (!grid) return;
+  const days = (typeof lay7NgayTuanSauChuan === 'function') ? lay7NgayTuanSauChuan() : [];
+  if (days.length !== 7) {
+    grid.innerHTML = '<div class="small text-muted" style="grid-column:1/-1;">Bấm "Chọn ngày khác" bên dưới để chọn ngày OFF mới.</div>';
+    window.toggleChonNgayKhacBoSungRider(true);
+    return;
+  }
+  if (fetchFreshSlots && !window._riderNextWeekSlotInfo) {
+    try {
+      const res = await fetch(`${API_BASE}/xin-off/next-week-slots?_t=${Date.now()}`, { credentials: 'same-origin' });
+      const d = await res.json();
+      if (d && d.success) window._riderNextWeekSlotInfo = d;
+    } catch (e) {}
+  }
+  const slotInfo = window._riderNextWeekSlotInfo || {};
+  const slotsByDate = slotInfo.slotsByDate || {};
+  const scopeEl = document.getElementById('lblBoSungSlotScope');
+  if (scopeEl && slotInfo.scopeLabel) scopeEl.innerText = slotInfo.scopeLabel;
+
+  // Nhận diện ngày lễ chung (>= 85% toàn kho OFF)
+  const holidaySet = new Set();
+  const rdList = (typeof ridersData !== 'undefined' && Array.isArray(ridersData)) ? ridersData : (window.ridersData || []);
+  const dhList = (typeof dateHeadersGlobal !== 'undefined' && Array.isArray(dateHeadersGlobal)) ? dateHeadersGlobal : (window.dateHeadersGlobal || []);
+  if (rdList.length >= 20 && dhList.length > 0) {
+    days.forEach(d => {
+      const dh = dhList.find(x => String(x.date || '').startsWith(d.dateStr));
+      if (!dh) return;
+      let offC = 0;
+      rdList.forEach(r => { if (String(r.dailySchedule?.[dh.date] || '').toLowerCase().includes('off')) offC++; });
+      if ((offC / rdList.length) >= 0.85) holidaySet.add(d.dateStr);
+    });
+  }
+
+  const pickedIso = window._riderBoSungPickedTileIso || document.getElementById('inpBoSungNgayMoi1')?.value || '';
+  grid.innerHTML = days.map(d => {
+    const isHol = holidaySet.has(d.dateStr);
+    const holders = slotsByDate[d.dateStr] || [];
+    const isSel = pickedIso === d.iso;
+    let cls = 'kv2-bs-day-tile ' + (isHol ? 'is-holiday' : (holders.length > 0 ? 'is-busy' : 'is-free'));
+    if (isSel) cls += ' is-selected';
+    const sub = isHol ? '🎉 Lễ' : (holders.length > 0 ? `⚠️ ${holders.length} RD` : '✓ Trống');
+    const clickAttr = isHol ? '' : `onclick="window.chonO7NgayBoSungRider('${d.iso}')"`;
+    const tip = holders.length ? `Đã có: ${holders.map(h => h.riderName).join(', ')}` : (isHol ? 'Ngày lễ chung toàn kho' : 'Ngày còn trống slot');
+    return `
+      <div class="${cls}" ${clickAttr} title="${escapeHtmlOffTip(d.thu + ' ' + d.dateStr + ' — ' + tip)}">
+        <div class="fw-bold" style="font-size:10.5px;">${escapeHtmlOffTip(d.thuNgan)}</div>
+        <div class="font-monospace fw-bold" style="font-size:12px;">${escapeHtmlOffTip(d.dateStr)}</div>
+        <div class="bs-sub fw-bold" style="font-size:9.5px;">${sub}</div>
+      </div>`;
+  }).join('');
+};
 
 window.previewAnhRiderBoSung = function(inputEl) {
   const wrap = document.getElementById('wrapPreviewAnhRiderBoSung');
@@ -4181,8 +4313,15 @@ window.moBoSungThongTinDonOff = function(rowIndex, opts = {}) {
   const infoBox = document.getElementById('boxRiderBoSungInfoDon');
   if (infoBox) {
     infoBox.innerHTML = `
-      <div><b>Ngày xin nghỉ cũ:</b> <span class="text-danger fw-bold">${escapeHtmlOffTip(ngayHienThi)}</span> <span class="badge bg-primary ms-1">${escapeHtmlOffTip(item.tongNgay || '')}</span></div>
-      <div class="mt-1"><b>Lý do đã gửi:</b> <span class="text-dark">${escapeHtmlOffTip(item.lyDo || '—')}</span></div>`;
+      <div style="min-width:0; flex:1;">
+        <div class="text-muted" style="font-size:10.5px;">Đơn cũ của bạn:</div>
+        <div class="fw-bold text-danger">${escapeHtmlOffTip(ngayHienThi)}</div>
+      </div>
+      <div class="fs-5 fw-bold text-primary px-1">➔</div>
+      <div class="text-end" style="min-width:0; flex:1;">
+        <div class="text-muted" style="font-size:10.5px;">Đổi sang ngày mới:</div>
+        <div class="fw-bold text-muted" id="lblBoSungNewDateLive">Chưa chọn</div>
+      </div>`;
   }
 
   const reqBox = document.getElementById('boxRiderBoSungYeuCauFte');
@@ -4201,7 +4340,8 @@ window.moBoSungThongTinDonOff = function(rowIndex, opts = {}) {
       <div class="text-dark">${escapeHtmlOffTip(reqText || 'Điều phối yêu cầu bạn đổi ngày OFF hoặc bổ sung thêm thông tin cho đơn này.')}</div>`;
   }
 
-  // Reset & hiện/ẩn khung chọn đổi ngày OFF mới
+  // Reset & hiện/ẩn khung chọn đổi ngày OFF mới (7 ô chạm trực quan tuần sau!)
+  window._riderBoSungPickedTileIso = '';
   const boxDoiNgay = document.getElementById('boxRiderChonDoiNgayBoSung');
   const wrapNutDoiNgay = document.getElementById('wrapNutMoDoiNgayBoSungTuyChon');
   if (document.getElementById('radBoSung1Ngay')) document.getElementById('radBoSung1Ngay').checked = true;
@@ -4209,12 +4349,22 @@ window.moBoSungThongTinDonOff = function(rowIndex, opts = {}) {
     const el = document.getElementById(id);
     if (el) el.value = '';
   });
+  window.toggleChonNgayKhacBoSungRider(false);
   const pvDate = document.getElementById('previewBoSungDoiNgay');
   if (pvDate) { pvDate.classList.add('d-none'); pvDate.innerHTML = ''; }
   window.toggleKieuDoiNgayBoSungRider();
   if (boxDoiNgay) boxDoiNgay.classList.toggle('d-none', !needChangeDateHint);
   if (wrapNutDoiNgay) wrapNutDoiNgay.classList.toggle('d-none', needChangeDateHint);
   window._riderBoSungNeedChangeDate = needChangeDateHint;
+  if (needChangeDateHint) {
+    window.renderLuoi7NgayBoSungRider(true);
+  }
+  const btnSubEl = document.getElementById('btnRiderGuiBoSungOff');
+  if (btnSubEl) {
+    btnSubEl.innerHTML = needChangeDateHint
+      ? '<i class="bi bi-check-circle-fill me-1"></i>Xác nhận đổi ngày OFF'
+      : '<i class="bi bi-send-fill me-1"></i>Gửi bổ sung thông tin';
+  }
 
   const lblAnh = document.getElementById('lblRiderAnhBoSung');
   if (lblAnh) {
@@ -4332,21 +4482,35 @@ function layNgayDoiMoiTuFormBoSungRider() {
 
 window.capNhatPreviewDoiNgayBoSungRider = function() {
   const pv = document.getElementById('previewBoSungDoiNgay');
-  if (!pv) return;
+  const liveLbl = document.getElementById('lblBoSungNewDateLive');
+  const btnSub = document.getElementById('btnRiderGuiBoSungOff');
   const info = layNgayDoiMoiTuFormBoSungRider();
   if (info.error) {
-    pv.classList.remove('d-none');
-    pv.innerHTML = `<span class="text-danger">⚠️ ${escapeHtmlOffTip(info.error)}</span>`;
+    if (liveLbl) { liveLbl.className = 'fw-bold text-danger'; liveLbl.innerText = 'Chưa hợp lệ'; }
+    if (pv) { pv.classList.remove('d-none'); pv.innerHTML = `<span class="text-danger">⚠️ ${escapeHtmlOffTip(info.error)}</span>`; }
     return;
   }
   if (!info.newNgayNghi) {
-    pv.classList.add('d-none');
-    pv.innerHTML = '';
+    if (liveLbl) { liveLbl.className = 'fw-bold text-muted'; liveLbl.innerText = 'Chưa chọn'; }
+    if (btnSub && window._riderBoSungNeedChangeDate) btnSub.innerHTML = '<i class="bi bi-check-circle-fill me-1"></i>Xác nhận đổi ngày OFF';
+    if (pv) { pv.classList.add('d-none'); pv.innerHTML = ''; }
     return;
   }
+  const newDisp = typeof dinhDangChuoiNgayNghiKemThu === 'function'
+    ? dinhDangChuoiNgayNghiKemThu(info.newNgayNghi, '')
+    : info.newNgayNghi;
+  if (liveLbl) {
+    liveLbl.className = 'fw-bold text-success';
+    liveLbl.innerText = `${newDisp} (${info.newTongNgay})`;
+  }
+  if (btnSub) {
+    btnSub.innerHTML = `<i class="bi bi-check-circle-fill me-1"></i>Đổi sang ${escapeHtmlOffTip(info.newNgayNghi)} ngay`;
+  }
   const oldNgay = window._riderSupplementTarget?.ngayNghi || '';
-  pv.classList.remove('d-none');
-  pv.innerHTML = `✅ Sẽ cập nhật ngày xin nghỉ: <span class="text-decoration-line-through text-danger">${escapeHtmlOffTip(oldNgay)}</span> ➔ <span class="badge bg-success">${escapeHtmlOffTip(info.newNgayNghi)} (${escapeHtmlOffTip(info.newTongNgay)})</span>`;
+  if (pv) {
+    pv.classList.remove('d-none');
+    pv.innerHTML = `✅ Sẽ đổi trực tiếp trên đơn này: <span class="text-decoration-line-through text-danger">${escapeHtmlOffTip(oldNgay)}</span> ➔ <span class="badge bg-success">${escapeHtmlOffTip(newDisp)} (${escapeHtmlOffTip(info.newTongNgay)})</span>`;
+  }
 };
 
 window.guiThongTinBoSungRider = async function() {

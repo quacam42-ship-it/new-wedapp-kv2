@@ -1307,7 +1307,17 @@ async function fetchRiderDataCached(force = false) {
 
     const expandDDMMRange = expandDDMMRangeServer;
 
-    // Lập từ điển tra cứu Phân loại & Lí do OFF + Lịch đã duyệt LÀM FULL từ sheet LƯU ĐIỀN OFF
+    // Nhận diện chính xác đơn còn là "Đăng ký làm FULL" hay đã đổi sang ngày OFF cụ thể (VD: Rider ban đầu ĐK FULL nhưng FTE yêu cầu đổi sang 09/01 -> KHÔNG còn là FULL!)
+function laDonDangKyLamFullServer(ngayNghi, lyDo) {
+  const nn = String(ngayNghi || '').trim().toUpperCase();
+  const ld = String(lyDo || '').trim().toUpperCase();
+  if (nn.startsWith('FULL')) return true;
+  if (!ld.includes('[LÀM FULL]')) return false;
+  if (/\[ĐỔI NGÀY OFF:[^\]]*(?:➔|->|→)/i.test(ld) && /\d{1,2}\/\d{1,2}/.test(nn)) return false;
+  return !/\d{1,2}\/\d{1,2}/.test(nn);
+}
+
+// Lập từ điển tra cứu Phân loại & Lí do OFF + Lịch đã duyệt LÀM FULL từ sheet LƯU ĐIỀN OFF
     const offLogMap = {};
     const fullLogMap = {};
     const luuOffFullEntries = [];
@@ -1405,7 +1415,7 @@ async function fetchRiderDataCached(force = false) {
         if (!rId || !st.includes('đã duyệt')) return;
         const nguoiDuyet = chuanHoaChuoiTenFte(xr[11] || '');
         const thoiGian = String(xr[12] || xr[0] || '').trim();
-        const isFullRow = ngayNghi.toUpperCase().startsWith('FULL') || lyDo.toUpperCase().includes('[LÀM FULL]');
+        const isFullRow = laDonDangKyLamFullServer(ngayNghi, lyDo);
         if (isFullRow) {
           const expanded = tachDanhSachNgayFullTuChuoi(ngayNghi);
           if (expanded.length === 0) return;
@@ -8487,7 +8497,7 @@ function tinhThongKeXinOffChoAllRows(rows) {
     const hopLe = String(r[6] || '').trim().toLowerCase();
     const trangThai = String(r[7] || 'Chờ duyệt').trim().toLowerCase();
     const isRejected = trangThai.includes('từ chối');
-    const isFull = ngayNghi.toUpperCase().startsWith('FULL') || lyDo.toUpperCase().includes('[LÀM FULL]');
+    const isFull = laDonDangKyLamFullServer(ngayNghi, lyDo);
 
     const refDt = parseRefDateFromTimestampVN(ts);
 
@@ -8698,7 +8708,7 @@ app.get('/api/xin-off/full-log', requireStaff, async (req, res) => {
       const statusRaw = String(r[7] || 'Chờ duyệt').trim();
       const stL = statusRaw.toLowerCase();
       if (!rId || stL.includes('từ chối')) return;
-      const isFullRow = ngayNghi.toUpperCase().startsWith('FULL') || lyDo.toUpperCase().includes('[LÀM FULL]');
+      const isFullRow = laDonDangKyLamFullServer(ngayNghi, lyDo);
       if (!isFullRow) return;
       const weekDays = tachDanhSachNgayFullTuChuoi(ngayNghi);
       if (weekDays.length === 0) return;
@@ -8745,7 +8755,7 @@ app.get('/api/xin-off/full-log', requireStaff, async (req, res) => {
         const lyDo = String(dr.lyDo || '').trim();
         const stL = String(dr.trangThai || '').toLowerCase();
         if (stL.includes('từ chối')) return;
-        const isFullRow = ngayNghi.toUpperCase().startsWith('FULL') || lyDo.toUpperCase().includes('[LÀM FULL]');
+        const isFullRow = laDonDangKyLamFullServer(ngayNghi, lyDo);
         if (!isFullRow) return;
         const weekDays = tachDanhSachNgayFullTuChuoi(ngayNghi);
         if (weekDays.length === 0) return;
@@ -8984,7 +8994,7 @@ app.get('/api/xin-off/group-next-week', requireAuth, async (req, res) => {
       const stLower = trangThai.toLowerCase();
       if (!rId || stLower.includes('từ chối')) return;
 
-      const isFullReq = ngayNghi.toUpperCase().startsWith('FULL') || lyDoRaw.toUpperCase().includes('[LÀM FULL]');
+      const isFullReq = laDonDangKyLamFullServer(ngayNghi, lyDoRaw);
       const matchLoai = lyDoRaw.match(/^\[(.*?)\]/);
       const loaiTag = isFullReq ? 'LÀM FULL' : (matchLoai ? matchLoai[1].trim() : 'OFF');
 
@@ -10048,13 +10058,17 @@ function tachChuoiNgayNghi(ngayNghiStr) {
 // Tách đúng loại OFF thực sự ([OFF], [OFF DELI], [OFF PICK], [OFF PHÉP]) ngay cả khi hệ thống đã gắn tag cảnh báo [TRÙNG SLOT: ...] / [VƯỢT 1 NGÀY/TUẦN: ...] phía trước
 function tachLoaiOffVaLyDoSach(lyDoGoc) {
   const raw = String(lyDoGoc || '').trim();
+  const hasChangedFromFull = /\[ĐỔI NGÀY OFF:[^\]]*FULL[^\]]*(?:➔|->|→)/i.test(raw);
   let loaiOff = 'OFF';
   let foundType = false;
   const tagMatches = [...raw.matchAll(/\[([^\]]+)\]/g)];
   for (const m of tagMatches) {
     const tag = String(m[1] || '').trim();
     const up = tag.toUpperCase();
-    if (up.includes('TRÙNG SLOT') || up.includes('VƯỢT 1 NGÀY') || up.includes('ĐÃ TÁCH ĐƠN') || up.startsWith('XIN NGHỈ')) {
+    if (up.includes('TRÙNG SLOT') || up.includes('VƯỢT 1 NGÀY') || up.includes('ĐÃ TÁCH ĐƠN') || up.startsWith('XIN NGHỈ') || up.startsWith('ĐỔI NGÀY OFF') || up.startsWith('BỔ SUNG')) {
+      continue;
+    }
+    if (up.includes('FULL') && hasChangedFromFull) {
       continue;
     }
     if (up === 'OFF' || up.startsWith('OFF ') || up.startsWith('OFF_') || up.includes('PHÉP') || up.includes('PHEP') || up.includes('DELI') || up.includes('PICK') || up.includes('FULL')) {
@@ -10128,8 +10142,15 @@ app.post('/api/xin-off/supplement', requireAuth, async (req, res) => {
         }
         let dateChangeTag = '';
         if (cleanNewNgay && cleanNewNgay !== oldDemoNgay) {
+          const wasFullDemo = laDonDangKyLamFullServer(oldDemoNgay, targetDemo.lyDo);
           targetDemo.ngayNghi = cleanNewNgay;
           if (cleanNewTong) targetDemo.tongNgay = cleanNewTong;
+          if (wasFullDemo) {
+            targetDemo.lyDo = String(targetDemo.lyDo || '').replace(/\[LÀM FULL\]/gi, '[OFF]').trim();
+            targetDemo.hopLe = 'Đã đổi sang ngày OFF';
+          } else {
+            targetDemo.hopLe = 'Hợp lệ (Đã đổi ngày)';
+          }
           dateChangeTag = `[Đổi ngày OFF: ${oldDemoNgay} ➔ ${cleanNewNgay}]`;
           targetDemo.lyDo = `${targetDemo.lyDo || ''} | ${dateChangeTag}`.trim();
         }
@@ -10204,17 +10225,38 @@ app.post('/api/xin-off/supplement', requireAuth, async (req, res) => {
       }
 
       const isDateChanged = Boolean(!isSkipMeetFte && cleanNewNgay && cleanNewNgay !== ngayNghiStr);
+      const wasFullOrig = laDonDangKyLamFullServer(ngayNghiStr, oldLyDo);
+      const oldHopLe = String(existingRow[6] || '').trim();
       const finalNgayNghi = isDateChanged ? cleanNewNgay : ngayNghiStr;
       const finalTongNgay = isDateChanged
         ? (cleanNewTong || `${Math.max(1, tachChuoiNgayNghi(cleanNewNgay).length)} ngày`)
         : String(existingRow[4] || '').trim();
       const dateChangeNote = isDateChanged ? `[Đổi ngày OFF: ${ngayNghiStr} ➔ ${cleanNewNgay}]` : '';
 
+      // Khi Rider đã đổi từ FULL sang ngày OFF cụ thể (hoặc đổi ngày mới): dọn tag [LÀM FULL] & tag trùng slot cũ + cập nhật cột G (Check Báo Trước)!
       let updatedLyDo = oldLyDo;
+      let updatedHopLe = oldHopLe;
       if (isSkipMeetFte) {
         const skipTag = `[Rider chọn vô bàn gặp FTE${noiDungClean ? ': ' + noiDungClean : ''}]`;
         updatedLyDo = updatedLyDo ? `${updatedLyDo} | ${skipTag}` : skipTag;
       } else {
+        if (isDateChanged) {
+          if (wasFullOrig) {
+            updatedLyDo = updatedLyDo.replace(/\[LÀM FULL\]/gi, '[OFF]').replace(/\s+/g, ' ').trim();
+            updatedHopLe = 'Đã đổi sang ngày OFF';
+          } else if (oldHopLe.toLowerCase().includes('full')) {
+            updatedHopLe = 'Đã đổi sang ngày OFF';
+          } else if (!oldHopLe.toLowerCase().includes('đột xuất')) {
+            updatedHopLe = 'Hợp lệ (Đã đổi ngày)';
+          }
+          // Bỏ tag cảnh báo trùng slot / vượt ngày của ngày cũ để không báo đỏ oan trên ngày mới
+          updatedLyDo = updatedLyDo
+            .replace(/\s*\[TRÙNG SLOT[^\]]*\]/gi, '')
+            .replace(/\s*\[Đổi ngày OFF:[^\]]*\]/gi, '')
+            .replace(/\|\s*\|/g, '|')
+            .replace(/^\s*\|\s*|\s*\|\s*$/g, '')
+            .trim();
+        }
         if (dateChangeNote) {
           updatedLyDo = updatedLyDo ? `${updatedLyDo} | ${dateChangeNote}` : dateChangeNote;
         }
@@ -10242,7 +10284,8 @@ app.post('/api/xin-off/supplement', requireAuth, async (req, res) => {
       if (isDateChanged) {
         batchUpdates.unshift(
           { range: `'Sheet1'!D${parsedRowIdx}`, values: [[finalNgayNghi]] },
-          { range: `'Sheet1'!E${parsedRowIdx}`, values: [[finalTongNgay]] }
+          { range: `'Sheet1'!E${parsedRowIdx}`, values: [[finalTongNgay]] },
+          { range: `'Sheet1'!G${parsedRowIdx}`, values: [[updatedHopLe || 'Hợp lệ (Đã đổi ngày)']] }
         );
       }
 
@@ -10481,7 +10524,7 @@ app.post('/api/xin-off/update-status', requireMenuEdit('lichOff'), async (req, r
     xoaCacheXinOff();
 
     const { loaiOffTuyChon, lyDoThucSu: lyDoLogClean } = tachLoaiOffVaLyDoSach(lyDoGoc);
-    const isFullReqLog = ngayNghiStr.toUpperCase().startsWith('FULL') || lyDoGoc.toUpperCase().includes('[LÀM FULL]');
+    const isFullReqLog = laDonDangKyLamFullServer(ngayNghiStr, lyDoGoc);
     const loaiDonAudit = isFullReqLog ? 'LÀM FULL' : (loaiOffTuyChon || 'OFF');
     const auditNote = newStatus === 'Từ chối'
       ? (lyDoTuChoiClean || '—')
@@ -10753,7 +10796,7 @@ app.post('/api/xin-off/approve-batch', requireMenuEdit('lichOff'), async (req, r
       pushTargets.push({ riderId, ngayNghiStr });
 
       const { loaiOffTuyChon: batchLoaiOff, lyDoThucSu: batchLyDoClean } = tachLoaiOffVaLyDoSach(lyDoGoc);
-      const isFullBatch = ngayNghiStr.toUpperCase().startsWith('FULL') || lyDoGoc.toUpperCase().includes('[LÀM FULL]');
+      const isFullBatch = laDonDangKyLamFullServer(ngayNghiStr, lyDoGoc);
       auditLogRows.push([
         timestamp,
         reqIdRow,
