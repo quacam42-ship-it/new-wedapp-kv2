@@ -11226,14 +11226,24 @@ async function computeOpsAnomaliesData(force = false, rawTargetDate = '') {
     });
   };
 
-  // 3. Đối soát 1: Rider đang có lịch OFF ngày targetDDMM trên TỔNG QUAN RD nhưng VẪN PHÁT SINH QUÉT HÀNG ĐÚNG NGÀY targetDDMM!
+  // Helper kiểm tra lịch OFF có cấm quét đơn Deli hay không:
+  // - OFF PICK: chỉ nghỉ đi lấy hàng (vẫn đi giao hàng / quét đơn Deli bình thường) -> KHÔNG tính OFF sai lịch!
+  // - OFF DELI / OFF / OFF PHÉP / OFF TUẦN / OFF PICK & DELI -> CÓ tính OFF sai lịch nếu phát sinh quét đơn!
+  function laLichOffCamQuetDonDeli(schedStr) {
+    const s = String(schedStr || '').trim().toLowerCase();
+    if (!s.includes('off')) return false;
+    if (/\bpick\b/i.test(s) && !/\bdeli\b/i.test(s)) return false;
+    return true;
+  }
+
+  // 3. Đối soát 1: Rider đang có lịch OFF (cả ngày / OFF DELI / OFF PHÉP — KHÔNG tính OFF PICK) ngày targetDDMM trên TỔNG QUAN RD nhưng VẪN PHÁT SINH QUÉT HÀNG ĐÚNG NGÀY targetDDMM!
   const offButScanned = [];
   if (!isPerfDateMismatch) {
     allRiders.forEach(rd => {
       const rId = String(rd.id || '').trim();
       if (!rId || isDemoRiderId(rId)) return;
       const schedTarget = String((rd.dailySchedule && (rd.dailySchedule[targetKey] || rd.dailySchedule[targetDDMM])) || '').trim();
-      if (!schedTarget.toLowerCase().includes('off')) return;
+      if (!laLichOffCamQuetDonDeli(schedTarget)) return;
 
       const datedOrders = layDonQuetDungNgay(rId);
       const pInfo = perfRiderMap[rId];
@@ -11652,6 +11662,9 @@ app.get('/api/kpi-monthly-summary', requireMenuView('performance'), async (req, 
       if (!mD) return;
       if (parseInt(mD[2], 10) !== mTargetInt || parseInt(mD[3], 10) !== yTargetInt) return;
       if (loai.includes('off sai lịch') || loai.includes('off vẫn quét')) {
+        // Loại bỏ các dòng cũ ghi nhầm lịch OFF PICK (chỉ nghỉ lấy hàng, không liên quan quét đơn Deli)
+        const detailLow = String(row[9] || '').toLowerCase();
+        if (/\boff\s*pick\b/i.test(detailLow) && !/\boff\s*deli\b/i.test(detailLow)) return;
         if (!offSaiLichDatesByRider[rId]) offSaiLichDatesByRider[rId] = new Set();
         offSaiLichDatesByRider[rId].add(ngayStr);
       } else if (loai.includes('ngoài kho')) {
@@ -19478,7 +19491,15 @@ function parseIssueRiderRow(r, rowNum) {
   };
 }
 
-// Gom/khử trùng các dòng Issue bị trùng mã vận đơn (hoặc trùng DedupKey cùng ngày/Rider/Loại) để FTE không bao giờ phải xử lý 2 lần!
+// Gom/khử trùng các dòng Issue bị trùng mã vận đơn (hoặc trùng DedupKey cùng ngày/Rider/Loại) + lọc bỏ dòng cũ ghi nhầm OFF PICK là OFF sai lịch!
+function laIssueOffPickSaiLichAo(it) {
+  if (!it) return false;
+  const loaiLow = String(it.loaiIssue || '').trim().toLowerCase();
+  if (!loaiLow.includes('off sai lịch') && !loaiLow.includes('off vẫn quét')) return false;
+  const ctLow = String(it.chiTiet || '').trim().toLowerCase();
+  return /\boff\s*pick\b/i.test(ctLow) && !/\boff\s*deli\b/i.test(ctLow);
+}
+
 function khuTrungDanhSachIssueRider(rawItems) {
   const rankItem = (it) => {
     const isClosed = it.status === 'Đã xử lý xong' || it.status === 'Bỏ qua / Hợp lệ';
@@ -19489,8 +19510,13 @@ function khuTrungDanhSachIssueRider(rawItems) {
       + (it.maDonList.length || 0);
   };
 
+  const invalidOffPickRowNums = [];
   const clusters = [];
   for (const it of (rawItems || [])) {
+    if (laIssueOffPickSaiLichAo(it)) {
+      invalidOffPickRowNums.push(it.rowNum);
+      continue;
+    }
     const ridKey = String(it.riderId || it.riderName || '').trim().toLowerCase();
     const loaiKey = String(it.loaiIssue || '').trim().toLowerCase();
     const dkKey = String(it.dedupKey || '').trim().toLowerCase();
@@ -19553,7 +19579,7 @@ function khuTrungDanhSachIssueRider(rawItems) {
   });
 
   deduped.sort((a, b) => (b.iso || '').localeCompare(a.iso || '') || (b.gioTao || '').localeCompare(a.gioTao || '') || (b.rowNum - a.rowNum));
-  return { items: deduped, duplicateRowsCount };
+  return { items: deduped, duplicateRowsCount: duplicateRowsCount + invalidOffPickRowNums.length, invalidOffPickRowNums };
 }
 
 async function docDanhSachIssueRider(force = false) {
@@ -20181,12 +20207,12 @@ app.post('/api/rider-issues/dedup', requireStaff, async (req, res) => {
         const it = parseIssueRiderRow(r, idx + 2);
         if (it) rawItems.push(it);
       });
-      const { items, duplicateRowsCount } = khuTrungDanhSachIssueRider(rawItems);
+      const { items, duplicateRowsCount, invalidOffPickRowNums } = khuTrungDanhSachIssueRider(rawItems);
       if (duplicateRowsCount === 0) return { removed: 0, merged: 0 };
 
       // 1. Cập nhật các dòng chính đã gộp đủ mã đơn / ack / note
       const mergeUpdates = [];
-      const rowsToDelete = [];
+      const rowsToDelete = [...(invalidOffPickRowNums || [])];
       items.forEach(it => {
         if (!it.duplicateRowNums || it.duplicateRowNums.length === 0) return;
         rowsToDelete.push(...it.duplicateRowNums);
