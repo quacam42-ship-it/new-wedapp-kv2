@@ -1,6 +1,94 @@
 // ================= MODULE XẾP BACKUP DELI / PICK (STAFF LAZY-LOAD) =================
 window._kv2ActiveBkDate = window._kv2ActiveBkDate || '';
 
+function chuanHoaCaBkCode(caStr) {
+  const s = String(caStr || '').toUpperCase();
+  if (s.includes('2')) return 'COT2';
+  if (s.includes('1')) return 'COT1';
+  return '';
+}
+
+function tenHienThiCaBk(caCode) {
+  return caCode === 'COT2' ? 'COT 2' : (caCode === 'COT1' ? 'COT 1' : '');
+}
+
+function phanTichMuonKhacCotTuNguoiGan(nguoiGanStr) {
+  const m = String(nguoiGanStr || '').match(/\[Mượn\s+COT\s*([12])\s*(?:→|->|➔)\s*COT\s*([12])\]/i);
+  if (!m) return null;
+  return {
+    fromCa: `COT${m[1]}`,
+    toCa: `COT${m[2]}`,
+    fromLabel: `COT ${m[1]}`,
+    toLabel: `COT ${m[2]}`,
+    label: `Mượn COT ${m[1]} → COT ${m[2]}`
+  };
+}
+
+function xacDinhCaMucTieuCuaTuyen(idGoc, bkId, nguoiGan, routeCaHint, rdMap) {
+  if (routeCaHint === 'COT1' || routeCaHint === 'COT2') return routeCaHint;
+  const tag = phanTichMuonKhacCotTuNguoiGan(nguoiGan);
+  if (tag && tag.toCa) return tag.toCa;
+  const findRd = (rid) => {
+    if (!rid) return null;
+    if (rdMap && typeof rdMap.get === 'function') return rdMap.get(String(rid));
+    const list = (typeof ridersData !== 'undefined' && Array.isArray(ridersData)) ? ridersData : (window.ridersData || []);
+    return list.find(r => String(r.id) === String(rid)) || null;
+  };
+  if (idGoc && idGoc !== 'TUYẾN TỔNG') {
+    const origRd = findRd(idGoc);
+    const origCa = chuanHoaCaBkCode(origRd?.ca);
+    if (origCa) return origCa;
+  }
+  const bRd = findRd(bkId);
+  return chuanHoaCaBkCode(bRd?.ca);
+}
+
+function ganTagMuonKhacCotVaoNguoiGan(nguoiGanBase, bkId, routeCaHint, idGoc) {
+  const cleanBase = String(nguoiGanBase || 'FTE / Admin')
+    .replace(/\s*\[Mượn\s+COT\s*[12]\s*(?:→|->|➔)\s*COT\s*[12]\]/gi, '')
+    .trim();
+  const list = (typeof ridersData !== 'undefined' && Array.isArray(ridersData)) ? ridersData : (window.ridersData || []);
+  const bRd = list.find(r => String(r.id) === String(bkId));
+  const bkCa = chuanHoaCaBkCode(bRd?.ca);
+  const targetCa = xacDinhCaMucTieuCuaTuyen(idGoc, bkId, '', routeCaHint);
+  if (bkCa && targetCa && bkCa !== targetCa) {
+    return `${cleanBase} [Mượn ${tenHienThiCaBk(bkCa)}→${tenHienThiCaBk(targetCa)}]`;
+  }
+  return cleanBase;
+}
+
+function layInfoMuonKhacCotCuaLuot(idGoc, bkId, nguoiGan, routeCaHint, rdMap) {
+  const findRd = (rid) => {
+    if (!rid) return null;
+    if (rdMap && typeof rdMap.get === 'function') return rdMap.get(String(rid));
+    const list = (typeof ridersData !== 'undefined' && Array.isArray(ridersData)) ? ridersData : (window.ridersData || []);
+    return list.find(r => String(r.id) === String(rid)) || null;
+  };
+  const bRd = findRd(bkId);
+  const bkCa = chuanHoaCaBkCode(bRd?.ca);
+  const targetCa = xacDinhCaMucTieuCuaTuyen(idGoc, bkId, nguoiGan, routeCaHint, rdMap);
+  const parsedTag = phanTichMuonKhacCotTuNguoiGan(nguoiGan);
+  const fromCa = bkCa || parsedTag?.fromCa || '';
+  const toCa = targetCa || parsedTag?.toCa || fromCa;
+  const isCrossCot = Boolean(fromCa && toCa && fromCa !== toCa);
+  return {
+    isCrossCot,
+    fromCa,
+    toCa,
+    fromLabel: tenHienThiCaBk(fromCa),
+    toLabel: tenHienThiCaBk(toCa),
+    shortBadge: isCrossCot ? `🔄 Mượn ${tenHienThiCaBk(fromCa)}` : '',
+    fullBadge: isCrossCot ? `🔄 Mượn ${tenHienThiCaBk(fromCa)} → ${tenHienThiCaBk(toCa)}` : ''
+  };
+}
+
+function layBkIdTuRow(tr) {
+  if (!tr) return '';
+  const attr = tr.getAttribute('data-bk-id');
+  if (attr) return attr;
+  return String(tr.id || '').replace(/^tr_bk_(?:COT[12]_)?/, '');
+}
+
 function chuanHoaDdmmTuChuoiNgayBk(rawVal) {
   const s = String(rawVal || '').trim();
   if (!s) return '';
@@ -706,25 +794,21 @@ function renderNoiDungCaAccordion(containerId, listOff, loaiBackup, caFilter) {
       return false;
     };
 
-    // Chuẩn hóa kiểm tra Ca của 1 lượt gán BK (khớp 100% giữa chip xanh trên dòng & badge đếm chung phường):
-    // - Nếu BK thế tuyến đích danh 1 Rider (idGoc != 'TUYẾN TỔNG'): theo Ca của Rider gốc!
-    // - Nếu BK hỗ trợ TUYẾN TỔNG (phường): theo Ca của chính Backup đó!
-    const isAssignmentBelongsToCa = (idGoc, bkId) => {
-      const targetDigit = caFilter === 'COT1' ? '1' : '2';
-      if (idGoc && idGoc !== 'TUYẾN TỔNG') {
-        const origRd = _riderByIdLocal.get(String(idGoc));
-        if (origRd && origRd.ca) return String(origRd.ca).includes(targetDigit);
-      }
-      const bRd = _riderByIdLocal.get(String(bkId));
-      if (!bRd || !bRd.ca) return true;
-      return String(bRd.ca).includes(targetDigit);
+    // Chuẩn hóa kiểm tra Ca của 1 lượt gán BK (hỗ trợ chuẩn cả Mượn BK khác COT!):
+    // - Ưu tiên Ca mục tiêu của tuyến (routeCa / tag [Mượn COT X→COT Y] / Ca của Rider gốc)
+    // - Chỉ dùng Ca của BK khi là TUYẾN TỔNG không gắn tag mượn khác COT
+    const isAssignmentBelongsToCa = (idGoc, bkId, nguoiGan = '', routeCaHint = '') => {
+      const targetCa = xacDinhCaMucTieuCuaTuyen(idGoc, bkId, nguoiGan, routeCaHint, _riderByIdLocal);
+      return !targetCa || targetCa === caFilter;
     };
 
     (window.lichSuGanGlobal || []).forEach(ls => {
       (ls.items || []).forEach(it => {
-        if (!isAssignmentBelongsToCa(it.idGoc, ls.idBk)) return;
+        const ng = it.nguoiGan || ls.nguoiGan || '';
+        if (!isAssignmentBelongsToCa(it.idGoc, ls.idBk, ng, '')) return;
         if (checkRouteMatchesWard(it.idGoc, it.tuyenGan, it.tenGoc)) {
           if (!bkAssignedMap.has(String(ls.idBk))) {
+            const crossInfo = layInfoMuonKhacCotCuaLuot(it.idGoc, ls.idBk, ng, '', _riderByIdLocal);
             bkAssignedMap.set(String(ls.idBk), {
               id: ls.idBk,
               name: ls.tenBk || ls.idBk,
@@ -734,7 +818,7 @@ function renderNoiDungCaAccordion(containerId, listOff, loaiBackup, caFilter) {
               tonHv: 0,
               isBk: true,
               bkSource: 'SAVED',
-              bkTargetLabel: it.idGoc === 'TUYẾN TỔNG' ? `BK hỗ trợ ${it.tuyenGan}` : `BK thế tuyến ${it.tenGoc || it.idGoc}`
+              bkTargetLabel: `${crossInfo.isCrossCot ? `[${crossInfo.shortBadge}] ` : ''}${it.idGoc === 'TUYẾN TỔNG' ? `BK hỗ trợ ${it.tuyenGan}` : `BK thế tuyến ${it.tenGoc || it.idGoc}`}`
             });
           }
         }
@@ -745,8 +829,9 @@ function renderNoiDungCaAccordion(containerId, listOff, loaiBackup, caFilter) {
       if (!cart) return;
       (cart.routes || []).forEach(rt => {
         const refId = rt.type === 'WARD' ? 'TUYẾN TỔNG' : rt.id;
-        if (!isAssignmentBelongsToCa(refId, cart.bkId)) return;
+        if (!isAssignmentBelongsToCa(refId, cart.bkId, '', rt.caFilter || '')) return;
         if (checkRouteMatchesWard(refId, rt.route, rt.name)) {
+          const crossInfo = layInfoMuonKhacCotCuaLuot(refId, cart.bkId, '', rt.caFilter || '', _riderByIdLocal);
           bkAssignedMap.set(String(cart.bkId), {
             id: cart.bkId,
             name: cart.bkName || cart.bkId,
@@ -756,7 +841,7 @@ function renderNoiDungCaAccordion(containerId, listOff, loaiBackup, caFilter) {
             tonHv: 0,
             isBk: true,
             bkSource: 'CART',
-            bkTargetLabel: rt.type === 'WARD' ? `BK đang xếp vào ${rt.route}` : `BK đang xếp thế ${rt.name}`
+            bkTargetLabel: `${crossInfo.isCrossCot ? `[${crossInfo.shortBadge}] ` : ''}${rt.type === 'WARD' ? `BK đang xếp vào ${rt.route}` : `BK đang xếp thế ${rt.name}`}`
           });
         }
       });
@@ -905,6 +990,10 @@ function renderNoiDungCaAccordion(containerId, listOff, loaiBackup, caFilter) {
     </div>`;
   };
 
+  const otherCaFilter = caFilter === 'COT1' ? 'COT2' : 'COT1';
+  const otherCaLabel = otherCaFilter === 'COT1' ? 'COT 1' : 'COT 2';
+  const curCaLabel = caFilter === 'COT1' ? 'COT 1' : 'COT 2';
+
   const listBkDiLam = ridersData.filter(rd => {
     const isBK = laRiderBackupBatKy(rd);
 
@@ -913,6 +1002,15 @@ function renderNoiDungCaAccordion(containerId, listOff, loaiBackup, caFilter) {
     if (!isCa || sched.includes('off')) return false;
     if (loaiBackup === 'DELI' && !isBK) return false; 
     return true; 
+  });
+
+  const listBkKhacCot = ridersData.filter(rd => {
+    const isBK = laRiderBackupBatKy(rd);
+    const isOtherCa = rd.ca.includes(otherCaFilter === 'COT1' ? '1' : '2');
+    const sched = layLichRiderTheoNgayBk(rd, ngayXem);
+    if (!isOtherCa || sched.includes('off')) return false;
+    if (loaiBackup === 'DELI' && !isBK) return false;
+    return true;
   });
 
     const curLeftQuan = window.activeLeftQuanFilter?.[caFilter] || 'ALL';
@@ -1081,10 +1179,28 @@ function renderNoiDungCaAccordion(containerId, listOff, loaiBackup, caFilter) {
     return a.label.localeCompare(b.label, 'vi');
   });
 
+  const crossBkGroupsMap = {};
+  listBkKhacCot.forEach(rd => {
+    const g = layNhomBackupRider(rd);
+    if (!crossBkGroupsMap[g.key]) crossBkGroupsMap[g.key] = { ...g, count: 0 };
+    crossBkGroupsMap[g.key].count++;
+  });
+  const crossBkGroupsList = Object.values(crossBkGroupsMap).sort((a, b) => {
+    if (a.isQuanBK !== b.isQuanBK) return a.isQuanBK ? -1 : 1;
+    return a.label.localeCompare(b.label, 'vi');
+  });
+
+  window.activeBkGroupFilter = window.activeBkGroupFilter || { COT1: 'ALL', COT2: 'ALL' };
+  window.activeCrossCotSubFilter = window.activeCrossCotSubFilter || { COT1: 'ALL', COT2: 'ALL' };
   let curBkGroup = window.activeBkGroupFilter?.[caFilter] || 'ALL';
-  if (curBkGroup !== 'ALL' && !bkGroupsMap[curBkGroup]) {
+  if (curBkGroup !== 'ALL' && curBkGroup !== 'CROSS_COT' && !bkGroupsMap[curBkGroup]) {
     curBkGroup = 'ALL';
     window.activeBkGroupFilter[caFilter] = 'ALL';
+  }
+  let curCrossSub = window.activeCrossCotSubFilter?.[caFilter] || 'ALL';
+  if (curCrossSub !== 'ALL' && !crossBkGroupsMap[curCrossSub]) {
+    curCrossSub = 'ALL';
+    window.activeCrossCotSubFilter[caFilter] = 'ALL';
   }
 
   const bkFilterBtnsHtml = bkGroupsList.map((g, gIdx) => {
@@ -1095,8 +1211,57 @@ function renderNoiDungCaAccordion(containerId, listOff, loaiBackup, caFilter) {
       <label class="btn ${outlineCls} py-0 px-2 fw-bold" for="btnBkGrp_${gIdx}_${caFilter}" style="font-size:11px;">${escapeHtmlOffTip(g.label)} (${g.count})</label>`;
   }).join('');
 
+  const crossSubChipsHtml = loaiBackup === 'DELI' && crossBkGroupsList.length > 0
+    ? `<div class="d-flex flex-wrap gap-1 mt-1" id="wrapCrossCotSub_${caFilter}">
+        <button type="button" class="btn btn-xs py-0 px-2 fw-bold btn-cross-sub-${caFilter} ${curCrossSub === 'ALL' ? 'kv2-cross-cot-sub-active' : 'kv2-cross-cot-sub-idle'}" data-sub-key="ALL" style="font-size:10.5px;" onclick="window.chonSubLocMuonKhacCot('ALL', '${caFilter}')">Tất cả ${otherCaLabel} (${listBkKhacCot.length})</button>
+        ${crossBkGroupsList.map(g => {
+          const safeKey = g.key.replace(/'/g, "\\'");
+          return `<button type="button" class="btn btn-xs py-0 px-2 fw-bold btn-cross-sub-${caFilter} ${curCrossSub === g.key ? 'kv2-cross-cot-sub-active' : 'kv2-cross-cot-sub-idle'}" data-sub-key="${escapeHtmlOffTip(g.key)}" style="font-size:10.5px;" onclick="window.chonSubLocMuonKhacCot('${safeKey}', '${caFilter}')">${escapeHtmlOffTip(g.label)} (${g.count})</button>`;
+        }).join('')}
+      </div>`
+    : '';
+
   window._kv2BkListByCa = window._kv2BkListByCa || {};
   window._kv2BkListByCa[caFilter] = listBkDiLam;
+  window._kv2CrossCotBkListByCa = window._kv2CrossCotBkListByCa || {};
+  window._kv2CrossCotBkListByCa[caFilter] = listBkKhacCot;
+
+  const isCrossActiveNow = curBkGroup === 'CROSS_COT';
+
+  const buildBkRowHtml = (rd, isCrossCot) => {
+    const safeName = (rd.name || '').replace(/'/g, "\\'");
+    const bkGrp = layNhomBackupRider(rd);
+    const bkGroupKey = bkGrp.key;
+    const bkCaCode = chuanHoaCaBkCode(rd.ca) || (isCrossCot ? otherCaFilter : caFilter);
+    const roleBadge = bkGrp.isQuanBK
+      ? `<span class="badge bg-success ms-1">${escapeHtmlOffTip(bkGrp.shortBadge)}</span>`
+      : `<span class="badge bg-warning text-dark border border-warning-subtle ms-1">${escapeHtmlOffTip(bkGrp.shortBadge)}</span>`;
+    const crossCotBadge = isCrossCot
+      ? `<span class="badge kv2-cross-cot-badge ms-1" style="font-size:10px;">🔄 Mượn từ ${otherCaLabel}</span>`
+      : '';
+    const noteExtraBadge = (!bkGrp.isQuanBK && bkGrp.note)
+      ? `<span class="badge bg-secondary-subtle text-dark border ms-1" style="font-size:10px;">${escapeHtmlOffTip(bkGrp.note)}</span>`
+      : '';
+    const tuyenHienTai = loaiBackup === 'DELI'
+      ? (bkGrp.isQuanBK ? `BK${bkGrp.note ? ' - ' + bkGrp.note : ''}` : `${rd.quanDeli} (${rd.phuongDeli || 'BACKUP OFF'})`)
+      : `${rd.quanPick || ''} ${rd.tuyenPick ? '(' + rd.tuyenPick + ')' : ''}`;
+    const searchTxt = `${rd.name} ${rd.id} ${tuyenHienTai} ${bkGrp.label} ${bkGrp.note} ${isCrossCot ? otherCaLabel + ' muon khac cot' : curCaLabel}`.toLowerCase();
+
+    return `
+      <tr id="tr_bk_${caFilter}_${rd.id}" class="tr-bk-item ${isCrossCot ? 'kv2-cross-cot-row d-none' : ''}" data-bk-id="${escapeHtmlOffTip(rd.id)}" data-bk-cot="${bkCaCode}" data-cross-cot="${isCrossCot ? '1' : '0'}" data-bk-group="${escapeHtmlOffTip(isCrossCot ? 'CROSS_COT' : bkGroupKey)}" data-bk-subgrp="${escapeHtmlOffTip(bkGroupKey)}" data-search="${escapeHtmlOffTip(searchTxt)}" style="cursor:pointer;" onclick="chonRiderGhep('${rd.id}', '${safeName}', '', 'BK', '${caFilter}', ${isCrossCot ? 'true' : 'false'})">
+        <td class="px-2 py-2 border-bottom">
+          <div class="d-flex justify-content-between align-items-center">
+            <div>
+              <div class="fw-bold ${bkGrp.isQuanBK ? 'text-success' : 'text-danger'}">${rd.name} ${crossCotBadge}${roleBadge}${noteExtraBadge} <span class="bk-route-count-badge"></span></div>
+              <div class="small text-muted font-monospace">${rd.id} - <span class="text-dark fw-semibold">${escapeHtmlOffTip(tuyenHienTai || '')}</span></div>
+              <div class="bk-smart-score-tags mt-1"></div>
+              <div class="bk-assigned-routes-detail small mt-1"></div>
+            </div>
+            <i class="bi bi-circle text-muted fs-5 check-icon-bk"></i>
+          </div>
+        </td>
+      </tr>`;
+  };
 
   let htmlBk = `
       <div class="col-12 col-lg-5 kv2-bk-right-col">
@@ -1104,6 +1269,7 @@ function renderNoiDungCaAccordion(containerId, listOff, loaiBackup, caFilter) {
           <div class="card-header bg-success-subtle text-success py-2 fw-bold d-flex flex-wrap align-items-center gap-2 flex-shrink-0" style="font-size:12px; min-height: 54px; position:sticky; top:0; z-index:15;">
             <span class="text-nowrap">🟢 ${loaiBackup === 'DELI' ? 'BACKUP SẴN SÀNG' : 'TẤT CẢ RIDER (ĐỂ GÁNH PICK)'}</span>
             ${loaiBackup === 'DELI' ? `<button type="button" class="btn btn-xs btn-primary fw-bold py-0 px-2 shadow-sm" style="font-size:11px;" onclick="window.tuDongGoiYBackupThongMinh('${caFilter}')" title="Tự động ghép gợi ý Backup quen tuyến 14 ngày / cùng Quận / đang rảnh vào giỏ để duyệt">✨ Tự gợi ý BK</button>` : ''}
+            <button type="button" id="btnToggleCrossCot_${caFilter}" class="btn btn-xs fw-bold py-0 px-2 shadow-sm kv2-cross-cot-btn ${isCrossActiveNow ? 'is-active' : ''}" style="font-size:11px;" onclick="window.toggleMuonBkKhacCot('${caFilter}')" title="Mượn nhân sự Backup từ ${otherCaLabel} sang hỗ trợ cho ${curCaLabel}">🔄 Mượn BK ${otherCaLabel} (${listBkKhacCot.length})</button>
             <span class="badge bg-success ms-auto" id="countBkReady_${caFilter}">Khả dụng: ${listBkDiLam.length}</span>
             <div id="vungExitIsolation_${caFilter}"></div>
             ${loaiBackup === 'DELI' ? `
@@ -1112,50 +1278,35 @@ function renderNoiDungCaAccordion(containerId, listOff, loaiBackup, caFilter) {
                   <input type="radio" class="btn-check" name="bkGrp_${caFilter}" id="btnBkAll_${caFilter}" ${curBkGroup === 'ALL' ? 'checked' : ''} onchange="window.toggleRightBkGroup('ALL', '${caFilter}')">
                   <label class="btn btn-outline-success py-0 px-2 fw-bold" for="btnBkAll_${caFilter}" style="font-size:11px;">Tất cả (${listBkDiLam.length})</label>
                   ${bkFilterBtnsHtml}
+                  <input type="radio" class="btn-check" name="bkGrp_${caFilter}" id="btnBkCrossCot_${caFilter}" ${curBkGroup === 'CROSS_COT' ? 'checked' : ''} onchange="window.toggleRightBkGroup('CROSS_COT', '${caFilter}')">
+                  <label class="btn kv2-cross-cot-radio-lbl py-0 px-2 fw-bold" for="btnBkCrossCot_${caFilter}" style="font-size:11px;">🔄 Mượn ${otherCaLabel} (${listBkKhacCot.length})</label>
                 </div>
               </div>` : ''}
             <div class="w-100 mt-1">
                <input type="text" id="searchRight_${caFilter}" class="form-control form-control-sm border-success shadow-sm" placeholder="🔍 Tìm ID, Tên, Note người đi gánh..." oninput="filterRightList(this.value, '${caFilter}')" style="font-size:11px; height:26px;">
             </div>
           </div>
+          <div id="crossCotBanner_${caFilter}" class="px-2 py-2 border-bottom kv2-cross-cot-banner flex-shrink-0 ${isCrossActiveNow ? '' : 'd-none'}" style="font-size:11.5px;">
+            <div class="d-flex align-items-center justify-content-between gap-2 flex-wrap">
+              <div class="fw-bold"><i class="bi bi-arrow-left-right me-1"></i>Đang mượn BK từ <b>${otherCaLabel}</b> sang <b>${curCaLabel}</b> <span class="fw-normal opacity-75">(Ưu tiên chọn người đang rảnh)</span></div>
+              <button type="button" class="btn btn-xs btn-outline-secondary bg-white fw-bold py-0 px-2" style="font-size:10.5px;" onclick="window.toggleRightBkGroup('ALL', '${caFilter}')">← Về BK ${curCaLabel}</button>
+            </div>
+            ${crossSubChipsHtml}
+          </div>
+          <div id="crossCotSearchHint_${caFilter}" class="px-2 py-1 border-bottom kv2-cross-cot-banner d-none flex-shrink-0" style="font-size:11px;"></div>
           <div id="bkTop3QuickBar_${caFilter}" class="px-2 py-1 border-bottom bg-primary-subtle d-none flex-shrink-0" style="font-size:11.5px;"></div>
           <div class="table-responsive flex-grow-1" style="overflow-y:auto; min-height:220px;">
             <table class="table table-hover align-middle mb-0" style="font-size:12px;">
               <tbody id="tbody_${caFilter}_BK">`;
 
-  if (listBkDiLam.length === 0) {
+  if (listBkDiLam.length === 0 && listBkKhacCot.length === 0) {
     htmlBk += `<tr><td class="text-center py-3 text-muted">Không có người khả dụng!</td></tr>`;
   } else {
-    listBkDiLam.forEach(rd => {
-      const safeName = (rd.name || '').replace(/'/g, "\\'");
-      const bkGrp = layNhomBackupRider(rd);
-      const bkGroupKey = bkGrp.key;
-      const roleBadge = bkGrp.isQuanBK
-        ? `<span class="badge bg-success ms-1">${escapeHtmlOffTip(bkGrp.shortBadge)}</span>`
-        : `<span class="badge bg-warning text-dark border border-warning-subtle ms-1">${escapeHtmlOffTip(bkGrp.shortBadge)}</span>`;
-      const noteExtraBadge = (!bkGrp.isQuanBK && bkGrp.note)
-        ? `<span class="badge bg-secondary-subtle text-dark border ms-1" style="font-size:10px;">${escapeHtmlOffTip(bkGrp.note)}</span>`
-        : '';
-      const tuyenHienTai = loaiBackup === 'DELI'
-        ? (bkGrp.isQuanBK ? `BK${bkGrp.note ? ' - ' + bkGrp.note : ''}` : `${rd.quanDeli} (${rd.phuongDeli || 'BACKUP OFF'})`)
-        : `${rd.quanPick || ''} ${rd.tuyenPick ? '(' + rd.tuyenPick + ')' : ''}`;
-      const searchTxt = `${rd.name} ${rd.id} ${tuyenHienTai} ${bkGrp.label} ${bkGrp.note}`.toLowerCase();
-
-      htmlBk += `
-        <tr id="tr_bk_${rd.id}" class="tr-bk-item" data-bk-group="${escapeHtmlOffTip(bkGroupKey)}" data-search="${escapeHtmlOffTip(searchTxt)}" style="cursor:pointer;" onclick="chonRiderGhep('${rd.id}', '${safeName}', '', 'BK', '${caFilter}')">
-          <td class="px-2 py-2 border-bottom">
-            <div class="d-flex justify-content-between align-items-center">
-              <div>
-                <div class="fw-bold ${bkGrp.isQuanBK ? 'text-success' : 'text-danger'}">${rd.name} ${roleBadge}${noteExtraBadge} <span class="bk-route-count-badge"></span></div>
-                <div class="small text-muted font-monospace">${rd.id} - <span class="text-dark fw-semibold">${escapeHtmlOffTip(tuyenHienTai || '')}</span></div>
-                <div class="bk-smart-score-tags mt-1"></div>
-                <div class="bk-assigned-routes-detail small mt-1"></div>
-              </div>
-              <i class="bi bi-circle text-muted fs-5 check-icon-bk"></i>
-            </div>
-          </td>
-        </tr>`;
-    });
+    if (listBkDiLam.length === 0) {
+      htmlBk += `<tr class="kv2-empty-same-cot-${caFilter}"><td class="text-center py-3 text-muted small">Ca ${curCaLabel} không còn Backup đi làm — bấm <b>🔄 Mượn BK ${otherCaLabel} (${listBkKhacCot.length})</b> ở trên để mượn khác COT!</td></tr>`;
+    }
+    listBkDiLam.forEach(rd => { htmlBk += buildBkRowHtml(rd, false); });
+    listBkKhacCot.forEach(rd => { htmlBk += buildBkRowHtml(rd, true); });
   }
 
   htmlBk += `</tbody></table></div></div></div>`;
@@ -1166,6 +1317,32 @@ function renderNoiDungCaAccordion(containerId, listOff, loaiBackup, caFilter) {
 window.toggleRightBkGroup = function(groupType, caFilter) {
   window.activeBkGroupFilter = window.activeBkGroupFilter || { COT1: 'ALL', COT2: 'ALL' };
   window.activeBkGroupFilter[caFilter] = groupType;
+  if (groupType === 'ALL') {
+    const rAll = document.getElementById(`btnBkAll_${caFilter}`);
+    if (rAll) rAll.checked = true;
+  } else if (groupType === 'CROSS_COT') {
+    const rCross = document.getElementById(`btnBkCrossCot_${caFilter}`);
+    if (rCross) rCross.checked = true;
+  }
+  window.capNhatTrangThaiCotPhai(caFilter);
+  if (window.loaiBackupHienTai === 'DELI' && typeof window.capNhatGoiYBackupThongMinh === 'function') {
+    window.capNhatGoiYBackupThongMinh(caFilter);
+  }
+};
+
+window.toggleMuonBkKhacCot = function(caFilter) {
+  const cur = window.activeBkGroupFilter?.[caFilter] || 'ALL';
+  window.toggleRightBkGroup(cur === 'CROSS_COT' ? 'ALL' : 'CROSS_COT', caFilter);
+};
+
+window.chonSubLocMuonKhacCot = function(subKey, caFilter) {
+  window.activeCrossCotSubFilter = window.activeCrossCotSubFilter || { COT1: 'ALL', COT2: 'ALL' };
+  window.activeCrossCotSubFilter[caFilter] = subKey || 'ALL';
+  document.querySelectorAll(`.btn-cross-sub-${caFilter}`).forEach(btn => {
+    const isAct = btn.getAttribute('data-sub-key') === window.activeCrossCotSubFilter[caFilter];
+    btn.classList.toggle('kv2-cross-cot-sub-active', isAct);
+    btn.classList.toggle('kv2-cross-cot-sub-idle', !isAct);
+  });
   window.capNhatTrangThaiCotPhai(caFilter);
 };
 
@@ -1184,11 +1361,36 @@ window.filterRightList = function(val, caFilter) {
   const kwRaw = (val || '').normalize('NFC').toLowerCase().trim();
   const kwNoAcc = chuanHoaTimKiemKhongDauBk(val);
   const activeGrp = window.activeBkGroupFilter?.[caFilter] || 'ALL';
+  const isCrossMode = activeGrp === 'CROSS_COT';
+  const crossSub = window.activeCrossCotSubFilter?.[caFilter] || 'ALL';
   const hasPendingLeft = Boolean(window.pendingLeftRoutes && window.pendingLeftRoutes.length > 0);
+  let crossSearchMatches = 0;
+
   document.querySelectorAll(`#tbody_${caFilter}_BK .tr-bk-item`).forEach(tr => {
-    const rdId = tr.id.replace('tr_bk_', '');
+    const rdId = layBkIdTuRow(tr);
     const isDangChon = String(rdId) === String(window.activeBkId);
+    const isCrossRow = tr.getAttribute('data-cross-cot') === '1';
     if (window.isIsolationMode && !isDangChon) return;
+
+    const txtRaw = (tr.getAttribute('data-search') || '').normalize('NFC').toLowerCase();
+    const matchKw = kwRaw === '' || txtRaw.includes(kwRaw) || (kwNoAcc !== '' && chuanHoaTimKiemKhongDauBk(txtRaw).includes(kwNoAcc));
+
+    if (isCrossMode) {
+      if (!isCrossRow && !isDangChon) { tr.classList.add('d-none'); return; }
+      const subGrp = tr.getAttribute('data-bk-subgrp') || 'CHUNG';
+      if (window.loaiBackupHienTai === 'DELI' && crossSub !== 'ALL' && subGrp !== crossSub && !isDangChon) {
+        tr.classList.add('d-none');
+        return;
+      }
+      if (matchKw) tr.classList.remove('d-none');
+      else tr.classList.add('d-none');
+      return;
+    }
+
+    if (isCrossRow) {
+      if (kwRaw !== '' && matchKw) crossSearchMatches++;
+      if (!isDangChon) { tr.classList.add('d-none'); return; }
+    }
 
     const trGrp = tr.getAttribute('data-bk-group') || 'CHUNG';
     if (window.loaiBackupHienTai === 'DELI' && activeGrp !== 'ALL' && trGrp !== activeGrp && !isDangChon) {
@@ -1203,11 +1405,24 @@ window.filterRightList = function(val, caFilter) {
       return;
     }
 
-    const txtRaw = (tr.getAttribute('data-search') || '').normalize('NFC').toLowerCase();
-    const matchKw = kwRaw === '' || txtRaw.includes(kwRaw) || (kwNoAcc !== '' && chuanHoaTimKiemKhongDauBk(txtRaw).includes(kwNoAcc));
     if (matchKw) tr.classList.remove('d-none');
     else tr.classList.add('d-none');
   });
+
+  const hintEl = document.getElementById(`crossCotSearchHint_${caFilter}`);
+  if (hintEl) {
+    if (!isCrossMode && kwRaw !== '' && crossSearchMatches > 0) {
+      const otherLbl = caFilter === 'COT1' ? 'COT 2' : 'COT 1';
+      hintEl.classList.remove('d-none');
+      hintEl.innerHTML = `<div class="d-flex align-items-center justify-content-between gap-2">
+        <span>💡 Tìm thấy <b>${crossSearchMatches} BK ở ${otherLbl}</b> khớp "<b>${escapeHtmlOffTip(val)}</b>"</span>
+        <button type="button" class="btn btn-xs kv2-cross-cot-btn is-active fw-bold py-0 px-2" style="font-size:10.5px;" onclick="window.toggleRightBkGroup('CROSS_COT', '${caFilter}')">🔄 Mở Mượn ${otherLbl}</button>
+      </div>`;
+    } else {
+      hintEl.classList.add('d-none');
+      hintEl.innerHTML = '';
+    }
+  }
 };
 
 
@@ -1301,14 +1516,14 @@ window.filterLeftList = function(val, ca) {
 };
 
 
-// ================= HÀM CHỌN GHÉP TUYẾN (HỖ TRỢ NHIỀU BK CÙNG GÁNH RD ĐI LÀM / PHƯỜNG) =================
-function chonRiderGhep(id, name, route, type, caFilter) {
+// ================= HÀM CHỌN GHÉP TUYẾN (HỖ TRỢ NHIỀU BK CÙNG GÁNH RD ĐI LÀM / PHƯỜNG + MƯỢN BK KHÁC COT) =================
+function chonRiderGhep(id, name, route, type, caFilter, isCrossCotClick = false) {
   if (type === 'BK') {
     if (window.isIsolationMode && String(id) !== String(window.activeBkId)) return;
 
     if (window.pendingLeftRoutes && window.pendingLeftRoutes.length > 0) {
       const pairedRoutes = window.pendingLeftRoutes.map(pRoute => ({
-        id: pRoute.id, name: pRoute.name, route: pRoute.route, type: pRoute.type
+        id: pRoute.id, name: pRoute.name, route: pRoute.route, type: pRoute.type, caFilter: pRoute.caFilter || caFilter
       }));
       if (typeof window.laCheDoLuuLienBk === 'function' && window.laCheDoLuuLienBk()) {
         window.pendingLeftRoutes = [];
@@ -1329,7 +1544,8 @@ function chonRiderGhep(id, name, route, type, caFilter) {
       window.activeBkId = null;     
     } else {
       const hasHistory = window.lichSuGanGlobal && window.lichSuGanGlobal.find(l => String(l.idBk) === String(id));
-      if (hasHistory && !window.cartGhepTuyen[id]) {
+      // Khi đang ở chế độ Mượn BK khác COT: KHÔNG bật chế độ sửa/xóa lịch sử ở Ca gốc của BK mà cho phép chọn trực tiếp để gán thêm tuyến ở Ca hiện tại!
+      if (hasHistory && !window.cartGhepTuyen[id] && !isCrossCotClick) {
         window.suaLichSuGhepTuyen(id);
         return;
       }
@@ -1357,7 +1573,7 @@ function chonRiderGhep(id, name, route, type, caFilter) {
             delete window.cartGhepTuyen[window.activeBkId];
           }
         } else {
-          activeCart.routes.push({ id, name, route, type });
+          activeCart.routes.push({ id, name, route, type, caFilter });
           const btnThucHien = document.getElementById('btnThucHienGhep');
           if (btnThucHien) {
             btnThucHien.classList.add('bg-success', 'border-success', 'text-white');
@@ -1385,7 +1601,7 @@ function chonRiderGhep(id, name, route, type, caFilter) {
           if (!window.cartGhepTuyen[window.activeBkId]) {
             window.cartGhepTuyen[window.activeBkId] = { bkId: window.activeBkId, bkName: '', routes: [] };
           }
-          window.cartGhepTuyen[window.activeBkId].routes.push({ id, name, route, type });
+          window.cartGhepTuyen[window.activeBkId].routes.push({ id, name, route, type, caFilter });
           const btnThucHien = document.getElementById('btnThucHienGhep');
           if (btnThucHien) {
             btnThucHien.classList.add('bg-success', 'border-success', 'text-white');
@@ -1402,11 +1618,11 @@ function chonRiderGhep(id, name, route, type, caFilter) {
   
   luuSessionGioGanNgam();
 
-  // Tối ưu phản hồi < 10ms: chỉ cập nhật đúng Ca đang thao tác (bỏ chạy thừa trên Ca còn lại & hoãn sắp xếp gợi ý BK sau frame đầu để tick hiện ngay tức thì!)
+  // Đồng bộ cột phải cả 2 Ca (chỉ ~15 dòng < 1ms) để trạng thái mượn BK khác COT cập nhật tức thì 2 chiều!
   const casToUpdate = (caFilter === 'COT1' || caFilter === 'COT2') ? [caFilter] : ['COT1', 'COT2'];
   const needWardRecount = (type === 'BK' || Boolean(window.activeBkId));
+  ['COT1', 'COT2'].forEach(ca => window.capNhatTrangThaiCotPhai(ca));
   casToUpdate.forEach(ca => {
-    window.capNhatTrangThaiCotPhai(ca);
     window.capNhatTrangThaiCotTrai(ca, { skipWardCount: !needWardRecount });
   });
   capNhatGiaoDienGhepCap();
@@ -1485,30 +1701,34 @@ window.chonCheDoLocMobBk = function(mode) {
   window.renderMobileBkBottomSheetList();
 };
 
-window.chonBkTuMobileBottomSheet = function(bkId, bkName) {
+window.chonBkTuMobileBottomSheet = function(bkId, bkName, isCrossCot = false) {
   const st = window._kv2MobBkSheetState || {};
   const caFilter = st.caFilter || 'COT1';
+  const otherLbl = caFilter === 'COT1' ? 'COT 2' : 'COT 1';
   const targetName = st.target?.name || 'tuyến đã chọn';
   const isInstant = typeof window.laCheDoLuuLienBk === 'function' && window.laCheDoLuuLienBk();
   window.dongMobileBkBottomSheet(false);
-  chonRiderGhep(bkId, bkName, '', 'BK', caFilter);
+  chonRiderGhep(bkId, bkName, '', 'BK', caFilter, Boolean(isCrossCot));
   if (!isInstant && typeof kv2Notify === 'function') {
-    kv2Notify(`✅ Đã ghép nháp BK ${bkName} → ${targetName}!`, 'success', 2400);
+    kv2Notify(`✅ Đã ghép nháp ${isCrossCot ? `[Mượn ${otherLbl}] ` : ''}BK ${bkName} → ${targetName}!`, 'success', 2600);
   }
 };
 
 window.renderMobileBkBottomSheetList = function() {
   const st = window._kv2MobBkSheetState || {};
   const caFilter = st.caFilter || 'COT1';
+  const otherLbl = caFilter === 'COT1' ? 'COT 2' : 'COT 1';
   const target = st.target || {};
-  const rawList = (window._kv2BkListByCa && window._kv2BkListByCa[caFilter]) || [];
+  const sameRawList = (window._kv2BkListByCa && window._kv2BkListByCa[caFilter]) || [];
+  const crossRawList = (window._kv2CrossCotBkListByCa && window._kv2CrossCotBkListByCa[caFilter]) || [];
   const targetQKey = typeof chuanHoaQuanFilterBk === 'function' ? chuanHoaQuanFilterBk(target.route || '') : '';
   const kw = String(st.kw || '').trim().toLowerCase();
 
-  const enriched = rawList.map(rd => {
+  const enrichPool = (pool, isCrossCot) => pool.map(rd => {
     const bkId = String(rd.id || '').trim();
     const cartRoutes = (window.cartGhepTuyen && window.cartGhepTuyen[bkId]?.routes) || [];
-    const histCount = (window.lichSuGanGlobal || []).filter(l => String(l.idBk) === bkId).length;
+    const lsObj = (window.lichSuGanGlobal || []).find(l => String(l.idBk) === bkId);
+    const histCount = lsObj ? ((lsObj.routes && lsObj.routes.length) || (lsObj.items && lsObj.items.length) || 1) : 0;
     const assignedCnt = cartRoutes.length + histCount;
     const bkQKey = typeof chuanHoaQuanFilterBk === 'function' ? chuanHoaQuanFilterBk(rd.quanDeli || '') : '';
     const bkGrp = typeof layNhomBackupRider === 'function' ? layNhomBackupRider(rd) : { label: rd.quanDeli || 'BK', shortBadge: 'BK', isQuanBK: false, note: '' };
@@ -1522,33 +1742,39 @@ window.renderMobileBkBottomSheetList = function() {
         aiTags = Array.isArray(res?.tags) ? res.tags : [];
       } catch (e) {}
     }
-    return { rd, bkId, assignedCnt, isFree: assignedCnt === 0, isSameQuan, bkGrp, aiScore, aiTags };
-  });
-
-  enriched.sort((a, b) =>
+    return { rd, bkId, assignedCnt, isFree: assignedCnt === 0, isSameQuan, isCrossCot, bkGrp, aiScore, aiTags };
+  }).sort((a, b) =>
     (b.isSameQuan - a.isSameQuan) ||
     (b.isFree - a.isFree) ||
     (b.aiScore - a.aiScore) ||
     String(a.rd.name || '').localeCompare(String(b.rd.name || ''), 'vi')
   );
 
-  const sameCnt = enriched.filter(x => x.isSameQuan).length;
-  const freeCnt = enriched.filter(x => x.isFree).length;
-  if (st.mode === 'SAME_QUAN' && sameCnt === 0) st.mode = 'FREE';
+  const enrichedSame = enrichPool(sameRawList, false);
+  const enrichedCross = enrichPool(crossRawList, true);
+
+  const sameCnt = enrichedSame.filter(x => x.isSameQuan).length;
+  const freeCnt = enrichedSame.filter(x => x.isFree).length;
+  if (st.mode === 'SAME_QUAN' && sameCnt === 0) st.mode = freeCnt > 0 ? 'FREE' : (enrichedCross.length > 0 ? 'CROSS_COT' : 'ALL');
 
   const pillsEl = document.getElementById('kv2MobBkFilterPills');
   if (pillsEl) {
     const pDefs = [
-      ['SAME_QUAN', `🎯 Đúng Quận (${sameCnt})`],
-      ['FREE', `⭐ Đang rảnh (${freeCnt})`],
-      ['ALL', `Tất cả (${enriched.length})`]
+      ['SAME_QUAN', `🎯 Đúng Quận (${sameCnt})`, false],
+      ['FREE', `⭐ Đang rảnh (${freeCnt})`, false],
+      ['ALL', `Tất cả (${enrichedSame.length})`, false],
+      ['CROSS_COT', `🔄 Mượn ${otherLbl} (${enrichedCross.length})`, true]
     ];
-    pillsEl.innerHTML = pDefs.map(([k, lbl]) =>
-      `<button type="button" class="btn btn-xs ${st.mode === k ? 'btn-primary fw-bold' : 'btn-outline-secondary bg-white fw-semibold'}" style="font-size:11.5px; padding:4px 10px;" onclick="window.chonCheDoLocMobBk('${k}')">${lbl}</button>`
-    ).join('');
+    pillsEl.innerHTML = pDefs.map(([k, lbl, isPurple]) => {
+      const cls = isPurple
+        ? `kv2-cross-cot-btn ${st.mode === k ? 'is-active' : ''}`
+        : (st.mode === k ? 'btn-primary fw-bold' : 'btn-outline-secondary bg-white fw-semibold');
+      return `<button type="button" class="btn btn-xs ${cls}" style="font-size:11.5px; padding:4px 10px;" onclick="window.chonCheDoLocMobBk('${k}')">${lbl}</button>`;
+    }).join('');
   }
 
-  const filtered = enriched.filter(x => {
+  const activePool = st.mode === 'CROSS_COT' ? enrichedCross : enrichedSame;
+  const filtered = activePool.filter(x => {
     if (st.mode === 'SAME_QUAN' && !x.isSameQuan) return false;
     if (st.mode === 'FREE' && !x.isFree) return false;
     if (kw && !`${x.rd.name} ${x.bkId} ${x.rd.quanDeli} ${x.bkGrp.label} ${x.bkGrp.note}`.toLowerCase().includes(kw)) return false;
@@ -1558,30 +1784,38 @@ window.renderMobileBkBottomSheetList = function() {
   const body = document.getElementById('kv2MobBkListBody');
   if (!body) return;
   if (filtered.length === 0) {
-    body.innerHTML = '<div class="text-center py-4 text-muted small">Không có Backup nào khớp bộ lọc — bấm <b>Tất cả</b> ở trên để xem toàn bộ BK khả dụng!</div>';
+    body.innerHTML = st.mode === 'CROSS_COT'
+      ? `<div class="text-center py-4 text-muted small">Không có Backup nào của <b>${otherLbl}</b> khớp từ khóa!</div>`
+      : `<div class="text-center py-4 text-muted small">Không có Backup cùng Ca khớp bộ lọc — bấm <b>Tất cả</b> hoặc <b>🔄 Mượn ${otherLbl} (${enrichedCross.length})</b> ở trên!</div>`;
     return;
   }
 
-  body.innerHTML = filtered.map(x => {
+  const crossHeaderNote = st.mode === 'CROSS_COT'
+    ? `<div class="rounded-3 px-2 py-1 mb-2 small fw-semibold kv2-cross-cot-banner">🔄 Đang xem Backup của <b>${otherLbl}</b> để mượn sang <b>${caFilter === 'COT1' ? 'COT 1' : 'COT 2'}</b> (ưu tiên chọn người đang rảnh)</div>`
+    : '';
+
+  body.innerHTML = crossHeaderNote + filtered.map(x => {
     const safeName = String(x.rd.name || '').replace(/'/g, "\\'");
-    // tinhDiemGoiYBackup trả về chuỗi HTML badge -> bóc thuần chữ để không bao giờ lộ thẻ <span> thô hay tràn chữ!
     const cleanTags = (x.aiTags || [])
       .map(t => String(t || '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim())
       .filter(Boolean)
       .slice(0, 3);
     const tagHtml = cleanTags.map(t => `<span class="badge bg-primary-subtle text-primary border border-primary-subtle" style="font-size:10px; white-space:normal; text-align:left;">${escapeHtmlOffTip(t)}</span>`).join('');
+    const cardBg = x.isCrossCot ? '#f5f3ff' : (x.isSameQuan ? '#f0fdf4' : '#ffffff');
+    const cardBd = x.isCrossCot ? '#c4b5fd' : (x.isSameQuan ? '#86efac' : '#e2e8f0');
     return `
-      <div class="rounded-3 border p-2 px-3 mb-2 d-flex justify-content-between align-items-center gap-2 shadow-sm" style="cursor:pointer; background:${x.isSameQuan ? '#f0fdf4' : '#ffffff'}; border-color:${x.isSameQuan ? '#86efac' : '#e2e8f0'} !important;" onclick="window.chonBkTuMobileBottomSheet('${escapeHtmlOffTip(x.bkId)}', '${safeName}')">
+      <div class="rounded-3 border p-2 px-3 mb-2 d-flex justify-content-between align-items-center gap-2 shadow-sm" style="cursor:pointer; background:${cardBg}; border-color:${cardBd} !important;" onclick="window.chonBkTuMobileBottomSheet('${escapeHtmlOffTip(x.bkId)}', '${safeName}', ${x.isCrossCot ? 'true' : 'false'})">
         <div style="min-width:0; flex:1; overflow:hidden;">
           <div class="fw-bold text-dark d-flex align-items-center flex-wrap gap-1" style="font-size:13px;">
             <span>${escapeHtmlOffTip(x.rd.name)}</span>
+            ${x.isCrossCot ? `<span class="badge kv2-cross-cot-badge" style="font-size:10px;">🔄 Mượn ${otherLbl}</span>` : ''}
             <span class="badge ${x.bkGrp.isQuanBK ? 'bg-success' : 'bg-warning text-dark'}" style="font-size:10px;">${escapeHtmlOffTip(x.bkGrp.shortBadge)}</span>
             ${x.assignedCnt > 0 ? `<span class="badge bg-info text-dark" style="font-size:10px;">Đang gánh ${x.assignedCnt}</span>` : '<span class="badge bg-success-subtle text-success border border-success-subtle" style="font-size:10px;">Rảnh</span>'}
           </div>
           <div class="small text-muted font-monospace text-truncate" style="font-size:11px;">${escapeHtmlOffTip(x.bkId)} • ${escapeHtmlOffTip(x.rd.quanDeli || 'BK')}${x.bkGrp.note ? ' (' + escapeHtmlOffTip(x.bkGrp.note) + ')' : ''}</div>
           ${tagHtml ? `<div class="d-flex flex-wrap gap-1 mt-1">${tagHtml}</div>` : ''}
         </div>
-        <button type="button" class="btn btn-sm btn-success fw-bold flex-shrink-0 px-3" style="border-radius:10px;">Chọn</button>
+        <button type="button" class="btn btn-sm ${x.isCrossCot ? 'kv2-cross-cot-btn is-active' : 'btn-success'} fw-bold flex-shrink-0 px-3" style="border-radius:10px;">Chọn</button>
       </div>`;
   }).join('');
 };
@@ -1693,17 +1927,19 @@ window.capNhatGoiYBackupThongMinh = function(caFilter) {
   if (!tbody) return;
   const pendingForCa = (window.pendingLeftRoutes || []).filter(p => !p.caFilter || p.caFilter === caFilter);
   const target = pendingForCa.length > 0 ? pendingForCa[pendingForCa.length - 1] : null;
+  const isCrossMode = (window.activeBkGroupFilter?.[caFilter] || 'ALL') === 'CROSS_COT';
   const rows = Array.from(tbody.querySelectorAll('.tr-bk-item'));
 
   const scored = rows.map((tr, origIdx) => {
-    const bkId = tr.id.replace('tr_bk_', '');
+    const bkId = layBkIdTuRow(tr);
+    const isCrossRow = tr.getAttribute('data-cross-cot') === '1';
     const tagBox = tr.querySelector('.bk-smart-score-tags');
     if (!target) {
       if (tagBox) tagBox.innerHTML = '';
-      return { tr, bkRd: null, score: 0, tags: [], totalGanh: 0, origIdx };
+      return { tr, bkRd: null, isCrossRow, score: 0, tags: [], totalGanh: 0, origIdx };
     }
     const bkRd = (ridersData || []).find(r => String(r.id) === String(bkId));
-    if (!bkRd) return { tr, bkRd: null, score: 0, tags: [], totalGanh: 0, origIdx };
+    if (!bkRd) return { tr, bkRd: null, isCrossRow, score: 0, tags: [], totalGanh: 0, origIdx };
     const cartObj = window.cartGhepTuyen[bkId];
     const lsObj = (window.lichSuGanGlobal || []).find(l => String(l.idBk) === String(bkId));
     const totalGanh = ((cartObj && cartObj.routes) ? cartObj.routes.length : 0) + ((lsObj && lsObj.routes) ? lsObj.routes.length : 0);
@@ -1711,29 +1947,42 @@ window.capNhatGoiYBackupThongMinh = function(caFilter) {
     if (tagBox) {
       tagBox.innerHTML = res.tags.length > 0 ? res.tags.join('') : '';
     }
-    return { tr, bkRd, score: res.score, tags: res.tags, totalGanh, origIdx };
+    return { tr, bkRd, isCrossRow, score: res.score, tags: res.tags, totalGanh, origIdx };
   });
 
   if (target) {
     scored.sort((a, b) => b.score - a.score || a.origIdx - b.origIdx);
     scored.forEach(item => tbody.appendChild(item.tr));
     if (top3Bar) {
-      const top3 = scored.filter(x => x.bkRd && x.totalGanh === 0).slice(0, 3);
+      const otherLbl = caFilter === 'COT1' ? 'COT 2' : 'COT 1';
+      const top3 = scored.filter(x => x.bkRd && x.totalGanh === 0 && (isCrossMode ? x.isCrossRow : !x.isCrossRow)).slice(0, 3);
       if (top3.length > 0) {
         top3Bar.classList.remove('d-none');
         top3Bar.innerHTML = `
           <div class="d-flex align-items-center justify-content-between mb-1">
-            <span class="fw-bold text-primary"><i class="bi bi-stars text-warning me-1"></i>Top ${top3.length} Backup đề xuất cho <b>${escapeHtmlOffTip(target.name || target.route || '')}</b>:</span>
+            <span class="fw-bold text-primary"><i class="bi bi-stars text-warning me-1"></i>Top ${top3.length} Backup ${isCrossMode ? `(🔄 Mượn ${otherLbl}) ` : ''}đề xuất cho <b>${escapeHtmlOffTip(target.name || target.route || '')}</b>:</span>
             <span class="text-muted" style="font-size:10px;">Bấm chọn 1 chạm</span>
           </div>
           <div class="d-flex flex-wrap gap-1">
             ${top3.map((item, idx) => {
               const safeN = String(item.bkRd.name || '').replace(/'/g, "\\'");
-              return `<button type="button" class="btn btn-xs ${idx === 0 ? 'btn-primary' : 'btn-outline-primary bg-white'} fw-bold py-1 px-2 shadow-sm" style="font-size:10.5px;" onclick="chonRiderGhep('${item.bkRd.id}', '${safeN}', '', 'BK', '${caFilter}')">
+              return `<button type="button" class="btn btn-xs ${idx === 0 ? (isCrossMode ? 'kv2-cross-cot-btn is-active' : 'btn-primary') : 'btn-outline-primary bg-white'} fw-bold py-1 px-2 shadow-sm" style="font-size:10.5px;" onclick="chonRiderGhep('${item.bkRd.id}', '${safeN}', '', 'BK', '${caFilter}', ${isCrossMode ? 'true' : 'false'})">
                 #${idx + 1} ${escapeHtmlOffTip(item.bkRd.name)} <span class="badge bg-light text-dark ms-1">${item.score}đ</span>
               </button>`;
             }).join('')}
           </div>`;
+      } else if (!isCrossMode) {
+        const freeCrossCnt = scored.filter(x => x.bkRd && x.totalGanh === 0 && x.isCrossRow).length;
+        if (freeCrossCnt > 0) {
+          top3Bar.classList.remove('d-none');
+          top3Bar.innerHTML = `
+            <div class="d-flex align-items-center justify-content-between gap-2 flex-wrap">
+              <span class="fw-bold text-dark">⚠️ Hết BK rảnh cùng Ca — còn <b>${freeCrossCnt} BK đang rảnh bên ${otherLbl}</b>!</span>
+              <button type="button" class="btn btn-xs kv2-cross-cot-btn is-active fw-bold py-1 px-2 shadow-sm" style="font-size:10.5px;" onclick="window.toggleRightBkGroup('CROSS_COT', '${caFilter}')">🔄 Mượn BK ${otherLbl} ngay</button>
+            </div>`;
+        } else {
+          top3Bar.classList.add('d-none');
+        }
       } else {
         top3Bar.classList.add('d-none');
       }
@@ -1745,6 +1994,11 @@ window.capNhatGoiYBackupThongMinh = function(caFilter) {
 
 window.tuDongGoiYBackupThongMinh = function(caFilter) {
   const ngayXem = window.layNgayXepBackupHienTai();
+  const isCrossMode = (window.activeBkGroupFilter?.[caFilter] || 'ALL') === 'CROSS_COT';
+  const otherCaFilter = caFilter === 'COT1' ? 'COT2' : 'COT1';
+  const otherLbl = otherCaFilter === 'COT1' ? 'COT 1' : 'COT 2';
+  const poolCaDigit = (isCrossMode ? otherCaFilter : caFilter) === 'COT1' ? '1' : '2';
+
   const listOffCa = caFilter === 'COT1' ? (window.dataBackupDeliCot1 || []) : (window.dataBackupDeliCot2 || []);
   const unassignedOff = listOffCa.filter(rd => {
     const isInSheet = (window.danhSachTuyenDaGanGlobal || []).includes(String(rd.id));
@@ -1758,7 +2012,7 @@ window.tuDongGoiYBackupThongMinh = function(caFilter) {
 
   const availableBks = (ridersData || []).filter(rd => {
     if (!laRiderBackupBatKy(rd)) return false;
-    if (!rd.ca.includes(caFilter === 'COT1' ? '1' : '2')) return false;
+    if (!rd.ca.includes(poolCaDigit)) return false;
     const sched = layLichRiderTheoNgayBk(rd, ngayXem);
     if (sched.includes('off')) return false;
     const cartObj = window.cartGhepTuyen[rd.id];
@@ -1768,7 +2022,11 @@ window.tuDongGoiYBackupThongMinh = function(caFilter) {
   });
 
   if (availableBks.length === 0) {
-    if (typeof kv2Notify === 'function') kv2Notify(`⚠️ Ca ${caFilter} hiện không còn Backup nào đang rảnh (0 tuyến)!`, 'warning');
+    if (typeof kv2Notify === 'function') {
+      kv2Notify(isCrossMode
+        ? `⚠️ Bên ${otherLbl} hiện cũng không còn Backup nào đang rảnh (0 tuyến)!`
+        : `⚠️ Ca ${caFilter} hiện hết Backup rảnh (0 tuyến) — bấm "🔄 Mượn BK ${otherLbl}" bên phải để mượn thêm từ Ca khác!`, 'warning', 5200);
+    }
     return;
   }
 
@@ -1794,7 +2052,7 @@ window.tuDongGoiYBackupThongMinh = function(caFilter) {
       window.cartGhepTuyen[bestBk.id] = {
         bkId: bestBk.id,
         bkName: bestBk.name,
-        routes: [{ id: offRd.id, name: offRd.name, route: routeName, type: 'OFF' }]
+        routes: [{ id: offRd.id, name: offRd.name, route: routeName, type: 'OFF', caFilter }]
       };
       matchedCount++;
     }
@@ -1807,17 +2065,39 @@ window.tuDongGoiYBackupThongMinh = function(caFilter) {
       window.capNhatTrangThaiCotTrai(ca);
     });
     capNhatGiaoDienGhepCap();
+    const remainCnt = Math.max(0, unassignedOff.length - matchedCount);
     if (typeof kv2Notify === 'function') {
-      kv2Notify(`✨ Đã tự gợi ý ghép ${matchedCount} tuyến trống cho ${caFilter} (ưu tiên Quen tuyến 14 ngày → Cùng Quận → Đang rảnh). Kiểm tra lại rồi bấm Lưu!`, 'success', 5500);
+      const extraHint = (!isCrossMode && remainCnt > 0)
+        ? ` Còn ${remainCnt} tuyến trống — bấm "🔄 Mượn BK ${otherLbl}" để mượn thêm BK khác Ca!`
+        : '';
+      kv2Notify(`✨ Đã tự gợi ý ghép ${matchedCount} tuyến trống cho ${caFilter}${isCrossMode ? ` (🔄 mượn BK ${otherLbl})` : ''}.${extraHint} Kiểm tra lại rồi bấm Lưu!`, 'success', 6000);
     }
   }
 };
 
-// CẬP NHẬT CỘT PHẢI: HIỂN THỊ RÕ 1 NGƯỜI ĐANG GÁNH BAO NHIÊU TUYẾN & CHI TIẾT TUYẾN
+// CẬP NHẬT CỘT PHẢI: HIỂN THỊ RÕ 1 NGƯỜI ĐANG GÁNH BAO NHIÊU TUYẾN, TRẠNG THÁI MƯỢN KHÁC COT & CHI TIẾT TUYẾN
 window.capNhatTrangThaiCotPhai = function(caFilter) {
-  let visibleCount = 0; 
+  let visibleCount = 0;
+  const activeGrp = window.activeBkGroupFilter?.[caFilter] || 'ALL';
+  const isCrossMode = activeGrp === 'CROSS_COT';
+  const crossSub = window.activeCrossCotSubFilter?.[caFilter] || 'ALL';
+  const otherCaFilter = caFilter === 'COT1' ? 'COT2' : 'COT1';
+  const otherCaLabel = otherCaFilter === 'COT1' ? 'COT 1' : 'COT 2';
+
+  const rdByIdFast = new Map();
+  ((typeof ridersData !== 'undefined' ? ridersData : (window.ridersData || [])) || []).forEach(r => rdByIdFast.set(String(r.id), r));
+
+  // Đồng bộ giao diện nút header & thanh banner Mượn BK khác COT
+  const btnCross = document.getElementById(`btnToggleCrossCot_${caFilter}`);
+  if (btnCross) btnCross.classList.toggle('is-active', isCrossMode);
+  const bannerCross = document.getElementById(`crossCotBanner_${caFilter}`);
+  if (bannerCross) bannerCross.classList.toggle('d-none', !isCrossMode);
+  const emptySameRow = document.querySelector(`.kv2-empty-same-cot-${caFilter}`);
+  if (emptySameRow) emptySameRow.classList.toggle('d-none', isCrossMode);
+
   document.querySelectorAll(`#tbody_${caFilter}_BK .tr-bk-item`).forEach(tr => {
-    const rdId = tr.id.replace('tr_bk_', '');
+    const rdId = layBkIdTuRow(tr);
+    const isCrossRow = tr.getAttribute('data-cross-cot') === '1';
     tr.classList.remove('table-success', 'table-warning');
     const icon = tr.querySelector('.check-icon-bk');
     const countBadgeEl = tr.querySelector('.bk-route-count-badge');
@@ -1827,37 +2107,79 @@ window.capNhatTrangThaiCotPhai = function(caFilter) {
     const cartObj = window.cartGhepTuyen[rdId];
     const routesInCart = (cartObj && cartObj.routes) ? cartObj.routes : [];
     const lsObj = (window.lichSuGanGlobal || []).find(l => String(l.idBk) === String(rdId));
-    const routesInHistory = (lsObj && lsObj.routes) ? lsObj.routes : [];
-    const totalGanh = routesInCart.length + routesInHistory.length;
+    const itemsInHistory = (lsObj && Array.isArray(lsObj.items) && lsObj.items.length > 0)
+      ? lsObj.items
+      : ((lsObj && lsObj.routes) ? lsObj.routes.map((rStr, idx) => ({ idGoc: lsObj.originalIds?.[idx] || '', tenGoc: '', tuyenGan: rStr, nguoiGan: lsObj.nguoiGan || '' })) : []);
+    const totalGanh = routesInCart.length + itemsInHistory.length;
+
+    // Kiểm tra BK này có đang được mượn sang Ca kia không (để cảnh báo rõ ở Ca gốc!)
+    let borrowedToOtherCaCount = 0;
+    routesInCart.forEach(rt => {
+      const refId = rt.type === 'WARD' ? 'TUYẾN TỔNG' : rt.id;
+      const tCa = xacDinhCaMucTieuCuaTuyen(refId, rdId, '', rt.caFilter || '', rdByIdFast);
+      if (tCa && tCa !== caFilter) borrowedToOtherCaCount++;
+    });
+    itemsInHistory.forEach(it => {
+      const tCa = xacDinhCaMucTieuCuaTuyen(it.idGoc, rdId, it.nguoiGan || lsObj?.nguoiGan || '', '', rdByIdFast);
+      if (tCa && tCa !== caFilter) borrowedToOtherCaCount++;
+    });
 
     if (countBadgeEl) {
+      let badgeHtml = '';
       if (totalGanh > 0) {
-        countBadgeEl.innerHTML = `<span class="badge bg-danger ms-1 shadow-sm">🔥 Gánh ${totalGanh} tuyến</span>`;
+        badgeHtml += `<span class="badge bg-danger ms-1 shadow-sm">🔥 Gánh ${totalGanh} tuyến</span>`;
       } else if (window.pendingLeftRoutes && window.pendingLeftRoutes.length > 0) {
-        countBadgeEl.innerHTML = `<span class="badge bg-warning text-dark ms-1">👈 Bấm để nhận ${window.pendingLeftRoutes.length} tuyến</span>`;
-      } else {
-        countBadgeEl.innerHTML = '';
+        badgeHtml += `<span class="badge bg-warning text-dark ms-1">👈 Bấm để nhận ${window.pendingLeftRoutes.length} tuyến</span>`;
+      } else if (isCrossRow) {
+        badgeHtml += `<span class="badge bg-success-subtle text-success border border-success-subtle ms-1" style="font-size:10px;">✅ Rảnh ${otherCaLabel}</span>`;
       }
+      if (!isCrossRow && borrowedToOtherCaCount > 0) {
+        badgeHtml += `<span class="badge kv2-cross-cot-badge ms-1" style="font-size:10px;">🔄 Đang mượn sang ${otherCaLabel}</span>`;
+      }
+      countBadgeEl.innerHTML = badgeHtml;
     }
 
     if (detailEl) {
       let detailHtml = '';
       if (routesInCart.length > 0) {
-        const listStr = routesInCart.map(r => r.type === 'WARD' ? r.route : `${r.name} (${r.route})`).join('<br>• ');
+        const listStr = routesInCart.map(r => {
+          const refId = r.type === 'WARD' ? 'TUYẾN TỔNG' : r.id;
+          const ci = layInfoMuonKhacCotCuaLuot(refId, rdId, '', r.caFilter || '', rdByIdFast);
+          const lbl = r.type === 'WARD' ? r.route : `${r.name} (${r.route})`;
+          return `${ci.isCrossCot ? `<span class="badge kv2-cross-cot-badge me-1" style="font-size:9.5px;">${ci.fullBadge}</span>` : ''}${escapeHtmlOffTip(lbl)}`;
+        }).join('<br>• ');
         detailHtml += `<div class="text-primary fw-bold" style="font-size:11px;">📌 Đang chọn gánh:<br>• ${listStr}</div>`;
       }
-      if (routesInHistory.length > 0) {
-        detailHtml += `<div class="text-secondary fst-italic" style="font-size:11px;">🔒 Đã lưu: ${routesInHistory.join(', ')}</div>`;
+      if (itemsInHistory.length > 0) {
+        const histStr = itemsInHistory.map(it => {
+          const ci = layInfoMuonKhacCotCuaLuot(it.idGoc, rdId, it.nguoiGan || lsObj?.nguoiGan || '', '', rdByIdFast);
+          const lbl = it.tuyenGan || it.tenGoc || it.idGoc;
+          return ci.isCrossCot
+            ? `<span class="badge kv2-cross-cot-badge me-1" style="font-size:9.5px;">${ci.fullBadge}</span>${escapeHtmlOffTip(lbl)}`
+            : `${isCrossRow ? `<span class="badge bg-secondary-subtle text-dark border me-1" style="font-size:9.5px;">Ca ${otherCaLabel}</span>` : ''}${escapeHtmlOffTip(lbl)}`;
+        }).join(', ');
+        detailHtml += `<div class="text-secondary fst-italic" style="font-size:11px;">🔒 Đã lưu: ${histStr}</div>`;
       }
       detailEl.innerHTML = detailHtml;
     }
 
-        const activeGrp = window.activeBkGroupFilter?.[caFilter] || 'ALL';
     const trGrp = tr.getAttribute('data-bk-group') || 'CHUNG';
+    const trSubGrp = tr.getAttribute('data-bk-subgrp') || 'CHUNG';
 
     if (window.isIsolationMode) {
       if (isDangChon) tr.classList.remove('d-none');
       else tr.classList.add('d-none');
+    } else if (isCrossMode) {
+      if (!isCrossRow && !isDangChon) {
+        tr.classList.add('d-none');
+      } else if (window.loaiBackupHienTai === 'DELI' && crossSub !== 'ALL' && trSubGrp !== crossSub && !isDangChon) {
+        tr.classList.add('d-none');
+      } else {
+        tr.classList.remove('d-none');
+        visibleCount++;
+      }
+    } else if (isCrossRow && !isDangChon) {
+      tr.classList.add('d-none');
     } else if (window.loaiBackupHienTai === 'DELI' && activeGrp !== 'ALL' && trGrp !== activeGrp && !isDangChon) {
       tr.classList.add('d-none');
     } else if (window.loaiBackupHienTai === 'DELI' && !isDangChon && routesInCart.length > 0 && (!window.pendingLeftRoutes || window.pendingLeftRoutes.length === 0)) {
@@ -1866,7 +2188,6 @@ window.capNhatTrangThaiCotPhai = function(caFilter) {
       tr.classList.remove('d-none');
       visibleCount++;
     }
-
 
     if (isDangChon) {
       tr.classList.add('table-success');
@@ -1880,11 +2201,17 @@ window.capNhatTrangThaiCotPhai = function(caFilter) {
 
   if (!window.isIsolationMode) {
     const countBadge = document.getElementById(`countBkReady_${caFilter}`);
-    if (countBadge) countBadge.innerText = `Khả dụng: ${visibleCount}`;
+    if (countBadge) {
+      countBadge.className = isCrossMode ? 'badge kv2-cross-cot-badge ms-auto' : 'badge bg-success ms-auto';
+      countBadge.innerText = isCrossMode ? `Mượn ${otherCaLabel}: ${visibleCount}` : `Khả dụng: ${visibleCount}`;
+    }
   }
   const kw = document.getElementById(`searchRight_${caFilter}`)?.value || '';
   if (kw !== '') {
     if (typeof window.filterRightList === 'function') window.filterRightList(kw, caFilter);
+  } else {
+    const hintEl = document.getElementById(`crossCotSearchHint_${caFilter}`);
+    if (hintEl) { hintEl.classList.add('d-none'); hintEl.innerHTML = ''; }
   }
 };
 
@@ -1895,32 +2222,31 @@ window.capNhatTrangThaiCotTrai = function(caFilter, opts = {}) {
     cart.routes.forEach(rt => tuyenDaCoChu.push(String(rt.id)));
   });
 
-  // Lập Map O(1) tra cứu nhanh Rider & lịch sử gán BK thay vì quét mảng lặp bên trong vòng forEach từng dòng!
+  // Lập Map O(1) tra cứu nhanh Rider & lịch sử gán BK (hỗ trợ chuẩn cả Mượn BK khác COT!)
   const rdByIdFast = new Map();
   ((typeof ridersData !== 'undefined' ? ridersData : (window.ridersData || [])) || []).forEach(r => rdByIdFast.set(String(r.id), r));
-  const targetCaDigit = caFilter === 'COT1' ? '1' : '2';
   const savedByOrigId = new Map();
   const savedForWardList = [];
   (window.lichSuGanGlobal || []).forEach(ls => {
     if (!ls || !ls.tenBk) return;
-    (ls.items || []).forEach(it => {
-      let okCa = true;
-      if (it.idGoc && it.idGoc !== 'TUYẾN TỔNG') {
-        const origRd = rdByIdFast.get(String(it.idGoc));
-        if (origRd && origRd.ca) okCa = String(origRd.ca).includes(targetCaDigit);
-      } else {
-        const bRd = rdByIdFast.get(String(ls.idBk));
-        if (bRd && bRd.ca) okCa = String(bRd.ca).includes(targetCaDigit);
-      }
-      if (!okCa) return;
+    const itemsList = (Array.isArray(ls.items) && ls.items.length > 0)
+      ? ls.items
+      : (ls.routes || []).map((rStr, idx) => ({ idGoc: ls.originalIds?.[idx] || '', tenGoc: '', tuyenGan: rStr, nguoiGan: ls.nguoiGan || '' }));
+    itemsList.forEach(it => {
+      const ng = it.nguoiGan || ls.nguoiGan || '';
+      const targetCa = xacDinhCaMucTieuCuaTuyen(it.idGoc, ls.idBk, ng, '', rdByIdFast);
+      if (targetCa && targetCa !== caFilter) return;
+      const crossInfo = layInfoMuonKhacCotCuaLuot(it.idGoc, ls.idBk, ng, '', rdByIdFast);
       if (it.idGoc && it.idGoc !== 'TUYẾN TỔNG') {
         const key = String(it.idGoc);
         if (!savedByOrigId.has(key)) savedByOrigId.set(key, []);
         const arr = savedByOrigId.get(key);
-        if (!arr.some(b => String(b.idBk) === String(ls.idBk))) arr.push({ idBk: ls.idBk, tenBk: ls.tenBk });
+        if (!arr.some(b => String(b.idBk) === String(ls.idBk))) {
+          arr.push({ idBk: ls.idBk, tenBk: ls.tenBk, idGoc: it.idGoc, tuyenGan: it.tuyenGan || '', crossInfo });
+        }
       }
       if (it.tuyenGan) {
-        savedForWardList.push({ tuyenLower: String(it.tuyenGan).toLowerCase(), idBk: ls.idBk, tenBk: ls.tenBk });
+        savedForWardList.push({ tuyenLower: String(it.tuyenGan).toLowerCase(), idBk: ls.idBk, tenBk: ls.tenBk, idGoc: it.idGoc || 'TUYẾN TỔNG', tuyenGan: it.tuyenGan, crossInfo });
       }
     });
   });
@@ -1971,7 +2297,7 @@ window.capNhatTrangThaiCotTrai = function(caFilter, opts = {}) {
       const trSearchTxt = String(tr.getAttribute('data-search') || '').toLowerCase();
       savedForWardList.forEach(item => {
         if (trSearchTxt.includes(item.tuyenLower) && !savedBkObjs.some(b => String(b.idBk) === String(item.idBk))) {
-          savedBkObjs.push({ idBk: item.idBk, tenBk: item.tenBk });
+          savedBkObjs.push({ idBk: item.idBk, tenBk: item.tenBk, idGoc: item.idGoc, tuyenGan: item.tuyenGan, crossInfo: item.crossInfo });
         }
       });
     }
@@ -1986,7 +2312,10 @@ window.capNhatTrangThaiCotTrai = function(caFilter, opts = {}) {
       }
     } else if (allOwners.length > 0) {
       const isCurrentActiveOwner = window.activeBkId && allOwners.some(c => String(c.bkId) === String(window.activeBkId));
-      const ownerNames = allOwners.map(c => c.bkName).join(', ');
+      const ownerNamesHtml = allOwners.map(c => {
+        const ci = layInfoMuonKhacCotCuaLuot(typeRoute === 'WARD' ? 'TUYẾN TỔNG' : rtId, c.bkId, '', caFilter, rdByIdFast);
+        return `${escapeHtmlOffTip(c.bkName)}${ci.isCrossCot ? ` <span class="badge kv2-cross-cot-badge ms-1" style="font-size:9px;">${ci.shortBadge}</span>` : ''}`;
+      }).join(', ');
       const savedTagHtml = savedBkNames.length > 0 ? ` <span class="badge bg-success-subtle text-success border border-success ms-1">✅ Đã lưu: ${escapeHtmlOffTip(savedBkNames.join(', '))}</span>` : '';
 
       if (typeRoute === 'OFF') {
@@ -1994,13 +2323,13 @@ window.capNhatTrangThaiCotTrai = function(caFilter, opts = {}) {
           tr.classList.remove('temp-hidden', 'd-none');
           tr.classList.add('table-success');
           if (icon) icon.className = 'bi bi-check-circle-fill text-success fs-5 check-icon-left';
-          if (assignedLbl) assignedLbl.innerHTML = `<span class="badge bg-success shadow-sm mt-1"><i class="bi bi-person-check-fill me-1"></i>🛡️ Đang xếp BK: ${escapeHtmlOffTip(ownerNames)} (Bấm để gỡ)</span>${savedTagHtml}`;
+          if (assignedLbl) assignedLbl.innerHTML = `<span class="badge bg-success shadow-sm mt-1"><i class="bi bi-person-check-fill me-1"></i>🛡️ Đang xếp BK: ${ownerNamesHtml} (Bấm để gỡ)</span>${savedTagHtml}`;
         } else if (isDeliMode) {
           // DELI: KHÔNG ẩn tuyến đã xếp BK -> hiện luôn tên BK đang xếp ngay trên tuyến!
           tr.classList.remove('temp-hidden', 'd-none');
           tr.classList.add('table-success');
           if (icon) icon.className = 'bi bi-check-circle-fill text-success fs-5 check-icon-left';
-          if (assignedLbl) assignedLbl.innerHTML = `<span class="badge bg-primary shadow-sm mt-1"><i class="bi bi-shield-check me-1"></i>🛡️ Đang xếp BK: ${escapeHtmlOffTip(ownerNames)}</span>${savedTagHtml}`;
+          if (assignedLbl) assignedLbl.innerHTML = `<span class="badge bg-primary shadow-sm mt-1"><i class="bi bi-shield-check me-1"></i>🛡️ Đang xếp BK: ${ownerNamesHtml}</span>${savedTagHtml}`;
         } else {
           tr.classList.add('d-none', 'temp-hidden');
         }
@@ -2010,18 +2339,18 @@ window.capNhatTrangThaiCotTrai = function(caFilter, opts = {}) {
           tr.classList.add('table-success', 'flash-tick');
           if (icon) icon.className = 'bi bi-check-circle-fill text-success fs-5 check-icon-left icon-pulse';
           if (assignedLbl) {
-            assignedLbl.innerHTML = `<span class="badge bg-success shadow-sm mt-1"><i class="bi bi-person-check-fill me-1"></i>🛡️ Đang xếp (${allOwners.length} BK): ${escapeHtmlOffTip(ownerNames)} (Bấm để gỡ)</span>${savedTagHtml}`;
+            assignedLbl.innerHTML = `<span class="badge bg-success shadow-sm mt-1"><i class="bi bi-person-check-fill me-1"></i>🛡️ Đang xếp (${allOwners.length} BK): ${ownerNamesHtml} (Bấm để gỡ)</span>${savedTagHtml}`;
           }
         } else {
           tr.classList.add('table-info');
           if (icon) icon.className = 'bi bi-check-circle-fill text-primary fs-5 check-icon-left';
           if (assignedLbl) {
-            assignedLbl.innerHTML = `<span class="badge bg-primary shadow-sm mt-1"><i class="bi bi-shield-check me-1"></i>🛡️ Đang xếp (${allOwners.length} BK): ${escapeHtmlOffTip(ownerNames)}</span>${savedTagHtml}`;
+            assignedLbl.innerHTML = `<span class="badge bg-primary shadow-sm mt-1"><i class="bi bi-shield-check me-1"></i>🛡️ Đang xếp (${allOwners.length} BK): ${ownerNamesHtml}</span>${savedTagHtml}`;
           }
         }
       }
     } else if (savedBkNames.length > 0 && isDeliMode) {
-      // Tuyến đã lưu BK lên Sheet hôm nay -> hiện rõ tên BK + nút ✕ Gỡ 1 chạm ngay trên dòng!
+      // Tuyến đã lưu BK lên Sheet hôm nay -> hiện rõ tên BK + nhãn Mượn khác COT (nếu có) + nút ✕ Gỡ 1 chạm ngay trên dòng!
       tr.classList.remove('temp-hidden');
       tr.classList.add('table-success');
       if (icon) icon.className = 'bi bi-shield-fill-check text-success fs-5 check-icon-left';
@@ -2029,7 +2358,12 @@ window.capNhatTrangThaiCotTrai = function(caFilter, opts = {}) {
         const pillsHtml = savedBkObjs.map(b => {
           const safeBkId = String(b.idBk || '').replace(/'/g, "\\'");
           const safeBkName = String(b.tenBk || '').replace(/'/g, "\\'");
-          return `<span class="badge bg-success shadow-sm mt-1 me-1 d-inline-flex align-items-center gap-1"><i class="bi bi-shield-check"></i>✅ ${escapeHtmlOffTip(b.tenBk)} <span role="button" class="ms-1 px-1 rounded bg-white bg-opacity-25" style="cursor:pointer;" onclick="event.stopPropagation(); window.goNhanhBkDaLuuTrenTuyen('${safeBkId}','${safeBkName}')" title="Gỡ lượt gán của BK này">✕</span></span>`;
+          const safeIdGoc = String(b.idGoc || (typeRoute === 'WARD' ? 'TUYẾN TỔNG' : rtId)).replace(/'/g, "\\'");
+          const safeTuyen = String(b.tuyenGan || '').replace(/'/g, "\\'");
+          const crossTag = b.crossInfo?.isCrossCot
+            ? `<span class="badge kv2-cross-cot-badge" style="font-size:9px;">${b.crossInfo.shortBadge}</span>`
+            : '';
+          return `<span class="badge bg-success shadow-sm mt-1 me-1 d-inline-flex align-items-center gap-1"><i class="bi bi-shield-check"></i>✅ ${escapeHtmlOffTip(b.tenBk)} ${crossTag} <span role="button" class="ms-1 px-1 rounded bg-white bg-opacity-25" style="cursor:pointer;" onclick="event.stopPropagation(); window.goNhanhBkDaLuuTrenTuyen('${safeBkId}','${safeBkName}','${safeIdGoc}','${safeTuyen}')" title="Gỡ lượt gán tuyến này của BK">✕</span></span>`;
         }).join('');
         assignedLbl.innerHTML = pillsHtml;
       }
@@ -2088,18 +2422,20 @@ window.suaLichSuGhepTuyen = function(bkId) {
   
   const restoredRoutes = lsItem.routes.map((rName, idx) => {
     let rType = 'OFF';
-    if (window.loaiBackupHienTai === 'DELI') {
-      if (rName.includes('Quận 2') || rName.includes('Quận 4') || rName.includes('Quận 7') || rName.includes('Quận 9') || rName.includes('Bình Thạnh')) {
-        if (rName.includes('P.')) rType = 'WARD'; 
-      }
+    const rawItem = (Array.isArray(lsItem.items) && lsItem.items[idx]) ? lsItem.items[idx] : null;
+    const idGoc = rawItem?.idGoc || ((lsItem.originalIds && lsItem.originalIds[idx]) ? lsItem.originalIds[idx] : rName);
+    if (window.loaiBackupHienTai === 'DELI' && (idGoc === 'TUYẾN TỔNG' || ((rName.includes('Quận 2') || rName.includes('Quận 4') || rName.includes('Quận 7') || rName.includes('Quận 9') || rName.includes('Bình Thạnh')) && rName.includes('P.')))) {
+      rType = 'WARD';
     }
-    const idGoc = (lsItem.originalIds && lsItem.originalIds[idx]) ? lsItem.originalIds[idx] : rName;
     const foundRd = (typeof ridersData !== 'undefined') ? ridersData.find(r => String(r.id) === String(idGoc)) : null;
+    const ngItem = rawItem?.nguoiGan || lsItem.nguoiGan || '';
+    const caHint = xacDinhCaMucTieuCuaTuyen(idGoc, lsItem.idBk, ngItem, '');
     return { 
       id: idGoc, 
-      name: foundRd ? foundRd.name : rName, 
-      route: rName, 
-      type: rType 
+      name: foundRd ? foundRd.name : (rawItem?.tenGoc || rName), 
+      route: rawItem?.tuyenGan || rName, 
+      type: rType,
+      caFilter: caHint
     };
   });
 
@@ -2217,15 +2553,19 @@ window.luuNhanhMotLuotGhepBk = async function(bkId, bkName, routesList) {
 
   const ngayXem = window.layNgayXepBackupHienTai();
   const nguoiThaoTac = typeof layTenNguoiThaoTac === 'function' ? layTenNguoiThaoTac() : 'FTE / Admin';
-  const backupMatches = routesList.map(rt => ({
-    ngay: ngayXem,
-    idGoc: rt.type === 'WARD' ? 'TUYẾN TỔNG' : rt.id,
-    tenGoc: rt.name,
-    tuyenGan: rt.route,
-    idBk: bkId,
-    tenBk: bkName,
-    nguoiGan: nguoiThaoTac
-  }));
+  const backupMatches = routesList.map(rt => {
+    const origId = rt.type === 'WARD' ? 'TUYẾN TỔNG' : rt.id;
+    const nguoiGanTag = ganTagMuonKhacCotVaoNguoiGan(nguoiThaoTac, bkId, rt.caFilter || '', origId);
+    return {
+      ngay: ngayXem,
+      idGoc: origId,
+      tenGoc: rt.name,
+      tuyenGan: rt.route,
+      idBk: bkId,
+      tenBk: bkName,
+      nguoiGan: nguoiGanTag
+    };
+  });
 
   // Cập nhật UI tức thì (Optimistic) để mượt 0ms
   if (!Array.isArray(window.lichSuGanGlobal)) window.lichSuGanGlobal = [];
@@ -2234,12 +2574,12 @@ window.luuNhanhMotLuotGhepBk = async function(bkId, bkName, routesList) {
     existLs = { idBk: bkId, tenBk: bkName, routes: [], originalIds: [], items: [], nguoiGan: nguoiThaoTac };
     window.lichSuGanGlobal.push(existLs);
   }
-  routesList.forEach(rt => {
+  routesList.forEach((rt, i) => {
     const label = rt.type === 'WARD' ? rt.route : `${rt.name} (${rt.route})`;
     if (!existLs.routes.includes(label)) existLs.routes.push(label);
     const origId = rt.type === 'WARD' ? 'TUYẾN TỔNG' : rt.id;
     if (!existLs.originalIds.includes(origId)) existLs.originalIds.push(origId);
-    existLs.items.push({ idGoc: origId, tenGoc: rt.name, tuyenGan: rt.route });
+    existLs.items.push({ idGoc: origId, tenGoc: rt.name, tuyenGan: rt.route, nguoiGan: backupMatches[i]?.nguoiGan || nguoiThaoTac });
     if (rt.type !== 'WARD' && !window.danhSachTuyenDaGanGlobal.includes(String(rt.id))) {
       window.danhSachTuyenDaGanGlobal.push(String(rt.id));
     }
@@ -2264,47 +2604,89 @@ window.luuNhanhMotLuotGhepBk = async function(bkId, bkName, routesList) {
     if (!res.ok || d.success === false) throw new Error(d.message || 'Lỗi lưu Sheet');
     window._kv2TodayBkDeliTs = 0;
     const sheetTb = window.loaiBackupHienTai === 'PICK' ? 'KV2 PICK' : 'KV2 DELI';
+    const hasCross = backupMatches.some(m => Boolean(phanTichMuonKhacCotTuNguoiGan(m.nguoiGan)));
     const rText = routesList.map(r => r.name === 'TUYẾN TỔNG' ? r.route : r.name).join(', ');
     if (typeof kv2Notify === 'function') {
-      kv2Notify(`⚡ Đã lưu thẳng ${bkName} → ${rText} lên ${sheetTb}!`, 'success', 2800);
+      kv2Notify(`⚡ Đã lưu thẳng ${hasCross ? '[🔄 Mượn khác COT] ' : ''}${bkName} → ${rText} lên ${sheetTb}!`, 'success', 3000);
     }
   } catch (err) {
     if (typeof kv2Notify === 'function') kv2Notify('❌ Lỗi lưu nhanh lên Sheet: ' + err.message, 'danger', 4000);
   }
 };
 
-window.goNhanhBkDaLuuTrenTuyen = async function(bkId, bkName) {
+window.goNhanhBkDaLuuTrenTuyen = async function(bkId, bkName, targetIdGoc = '', targetTuyenGan = '') {
   if (typeof window.kiemTraQuyenSua === 'function' && !window.kiemTraQuyenSua('lichOff')) return;
+  const lsIdx = (window.lichSuGanGlobal || []).findIndex(l => String(l.idBk) === String(bkId));
+  const lsItem = lsIdx > -1 ? window.lichSuGanGlobal[lsIdx] : null;
+  const allItems = lsItem && Array.isArray(lsItem.items) && lsItem.items.length > 0 ? lsItem.items : [];
+  const isPartialRemove = Boolean((targetIdGoc || targetTuyenGan) && allItems.length > 1);
+
+  const confirmMsg = isPartialRemove
+    ? `Gỡ riêng tuyến "${targetTuyenGan || targetIdGoc}" khỏi Backup ${bkName} (${bkId})? (Các tuyến khác của BK này vẫn giữ nguyên)`
+    : `Gỡ lượt xếp Backup của ${bkName} (${bkId}) khỏi danh sách đã lưu hôm nay?`;
   const ok = typeof kv2AskConfirm === 'function'
-    ? await kv2AskConfirm(`Gỡ lượt xếp Backup của ${bkName} (${bkId}) khỏi danh sách đã lưu hôm nay?`)
-    : confirm(`Gỡ lượt xếp Backup của ${bkName} (${bkId})?`);
+    ? await kv2AskConfirm(confirmMsg)
+    : confirm(confirmMsg);
   if (!ok) return;
 
   const ngayXem = window.layNgayXepBackupHienTai();
   const nguoiThaoTac = typeof layTenNguoiThaoTac === 'function' ? layTenNguoiThaoTac() : 'FTE / Admin';
 
-  // Xóa trong state hiện tại
-  const lsIdx = (window.lichSuGanGlobal || []).findIndex(l => String(l.idBk) === String(bkId));
-  if (lsIdx > -1) {
-    const lsItem = window.lichSuGanGlobal[lsIdx];
-    (lsItem.originalIds || []).forEach(idGoc => {
-      if (idGoc !== 'TUYẾN TỔNG') {
-        window.danhSachTuyenDaGanGlobal = (window.danhSachTuyenDaGanGlobal || []).filter(x => String(x) !== String(idGoc));
+  let remainingItems = [];
+  if (lsIdx > -1 && lsItem) {
+    if (isPartialRemove) {
+      let removedOne = false;
+      remainingItems = allItems.filter(it => {
+        if (!removedOne && String(it.idGoc || '') === String(targetIdGoc || '') && (!targetTuyenGan || String(it.tuyenGan || '') === String(targetTuyenGan))) {
+          removedOne = true;
+          return false;
+        }
+        return true;
+      });
+      if (targetIdGoc && targetIdGoc !== 'TUYẾN TỔNG') {
+        window.danhSachTuyenDaGanGlobal = (window.danhSachTuyenDaGanGlobal || []).filter(x => String(x) !== String(targetIdGoc));
       }
-    });
-    window.lichSuGanGlobal.splice(lsIdx, 1);
+      if (remainingItems.length > 0) {
+        lsItem.items = remainingItems;
+        lsItem.routes = remainingItems.map(it => it.tuyenGan || it.idGoc);
+        lsItem.originalIds = remainingItems.map(it => it.idGoc);
+      } else {
+        window.lichSuGanGlobal.splice(lsIdx, 1);
+      }
+    } else {
+      (lsItem.originalIds || []).forEach(idGoc => {
+        if (idGoc !== 'TUYẾN TỔNG') {
+          window.danhSachTuyenDaGanGlobal = (window.danhSachTuyenDaGanGlobal || []).filter(x => String(x) !== String(idGoc));
+        }
+      });
+      window.lichSuGanGlobal.splice(lsIdx, 1);
+    }
   }
-  delete window.cartGhepTuyen[bkId];
+  if (!isPartialRemove) delete window.cartGhepTuyen[bkId];
+
+  const batchRows = [{
+    ngay: ngayXem, idGoc: 'HỦY GÁN', tenGoc: 'Gỡ trực tiếp trên tuyến',
+    tuyenGan: 'HỦY GÁN', idBk: bkId, tenBk: bkName, nguoiGan: nguoiThaoTac
+  }];
+  // Nếu BK đang gánh nhiều tuyến (vd: 1 tuyến Ca gốc + 1 tuyến mượn khác COT) -> ghi lại các tuyến còn lại ngay sau dòng HỦY GÁN!
+  remainingItems.forEach(it => {
+    batchRows.push({
+      ngay: ngayXem,
+      idGoc: it.idGoc || 'TUYẾN TỔNG',
+      tenGoc: it.tenGoc || 'TUYẾN TỔNG',
+      tuyenGan: it.tuyenGan || '',
+      idBk: bkId,
+      tenBk: bkName,
+      nguoiGan: it.nguoiGan || nguoiThaoTac
+    });
+  });
 
   try {
     await fetch(`${API_BASE}/luu-backup-ghep`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        backupMatches: [{
-          ngay: ngayXem, idGoc: 'HỦY GÁN', tenGoc: 'Gỡ trực tiếp trên tuyến',
-          tuyenGan: 'HỦY GÁN', idBk: bkId, tenBk: bkName, nguoiGan: nguoiThaoTac
-        }],
+        backupMatches: batchRows,
         loai: window.loaiBackupHienTai
       })
     });
@@ -2473,8 +2855,11 @@ if (typeof window.kiemTraQuyenSua === 'function' && !window.kiemTraQuyenSua('lic
   activeCarts.forEach((cart, idx) => {
     totalRoutes += cart.routes.length;
     const danhSachTuyenStr = cart.routes.map((rt, i) => {
+      const refId = rt.type === 'WARD' ? 'TUYẾN TỔNG' : rt.id;
+      const ci = layInfoMuonKhacCotCuaLuot(refId, cart.bkId, '', rt.caFilter || '');
+      const crossHtml = ci.isCrossCot ? ` <span class="badge kv2-cross-cot-badge" style="font-size:10px;">${ci.fullBadge}</span>` : '';
       const label = rt.type === 'WARD' ? `<b>${rt.route}</b>` : `<b>${rt.name}</b> (${rt.id}) — <span class="text-danger">${rt.route}</span>`;
-      return `${i + 1}. ${label}`;
+      return `${i + 1}. ${label}${crossHtml}`;
     }).join('<br>');
 
     htmlBangNguoiGanh += `
@@ -2486,12 +2871,15 @@ if (typeof window.kiemTraQuyenSua === 'function' && !window.kiemTraQuyenSua('lic
       </tr>`;
 
     cart.routes.forEach(rt => {
+      const refId = rt.type === 'WARD' ? 'TUYẾN TỔNG' : rt.id;
+      const ci = layInfoMuonKhacCotCuaLuot(refId, cart.bkId, '', rt.caFilter || '');
+      const crossHtml = ci.isCrossCot ? ` <span class="badge kv2-cross-cot-badge ms-1" style="font-size:10px;">${ci.fullBadge}</span>` : '';
       htmlBangChiTietTuyen += `
         <tr>
           <td class="text-center text-muted">${sttTuyen++}</td>
           <td class="fw-bold text-dark">${rt.type === 'WARD' ? 'TUYẾN TỔNG' : `${rt.name} <span class="text-muted font-monospace">(${rt.id})</span>`}</td>
           <td class="fw-semibold text-danger">${rt.route}</td>
-          <td class="fw-bold text-success"><i class="bi bi-arrow-right-circle-fill me-1"></i>${cart.bkName} (${cart.bkId})</td>
+          <td class="fw-bold text-success"><i class="bi bi-arrow-right-circle-fill me-1"></i>${cart.bkName} (${cart.bkId})${crossHtml}</td>
         </tr>`;
     });
   });
@@ -2534,10 +2922,12 @@ if (typeof window.kiemTraQuyenSua === 'function' && !window.kiemTraQuyenSua('lic
     let tuyenGanMap = window.loaiBackupHienTai === 'PICK' ? 'PICK' : 'Quận 2'; 
 
     cartItem.routes.forEach(rt => {
+      const origId = rt.type === 'WARD' ? 'TUYẾN TỔNG' : rt.id;
+      const nguoiGanTagged = ganTagMuonKhacCotVaoNguoiGan(nguoiThaoTac, cartItem.bkId, rt.caFilter || '', origId);
       backupMatches.push({
-        ngay: ngayXem, idGoc: rt.type === 'WARD' ? 'TUYẾN TỔNG' : rt.id,
+        ngay: ngayXem, idGoc: origId,
         tenGoc: rt.name, tuyenGan: rt.route, idBk: cartItem.bkId,
-        tenBk: cartItem.bkName, nguoiGan: nguoiThaoTac 
+        tenBk: cartItem.bkName, nguoiGan: nguoiGanTagged
       });
 
       allRoutes.push(rt.type === 'WARD' ? rt.route : `${rt.name} (${rt.route})`);
@@ -2597,29 +2987,36 @@ if (typeof window.kiemTraQuyenSua === 'function' && !window.kiemTraQuyenSua('lic
     }
   });
 
-  // 2. Đưa vào lịch sử đã chốt của đúng tab hiện tại
+  // 2. Đưa vào lịch sử đã chốt của đúng tab hiện tại (hỗ trợ gộp nếu BK đã có tuyến ở Ca gốc!)
   Object.values(window.cartGhepTuyen).forEach(cartItem => {
     if (cartItem.routes.length === 0) return;
-        window.lichSuGanGlobal.push({
-      idBk: cartItem.bkId, tenBk: cartItem.bkName,
-      routes: cartItem.routes.map(r => r.type === 'WARD' ? r.route : `${r.name} (${r.route})`),
-      originalIds: cartItem.routes.map(r => r.type === 'WARD' ? 'TUYẾN TỔNG' : r.id),
-      items: cartItem.routes.map(r => ({
-        idGoc: r.type === 'WARD' ? 'TUYẾN TỔNG' : r.id,
+    let existLs = (window.lichSuGanGlobal || []).find(l => String(l.idBk) === String(cartItem.bkId));
+    if (!existLs) {
+      existLs = { idBk: cartItem.bkId, tenBk: cartItem.bkName, routes: [], originalIds: [], items: [], nguoiGan: nguoiThaoTac };
+      window.lichSuGanGlobal.push(existLs);
+    }
+    cartItem.routes.forEach(r => {
+      const origId = r.type === 'WARD' ? 'TUYẾN TỔNG' : r.id;
+      const lbl = r.type === 'WARD' ? r.route : `${r.name} (${r.route})`;
+      const ngTag = ganTagMuonKhacCotVaoNguoiGan(nguoiThaoTac, cartItem.bkId, r.caFilter || '', origId);
+      if (!existLs.routes.includes(lbl)) existLs.routes.push(lbl);
+      if (!existLs.originalIds.includes(origId)) existLs.originalIds.push(origId);
+      existLs.items.push({
+        idGoc: origId,
         tenGoc: r.name,
         tuyenGan: r.route,
-        nguoiGan: nguoiThaoTac
-      })),
-      nguoiGan: nguoiThaoTac
+        nguoiGan: ngTag
+      });
     });
 
-    
-    const trBk = document.getElementById(`tr_bk_${cartItem.bkId}`);
-    if (trBk) trBk.classList.remove('table-success');
+    document.querySelectorAll(`.tr-bk-item[data-bk-id="${CSS.escape ? CSS.escape(String(cartItem.bkId)) : String(cartItem.bkId)}"]`).forEach(el => {
+      el.classList.remove('table-success');
+    });
   });
 
   window.cartGhepTuyen = {};
   window.pendingLeftRoutes = [];
+  sessionStorage.removeItem(`KV2_DRAFT_BACKUP_${window.loaiBackupHienTai}_${ngayXem}`);
   sessionStorage.removeItem(`KV2_DRAFT_BACKUP_${window.loaiBackupHienTai}`);
   window.activeBkId = null;
   window.isIsolationMode = false;
@@ -2727,18 +3124,22 @@ function layDanhSachDongTongHopBackup() {
   const rdList = (typeof ridersData !== 'undefined' && Array.isArray(ridersData)) ? ridersData : (window.ridersData || []);
   const rows = [];
 
-  const pushEntry = (idBk, tenBk, idGoc, tenGoc, tuyenGan, nguoiGan, trangThai) => {
-        const bkInfo = rdList.find(r => String(r.id).trim() === String(idBk).trim()) || null;
+  const pushEntry = (idBk, tenBk, idGoc, tenGoc, tuyenGan, nguoiGan, trangThai, routeCaHint = '') => {
+    const bkInfo = rdList.find(r => String(r.id).trim() === String(idBk).trim()) || null;
     const bkGrp = bkInfo
       ? layNhomBackupRider(bkInfo)
       : { key: 'BK_CHUNG', label: 'BK Chung', shortBadge: 'BK Chung', note: '', isQuanBK: true };
     const caBk = bkInfo?.ca || '';
     const zoneHub = traCuuZoneVaHubChoTuyen(idGoc, tenGoc, tuyenGan);
     const rdGoc = zoneHub.rdGoc;
+    const crossInfo = layInfoMuonKhacCotCuaLuot(idGoc, idBk, nguoiGan, routeCaHint);
+    const caTuyen = crossInfo.toLabel || caBk || rdGoc?.ca || '—';
     rows.push({
       idBk: String(idBk || '').trim(),
       tenBk: tenBk || bkInfo?.name || idBk,
       caBk: caBk || rdGoc?.ca || '—',
+      caTuyen,
+      crossInfo,
       isBkBT: !bkGrp.isQuanBK,
       bkGrp,
 
@@ -2766,7 +3167,7 @@ function layDanhSachDongTongHopBackup() {
   // 2. Các tuyến ĐANG CHỌN trong giỏ (chưa bấm Lưu)
   Object.values(window.cartGhepTuyen || {}).forEach(cart => {
     (cart.routes || []).forEach(rt => {
-      pushEntry(cart.bkId, cart.bkName, rt.type === 'WARD' ? 'TUYẾN TỔNG' : rt.id, rt.name, rt.route, 'Đang chọn', 'Chưa lưu (Trong giỏ)');
+      pushEntry(cart.bkId, cart.bkName, rt.type === 'WARD' ? 'TUYẾN TỔNG' : rt.id, rt.name, rt.route, 'Đang chọn', 'Chưa lưu (Trong giỏ)', rt.caFilter || '');
     });
   });
 
@@ -2799,12 +3200,17 @@ window.renderBangTongHopBackupDaXep = function() {
 
   const ngayXem = window.layNgayXepBackupHienTai();
   const loai = window.loaiBackupHienTai || 'DELI';
-  const fKey = window._kv2BangTongHopBkFilter || 'ALL';
+  let fKey = window._kv2BangTongHopBkFilter || 'ALL';
   const kw = (document.getElementById('txtSearchTongHopBk')?.value || '').trim().toLowerCase();
 
     const allRows = layDanhSachDongTongHopBackup();
 
-  // Tự động dựng lại thanh nút lọc theo đúng các loại BK có trong bảng tổng hợp
+  // Tự động dựng lại thanh nút lọc theo đúng các loại BK có trong bảng tổng hợp (+ lọc Mượn khác COT)
+  const crossCountAll = allRows.filter(r => r.crossInfo?.isCrossCot).length;
+  if (fKey === 'CROSS_COT' && crossCountAll === 0) {
+    fKey = 'ALL';
+    window._kv2BangTongHopBkFilter = 'ALL';
+  }
   const grpBar = document.getElementById('grpFilterTongHopBk');
   if (grpBar) {
     const dynGroups = {};
@@ -2814,19 +3220,25 @@ window.renderBangTongHopBackupDaXep = function() {
       const act = fKey === k;
       return `<button type="button" class="btn fw-bold ${act ? actCls : outCls}" data-f="${escapeHtmlOffTip(k)}" onclick="window.chonFilterTongHopBk('${k.replace(/'/g, "\\'")}')">${lbl}</button>`;
     };
+    const crossBtnHtml = crossCountAll > 0
+      ? `<button type="button" class="btn fw-bold kv2-cross-cot-btn ${fKey === 'CROSS_COT' ? 'is-active' : ''}" data-f="CROSS_COT" onclick="window.chonFilterTongHopBk('CROSS_COT')">🔄 Mượn khác COT (${crossCountAll})</button>`
+      : '';
     grpBar.innerHTML =
       safeBtn('ALL', 'Tất cả', 'btn-dark', 'btn-outline-dark') +
       dynList.map(g => safeBtn(g.key, escapeHtmlOffTip(g.label), g.isQuanBK ? 'btn-success text-white' : 'btn-danger text-white', g.isQuanBK ? 'btn-outline-success' : 'btn-outline-danger')).join('') +
       safeBtn('COT1', 'COT 1', 'btn-primary text-white', 'btn-outline-primary') +
-      safeBtn('COT2', 'COT 2', 'btn-warning text-dark', 'btn-outline-warning text-dark');
+      safeBtn('COT2', 'COT 2', 'btn-warning text-dark', 'btn-outline-warning text-dark') +
+      crossBtnHtml;
   }
 
   const filtered = allRows.filter(r => {
-    if (fKey === 'COT1' && !String(r.caBk).includes('1')) return false;
-    else if (fKey === 'COT2' && !String(r.caBk).includes('2')) return false;
-    else if (fKey !== 'ALL' && fKey !== 'COT1' && fKey !== 'COT2' && r.bkGrp?.key !== fKey) return false;
+    const caCheck = String(r.caTuyen || r.caBk || '');
+    if (fKey === 'COT1' && !caCheck.includes('1')) return false;
+    else if (fKey === 'COT2' && !caCheck.includes('2')) return false;
+    else if (fKey === 'CROSS_COT' && !r.crossInfo?.isCrossCot) return false;
+    else if (fKey !== 'ALL' && fKey !== 'COT1' && fKey !== 'COT2' && fKey !== 'CROSS_COT' && r.bkGrp?.key !== fKey) return false;
     if (kw) {
-      const hay = `${r.tenBk} ${r.idBk} ${r.bkGrp?.label || ''} ${r.bkGrp?.note || ''} ${r.tenGoc} ${r.idGoc} ${r.tuyenGan} ${(r.zoneHub.zones || []).join(' ')} ${(r.zoneHub.hubs || []).map(h => h.hubTraHang).join(' ')}`.toLowerCase();
+      const hay = `${r.tenBk} ${r.idBk} ${r.bkGrp?.label || ''} ${r.bkGrp?.note || ''} ${r.tenGoc} ${r.idGoc} ${r.tuyenGan} ${r.crossInfo?.fullBadge || ''} ${(r.zoneHub.zones || []).join(' ')} ${(r.zoneHub.hubs || []).map(h => h.hubTraHang).join(' ')}`.toLowerCase();
       if (!hay.includes(kw)) return false;
     }
     return true;
@@ -2840,7 +3252,7 @@ window.renderBangTongHopBackupDaXep = function() {
     titleEl.innerHTML = `<i class="bi bi-table text-warning me-2"></i>TỔNG HỢP TUYẾN BACKUP ${loai} — NGÀY ${escapeHtmlOffTip(ngayXem)}`;
   }
   if (subEl) {
-    subEl.innerText = `Tổng hiển thị: ${uniqueBkCount} Backup đảm nhận ${filtered.length} tuyến (Tự động dò Mã Zone → Hub trả hàng)`;
+    subEl.innerText = `Tổng hiển thị: ${uniqueBkCount} Backup đảm nhận ${filtered.length} tuyến${crossCountAll > 0 ? ` • Có ${crossCountAll} lượt Mượn khác COT` : ''} (Tự động dò Mã Zone → Hub trả hàng)`;
   }
   if (footerEl) {
     footerEl.innerText = `Tổng toàn bảng: ${allRows.length} tuyến • Đang lọc hiển thị: ${filtered.length} tuyến`;
@@ -2852,10 +3264,14 @@ window.renderBangTongHopBackupDaXep = function() {
   }
 
   const rowsHtml = filtered.map((r, idx) => {
-    const caBadge = String(r.caBk).includes('2')
+    const caDisp = String(r.caTuyen || r.caBk || '');
+    const caBadge = caDisp.includes('2')
       ? '<span class="badge badge-cot2">COT 2</span>'
-      : (String(r.caBk).includes('1') ? '<span class="badge badge-cot1">COT 1</span>' : '<span class="badge bg-secondary">—</span>');
-        const grpBadge = r.bkGrp?.isQuanBK
+      : (caDisp.includes('1') ? '<span class="badge badge-cot1">COT 1</span>' : '<span class="badge bg-secondary">—</span>');
+    const crossBadgeHtml = r.crossInfo?.isCrossCot
+      ? `<div class="mt-1"><span class="badge kv2-cross-cot-badge" style="font-size:9.5px;">${r.crossInfo.shortBadge}</span></div>`
+      : '';
+    const grpBadge = r.bkGrp?.isQuanBK
       ? `<span class="badge bg-success ms-1" style="font-size:10px;">${escapeHtmlOffTip(r.bkGrp.shortBadge)}</span>`
       : `<span class="badge bg-warning text-dark ms-1" style="font-size:10px;">${escapeHtmlOffTip(r.bkGrp?.shortBadge || 'BK')}</span>${r.bkGrp?.note ? `<span class="badge bg-secondary-subtle text-dark border ms-1" style="font-size:9.5px;">${escapeHtmlOffTip(r.bkGrp.note)}</span>` : ''}`;
 
@@ -2866,7 +3282,7 @@ window.renderBangTongHopBackupDaXep = function() {
     return `
       <tr>
         <td class="text-muted small">${idx + 1}</td>
-        <td>${caBadge}</td>
+        <td>${caBadge}${crossBadgeHtml}</td>
         <td class="text-start">
           <div class="fw-bold ${r.isBkBT ? 'text-danger' : 'text-success'}">${escapeHtmlOffTip(r.tenBk)}${grpBadge}</div>
           <div class="small text-muted font-monospace">ID: ${escapeHtmlOffTip(r.idBk)}</div>
@@ -2887,7 +3303,7 @@ window.renderBangTongHopBackupDaXep = function() {
         <thead class="sticky-top">
           <tr>
             <th style="width: 38px;">STT</th>
-            <th style="width: 72px;">Ca</th>
+            <th style="width: 92px;">Ca tuyến</th>
             <th class="text-start" style="min-width: 190px;">Backup Đi Gánh</th>
             <th class="text-start" style="min-width: 210px;">Thế Tuyến Cho Rider / Khu Vực</th>
             <th class="text-start" style="min-width: 240px;">Mã Zone &amp; Hub Trả Hàng</th>
@@ -2907,9 +3323,10 @@ window.copyBangTongHopBackupZalo = function() {
   const loai = window.loaiBackupHienTai || 'DELI';
   const lines = [`📋 TỔNG HỢP XẾP BACKUP ${loai} — NGÀY ${ngayXem} (${rows.length} tuyến):`];
   rows.forEach((r, idx) => {
+    const caTag = r.crossInfo?.isCrossCot ? `[${r.caTuyen} • 🔄 ${r.crossInfo.fullBadge.replace(/^🔄\s*/, '')}]` : `[${r.caTuyen || r.caBk}]`;
     const zTxt = r.zoneHub.zones.length > 0 ? ` | Zone: ${r.zoneHub.zones.join(', ')}` : '';
     const hTxt = r.zoneHub.hubs.length > 0 ? ` | Hub trả: ${r.zoneHub.hubs.map(h => `${h.hubTraHang}${h.maTram ? ' (' + h.maTram + ')' : ''}`).join('; ')}` : '';
-    lines.push(`${idx + 1}. [${r.caBk}] ${r.tenBk} (${r.idBk}) ➔ ${r.tenGoc} - ${r.tuyenGan}${zTxt}${hTxt}`);
+    lines.push(`${idx + 1}. ${caTag} ${r.tenBk} (${r.idBk}) ➔ ${r.tenGoc} - ${r.tuyenGan}${zTxt}${hTxt}`);
   });
   navigator.clipboard.writeText(lines.join('\n'))
     .then(() => kv2Notify(`✅ Đã sao chép ${rows.length} dòng tổng hợp tuyến Backup! Dán thẳng vào Zalo (Ctrl + V) để gửi.`, 'success'))

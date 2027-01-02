@@ -861,6 +861,83 @@
       }
     }
 
+    /* XẾP BACKUP DELI: GIAO DIỆN MƯỢN BK KHÁC COT (TÍM ĐẬM DỄ NHẬN DIỆN CẢ SÁNG & TỐI) */
+    .kv2-cross-cot-btn {
+      color: #6d28d9 !important;
+      background: #f5f3ff !important;
+      border: 1px solid #8b5cf6 !important;
+      transition: all 0.15s ease;
+    }
+    .kv2-cross-cot-btn:hover,
+    .kv2-cross-cot-btn.is-active {
+      color: #ffffff !important;
+      background: linear-gradient(135deg, #7c3aed, #6d28d9) !important;
+      border-color: #6d28d9 !important;
+      box-shadow: 0 2px 8px rgba(109, 40, 217, 0.28) !important;
+    }
+    .kv2-cross-cot-radio-lbl {
+      color: #6d28d9 !important;
+      border-color: #8b5cf6 !important;
+      background: #f5f3ff !important;
+    }
+    .btn-check:checked + .kv2-cross-cot-radio-lbl {
+      color: #ffffff !important;
+      background: #7c3aed !important;
+      border-color: #6d28d9 !important;
+    }
+    .kv2-cross-cot-badge {
+      background: #7c3aed !important;
+      color: #ffffff !important;
+      font-weight: 700 !important;
+    }
+    .kv2-cross-cot-banner {
+      background: #f5f3ff !important;
+      color: #4c1d95 !important;
+      border-color: #ddd6fe !important;
+    }
+    .kv2-cross-cot-row > td {
+      border-left: 4px solid #7c3aed !important;
+      background-color: rgba(124, 58, 237, 0.04);
+    }
+    .kv2-cross-cot-sub-active {
+      background: #7c3aed !important;
+      color: #ffffff !important;
+      border: 1px solid #6d28d9 !important;
+    }
+    .kv2-cross-cot-sub-idle {
+      background: #ffffff !important;
+      color: #5b21b6 !important;
+      border: 1px solid #c4b5fd !important;
+    }
+    html.kv2-dark-mode .kv2-cross-cot-btn {
+      color: #ddd6fe !important;
+      background: rgba(124, 58, 237, 0.18) !important;
+      border-color: #8b5cf6 !important;
+    }
+    html.kv2-dark-mode .kv2-cross-cot-btn.is-active,
+    html.kv2-dark-mode .kv2-cross-cot-btn:hover {
+      color: #ffffff !important;
+      background: #7c3aed !important;
+    }
+    html.kv2-dark-mode .kv2-cross-cot-radio-lbl {
+      color: #ddd6fe !important;
+      background: rgba(124, 58, 237, 0.16) !important;
+      border-color: #7c3aed !important;
+    }
+    html.kv2-dark-mode .kv2-cross-cot-banner {
+      background: rgba(109, 40, 217, 0.22) !important;
+      color: #ede9fe !important;
+      border-color: rgba(139, 92, 246, 0.45) !important;
+    }
+    html.kv2-dark-mode .kv2-cross-cot-row > td {
+      background-color: rgba(124, 58, 237, 0.11);
+    }
+    html.kv2-dark-mode .kv2-cross-cot-sub-idle {
+      background: rgba(30, 41, 59, 0.8) !important;
+      color: #ddd6fe !important;
+      border-color: #7c3aed !important;
+    }
+
     /* XẾP BACKUP DELI MOBILE 1 TAY (< 992px): Ẩn cột BK xếp chồng chật chội, bấm tuyến -> trượt Bottom-Sheet chọn BK */
     @media (max-width: 991px) {
       #modalChiTietBackup:not(.kv2-show-raw-bk-mobile) .kv2-bk-right-col {
@@ -7325,12 +7402,12 @@
     };
   </script>
   <!-- CORE SCRIPTS (RIDER + STAFF). ĐÃ TÁCH LICH-OFF.JS (648KB) -> LICH-OFF-CORE (203KB) + 3 MODULE STAFF LAZY-LOAD (duyet-off, xep-backup, lich-thang) + 5 MODULE STAFF KHÁC = TIẾT KIỆM ~810KB JS CHO RIDER TRÊN 4G! -->
-  <script src="/js/lich-off-core.js?v=20261231c"></script>
+  <script src="/js/lich-off-core.js?v=20270102a"></script>
   <script src="/js/thong-tin-rider.js?v=20261230f"></script>
   <script src="/js/profile_rider.js?v=20261231c"></script>
   <script src="/js/kv2-smart-ops.js?v=20261231b"></script>
   <script src="/js/rider-off-hub.js?v=20261231c"></script>
-  <script src="/js/kv2-onboarding.js?v=20261231b"></script>
+  <script src="/js/kv2-onboarding.js?v=20270102a"></script>
 
 
   <script>
@@ -7588,7 +7665,7 @@
 
     const KV2_STAFF_BUNDLES = [
       { url: '/js/duyet-off.js?v=20261231e', check: () => typeof window.moBangDuyetOff === 'function' && !window.moBangDuyetOff._isKv2LazyStub },
-      { url: '/js/xep-backup.js?v=20261230b', check: () => typeof window.moXepBackupDeliHomNayNgay === 'function' && !window.moXepBackupDeliHomNayNgay._isKv2LazyStub },
+      { url: '/js/xep-backup.js?v=20270102a', check: () => typeof window.moXepBackupDeliHomNayNgay === 'function' && !window.moXepBackupDeliHomNayNgay._isKv2LazyStub },
       { url: '/js/lich-thang.js?v=20261231a', check: () => typeof window.renderMaTranOff === 'function' && !window.renderMaTranOff._isKv2LazyStub },
       { url: '/js/performance_rider.js?v=20261231a', check: () => typeof window.loadPerformanceData === 'function' },
       { url: '/js/tv-dashboard.js?v=20261221o', check: () => typeof window.moCheDoManHinhTvKv2 === 'function' },
@@ -14102,15 +14179,15 @@ loadTodayBackupDeliAssignments().then(() => veKhungAnhBaoCaoPending());
         actionFn: "chuyenTab('lichOff')"
       },
       BACKUP: {
-        title: '🛡️ Xếp Backup (Deli & Pick) thế tuyến',
-        summary: 'Ghép nhân sự Backup vào các tuyến Rider OFF hoặc tuyến Phường còn trống, giúp Rider Backup thấy ngay Mã Zone + Hub trả hàng trên điện thoại.',
+        title: '🛡️ Xếp Backup (Deli & Pick) thế tuyến + Mượn BK khác COT',
+        summary: 'Ghép nhân sự Backup vào các tuyến Rider OFF hoặc tuyến Phường còn trống — hỗ trợ mượn Backup chéo giữa COT 1 ↔ COT 2 khi thiếu người, giúp Rider Backup thấy ngay Ca tuyến, Mã Zone + Hub trả hàng trên điện thoại.',
         steps: [
           '<b>Bước 1 — Mở bảng Xếp Backup:</b> Bấm nhanh ô KPI xanh lá <b>Xếp Backup Deli hôm nay</b> ở đầu trang (hoặc vào Lịch OFF → Xếp Backup Deli / Pick).',
-          '<b>Bước 2 — Lọc theo Ca (COT 1 / COT 2) & Nhóm BK:</b> Cột trái là danh sách tuyến cần gánh (lọc được theo Quận), cột phải là nhân sự Backup khả dụng (phân tách rõ <b>BK Chung</b>, <b>BK Bình Thạnh</b>, theo ghi chú Note).',
-          '<b>Bước 3 — Ghép tuyến & Lưu:</b> Chọn tuyến ở cột trái → chọn Backup ở cột phải (hỗ trợ xếp kép nhiều tuyến cho 1 BK) → bấm <b>Lưu &amp; Đồng bộ</b> để ghi lên Sheet <i>KV2 DELI / KV2 PICK</i>.',
-          '<b>Bước 4 — Sửa hoặc Hủy gán:</b> Bấm chế độ sửa trên thẻ BK đã gán để gỡ tuyến và hoàn tất lưu.'
+          '<b>Bước 2 — Lọc theo Ca (COT 1 / COT 2) & Nhóm BK:</b> Cột trái là danh sách tuyến cần gánh (lọc được theo Quận), cột phải là nhân sự Backup khả dụng (phân tách rõ <b>BK Chung</b>, <b>BK Quận</b>, theo ghi chú Note).',
+          '<b>Bước 3 — 🔄 Mượn BK khác COT (khi hết người cùng Ca):</b> Bấm nút tím <b>🔄 Mượn BK COT 2</b> (trong Ca COT 1) hoặc <b>🔄 Mượn BK COT 1</b> (trong Ca COT 2) — trên điện thoại chọn tab <b>🔄 Mượn COT 2 / COT 1</b> ngay trong bảng trượt dưới. Hệ thống tự lọc theo Quận, hiện rõ ai đang rảnh ở Ca kia và gắn nhãn <b>[Mượn COT 2→COT 1]</b> lên Sheet &amp; Bảng Tổng Hợp.',
+          '<b>Bước 4 — Ghép tuyến, Lưu &amp; Gỡ từng tuyến:</b> Bật <b>⚡ Lưu liền</b> để chọn tuyến + chọn BK là tự lưu thẳng lên Sheet <i>KV2 DELI / KV2 PICK</i>; bấm dấu <b>✕</b> trên thẻ xanh để gỡ riêng từng tuyến (không làm mất tuyến ở Ca gốc của BK).'
         ],
-        tip: 'Ngay sau khi bạn lưu xếp BK, trên điện thoại Rider Backup sẽ hiện tức thì khối <b>TUYẾN BACKUP HÔM NAY</b> kèm giờ lấy hàng 7H/11H, đơn tồn, Mã Zone và nút mở Google Maps tới Hub trả hàng.',
+        tip: 'Ngay sau khi bạn lưu xếp BK (kể cả mượn khác COT), trên điện thoại Rider Backup sẽ hiện tức thì khối <b>TUYẾN BACKUP HÔM NAY</b> kèm nhãn <b>🔄 Mượn sang COT 1/2</b>, đơn tồn, Mã Zone và nút mở Google Maps tới Hub trả hàng.',
         actionLabel: 'Mở Xếp Backup Deli hôm nay',
         actionFn: 'window.moXepBackupDeliHomNayNgay && window.moXepBackupDeliHomNayNgay()'
       },

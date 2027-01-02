@@ -3664,6 +3664,13 @@ window.renderBoxNhomHoacTuyenBkRider = function() {
         const loaiBadge = rt.loai === 'PICK'
           ? '<span class="badge bg-warning text-dark me-1" style="font-size:10px;">PICK</span>'
           : '<span class="badge bg-success me-1" style="font-size:10px;">DELI</span>';
+        const mCross = String(rt.nguoiGan || '').match(/\[Mượn\s+COT\s*([12])\s*(?:→|->|➔)\s*COT\s*([12])\]/i);
+        const myCaNum = String(myRd?.ca || '').includes('2') ? '2' : (String(myRd?.ca || '').includes('1') ? '1' : '');
+        const origCaNum = String(info?.rdGoc?.ca || '').includes('2') ? '2' : (String(info?.rdGoc?.ca || '').includes('1') ? '1' : '');
+        const borrowedToCot = mCross ? `COT ${mCross[2]}` : (myCaNum && origCaNum && myCaNum !== origCaNum ? `COT ${origCaNum}` : '');
+        const crossCotBadgeRider = borrowedToCot
+          ? `<span class="badge kv2-cross-cot-badge me-1" style="font-size:10px;">🔄 Mượn sang ${borrowedToCot}</span>`
+          : '';
         const rdGocLabel = (rt.tenGoc && rt.tenGoc !== 'TUYẾN TỔNG')
           ? `${rt.tenGoc}${rt.idGoc && rt.idGoc !== 'TUYẾN TỔNG' ? ' (' + rt.idGoc + ')' : ''}`
           : (info.rdGoc ? `${info.rdGoc.name} (${info.rdGoc.id})` : 'TUYẾN PHƯỜNG');
@@ -3673,9 +3680,9 @@ window.renderBoxNhomHoacTuyenBkRider = function() {
 
         const safeZoneArg = String((info.zones || []).join(',')).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
         return `
-          <div class="p-2 rounded bg-white border border-success-subtle ${idx > 0 ? 'mt-2' : ''} shadow-sm">
+          <div class="p-2 rounded bg-white border ${borrowedToCot ? 'border-primary' : 'border-success-subtle'} ${idx > 0 ? 'mt-2' : ''} shadow-sm">
             <div class="d-flex justify-content-between align-items-center mb-1 gap-1">
-              <div class="fw-bold text-dark" style="font-size:12px;">${loaiBadge}${escapeHtmlOffTip(rdGocLabel)}</div>
+              <div class="fw-bold text-dark" style="font-size:12px;">${loaiBadge}${crossCotBadgeRider}${escapeHtmlOffTip(rdGocLabel)}</div>
               ${tonTuyen ? `<button type="button" class="badge border-0 ${tonTuyen.hv > 0 ? 'bg-danger text-white' : 'bg-danger-subtle text-danger border border-danger-subtle'}" style="font-size:10px; cursor:pointer;" onclick="window.moModalDonTonCuaRider(false, '${safeZoneArg}')" title="Nhấn để xem danh sách mã đơn chưa quét của tuyến này">${tonTuyen.total} đơn tồn${tonTuyen.hv > 0 ? ' • ' + tonTuyen.hv + ' HV' : ''} <i class="bi bi-chevron-right"></i></button>` : ''}
             </div>
             <div class="small text-primary fw-semibold mb-1"><i class="bi bi-geo-alt-fill me-1"></i>${escapeHtmlOffTip(rt.tuyenGan)}</div>

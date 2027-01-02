@@ -1222,13 +1222,14 @@
     },
     xepBackup: {
       title: '🛡️ HƯỚNG DẪN: XẾP BACKUP DELI / PICK (GHÉP TUYẾN NHANH)',
-      summary: 'Ghép tuyến Backup gánh tuyến Rider OFF / tuyến phường — giữ cố định thanh lọc trên đầu, đếm chính xác quân số chung phường + BK và tự báo BK sai tuyến >85%.',
+      summary: 'Ghép tuyến Backup gánh tuyến Rider OFF / tuyến phường — hỗ trợ Mượn BK khác COT 2 chiều (COT 1 ↔ COT 2), đếm chính xác quân số chung phường + BK và tự báo BK sai tuyến >85%.',
       steps: [
         '<b>Chế độ ⚡ Lưu liền (1 chạm):</b> Bật công tắc <b>Lưu liền</b> ở góc trên → chọn Tuyến cần BK bên trái → chọn Backup bên phải là tự lưu thẳng lên Sheet (không cần gom giỏ).',
+        '<b>🔄 Mượn BK khác COT (khi thiếu người):</b> Bấm nút tím <b>🔄 Mượn BK COT 2</b> (trong Ca COT 1) hoặc <b>🔄 Mượn BK COT 1</b> (trong Ca COT 2) để xem danh sách BK đang rảnh ở Ca kia; hệ thống tự gắn nhãn <code>[Mượn COT 2→COT 1]</code> lên Sheet, Bảng Tổng Hợp &amp; App của Rider BK và cảnh báo 2 chiều chống xếp đè.',
         '<b>Xem quân số chung phường chuẩn:</b> Di chuột hoặc bấm vào thẻ <b>👥 Chung phường đi làm</b> để xem rõ bao nhiêu Rider cố định + bao nhiêu Backup đã được xếp vào phường đó trong cùng Ca.',
-        '<b>Gỡ nhanh BK:</b> Bấm dấu <b>✕</b> ngay trên thẻ xanh tên Backup gắn trên tuyến để hủy gán lập tức.'
+        '<b>Gỡ nhanh từng tuyến:</b> Bấm dấu <b>✕</b> ngay trên thẻ xanh tên Backup gắn trên tuyến để gỡ riêng tuyến đó (giữ nguyên các tuyến khác của BK).'
       ],
-      tip: 'Hệ thống giữ nguyên tuyến đã xếp BK (không tự ẩn) giúp FTE luôn nhìn rõ ai đang gánh phường nào.'
+      tip: 'Hệ thống giữ nguyên tuyến đã xếp BK (không tự ẩn) và đồng bộ trạng thái mượn khác COT sang Ca gốc ngay lập tức.'
     },
     quanLyApk: {
       title: '📱 HƯỚNG DẪN: QUẢN LÝ FILE APP ANDROID (.APK & TWA)',
